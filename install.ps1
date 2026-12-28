@@ -12,14 +12,14 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 function Show-Banner {
-    Write-Host ''
-    Write-Host '  _     _                 ____             _    '
-    Write-Host ' | |   (_)_ __   __ _  __|  _ \ __ _  ___| | __'
-    Write-Host ' | |   | | '_ \ / _` |/ _ \ |_) / _` |/ __| |/ /'
-    Write-Host ' | |___| | | | | (_| | (_) |  __/ (_| | (__|   < '
-    Write-Host ' |_____|_|_| |_|\__, |\___/|_|   \__,_|\___|_|\_\'
-    Write-Host '                |___/   Build anything. Anywhere.'
-    Write-Host ''
+    Write-Host @'
+  _     _                 ____             _    
+ | |   (_)_ __   __ _  __|  _ \ __ _  ___| | __
+ | |   | | '_ \ / _` |/ _ \ |_) / _` |/ __| |/ /
+ | |___| | | | | (_| | (_) |  __/ (_| | (__|   <
+ |_____|_|_| |_|\__, |\___/|_|   \__,_|\___|_|\_\
+                |___/   Build anything. Anywhere.
+'@
 }
 
 if ($Version -notmatch '^v[0-9][0-9A-Za-z._-]*$') {
