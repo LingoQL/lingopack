@@ -3,9 +3,11 @@
 //! filesystem, dropped capabilities, resource limits and only the workspace
 //! bind-mounted read-write.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command as StdCommand;
+use std::process::{Command as StdCommand, Stdio};
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use lingopack_core::model::{BackendKind, NetworkPolicy};
@@ -87,6 +89,9 @@ pub fn capabilities() -> BackendCapabilities {
     }
 }
 
+/// Upper bound on waiting for `docker rm -f` when a build is cancelled.
+const CLEANUP_TIMEOUT: Duration = Duration::from_secs(10);
+
 pub struct DockerBackend;
 
 fn container_name() -> String {
@@ -102,6 +107,104 @@ fn image_name(spec: &SandboxSpec) -> String {
         .or_else(|| std::env::var("LINGOPACK_CONTAINER_IMAGE").ok())
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "ubuntu:24.04".into())
+}
+
+/// Environment passed into the build container.
+///
+/// `PATH` and `RUSTUP_HOME` are deliberately not forwarded: the stage values
+/// describe the host, while the image's own values locate its toolchains (for
+/// example `/usr/local/go/bin`, `/usr/local/cargo/bin`, `/opt/java/openjdk/bin`).
+fn container_environment(environment: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    let mut container_env: Vec<(String, String)> = environment
+        .iter()
+        .filter(|(key, _)| {
+            !matches!(
+                key.as_str(),
+                "PATH"
+                    | "HOME"
+                    | "RUSTUP_HOME"
+                    | "TMPDIR"
+                    | "TMP"
+                    | "TEMP"
+                    | "LANG"
+                    | "LC_ALL"
+                    | "TZ"
+            )
+        })
+        .map(|(key, value)| {
+            (
+                key.clone(),
+                value.replace(concat!("$", "{WORKSPACE}"), "/workspace"),
+            )
+        })
+        .collect();
+    for (key, value) in [
+        ("HOME", "/workspace/.lingopack/home"),
+        ("TMPDIR", "/workspace/.lingopack/tmp"),
+        ("TMP", "/workspace/.lingopack/tmp"),
+        ("TEMP", "/workspace/.lingopack/tmp"),
+        ("LANG", "C.UTF-8"),
+        ("LC_ALL", "C.UTF-8"),
+        ("TZ", "UTC"),
+    ] {
+        container_env.push((key.into(), value.into()));
+    }
+    container_env
+}
+
+/// Removes the build container if the stage future is dropped (Ctrl-C or a
+/// failed sibling stage). Killing the docker CLI does not stop the container,
+/// because it is owned by the daemon.
+struct ContainerCleanupGuard {
+    docker: PathBuf,
+    name: String,
+    armed: bool,
+}
+
+impl ContainerCleanupGuard {
+    fn new(docker: PathBuf, name: String) -> Self {
+        Self {
+            docker,
+            name,
+            armed: true,
+        }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for ContainerCleanupGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let mut command = StdCommand::new(&self.docker);
+        command
+            .args(["rm", "-f", &self.name])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        // A second Ctrl-C must not interrupt the cleanup itself.
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        let Ok(mut child) = command.spawn() else {
+            return;
+        };
+        // Wait so the container stops writing before the workspace is deleted,
+        // but never hang on an unresponsive daemon.
+        let deadline = Instant::now() + CLEANUP_TIMEOUT;
+        while Instant::now() < deadline {
+            match child.try_wait() {
+                Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+                _ => return,
+            }
+        }
+    }
 }
 
 #[async_trait]
@@ -203,39 +306,7 @@ impl ExecutionBackend for DockerBackend {
             "--volume".into(),
             format!("{}:/workspace:rw", workspace.display()),
         ]);
-        let mut container_env: Vec<(String, String)> = Vec::new();
-        for (key, value) in &spec.environment {
-            if matches!(
-                key.as_str(),
-                "PATH"
-                    | "HOME"
-                    | "RUSTUP_HOME"
-                    | "CARGO_HOME"
-                    | "TMPDIR"
-                    | "TMP"
-                    | "TEMP"
-                    | "LANG"
-                    | "LC_ALL"
-                    | "TZ"
-            ) {
-                continue;
-            }
-            container_env.push((
-                key.clone(),
-                value.replace(concat!("$", "{WORKSPACE}"), "/workspace"),
-            ));
-        }
-        container_env.push((
-            "PATH".into(),
-            "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into(),
-        ));
-        container_env.push(("HOME".into(), "/workspace/.lingopack/home".into()));
-        container_env.push(("TMPDIR".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("TMP".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("TEMP".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("LANG".into(), "C.UTF-8".into()));
-        container_env.push(("LC_ALL".into(), "C.UTF-8".into()));
-        container_env.push(("TZ".into(), "UTC".into()));
+        let container_env = container_environment(&spec.environment);
         for (key, _) in &container_env {
             args.extend(["-e".into(), key.clone()]);
         }
@@ -264,16 +335,17 @@ impl ExecutionBackend for DockerBackend {
             }
         }
         for (key, value) in &container_env {
-            // HOME/PATH/TMPDIR etc. are container-side values and must not
+            // HOME/TMPDIR etc. are container-side values and must not
             // overwrite the Docker CLI's own client environment.
             if matches!(
                 key.as_str(),
-                "HOME" | "PATH" | "TMPDIR" | "TMP" | "TEMP" | "LANG" | "LC_ALL" | "TZ"
+                "HOME" | "TMPDIR" | "TMP" | "TEMP" | "LANG" | "LC_ALL" | "TZ"
             ) {
                 continue;
             }
             command.env(key, value);
         }
+        let mut cleanup = ContainerCleanupGuard::new(docker.clone(), name.clone());
         let output = run_command(
             command,
             spec.timeout,
@@ -287,6 +359,7 @@ impl ExecutionBackend for DockerBackend {
             .stderr(std::process::Stdio::null())
             .status()
             .await;
+        cleanup.disarm();
         output
     }
 }
@@ -323,6 +396,52 @@ mod tests {
             assert!(caps.network_modes.contains(&"deny".into()));
             assert!(caps.network_modes.contains(&"allow".into()));
         }
+    }
+
+    #[test]
+    fn container_environment_keeps_the_image_path() {
+        let environment = BTreeMap::from([
+            ("PATH".to_string(), "/home/user/bin".to_string()),
+            ("RUSTUP_HOME".to_string(), "/home/user/.rustup".to_string()),
+            (
+                "CARGO_HOME".to_string(),
+                ".lingopack/cargo-home".to_string(),
+            ),
+            (
+                "GOCACHE".to_string(),
+                concat!("$", "{WORKSPACE}/gocache").to_string(),
+            ),
+        ]);
+        let env: BTreeMap<String, String> =
+            container_environment(&environment).into_iter().collect();
+        assert!(!env.contains_key("PATH"));
+        assert!(!env.contains_key("RUSTUP_HOME"));
+        assert_eq!(env["CARGO_HOME"], ".lingopack/cargo-home");
+        assert_eq!(env["GOCACHE"], "/workspace/gocache");
+        assert_eq!(env["HOME"], "/workspace/.lingopack/home");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dropped_stage_removes_its_container() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let docker = dir.path().join("docker");
+        let log = dir.path().join("calls");
+        fs::write(
+            &docker,
+            format!("#!/bin/sh\necho \"$@\" >> '{}'\n", log.display()),
+        )
+        .unwrap();
+        fs::set_permissions(&docker, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let mut finished = ContainerCleanupGuard::new(docker.clone(), "finished".into());
+        finished.disarm();
+        drop(finished);
+        assert!(!log.exists());
+
+        drop(ContainerCleanupGuard::new(docker, "cancelled".into()));
+        assert_eq!(fs::read_to_string(&log).unwrap(), "rm -f cancelled\n");
     }
 
     #[test]

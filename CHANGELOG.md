@@ -4,6 +4,16 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Docker builds keep the container image's own `PATH`, so the default Go, Rust
+  and Java images can find their compilers. `CARGO_HOME` from the build plan now
+  reaches the container, so Cargo writes to the workspace instead of the
+  read-only image.
+- Cancelling a Docker build (Ctrl-C) now removes its running container.
+
 ## [0.1.3] - 2026-12-28
 
 ### Changed

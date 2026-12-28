@@ -69,6 +69,11 @@ jobs:
           python3 tests/security/adversarial.py target/release/lingopack
           python3 tests/docker_smoke.py target/release/lingopack node:22-bookworm reports/docker-smoke-evidence.json
           python3 tests/docker_readiness.py target/release/lingopack reports/docker-readiness-evidence.json
+      - name: Default toolchain images and cancellation cleanup (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          printf '%s\n' golang:1-bookworm rust:1-bookworm eclipse-temurin:21-jdk | xargs -P 3 -n 1 docker pull --quiet
+          python3 tests/docker_toolchains.py target/release/lingopack
       - name: Windows CLI smoke
         if: runner.os == 'Windows'
         run: |
