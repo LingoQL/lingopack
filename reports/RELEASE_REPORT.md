@@ -54,13 +54,17 @@
 
 ## Publication and assets
 
-- **Tag:** `v0.1.5` → commit `22fc5a426deb9033ccb9b55d9c5d03b3dacd8524`
-- **Release:** https://github.com/LingoQL/lingopack/releases/tag/v0.1.5
-- Assets: mac `5ee9e163...` (3,168,053 B), Windows `27a1da68...` (3,567,046 B),
-  Linux `1a5a8dd4...` (3,552,928 B); SHA256SUMS published.
-- **CI:** run [`52389530693`](https://github.com/LingoQL/lingopack/actions/runs/52389530693)
+- **Tag:** `v0.1.6` → commit `1f0dfaac48c97a734f90480fb7a2bf56c1711849`
+- **Release:** https://github.com/LingoQL/lingopack/releases/tag/v0.1.6
+- Assets: mac `af2b924a...`, Windows `c5cd59b7...`, Linux `c4172071...`;
+  `SHA256SUMS.txt` lists all three.
+- **CI:** run [`52392033209`](https://github.com/LingoQL/lingopack/actions/runs/52392033209)
   passed Ubuntu and Windows.
 - **Release workflow:** run
-  [`52390262804`](https://github.com/LingoQL/lingopack/actions/runs/52390262804)
-  success on v0.1.5; Linux and Windows builds and publish passed.
-- Final docs commit reruns CI with the live Windows installer pointed at v0.1.5.
+  [`52392618720`](https://github.com/LingoQL/lingopack/actions/runs/52392618720)
+  success on v0.1.6.
+- **HTTPS verification:** release binary `lingopack upgrade check` returned
+  exit code 0 and parsed the live GitHub release metadata; fresh-HOME
+  `toolchain install node@22` downloaded and verified over HTTPS; security
+  advisories query succeeded.
+- Final docs commit reruns CI with the live Windows installer pointed at v0.1.6.

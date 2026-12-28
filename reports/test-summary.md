@@ -86,16 +86,12 @@ or published product surface).
 
 ## Hosted CI
 
-- **CI run [`52389530693`](https://github.com/LingoQL/lingopack/actions/runs/52389530693)**
-  on v0.1.5 commit `22fc5a4` passed both jobs (Ubuntu: format, clippy, 92
-  tests, release build, Bubblewrap adversarial 11/11, Docker smoke 5/5, public
-  Docker readiness 12/12; Windows: clippy, 92 tests, release build, installer
-  validation and CLI smoke).
+- **CI run [`52392033209`](https://github.com/LingoQL/lingopack/actions/runs/52392033209)**
+  on v0.1.6 commit `1f0dfaa` passed Ubuntu and Windows.
 - **Release workflow run
-  [`52390262804`](https://github.com/LingoQL/lingopack/actions/runs/52390262804)**
-  passed and published v0.1.5 Linux/Windows assets; macOS asset published
-  locally with verified checksum.
-- Security workflow last passed on v0.1.4 commit
-  [`52386610224`](https://github.com/LingoQL/lingopack/actions/runs/52386610224)
-  (`cargo audit`, release build, Bubblewrap adversarial); v0.1.5 adds no new
-  dependency and passed the same workspace tests/CI.
+  [`52392618720`](https://github.com/LingoQL/lingopack/actions/runs/52392618720)**
+  passed and published v0.1.6 Linux/Windows assets; macOS asset published with
+  verified checksum.
+- HTTPS bugfix verified live: `lingopack upgrade check` exit 0 and release JSON
+  parsed; `lingopack security advisories --repository LingoQL/lingopack` exit 0;
+  fresh-HOME `toolchain install node@22` downloaded and verified over HTTPS.
