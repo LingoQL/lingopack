@@ -1,4 +1,4 @@
-# Test summary — LingoPack v0.1.6
+# Test summary — LingoPack v0.1.7
 
 Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 1.101.0, Docker Desktop 29.9.2. Raw JSON evidence is in this directory.
@@ -76,6 +76,12 @@ or published product surface).
   `3c50870c...`).
 - Go 1.27.5 installed via published SHA-256 (archive `fc3e42ad...`).
 - Go 1.22 request failed cleanly (not present in current go.dev index).
+
+## Cache verification (Docker backend, Node dependency workload)
+
+- Default build 1: 2 misses, 13,564 bytes stored. Default build 2: 2 hits,
+  5,842 bytes restored. `--no-cache`: 0 hits, 0 misses, 0 bytes. Docker env
+  leak fixed (`-e KEY=VALUE`).
 
 ## HTTPS / upgrade check
 

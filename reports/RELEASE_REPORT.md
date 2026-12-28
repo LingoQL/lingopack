@@ -1,4 +1,4 @@
-# LingoPack v0.1.6 release report
+# LingoPack v0.1.7 release report
 
 ## Focus: zero-flag images, verified Zig/Haskell support, and fair benchmarks
 
@@ -26,6 +26,16 @@
   and common build flags; internal adapter commands remain absent.
 - **Static S3 export** unchanged from 0.1.3 and still verified: uploadable
   `out/artifact/` and `/app` files inside static images.
+
+## v0.1.7 fix
+
+- Docker backend now passes container env as explicit `-e KEY=VALUE`; bare `-e KEY`
+  inherited host `HOME`, breaking npm in Docker and leaking host home path.
+- Verified default-on caching on Docker: build 1 stores 13,564 bytes / 2 misses;
+  build 2 gets 2 hits / 5,842 bytes restored; `--no-cache` gives 0 hits/misses.
+- Release assets v0.1.7: mac `e3e29824...`, Windows `95d21af4...`, Linux
+  `c144a608...`; CI run `52394516191` passed Ubuntu/Windows; release workflow
+  `52395328984` passed.
 
 ## v0.1.6 fix
 
