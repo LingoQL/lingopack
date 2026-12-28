@@ -25,7 +25,6 @@ use lingopack_security::{
     canonical_root, ensure_safe_dir, is_within, safe_join_existing, safe_open_for_write,
     SecretRedactor,
 };
-use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest as Sha2Digest, Sha256};
@@ -998,7 +997,12 @@ fn load_or_create_signing_key(path: &Path) -> Result<SigningKey> {
         bytes.copy_from_slice(&decoded);
         SigningKey::from_bytes(&bytes)
     } else {
-        let key = SigningKey::generate(&mut OsRng);
+        let mut secret_bytes = [0u8; 32];
+        getrandom::fill(&mut secret_bytes).map_err(|e| {
+            artifact_error(format!("cannot obtain OS randomness for signing key: {e}"))
+        })?;
+        let key = SigningKey::from_bytes(&secret_bytes);
+        zeroize::Zeroize::zeroize(&mut secret_bytes);
         let tmp = parent.join(format!(
             ".{}.{}.tmp",
             path.file_name()

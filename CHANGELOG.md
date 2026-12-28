@@ -26,8 +26,10 @@ versions use [Semantic Versioning](https://semver.org/).
 
 - Toolchain pinned to Rust `1.101.0` in `rust-toolchain.toml` and
   `rust-version = "1.101"`.
-- Upgraded direct dependencies: `toml` 1.2, `sha2` 0.11, `base64` 0.23,
-  `walkdir` 3.1, `ureq` 3.6 (native-tls), freshly resolved lockfile.
+- Upgraded dependencies to latest releases: `toml` 1.2, `sha2` 0.11,
+  `base64` 0.23, `walkdir` 3.1, `ureq` 3.6 (native-tls), `ed25519-dalek` 3.0
+  (pulls patched `curve25519-dalek` 5.1.1), `getrandom` 0.4 for signing-key
+  generation, freshly resolved lockfile.
 - `lingopack plan` no longer fails on projects whose stages need network:
   the plan is shown with a network note, and execution still fails closed
   unless `--security-profile networked` is passed.

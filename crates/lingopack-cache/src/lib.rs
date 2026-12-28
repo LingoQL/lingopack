@@ -20,7 +20,6 @@ use lingopack_core::digest::{Digest, DigestWriter};
 use lingopack_core::path::validate_relative_path;
 use lingopack_core::{LingoPackError, Result, CACHE_FORMAT_VERSION};
 use lingopack_security::{extract_tar_gz, ExtractionLimits, SecretRedactor};
-use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as Sha2Digest, Sha256};
 use walkdir::WalkDir;
@@ -404,7 +403,14 @@ fn load_or_create_signing_key(root: &Path) -> Result<SigningKey> {
         arr.copy_from_slice(&decoded);
         SigningKey::from_bytes(&arr)
     } else {
-        let key = SigningKey::generate(&mut OsRng);
+        let mut secret_bytes = [0u8; 32];
+        getrandom::fill(&mut secret_bytes).map_err(|e| {
+            cache_err(format!(
+                "cannot obtain OS randomness for cache signing key: {e}"
+            ))
+        })?;
+        let key = SigningKey::from_bytes(&secret_bytes);
+        zeroize::Zeroize::zeroize(&mut secret_bytes);
         let tmp_path = root.join(format!(".signing.key.{}.tmp", unique_suffix()));
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);

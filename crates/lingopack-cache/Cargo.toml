@@ -19,7 +19,8 @@ walkdir = { workspace = true }
 tar = { workspace = true }
 flate2 = { workspace = true }
 ed25519-dalek = { workspace = true }
-rand_core = { workspace = true }
+getrandom = { workspace = true }
+zeroize = { workspace = true }
 chrono = { workspace = true }
 
 [dev-dependencies]
