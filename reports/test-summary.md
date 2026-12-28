@@ -1,4 +1,4 @@
-# Test summary — LingoPack v0.1.3
+# Test summary — LingoPack v0.1.4
 
 Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 1.101.0, Docker Desktop 29.9.2. Raw JSON evidence is in this directory.
@@ -38,10 +38,11 @@ or published product surface).
 
 ## Public harnesses (macOS)
 
-- `python3 tests/run_e2e.py target/release/lingopack`: **18/18 passed**
+- `python3 tests/run_e2e.py target/release/lingopack`: **20/20 passed**
   build in Seatbelt + `lingopack verify` + runtime smoke. Rows: c, cpp,
   custom-build, go, java, make-c, multi-service, node, perl, python, ruby,
-  rust, shell, static, swift, bash, zsh, tcl. Raw: `e2e-evidence.json`.
+  rust, shell, static, swift, bash, zsh, tcl, zig, haskell. Raw:
+  `e2e-evidence.json`.
 - `python3 tests/security/adversarial.py target/release/lingopack`: **11/11
   passed** with pinned Seatbelt backend. Raw: `security-test-evidence.json`.
 - `python3 tests/docker_smoke.py target/release/lingopack node:22-bookworm`:
@@ -57,8 +58,8 @@ or published product surface).
   Docker live probe passed (workspace write allowed, outside sentinel read
   denied); 0 failures, 4 warnings for optional unavailable backends
   (Bubblewrap/OCI/microVM/bare-metal on macOS).
-- Benchmark harness: 90/90 native runs succeeded; Docker Node benchmark 6/6
-  succeeded; Railpack/Nixpacks runs described in `benchmark-report.md`.
+- Benchmark harness: 120/120 native runs succeeded across 20 fixtures (3
+  runs cold/warm each); Docker Node daemon-image benchmark 6/6 succeeded; Railpack/Nixpacks runs described in `benchmark-report.md`.
 - `lingopack plan ./` on the LingoPack workspace exits 0 and prints the
   network note for the `install` stage.
 

@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-28T20:02:31.844545+00:00",
-  "binary": "/private/tmp/lingopack-internal-013",
+  "generated_at": "2026-12-28T20:57:30.291238+00:00",
+  "binary": "$REPO/target/debug/lingopack",
   "total": 6,
   "passed": 6,
   "checks": [

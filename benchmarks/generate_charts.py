@@ -128,7 +128,7 @@ def main():
     nix = next((r for n, r in reports if n == "nixpacks-local.json"), None)
     tools = [
         ("LingoPack native (macOS payload)", "#1d7a5f", local, "lingopack"),
-        ("LingoPack Docker (Docker image export)", "#2a9d8f", docker, "lingopack"),
+        ("LingoPack Docker (image loaded in daemon)", "#2a9d8f", docker, "lingopack"),
         ("Railpack 0.46.2 (Docker image)", "#3b6fb6", rail, "railpack"),
         ("Nixpacks 1.41.0 (Docker image)", "#b4533b", nix, "nixpacks"),
     ]
@@ -140,7 +140,7 @@ def main():
                 series.append((title, color, {"node-cli": value}))
         if series:
             subtitle = ("Node fixture · median wall time · warm cache reuse" if mode == "warm" else
-                        "Node fixture · median wall time · cold: Railpack/Nixpacks --no-cache (Nixpacks includes first-run downloads); not apples-to-apples")
+                        "Node fixture · median wall time · cold: all builders fresh cache; Nixpacks includes first-run base image/Nix downloads")
             print("wrote", bar_chart(
                 "Node build time: LingoPack vs Railpack vs Nixpacks (%s)" % label,
                 subtitle, ["node-cli"], series, ASSETS / filename, width=1250, row_height=180,

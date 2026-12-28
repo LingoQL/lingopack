@@ -399,6 +399,34 @@ http {
         dockerfile.push_str(&format!("CMD {}\n", serde_json::to_string(&command)?));
     }
     fs::write(&dockerfile_path, &dockerfile)?;
+    // Pull the base image on demand when it is missing locally. This keeps
+    // the default per-language images invisible to end users on fresh hosts.
+    let base_present = Command::new("docker")
+        .args(["image", "inspect", base_image, "--format", "{{.Id}}"])
+        .output()
+        .ok()
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    if !base_present {
+        let pull = Command::new("docker")
+            .args(["pull", base_image])
+            .output()
+            .map_err(|e| {
+                artifact_error(format!(
+                    "cannot run docker pull for base image '{base_image}': {e}"
+                ))
+            })?;
+        if !pull.status.success() {
+            let _ = fs::remove_file(&dockerfile_path);
+            for path in &cleanup_extra {
+                let _ = fs::remove_file(path);
+            }
+            return Err(artifact_error(format!(
+                "base image '{base_image}' is not present locally and automatic pull failed: {}",
+                String::from_utf8_lossy(&pull.stderr).trim()
+            )));
+        }
+    }
     let output = Command::new("docker")
         .args(["build", "--pull=false", "-t", &image_ref, "-f"])
         .arg(&dockerfile_path)

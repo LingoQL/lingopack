@@ -1034,10 +1034,48 @@ impl Provider for HaskellProvider {
         let global_root = ctx.global(root, ".");
         let mut plan = base_plan(detection);
         let stack = detection.package_manager.as_deref() == Some("stack");
+        let has_cabal = detection.metadata.get("cabal").map(String::as_str) == Some("true");
         if stack {
             plan.toolchains = vec![toolchain("stack", &["stack"], None)];
-        } else {
+        } else if has_cabal {
             plan.toolchains = vec![toolchain("ghc", &["ghc", "cabal"], None)];
+        } else {
+            // Bare .hs projects without Cabal/Stack metadata compile directly
+            // with GHC, fully offline and self-contained in the artifact.
+            plan.toolchains = vec![toolchain("ghc", &["ghc"], None)];
+            let entry = detection
+                .metadata
+                .get("entry")
+                .map(String::as_str)
+                .unwrap_or("Main.hs");
+            let argv = vec![
+                "ghc",
+                "-O2",
+                "-outputdir",
+                ".lingopack/out",
+                "-o",
+                ".lingopack/out/app",
+                entry,
+            ];
+            let mut build =
+                StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(argv)])
+                    .with_desc("Compile the Haskell program with GHC")
+                    .in_dir(root)
+                    .outputs(&[ctx.global(root, ".lingopack/out/app").as_str()])
+                    .cache_paths(&[ctx.global(root, ".lingopack/out").as_str()]);
+            build.inputs = vec![global_root.clone()];
+            plan.stages.push(build);
+            plan.artifact = ArtifactDraft {
+                include: vec![ctx.global(root, ".lingopack/out/app")],
+                exclude: Vec::new(),
+                auto_discover: false,
+            };
+            plan.runtime = runtime_draft(RuntimeKind::Cli, &["./.lingopack/out/app"], &global_root);
+            plan.runtime_kind = RuntimeKind::Cli;
+            plan.output_directory = Some(ctx.global(root, ".lingopack/out"));
+            plan.cache_paths.sort();
+            plan.cache_paths.dedup();
+            return Ok(plan);
         }
         let build_argv: Vec<&str> = if stack {
             vec!["stack", "build"]

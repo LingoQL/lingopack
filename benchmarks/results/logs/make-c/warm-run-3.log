@@ -1,10 +1,10 @@
-{"timestamp":"2026-12-28T17:59:46.304Z","level":"info","event":"source_snapshotted","build_id":"ad933201-6a7c-487b-9d03-52803dd5b136","message":"verified source snapshot 5c1ac147e239d47f (2 files)"}
-{"timestamp":"2026-12-28T17:59:46.662Z","level":"info","event":"backend_selected","build_id":"ad933201-6a7c-487b-9d03-52803dd5b136","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
-{"timestamp":"2026-12-28T17:59:46.663Z","level":"debug","event":"cache_opened","build_id":"ad933201-6a7c-487b-9d03-52803dd5b136","message":"tenant cache namespace ns-2b238e0245618dd28f74b02ed1b461b5e9e3dca9f190a0fcc0276bfcf0813530"}
-{"timestamp":"2026-12-28T17:59:50.713Z","level":"info","event":"stage_output","build_id":"ad933201-6a7c-487b-9d03-52803dd5b136","stage_id":"build","message":"cc -O0 -o app main.c\n2026-12-28 17:59:47.550 xcodebuild[13398:55320742]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-28 17:59:47.689 xcodebuild[13398:55320675] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n2026-12-28 17:59:49.493 xcodebuild[13501:55321350]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-28 17:59:49.600 xcodebuild[13501:55321349] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"}
-{"timestamp":"2026-12-28T17:59:50.713Z","level":"info","event":"stage_finished","build_id":"ad933201-6a7c-487b-9d03-52803dd5b136","stage_id":"build","message":"stage 'build' succeeded in 4049 ms (cache: disabled)"}
-{"timestamp":"2026-12-28T17:59:50.713Z","level":"info","event":"artifact_export","build_id":"ad933201-6a7c-487b-9d03-52803dd5b136","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
-{"timestamp":"2026-12-28T17:59:50.724Z","level":"info","event":"build_succeeded","build_id":"ad933201-6a7c-487b-9d03-52803dd5b136","message":"build ad933201-6a7c-487b-9d03-52803dd5b136 completed in 4420 ms; artifact digest sha256:adcb8d4a286c7ae95a6fc06ba4f8475298f54826445ed88749ac0dc67490817d"}
+{"timestamp":"2026-12-28T21:04:37.080Z","level":"info","event":"source_snapshotted","build_id":"5cc28ade-b2eb-4929-99b1-5b5996f17644","message":"verified source snapshot 5c1ac147e239d47f (2 files)"}
+{"timestamp":"2026-12-28T21:04:37.307Z","level":"info","event":"backend_selected","build_id":"5cc28ade-b2eb-4929-99b1-5b5996f17644","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-28T21:04:37.307Z","level":"debug","event":"cache_opened","build_id":"5cc28ade-b2eb-4929-99b1-5b5996f17644","message":"tenant cache namespace ns-11e11ae7b25b0cbc0aaf45af663abcfcb2892ac0f6f447767282310bbeee11e6"}
+{"timestamp":"2026-12-28T21:04:40.413Z","level":"info","event":"stage_output","build_id":"5cc28ade-b2eb-4929-99b1-5b5996f17644","stage_id":"build","message":"cc -O0 -o app main.c\n2026-12-28 21:04:37.838 xcodebuild[74465:55782890]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-28 21:04:37.934 xcodebuild[74465:55782888] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n2026-12-28 21:04:39.241 xcodebuild[74486:55782929]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-28 21:04:39.339 xcodebuild[74486:55782928] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"}
+{"timestamp":"2026-12-28T21:04:40.413Z","level":"info","event":"stage_finished","build_id":"5cc28ade-b2eb-4929-99b1-5b5996f17644","stage_id":"build","message":"stage 'build' succeeded in 3106 ms (cache: disabled)"}
+{"timestamp":"2026-12-28T21:04:40.413Z","level":"info","event":"artifact_export","build_id":"5cc28ade-b2eb-4929-99b1-5b5996f17644","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-28T21:04:40.423Z","level":"info","event":"build_succeeded","build_id":"5cc28ade-b2eb-4929-99b1-5b5996f17644","message":"build 5cc28ade-b2eb-4929-99b1-5b5996f17644 completed in 3344 ms; artifact digest sha256:a4c143c4e1686ae2af9f6241cb4595e2fc4589600ce47db373fd7ab804315a00"}
 {
   "application": {
     "framework": null,
@@ -12,9 +12,9 @@
     "name": "lingopack-output",
     "plan_application": "project"
   },
-  "artifact_digest": "sha256:adcb8d4a286c7ae95a6fc06ba4f8475298f54826445ed88749ac0dc67490817d",
+  "artifact_digest": "sha256:a4c143c4e1686ae2af9f6241cb4595e2fc4589600ce47db373fd7ab804315a00",
   "backend": "sandbox-exec",
-  "build_id": "ad933201-6a7c-487b-9d03-52803dd5b136",
+  "build_id": "5cc28ade-b2eb-4929-99b1-5b5996f17644",
   "cache": {
     "bytes_restored": 0,
     "bytes_stored": 0,
@@ -22,9 +22,9 @@
     "misses": 0,
     "skipped_secret": 0
   },
-  "duration_ms": 4420,
+  "duration_ms": 3344,
   "export": {
-    "artifact_digest": "sha256:adcb8d4a286c7ae95a6fc06ba4f8475298f54826445ed88749ac0dc67490817d",
+    "artifact_digest": "sha256:a4c143c4e1686ae2af9f6241cb4595e2fc4589600ce47db373fd7ab804315a00",
     "artifact_dir": "<scratch>/lingopack-output/artifact",
     "dependency_count": 0,
     "metadata_dir": "<scratch>/lingopack-output/metadata",
@@ -34,17 +34,17 @@
       "executable": true,
       "path": "app",
       "selected_by": "artifact-template",
-      "sha256": "sha256:dd3b9a17fda0209e9d6f16891b3f3016ddb849f43f18a73b7a8ca0c01136c811",
+      "sha256": "sha256:894cdd187e62a6a8ca3b503035bd57ca4a03f793552e034d0d2f1008972e3b4a",
       "size": 33424,
       "working_directory_relative": "app"
     },
     "resolved_runtime_command": [
       "./app"
     ],
-    "signature_key_id": "52a6a894289cc337"
+    "signature_key_id": "d3c4f7cc0aae73a1"
   },
   "output_dir": "<scratch>/lingopack-output",
-  "plan_digest": "sha256:b73509e894363479c16a0b0d3652ebe086cc5f3ea2627c11acdc8cdac18fcda7",
+  "plan_digest": "sha256:b1614b7913678202c44a8009086a005c93135a2ae436cc14c164f380290d0662",
   "security": {
     "actual_backend": "sandbox-exec",
     "artifact_verified": true,
@@ -59,8 +59,8 @@
     {
       "backend": "sandbox-exec",
       "cache": "disabled",
-      "cache_key": "sha256:c4923e43524d37f60930770562296da98fb25be3f7094ac360482a8427cb8d9f",
-      "duration_ms": 4049,
+      "cache_key": "sha256:913bb8a29977a3c8bee9d2cc166a42808cedb8611a8baada878b2da7ed24e580",
+      "duration_ms": 3106,
       "exit_code": 0,
       "id": "build",
       "status": "succeeded"

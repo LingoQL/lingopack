@@ -78,7 +78,7 @@ def main():
 
     # 1. Node CLI: archive export, verify, load, run
     out = work / "node-cli-out"
-    proc = run([str(BIN), "build", str(ROOT / "tests/fixtures/node-cli"), "--backend", "docker", "--image", "node:22-bookworm", "--format", "docker", "--output", str(out), "--json", "--progress", "none"], env=env)
+    proc = run([str(BIN), "build", str(ROOT / "tests/fixtures/node-cli"), "--backend", "docker", "--format", "docker", "--output", str(out), "--json", "--progress", "none"], env=env)
     try: data = json.loads(proc.stdout)
     except Exception: data = {}
     meta = json.loads((out / "metadata/docker-image.json").read_text()) if (out / "metadata/docker-image.json").exists() else {}
@@ -93,7 +93,7 @@ def main():
     # 2. Node HTTP service: daemon-only custom tag, run, probe
     out = work / "node-http-out"
     tag = "demo-node-http-test:latest"
-    proc = run([str(BIN), "build", str(ROOT / "tests/services/node-http"), "--backend", "docker", "--image", "node:22-bookworm", "--format", "docker-daemon", "--docker-tag", tag, "--output", str(out), "--json", "--progress", "none"], env=env)
+    proc = run([str(BIN), "build", str(ROOT / "tests/services/node-http"), "--backend", "docker", "--format", "docker-daemon", "--docker-tag", tag, "--output", str(out), "--json", "--progress", "none"], env=env)
     try: data = json.loads(proc.stdout)
     except Exception: data = {}
     meta = json.loads((out / "metadata/docker-image.json").read_text()) if (out / "metadata/docker-image.json").exists() else {}
@@ -104,7 +104,7 @@ def main():
     # 3. Python HTTP service: daemon-only custom tag, run, probe
     out = work / "python-http-out"
     tag = "demo-python-http-test:latest"
-    proc = run([str(BIN), "build", str(ROOT / "tests/services/python-http"), "--backend", "docker", "--image", "python:3.12-bookworm", "--format", "docker-daemon", "--docker-tag", tag, "--output", str(out), "--json", "--progress", "none"], env=env)
+    proc = run([str(BIN), "build", str(ROOT / "tests/services/python-http"), "--backend", "docker", "--format", "docker-daemon", "--docker-tag", tag, "--output", str(out), "--json", "--progress", "none"], env=env)
     try: data = json.loads(proc.stdout)
     except Exception: data = {}
     meta = json.loads((out / "metadata/docker-image.json").read_text()) if (out / "metadata/docker-image.json").exists() else {}

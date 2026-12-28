@@ -489,6 +489,20 @@ async fn execute_one_stage(
             stage.id
         )));
     }
+    // Ensure parent directories for declared outputs exist before the stage
+    // runs. Some compilers (for example Zig with `-femit-bin`) refuse to create
+    // missing output parent directories themselves.
+    for output in &stage.outputs {
+        let rel = output.trim_start_matches("./").trim_end_matches('/');
+        if rel.is_empty() || rel == "." {
+            continue;
+        }
+        if let Some(parent) = std::path::Path::new(rel).parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(ctx.workspace.join(parent))?;
+            }
+        }
+    }
     let stage_deadline = Duration::from_secs(stage.timeout_secs);
     for (index, command) in stage.commands.iter().enumerate() {
         if ctx.cancel.is_cancelled() {

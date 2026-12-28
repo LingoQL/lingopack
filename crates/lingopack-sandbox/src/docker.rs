@@ -81,7 +81,7 @@ pub fn capabilities() -> BackendCapabilities {
         residual_risks: vec![
             "Docker Engine on a Linux host shares the host kernel unless Docker is itself running in a VM; use rootless/bubblewrap or a VM worker for hostile multi-tenant workloads.".into(),
             "The Docker daemon is a privileged host service. LingoPack invokes the docker CLI but never mounts the Docker socket or Windows named pipe into build containers.".into(),
-            "Container images are operator-controlled and must be pre-pulled. Pin an image by digest with --image for reproducible builds.".into(),
+            "Container images are operator-controlled. When an image is absent locally LingoPack pulls it from the configured registry; pin an image by digest with --image for reproducible builds.".into(),
             "Workspace total disk usage relies on per-file limits and host project quotas, not a filesystem project quota.".into(),
         ],
     }
@@ -138,9 +138,39 @@ impl ExecutionBackend for DockerBackend {
             .output()
             .map_err(|e| LingoPackError::Backend(format!("cannot run docker: {e}")))?;
         if !inspect.status.success() {
-            return Err(LingoPackError::Backend(format!(
-                "container image '{image}' is not present locally; run 'docker pull {image}' first or pass --image with a pre-pulled image containing the toolchains this project needs"
-            )));
+            // Base images are an implementation detail for normal users: fetch
+            // the selected official image on demand instead of failing the
+            // first build on a fresh machine.
+            let pull = StdCommand::new(&docker)
+                .args(["pull", &image])
+                .output()
+                .map_err(|e| {
+                    LingoPackError::Backend(format!("cannot pull container image '{image}': {e}"))
+                })?;
+            if !pull.status.success() {
+                let stderr = String::from_utf8_lossy(&pull.stderr);
+                let tail: String = stderr
+                    .chars()
+                    .rev()
+                    .take(600)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect();
+                return Err(LingoPackError::Backend(format!(
+                    "container image '{image}' is not present locally and automatic pull failed ({}); check registry access or pass --image with a pre-pulled image",
+                    tail.trim()
+                )));
+            }
+            let recheck = StdCommand::new(&docker)
+                .args(["image", "inspect", &image, "--format", "{{.Id}}"])
+                .output()
+                .map_err(|e| LingoPackError::Backend(format!("cannot run docker: {e}")))?;
+            if !recheck.status.success() {
+                return Err(LingoPackError::Backend(format!(
+                    "container image '{image}' was pulled but is still not visible to docker"
+                )));
+            }
         }
         let _ = fs::create_dir_all(workspace.join(".lingopack/home"));
         let _ = fs::create_dir_all(workspace.join(".lingopack/tmp"));

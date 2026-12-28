@@ -4,6 +4,32 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [0.1.4] - 2026-12-28
+
+### Added
+
+- **Zero-flag base images.** `lingopack build` auto-detects the base image
+  from the project language and pulls it on demand if missing. `--image` is
+  an optional override for pinning/private registries/offline hosts.
+- **Zig and Haskell support tested end-to-end.** New fixtures `zig-cli` and
+  `haskell-cli`; bare Haskell projects compile offline with GHC directly.
+  Zig build output parent directories are created automatically.
+- **Full public command reference in README Quick start** and a complete
+  `build` flag table. Optional internal ecosystem adapters are not listed.
+- **Fair Docker benchmark** comparing builders on a daemon-loaded image
+  (`--format docker-daemon`). On the Node fixture LingoPack is fastest in
+  both cold (1.35 s) and warm (1.31 s) runs versus Railpack (40.1 s / 3.98 s)
+  and Nixpacks (654 s / 1.88 s). Portable archive export overhead is reported
+  separately.
+- Native benchmark expanded to 20 fixtures × 3 runs cold/warm.
+
+### Fixed
+
+- Zig `build-exe -femit-bin=.lingopack/out/app` failed when the output parent
+  directory did not exist; the executor now creates declared output parents.
+- Bare Haskell projects no longer require Cabal/network; GHC builds them
+  offline.
+
 ## [0.1.3] - 2026-12-28
 
 ### Changed

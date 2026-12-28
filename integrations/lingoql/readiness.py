@@ -48,7 +48,7 @@ def main():
     req = {"action": "RainbowBuild", "rainbow_build": {"job_id": job, "files": node_files, "framework": "node", "cache_key": "client-ignored", "is_static": False, "memory_mb": 2048, "cpu_millis": 1000, "timeout_secs": 120}}
     req_path = work / "node.json"; req_path.write_text(json.dumps(req))
     result_path = work / "node-result.json"; out = work / "node-out"
-    proc = run([str(BIN), "lingoql", "build-request", str(req_path), "--output", str(out), "--result", str(result_path), "--docker", "--image", "node:22-bookworm"], env=env)
+    proc = run([str(BIN), "lingoql", "build-request", str(req_path), "--output", str(out), "--result", str(result_path), "--docker"], env=env)
     result = json.loads(result_path.read_text()) if result_path.exists() else {}
     tag = "rainbow-build-%s:latest" % job
     meta = json.loads((out / "metadata/docker-image.json").read_text()) if (out / "metadata/docker-image.json").exists() else {}
@@ -61,7 +61,7 @@ def main():
     sreq = {"job_id": static_job, "files": static_files, "framework": "static", "is_static": True, "memory_mb": 1024, "cpu_millis": 500, "timeout_secs": 120}
     spath = work / "static.json"; spath.write_text(json.dumps(sreq))
     sresult = work / "static-result.json"; sout = work / "static-out"
-    proc = run([str(BIN), "lingoql", "build-request", str(spath), "--output", str(sout), "--result", str(sresult), "--docker", "--image", "nginx:1.27-alpine"], env=env)
+    proc = run([str(BIN), "lingoql", "build-request", str(spath), "--output", str(sout), "--result", str(sresult), "--docker"], env=env)
     result = json.loads(sresult.read_text()) if sresult.exists() else {}
     stag = "rainbow-build-%s:latest" % static_job
     meta = json.loads((sout / "metadata/docker-image.json").read_text()) if (sout / "metadata/docker-image.json").exists() else {}

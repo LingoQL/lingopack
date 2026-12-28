@@ -36,6 +36,8 @@ LANGUAGE_MAP = {
     "bash-cli": ["bash"],
     "zsh-cli": ["zsh"],
     "tcl-cli": ["tcl"],
+    "zig-cli": ["zig"],
+    "haskell-cli": ["haskell"],
 }
 
 def smoke(name, artifact, primary, env):
@@ -88,6 +90,12 @@ def smoke(name, artifact, primary, env):
     if name == "tcl-cli":
         code, out = run(["tclsh", str(artifact / primary)])
         return code == 0 and "hello from tcl fixture" in out, out
+    if name == "zig-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from zig fixture" in out, out
+    if name == "haskell-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from haskell fixture" in out, out
     if name == "custom-build":
         text = (artifact / "out" / "message.txt").read_text()
         return "hello from custom build fixture" in text, "read artifact/out/message.txt"

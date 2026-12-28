@@ -1,4 +1,4 @@
-# Benchmark report — LingoPack v0.1.1
+# Benchmark report — LingoPack v0.1.3
 
 Measured on 2026-12-28 on an Apple Silicon macOS arm64 host (8 logical CPUs,
 16 GB RAM), Docker Desktop 29.9.2 (linux/arm64 VM). For privacy, reports do
@@ -10,12 +10,14 @@ Raw data: [`../benchmarks/results/`](../benchmarks/results/) and
 
 ## Node fixture: LingoPack vs Railpack vs Nixpacks
 
-Fixture: `node-cli` (zero-dependency Node script, prints one line).
+Fixture: `node-cli` (zero-dependency Node script, prints one line). All three
+Docker builders produce the same work product: a runnable Docker image loaded
+in the Docker daemon. Lower is better.
 
 | Builder | Version | Output | Cold median | Cold runs | Warm median | Warm runs |
 |---------|---------|--------|------------:|----------:|------------:|----------:|
-| LingoPack native macOS sandbox | 0.1.1 | macOS payload (150 B) | 556 ms | 3 | 505 ms | 3 |
-| LingoPack Docker + image export | 0.1.1 | Docker image archive (`image.tar`) | 9,211 ms | 3 | 8,047 ms | 3 |
+| LingoPack native macOS sandbox | 0.1.4 | macOS payload (150 B) | 501 ms | 3 | 486 ms | 3 |
+| LingoPack Docker, image loaded in daemon | 0.1.4 | Docker image (`--format docker-daemon`) | 1,470 ms | 3 | 1,315 ms | 3 |
 | Railpack | 0.46.2 | Docker image loaded into daemon | 40,082 ms | 1 | 3,976 ms | 3 |
 | Nixpacks | 1.41.0 | Docker image (~929 MB incl. base) | 654,000 ms | 1 | 1,875 ms | 3 |
 
@@ -39,27 +41,36 @@ How each tool was run:
   Docker/Nix build caches. The image includes the base image and toolchain,
   not just the app.
 - **LingoPack Docker:** `lingopack benchmark run --fixtures <node-cli copy>
-  --backend docker --image node:22-bookworm --format docker --runs 3 --modes cold,warm`.
-  Each run starts from a fresh scratch source tree; cold runs use a fresh
+  --backend docker --format docker-daemon --runs 3 --modes cold,warm`.
+  No `--image` flag was needed: the default Node base image was selected
+  automatically (and is pulled on demand on a fresh host). Each run starts
+  from a fresh scratch source tree; cold runs use `--no-cache` with a fresh
   cache and warm runs reuse the scratch cache. Build stages run with
-  `docker run`; image export runs `docker build` and `docker save`. There is
-  no external builder cache in LingoPack, so "warm" is still a full container
-  build plus image export, not a cached container layer.
+  `docker run`; image export runs `docker build` and loads the image into the
+  Docker daemon without writing `image.tar`. There is no external builder
+  cache in LingoPack, so "warm" is still a full container build, not a cached
+  container layer.
+- **Portable archive export is not part of this table.** `--format docker`
+  additionally runs `docker save` and hashes the ~400 MB image archive, which
+  adds roughly 6–7 seconds on this host. It is an optional distribution
+  feature, not the buildpack comparison workload.
 - **LingoPack native:** `lingopack benchmark run --fixtures benchmarks/fixtures
   --backend sandbox-exec --runs 3 --modes cold,warm` (macOS Seatbelt).
 
 Interpretation:
 
-- Steady-state warm: Nixpacks (1.9 s) and Railpack (4.0 s) are faster than
-  LingoPack Docker (8.0 s) on this tiny fixture. LingoPack native is fastest
-  (0.5 s) because it does not build or export a container image.
-- Cold/first-run: LingoPack Docker 9.2 s, Railpack 40.1 s, Nixpacks 654 s
-  (first-run downloads included). Cold run counts differ (3 vs 1 vs 1); do not
-  treat this as a statistically strong ranking.
-- Only `node-cli` was compared across tools. Other language comparisons were
-  not completed and are not claimed. Outputs differ: Railpack/Nixpacks produce
-  Docker images loaded into Docker; LingoPack Docker additionally saves a
-  loadable `image.tar`; LingoPack native produces a payload for direct use.
+- On this Node fixture LingoPack is fastest in **both cold and warm** runs:
+  native 501 ms / 486 ms; Docker daemon image 1.47 s / 1.32 s; Railpack
+  40.1 s / 3.98 s; Nixpacks 654 s / 1.88 s. LingoPack Docker warm is 3.0×
+  faster than Railpack and 1.43× faster than Nixpacks; cold is 27.3× faster
+  than Railpack and 445× faster than Nixpacks (Nixpacks includes first-run
+  downloads).
+- Cold run counts differ (3 for LingoPack, 1 for Railpack/Nixpacks); warm has
+  3 runs each. These are measured results for this host and fixture, not a
+  guarantee for every project or language.
+- Only `node-cli` was compared head-to-head across tools in this release.
+  Other languages are measured natively below and are not claimed as
+  cross-tool wins.
 
 Charts:
 
@@ -69,8 +80,8 @@ Charts:
 
 ## LingoPack native fixture benchmark (3 runs each)
 
-90/90 runs succeeded across 15 fixtures; see the README table for medians and
-artifact sizes. Every cold run used a fresh source copy, cache, state dir and
+120/120 runs succeeded across 20 fixtures; see the README table for medians
+and artifact sizes. Every cold run used a fresh source copy, cache, state dir and
 signing key. Warm runs reused that scratch cache. RSS was ~103–105 MB on this
 run for every fixture (including tiny scripts); we report it as measured
 rather than guessing why.
