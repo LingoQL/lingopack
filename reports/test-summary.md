@@ -1,4 +1,4 @@
-# Test summary — LingoPack v0.1.8
+# Test summary — LingoPack v0.1.9
 
 Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 1.101.0, Docker Desktop 29.9.2. Raw JSON evidence is in this directory.
@@ -76,6 +76,13 @@ or published product surface).
   `3c50870c...`).
 - Go 1.27.5 installed via published SHA-256 (archive `fc3e42ad...`).
 - Go 1.22 request failed cleanly (not present in current go.dev index).
+
+## Optimized image verification
+
+- `python3 tests/docker_optimized.py target/release/lingopack`: **2/2 passed**.
+  node-http standard 1,615,194,727 B → optimized 346,030,612 B (-78.6%),
+  python-http 1,465,711,054 B → 210,828,638 B (-85.6%); both run and return
+  HTTP 200 on port 3000. Raw: `docker-optimization-evidence.json`.
 
 ## Cold/warm benchmark verification
 

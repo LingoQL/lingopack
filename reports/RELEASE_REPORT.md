@@ -1,4 +1,4 @@
-# LingoPack v0.1.8 release report
+# LingoPack v0.1.9 release report
 
 ## Focus: zero-flag images, verified Zig/Haskell support, and fair benchmarks
 
@@ -26,6 +26,14 @@
   and common build flags; internal adapter commands remain absent.
 - **Static S3 export** unchanged from 0.1.3 and still verified: uploadable
   `out/artifact/` and `/app` files inside static images.
+
+## v0.1.9 changes
+
+- Added `--optimized` (alias `--optimzed`) Docker image optimization: slim
+  runtime base per provider, production env defaults, non-root-owned app files,
+  metadata records `optimized` and `image_size_bytes`. Node 1.62 GB → 346 MB
+  (-78.6%); Python 1.47 GB → 211 MB (-85.6%); both optimized containers ran
+  and answered HTTP. Harness `tests/docker_optimized.py` 2/2 passed.
 
 ## v0.1.8 changes
 

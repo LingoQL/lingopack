@@ -1,5 +1,5 @@
 {
-  "binary": "$REPO/target/debug/lingopack",
+  "binary": "$REPO/target/release/lingopack",
   "total": 2,
   "passed": 2,
   "checks": [
