@@ -69,8 +69,10 @@ passed** on real CLI builds. Raw data:
 ## Hosted GitHub Actions CI — Linux
 
 Workflow run [`52272257831`](https://github.com/LingoQL/lingopack/actions/runs/52272257831)
-on final commit `f419e4b332ba020cef58bd1271beb1e564008808`, job
-`Test (ubuntu-latest)`: **success** (completed 2026-12-28 ~10:09 UTC).
+on commit `f419e4b332ba020cef58bd1271beb1e564008808` and rerun
+[`52272833993`](https://github.com/LingoQL/lingopack/actions/runs/52272833993)
+on final tag commit `8ae5780`, job `Test (ubuntu-latest)`: **success**
+(completed 2026-12-28).
 Steps: checkout, stable Rust toolchain, `cargo fmt --all -- --check`,
 `cargo clippy --workspace --all-targets --all-features -- -D warnings`,
 `cargo test --workspace --all-targets`, `cargo build --workspace --release`,

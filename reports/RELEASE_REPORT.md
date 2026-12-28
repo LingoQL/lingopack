@@ -38,7 +38,8 @@ after Git/GitHub actions are attempted; only observed results are claimed.
 
 - **Repository (public):** https://github.com/LingoQL/lingopack (verified
   `visibility: PUBLIC`, default branch `main`).
-- **Tag:** `v0.1.0`.
+- **Tag:** `v0.1.0` → `8ae5780` (final commit includes docs, CI, and test
+  harness changes; the compiled Rust code is from `d418fbb`).
 - **GitHub release:** https://github.com/LingoQL/lingopack/releases/tag/v0.1.0
   (published, non-draft, non-prerelease).
 - **Local release binary:** `target/release/lingopack` built with
@@ -66,8 +67,32 @@ after Git/GitHub actions are attempted; only observed results are claimed.
   was enabled by the GitHub organization upon repository creation and opened
   dependency-update PRs; they are not part of the v0.1.0 code except where
   workflow metadata was fixed for hosted-runner availability.
-- **Other release assets:** only the locally built and tested macOS arm64 binary
-  is uploaded. No Linux or Windows binary is claimed locally; Linux/macOS
-  artifacts are produced only if the tag-triggered release workflow actually
-  completes on GitHub-hosted runners.
+- **Linux release asset (GitHub Actions built):**
+  `lingopack-v0.1.0-x86_64-unknown-linux-gnu.tar.gz`, 4,275,079 bytes, SHA-256
+  `5ee89038dcdfa7f348706351784af55a23919ff044dec7cf405d2221ed65e433`.
+  Release workflow run [`52272838926`](https://github.com/LingoQL/lingopack/actions/runs/52272838926)
+  completed **success**: Ubuntu build passed tests, strict release build with
+  embedded evidence/metadata, packaged artifact, then the publish job merged
+  checksums and uploaded the Linux archive. `SHA256SUMS.txt` on the release now
+  contains both assets and its entries match the GitHub-reported asset digests.
+  The Linux archive was built and tested by CI on GitHub-hosted x86_64 Ubuntu;
+  it was not executed on this macOS host. No Windows binary is provided.
+- **Installer re-verification after merge:** after the Linux asset and merged
+  checksum file were published, `sh install.sh --version v0.1.0
+  --install-dir /tmp/lingopack-install-final2` downloaded the macOS asset,
+  printed `Verified SHA-256:
+  6c956858f517dbfb6cc6cdacd2d02bd4d75b9c6999d6ff3141cfacf69de760f6`, installed,
+  and the binary reported 0.1.0.
+- **Linux CI:** workflow run [`52272257831`](https://github.com/LingoQL/lingopack/actions/runs/52272257831)
+  on commit `f419e4b` passed completely (fmt, strict clippy, 90 tests, release
+  build, Bubblewrap adversarial harness). Workflow run
+  [`52272833993`](https://github.com/LingoQL/lingopack/actions/runs/52272833993)
+  on final tag commit `8ae5780` also completed **success** (Ubuntu job, all
+  steps green).
+- **Hosted runner limitation:** GitHub-hosted `macos-latest` jobs stayed queued
+  and never started for this repository during the session, so the macOS
+  workflow branches were removed from default CI/release matrices. macOS
+  evidence is the locally executed test/harness evidence in this repository
+  and the locally built macOS asset uploaded to the release. CI/release
+  workflows remain Ubuntu Linux until a macOS runner is available.
 
