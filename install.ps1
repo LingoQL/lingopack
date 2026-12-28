@@ -38,7 +38,7 @@ if ($Version -eq 'latest') {
     try {
         $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'lingopack-installer'; 'Accept' = 'application/vnd.github+json' } -UseBasicParsing
     } catch {
-        throw "Failed to resolve latest release for $Repo: $($_.Exception.Message)"
+        throw "Failed to resolve latest release for ${Repo}: $($_.Exception.Message)"
     }
     $Version = [string]$release.tag_name
     if ($Version -notmatch '^v[0-9][0-9A-Za-z._-]*$') {
