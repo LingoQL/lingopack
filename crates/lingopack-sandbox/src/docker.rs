@@ -266,8 +266,11 @@ impl ExecutionBackend for DockerBackend {
         container_env.push(("LANG".into(), "C.UTF-8".into()));
         container_env.push(("LC_ALL".into(), "C.UTF-8".into()));
         container_env.push(("TZ".into(), "UTC".into()));
-        for (key, _) in &container_env {
-            args.extend(["-e".into(), key.clone()]);
+        for (key, value) in &container_env {
+            // Pass the container-side value explicitly. A bare `-e KEY` makes
+            // Docker copy the CLI process value, which would leak host HOME and
+            // other host settings into the build container.
+            args.extend(["-e".into(), format!("{key}={value}")]);
         }
         args.push(image);
         args.extend(spec.command.clone());

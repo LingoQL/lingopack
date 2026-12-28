@@ -18,8 +18,8 @@ user only and do not use sudo or Administrator.
 ### macOS and Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.6/install.sh -o install.sh
-sh install.sh --version v0.1.6
+curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.7/install.sh -o install.sh
+sh install.sh --version v0.1.7
 ```
 
 The default install directory is `~/.local/bin`. Use `--install-dir` to
@@ -38,8 +38,8 @@ sudo apt-get install bubblewrap
 Open PowerShell and run:
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.6/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.6
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.7/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.7
 ```
 
 This installs `lingopack.exe` under `%LOCALAPPDATA%\Programs\LingoPack` and
@@ -62,28 +62,22 @@ Every release provides:
 
 | Platform | Archive |
 |----------|---------|
-| macOS arm64 | `lingopack-v0.1.6-aarch64-apple-darwin.tar.gz` |
-| Linux x86_64 | `lingopack-v0.1.6-x86_64-unknown-linux-gnu.tar.gz` |
-| Windows x64 | `lingopack-v0.1.6-x86_64-pc-windows-msvc.zip` |
+| macOS arm64 | `lingopack-v0.1.7-aarch64-apple-darwin.tar.gz` |
+| Linux x86_64 | `lingopack-v0.1.7-x86_64-unknown-linux-gnu.tar.gz` |
+| Windows x64 | `lingopack-v0.1.7-x86_64-pc-windows-msvc.zip` |
 
 Download the archive and `SHA256SUMS.txt` from the
 [releases page](https://github.com/LingoQL/lingopack/releases/latest), verify the
 checksum, then extract the binary into a directory on your PATH.
 
-Published SHA-256 checksums for v0.1.6:
-
-| Asset | SHA-256 |
-|-------|---------|
-| `lingopack-v0.1.6-aarch64-apple-darwin.tar.gz` | `af2b924a9e90dafd51babaf2e47117648c8b565dd3b38a3f2612fd1286486cd3` |
-| `lingopack-v0.1.6-x86_64-unknown-linux-gnu.tar.gz` | `c4172071692617c6bdb7eb6bf75f27ab47657f56b9db74a771fd8933e99af159` |
-| `lingopack-v0.1.6-x86_64-pc-windows-msvc.zip` | `c5cd59b7bc49e321d89e6ccda4591d3132a2e334ab0f194c5e5a56bf6706cc62` |
+Published SHA-256 checksums are listed in the release's `SHA256SUMS.txt` asset.
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 
 ```powershell
-Get-FileHash .\lingopack-v0.1.6-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Get-FileHash .\lingopack-v0.1.7-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 # Compare the hash with the matching line in SHA256SUMS.txt
 ```
 
@@ -95,12 +89,12 @@ Get-FileHash .\lingopack-v0.1.6-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 updates automatically. To upgrade, run the installer again with the new tag:
 
 ```bash
-sh install.sh --version v0.1.6
+sh install.sh --version v0.1.7
 lingopack version
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.6
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.7
 lingopack version
 ```
 
@@ -470,6 +464,34 @@ See [docs/security/threat-model.md](docs/security/threat-model.md) for LingoPack
 own limitations: Docker on Linux shares the host kernel, Docker Desktop uses a
 Linux VM, Firecracker is not operational, network allowlists and Sigstore
 keyless signing are not implemented.
+
+## Caching
+
+Caching is **enabled by default** for every `lingopack build`; there is no
+flag needed to turn it on. Opt out explicitly with `--no-cache` (skip reuse and
+population for that build) or `--cache disabled` (same policy switch):
+
+```bash
+lingopack build . --output ./out --stats       # caching on (default)
+lingopack build . --output ./out --no-cache    # bypass cache for this build
+```
+
+Only stages that declare cache paths can hit or store entries. Providers mark
+those stages in the plan (`lingopack plan .` shows `cache.enabled` and
+`cache.paths`); for example Node dependency installs cache `node_modules`,
+Python dependency installs cache `.lingopack/deps`, while trivial static or
+`true` build stages have nothing to cache and show `cache=disabled`.
+
+Verified with real Node dependency builds on Docker:
+
+| Run | Flags | Cache result |
+|-----|-------|--------------|
+| 1 | default | 2 misses, 13,564 bytes stored |
+| 2 | default | 2 hits, 5,842 bytes restored |
+| 3 | `--no-cache` | 0 hits, 0 misses, 0 bytes |
+
+`--cache-key <label>` optionally sets a standalone cache scope label; cache
+entries remain isolated per local user/project and signed.
 
 ## Cache isolation
 

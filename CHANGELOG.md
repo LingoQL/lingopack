@@ -4,6 +4,21 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [0.1.7] - 2026-12-28
+
+### Fixed
+
+- Docker backend now passes container environment values explicitly
+  (`-e KEY=VALUE`). Passing bare `-e KEY` inherited the CLI process's host
+  `HOME` (e.g. `/Users/...`), which broke `npm` inside Docker (ENOENT
+  `/Users`) and leaked the host home path into build containers.
+- Caching behavior verified end-to-end: enabled by default (first build stores
+  13,564 bytes / 2 misses; second build gets 2 hits / 5,842 bytes restored);
+  `--no-cache` bypasses reuse/population (0 hits/misses). README now documents
+  the default-on cache behavior, `--no-cache`/`--cache disabled`, and which
+  stages actually declare cacheable paths.
+- Version 0.1.7.
+
 ## [0.1.6] - 2026-12-28
 
 ### Fixed
