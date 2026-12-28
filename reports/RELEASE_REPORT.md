@@ -73,7 +73,7 @@
   model, not an operational runtime. This macOS arm64 host has no `/dev/kvm`
   and Docker Desktop exposes none, so Firecracker cannot be run or validated
   here. We did not claim a fake success.
-- **Instant deploy to LingoQL** is not implemented in this release.
+- **Optional instant-deploy convenience command** is not implemented in this release.
 - **Language coverage:** 19 of 81 catalog language records are
   integration-tested (20 fixtures including Zig and Haskell). The other 62
   records remain untested because their compilers/fixtures are not installed.
