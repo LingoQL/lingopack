@@ -1,0 +1,13 @@
+[application]
+name = "custom-build-fixture"
+version = "0.1.0"
+
+[build]
+command = "mkdir -p out && cp src/message.txt out/message.txt && printf '#!/bin/sh\ncat message.txt\n' > out/run && chmod +x out/run"
+
+[artifacts]
+directory = "out"
+
+[start]
+command = "out/run"
+kind = "cli"

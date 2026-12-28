@@ -1,0 +1,990 @@
+{
+  "generated_at": "2026-12-28T09:43:21.379600+00:00",
+  "binary": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/target/release/lingopack",
+  "platform": "macos-arm64",
+  "total": 15,
+  "passed": 15,
+  "failed": 0,
+  "results": [
+    {
+      "fixture": "c-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "243f1371-0b92-4131-9205-6635e9d957ed",
+      "artifact_digest": "sha256:e3ab2239ee62361564fb373700c1a7ed47beba46a0b43c7e0a7485d9e0809976",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/out/app",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from c fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "cpp-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "e7588252-0c55-4a7a-b97f-c36e6833f2e1",
+      "artifact_digest": "sha256:abb8b4e172e15508e456e9d7d27e021c032158028a16cd24c08919c9503f7fad",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/out/app",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from cpp fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "custom-build",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "7e50a89d-e601-4cb6-a17c-3eb46940790b",
+      "artifact_digest": "sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/run",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "read artifact/out/message.txt",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "go-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "8285de49-83e8-487d-a9a8-69179686bb53",
+      "artifact_digest": "sha256:0e52dd68f2df7b3daf46f221bdb1a3e5ec51f44d76b110d127a553fa7940d4bb",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/out/go-cli",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from go fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "java-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "9ab9f562-0eda-43ab-904c-6217a6ca3010",
+      "artifact_digest": "sha256:ac7541aad4b3222260e7e8ad0f2fd9ec3ff25e8968b1f7331a6d29ffae76b59a",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/out/app.jar",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from java fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "make-c",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "bf904623-72f1-439a-af0d-85628229b5d0",
+      "artifact_digest": "sha256:3477a298a8b39fe1622dd986787988d21307699c2abb56529aa6af0d0643d60f",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "disabled"
+        ]
+      ],
+      "primary_artifact": "app",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from make fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "multi-service",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "2764ee7c-a607-4424-8a4e-03657d779573",
+      "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "python-services-api-build",
+          "succeeded",
+          "disabled"
+        ],
+        [
+          "static-services-web-build",
+          "succeeded",
+          "disabled"
+        ]
+      ],
+      "primary_artifact": "services/api/main.py",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from multi-service api | web index present",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "node-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "5e63d615-1295-4670-97c2-f3fb5313dd02",
+      "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "disabled"
+        ]
+      ],
+      "primary_artifact": "index.js",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from node fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "perl-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "cc4f402d-f5c2-4970-9ad1-e62111619efc",
+      "artifact_digest": "sha256:3398d92f2929957609a1acd8c6cb972b6038c561c58fd85861c19e6510b350e3",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "disabled"
+        ]
+      ],
+      "primary_artifact": "app.pl",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from perl fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "python-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "dd4db9e9-9286-4a25-9444-ee7785203ffa",
+      "artifact_digest": "sha256:c4789e56a9435fed27489faff4133a296c9d3efb3d495740f4cf620440bdb5f6",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "disabled"
+        ]
+      ],
+      "primary_artifact": "main.py",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from python fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "ruby-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "c20877d1-0d5b-4097-bcdf-478b3389431c",
+      "artifact_digest": "sha256:df4fd51b679fa0c9a0fc8481f5d81c2596037cf65d9064cc0fe752c5aeeb24ea",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "disabled"
+        ]
+      ],
+      "primary_artifact": "app.rb",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from ruby fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "rust-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "79d5729e-5e7b-41af-b7ff-78eeb1505329",
+      "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/target/release/rust-cli",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from rust fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "shell-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "507b9be7-41c5-45e6-9cb1-d204077cacad",
+      "artifact_digest": "sha256:62ce83792c62ff0b7fe66622337003e36da02f517573d814145e36b0223746ed",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "disabled"
+        ]
+      ],
+      "primary_artifact": "main.sh",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from shell fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "static-site",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "b5ddffe9-2be7-4074-b5e0-630534a7fb8a",
+      "artifact_digest": "sha256:0d12ecef1334d7bbb520cbcae494a9fd8ee0a0602bd2d5e400bf2e64f6a0abfc",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "disabled"
+        ]
+      ],
+      "primary_artifact": "index.html",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "read artifact/index.html",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "swift-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "76e393be-2a34-44a1-85ed-1f90ae93ed55",
+      "artifact_digest": "sha256:c1687a7dfe89a794e3e715d81d7a291067039c759afeed5b0d5a171005160117",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/out/app",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from swift fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "auto",
+        "resources": {
+          "cpu_millis": 2000,
+          "disk_mib": 4096,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 2048,
+          "nofile": 1024,
+          "pids_limit": 256,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    }
+  ]
+}

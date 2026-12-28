@@ -1,0 +1,79 @@
+{"timestamp":"2026-12-28T09:43:22.808Z","level":"info","event":"source_snapshotted","build_id":"d903298e-09cf-40ed-b8f9-92eb4ac5f958","message":"verified source snapshot 140d8c36f7f286c5 (2 files)"}
+{"timestamp":"2026-12-28T09:43:22.896Z","level":"info","event":"backend_selected","build_id":"d903298e-09cf-40ed-b8f9-92eb4ac5f958","message":"execution backend: sandbox-exec (requested auto)"}
+{"timestamp":"2026-12-28T09:43:22.896Z","level":"debug","event":"cache_opened","build_id":"d903298e-09cf-40ed-b8f9-92eb4ac5f958","message":"tenant cache namespace ns-5dd423b92a11ece77995a4e8c31991e03044f51e09c35e050c6c7b552daca99c"}
+{"timestamp":"2026-12-28T09:43:26.645Z","level":"info","event":"stage_output","build_id":"d903298e-09cf-40ed-b8f9-92eb4ac5f958","stage_id":"python-services-api-build","message":"2026-12-28 09:43:24.245 xcodebuild[96382:53849248]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-28 09:43:24.558 xcodebuild[96382:53849245] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"}
+{"timestamp":"2026-12-28T09:43:26.645Z","level":"info","event":"stage_finished","build_id":"d903298e-09cf-40ed-b8f9-92eb4ac5f958","stage_id":"python-services-api-build","message":"stage 'python-services-api-build' succeeded in 3747 ms (cache: disabled)"}
+{"timestamp":"2026-12-28T09:43:26.645Z","level":"info","event":"stage_finished","build_id":"d903298e-09cf-40ed-b8f9-92eb4ac5f958","stage_id":"static-services-web-build","message":"stage 'static-services-web-build' succeeded in 51 ms (cache: disabled)"}
+{"timestamp":"2026-12-28T09:43:26.645Z","level":"info","event":"artifact_export","build_id":"d903298e-09cf-40ed-b8f9-92eb4ac5f958","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-28T09:43:26.671Z","level":"info","event":"build_succeeded","build_id":"d903298e-09cf-40ed-b8f9-92eb4ac5f958","message":"build d903298e-09cf-40ed-b8f9-92eb4ac5f958 completed in 3867 ms; artifact digest sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362"}
+{
+  "application": {
+    "framework": null,
+    "kind": "multi-service",
+    "name": "lingopack-output",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
+  "backend": "sandbox-exec",
+  "build_id": "d903298e-09cf-40ed-b8f9-92eb4ac5f958",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 0,
+    "hits": 0,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "duration_ms": 3867,
+  "export": {
+    "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
+    "artifact_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpUWEGeJ/lingopack-output/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpUWEGeJ/lingopack-output/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpUWEGeJ/lingopack-output",
+    "primary_artifact": {
+      "executable": false,
+      "path": "services/api/main.py",
+      "selected_by": "fallback",
+      "sha256": "sha256:f23c4302b617ae3cc3bd9acc7ad3cab826e973ded4a2a82229b7eddaaef61e64",
+      "size": 38,
+      "working_directory_relative": "services/api/main.py"
+    },
+    "resolved_runtime_command": [],
+    "signature_key_id": "445b951df14a5e0d"
+  },
+  "output_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpUWEGeJ/lingopack-output",
+  "plan_digest": "sha256:5390a94672a8ca44840273bd555d9c33e0603bb27f72724c5ace287cceab012e",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:cd2dfe58acbc4f2fda33e6d0245b64673ffb0a92e5ea2cfa802e1a19d2d05390",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "auto"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "disabled",
+      "cache_key": "sha256:9265b441693c00557e26802cec649fe5aedaebcd96dbf27cd63a261530b82479",
+      "duration_ms": 3747,
+      "exit_code": 0,
+      "id": "python-services-api-build",
+      "status": "succeeded"
+    },
+    {
+      "backend": "sandbox-exec",
+      "cache": "disabled",
+      "cache_key": "sha256:f148cf72f63200501dee3457e01184879c5372d8c1ebd7e8bf350606c334737c",
+      "duration_ms": 51,
+      "exit_code": 0,
+      "id": "static-services-web-build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

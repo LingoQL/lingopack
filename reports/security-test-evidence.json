@@ -1,0 +1,70 @@
+{
+  "generated_at": "2026-12-28T09:37:35.993519+00:00",
+  "binary": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/target/debug/lingopack",
+  "platform": "darwin",
+  "total": 12,
+  "passed": 12,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "hardened_host_file_read_denied",
+      "passed": true,
+      "evidence": "exit=1 code=stage_failed; artifact_exists=False; sentinel_not_in_output=True"
+    },
+    {
+      "name": "hardened_host_file_write_denied",
+      "passed": true,
+      "evidence": "exit=1 code=stage_failed; escaped_file_exists=False"
+    },
+    {
+      "name": "hardened_network_denied",
+      "passed": true,
+      "evidence": "exit=1 code=stage_failed"
+    },
+    {
+      "name": "networked_profile_allows_network",
+      "passed": true,
+      "evidence": "exit=0 success=True backend=sandbox-exec"
+    },
+    {
+      "name": "secret_redacted_and_excluded_from_artifact",
+      "passed": true,
+      "evidence": "exit=3 code=security_violation; secret_in_process_output=False; secret_in_exported_output=False"
+    },
+    {
+      "name": "external_source_symlink_rejected",
+      "passed": true,
+      "evidence": "exit=3 code=security_violation"
+    },
+    {
+      "name": "lingoql_path_traversal_rejected",
+      "passed": true,
+      "evidence": "exit=3 result_success=False code=security_violation; escape_file_exists=False"
+    },
+    {
+      "name": "stage_timeout_enforced",
+      "passed": true,
+      "evidence": "exit=1 code=stage_timeout; elapsed=1.02s"
+    },
+    {
+      "name": "artifact_tamper_detected",
+      "passed": true,
+      "evidence": "build_exit=0; clean_verify=True; tampered_verify_detected=True"
+    },
+    {
+      "name": "bare_metal_requires_operator_authorization",
+      "passed": true,
+      "evidence": "exit=3 code=policy_violation"
+    },
+    {
+      "name": "repository_cannot_weaken_policy",
+      "passed": true,
+      "evidence": "exit=0 effective_plan_network=deny"
+    },
+    {
+      "name": "security_report_records_non_root_hardened_isolation",
+      "passed": true,
+      "evidence": "exit=0 network=deny non_root=True no_new_privileges=True configured_backend=sandbox-exec host_enforcement=reported-by-executor-not-independently-audited"
+    }
+  ]
+}

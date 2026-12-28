@@ -1,0 +1,34 @@
+name: Security checks
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-and-adversarial:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install stable Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - name: Install bubblewrap and curl
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap curl
+      - name: Dependency audit
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
+      - name: Build release binary for adversarial checks
+        run: cargo build --workspace --release
+      - name: Adversarial harness
+        run: python3 tests/security/adversarial.py target/release/lingopack
+      - name: Doctor security probe (informational on hosted runner)
+        run: target/release/lingopack doctor --security --verbose || true

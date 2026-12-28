@@ -1,0 +1,157 @@
+{
+  "c": {
+    "fixtures": [
+      "c-cli",
+      "make-c"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "cpp": {
+    "fixtures": [
+      "cpp-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "css": {
+    "fixtures": [
+      "static-site"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "go": {
+    "fixtures": [
+      "go-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "html": {
+    "fixtures": [
+      "static-site"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "java": {
+    "fixtures": [
+      "java-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "javascript": {
+    "fixtures": [
+      "node-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "nodejs": {
+    "fixtures": [
+      "node-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "perl": {
+    "fixtures": [
+      "perl-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "python": {
+    "fixtures": [
+      "python-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "ruby": {
+    "fixtures": [
+      "ruby-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "rust": {
+    "fixtures": [
+      "rust-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "shell": {
+    "fixtures": [
+      "shell-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "swift": {
+    "fixtures": [
+      "swift-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  }
+}

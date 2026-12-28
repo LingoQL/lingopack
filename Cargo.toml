@@ -1,0 +1,82 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/lingopack-core",
+  "crates/lingopack-ir",
+  "crates/lingopack-policy",
+  "crates/lingopack-security",
+  "crates/lingopack-providers",
+  "crates/lingopack-detector",
+  "crates/lingopack-planner",
+  "crates/lingopack-toolchains",
+  "crates/lingopack-cache",
+  "crates/lingopack-artifacts",
+  "crates/lingopack-sandbox",
+  "crates/lingopack-logging",
+  "crates/lingopack-executor",
+  "crates/lingopack-lingoql",
+  "crates/lingopack-benchmark",
+  "crates/lingopack-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+repository = "https://github.com/LingoQL/lingopack"
+homepage = "https://github.com/LingoQL/lingopack"
+authors = ["LingoQL Contributors"]
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+thiserror = "2.0"
+anyhow = "1.0"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "v5", "serde"] }
+clap = { version = "4.5", features = ["derive", "env"] }
+clap_complete = "4.5"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "time", "sync", "signal", "fs", "io-util"] }
+walkdir = "2.5"
+globset = "0.4"
+tar = "0.4"
+flate2 = "1.0"
+ureq = { version = "2", features = ["json"] }
+fs2 = "0.4"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+regex = "1"
+libc = "0.2"
+async-trait = "0.1"
+zeroize = "1"
+tempfile = "3"
+
+lingopack-core = { path = "crates/lingopack-core" }
+lingopack-ir = { path = "crates/lingopack-ir" }
+lingopack-policy = { path = "crates/lingopack-policy" }
+lingopack-security = { path = "crates/lingopack-security" }
+lingopack-providers = { path = "crates/lingopack-providers" }
+lingopack-detector = { path = "crates/lingopack-detector" }
+lingopack-planner = { path = "crates/lingopack-planner" }
+lingopack-toolchains = { path = "crates/lingopack-toolchains" }
+lingopack-cache = { path = "crates/lingopack-cache" }
+lingopack-artifacts = { path = "crates/lingopack-artifacts" }
+lingopack-sandbox = { path = "crates/lingopack-sandbox" }
+lingopack-logging = { path = "crates/lingopack-logging" }
+lingopack-executor = { path = "crates/lingopack-executor" }
+lingopack-lingoql = { path = "crates/lingopack-lingoql" }
+lingopack-benchmark = { path = "crates/lingopack-benchmark" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+opt-level = 3
+
+[profile.dev]
+debug = 1

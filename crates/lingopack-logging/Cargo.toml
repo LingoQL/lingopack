@@ -1,0 +1,15 @@
+[package]
+name = "lingopack-logging"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Structured redacted logging and build metrics"
+
+[dependencies]
+lingopack-core = { workspace = true }
+lingopack-security = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }

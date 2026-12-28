@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: aarch64-apple-darwin
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install stable Rust toolchain (rustup preinstalled on hosted runners)
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+      - name: Formatting
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo fmt --all -- --check
+      - name: Strict clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Workspace tests
+        run: cargo test --workspace --all-targets
+      - name: Build release binary
+        run: |
+          export LINGOPACK_VERIFIED_EVIDENCE="$(cat tests/verified.json)"
+          cargo build --workspace --release
+      - name: Install Linux sandbox prerequisites for harnesses
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap curl
+      - name: End-to-end fixtures (macOS hosted runner has the fixture toolchains)
+        if: matrix.os == 'macos-14'
+        run: python3 tests/run_e2e.py target/release/lingopack
+      - name: Adversarial sandbox harness
+        run: python3 tests/security/adversarial.py target/release/lingopack
+      - name: Doctor (non-fatal diagnostics)
+        run: target/release/lingopack doctor --verbose || true
+      - name: Upload local toolchain store on failure
+        if: failure() && matrix.os == 'macos-14'
+        run: echo "See job logs for toolchain resolution details."

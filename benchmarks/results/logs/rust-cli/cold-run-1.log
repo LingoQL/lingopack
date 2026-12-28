@@ -1,0 +1,71 @@
+{"timestamp":"2026-12-28T09:44:02.929Z","level":"info","event":"source_snapshotted","build_id":"96b09323-4437-45c1-869d-e1a499378275","message":"verified source snapshot 3ad66187dd6ef4ac (2 files)"}
+{"timestamp":"2026-12-28T09:44:03.030Z","level":"info","event":"backend_selected","build_id":"96b09323-4437-45c1-869d-e1a499378275","message":"execution backend: sandbox-exec (requested auto)"}
+{"timestamp":"2026-12-28T09:44:03.031Z","level":"debug","event":"cache_opened","build_id":"96b09323-4437-45c1-869d-e1a499378275","message":"tenant cache namespace ns-818736c7ee5f593465e74dd4806be90b7ef3231ecc415982d3c82d3c5281faf0"}
+{"timestamp":"2026-12-28T09:44:08.171Z","level":"info","event":"stage_output","build_id":"96b09323-4437-45c1-869d-e1a499378275","stage_id":"build","message":"   Compiling rust-cli v0.1.0 (/private/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/lingopack-build-D8ay92/workspace)\nwarning: output of `xcrun` while finding MacOSX.sdk\n  |\n  = note: 2026-12-28 09:44:04.227 xcodebuild[97187:53852576]  DVTFilePathFSEvents: Failed to start fs event stream.\n          2026-12-28 09:44:04.370 xcodebuild[97187:53852575] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n          2026-12-28 09:44:05.217 xcodebuild[97198:53852600]  DVTFilePathFSEvents: Failed to start fs event stream.\n          2026-12-28 09:44:05.366 xcodebuild[97198:53852598] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n\nwarning: `rust-cli` (bin \"rust-cli\") generated 1 warning\n    Finished `release` profile [unoptimized] target(s) in 5.08s\n"}
+{"timestamp":"2026-12-28T09:44:08.232Z","level":"info","event":"stage_finished","build_id":"96b09323-4437-45c1-869d-e1a499378275","stage_id":"build","message":"stage 'build' succeeded in 5200 ms (cache: miss)"}
+{"timestamp":"2026-12-28T09:44:08.232Z","level":"info","event":"artifact_export","build_id":"96b09323-4437-45c1-869d-e1a499378275","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-28T09:44:08.251Z","level":"info","event":"build_succeeded","build_id":"96b09323-4437-45c1-869d-e1a499378275","message":"build 96b09323-4437-45c1-869d-e1a499378275 completed in 5323 ms; artifact digest sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "lingopack-output",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
+  "backend": "sandbox-exec",
+  "build_id": "96b09323-4437-45c1-869d-e1a499378275",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 689254,
+    "hits": 0,
+    "misses": 1,
+    "skipped_secret": 0
+  },
+  "duration_ms": 5323,
+  "export": {
+    "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
+    "artifact_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmp8onho4/lingopack-output/artifact",
+    "dependency_count": 1,
+    "metadata_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmp8onho4/lingopack-output/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmp8onho4/lingopack-output",
+    "primary_artifact": {
+      "executable": true,
+      "path": ".lingopack/target/release/rust-cli",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:b93d4ea5f0c32bef1e49d4e0342d57e5bd8d10ade70e915f65d2259b87f3a7a2",
+      "size": 342016,
+      "working_directory_relative": ".lingopack/target/release/rust-cli"
+    },
+    "resolved_runtime_command": [
+      "./.lingopack/target/release/rust-cli"
+    ],
+    "signature_key_id": "04eecc894cb699b3"
+  },
+  "output_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmp8onho4/lingopack-output",
+  "plan_digest": "sha256:74e3e41f4eede18a77c8b4320aa9c246e13ff25ebcd54e5de5b55aeb7bc2483e",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:cd2dfe58acbc4f2fda33e6d0245b64673ffb0a92e5ea2cfa802e1a19d2d05390",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "auto"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:34d80de91caf0cf690b25f74d3be9618542be2645b4572c46b2c8b74ec8393f7",
+      "duration_ms": 5200,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

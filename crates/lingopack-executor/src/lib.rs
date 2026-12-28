@@ -1,0 +1,1376 @@
+//! Build execution: verified source snapshot, DAG scheduler, cache, sandboxed
+//! stages, artifact export, and build records for reproducibility checks.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use chrono::{SecondsFormat, Utc};
+use lingopack_artifacts::{
+    export_artifacts, CacheSummary, ExportOptions, ExportResult, StageSummary,
+};
+use lingopack_cache::{
+    compute_stage_cache_key, CacheGetResult, CacheIdentity, CachePutResult, CacheStore,
+    StageFingerprint,
+};
+use lingopack_core::digest::Digest;
+use lingopack_core::model::{BackendKind, BuildRequest, NetworkPolicy, ResourceLimits};
+use lingopack_core::{LingoPackError, Result};
+use lingopack_ir::{execution_layers, BuildPlan, Stage};
+use lingopack_logging::BuildLogger;
+use lingopack_security::snapshot::{
+    snapshot_source_tree, SnapshotEntryKind, SourceManifest, SourceSnapshotOptions,
+};
+use lingopack_security::SecretRedactor;
+use lingopack_toolchains::{resolve_toolchains, ToolchainResolution, ToolchainStore};
+use serde::{Deserialize, Serialize};
+use tokio::sync::Notify;
+use walkdir::WalkDir;
+
+struct CancelInner {
+    flag: AtomicBool,
+    notify: Notify,
+}
+
+/// Cooperative cancellation token. Cancellation is checked before each stage,
+/// command, and while a stage backend is executing; dropping the backend future
+/// triggers its process-group cleanup guard.
+#[derive(Clone)]
+pub struct CancelToken {
+    inner: Arc<CancelInner>,
+}
+
+impl Default for CancelToken {
+    fn default() -> Self {
+        Self {
+            inner: Arc::new(CancelInner {
+                flag: AtomicBool::new(false),
+                notify: Notify::new(),
+            }),
+        }
+    }
+}
+
+impl CancelToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn cancel(&self) {
+        self.inner.flag.store(true, Ordering::SeqCst);
+        self.inner.notify.notify_waiters();
+    }
+    pub fn is_cancelled(&self) -> bool {
+        self.inner.flag.load(Ordering::SeqCst)
+    }
+    pub async fn cancelled(&self) {
+        if self.is_cancelled() {
+            return;
+        }
+        let notified = self.inner.notify.notified();
+        if self.is_cancelled() {
+            return;
+        }
+        notified.await;
+    }
+}
+
+impl std::fmt::Debug for CancelToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CancelToken")
+            .field("cancelled", &self.is_cancelled())
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ExecuteOptions {
+    pub build_id: String,
+    pub output_dir: PathBuf,
+    pub cache_root: Option<PathBuf>,
+    pub state_dir: Option<PathBuf>,
+    pub keep_workspace: bool,
+    pub cancel: CancelToken,
+}
+
+impl ExecuteOptions {
+    pub fn new(output_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            build_id: uuid::Uuid::new_v4().to_string(),
+            output_dir: output_dir.into(),
+            cache_root: None,
+            state_dir: None,
+            keep_workspace: false,
+            cancel: CancelToken::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StageResult {
+    pub id: String,
+    pub status: String,
+    pub duration_ms: u64,
+    pub cache: String,
+    pub exit_code: Option<i32>,
+    pub cache_key: Option<String>,
+    pub backend: Option<BackendKind>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BuildExecution {
+    pub build_id: String,
+    pub plan_digest: Digest,
+    pub artifact_digest: Digest,
+    pub output_dir: PathBuf,
+    pub export: ExportResult,
+    pub stage_results: Vec<StageResult>,
+    pub cache: CacheSummary,
+    pub backend: BackendKind,
+    pub duration_ms: u64,
+    pub workspace_path: Option<PathBuf>,
+    pub source_modified: Vec<String>,
+    pub events: Vec<lingopack_logging::LogEvent>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BuildRecord {
+    pub schema_version: u32,
+    pub build_id: String,
+    pub created_at: String,
+    pub request: BuildRequest,
+    pub output_dir: PathBuf,
+    pub plan_digest: Digest,
+    pub artifact_digest: Digest,
+    pub source_digest: Digest,
+    pub duration_ms: u64,
+    pub backend: BackendKind,
+    pub cache: CacheSummary,
+    pub stages: Vec<StageResult>,
+}
+
+pub fn state_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("LINGOPACK_STATE_DIR") {
+        return PathBuf::from(dir);
+    }
+    if let Some(xdg) = std::env::var_os("XDG_STATE_HOME") {
+        return PathBuf::from(xdg).join("lingopack");
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home).join(".local/state/lingopack");
+    }
+    std::env::temp_dir().join("lingopack-state")
+}
+
+pub fn save_build_record(record: &BuildRecord, directory: Option<&Path>) -> Result<PathBuf> {
+    let dir = directory
+        .map(PathBuf::from)
+        .unwrap_or_else(state_dir)
+        .join("builds");
+    fs::create_dir_all(&dir)?;
+    let path = dir.join(format!("{}.json", record.build_id));
+    let tmp = dir.join(format!(".{}.{}.tmp", record.build_id, std::process::id()));
+    fs::write(&tmp, serde_json::to_vec_pretty(record)?)?;
+    fs::rename(&tmp, &path)?;
+    Ok(path)
+}
+
+pub fn load_build_record(build_id: &str, directory: Option<&Path>) -> Result<BuildRecord> {
+    if build_id.is_empty()
+        || build_id
+            .chars()
+            .any(|c| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
+    {
+        return Err(LingoPackError::InvalidInput("invalid build id".into()));
+    }
+    let dir = directory
+        .map(PathBuf::from)
+        .unwrap_or_else(state_dir)
+        .join("builds");
+    let bytes = fs::read(dir.join(format!("{build_id}.json"))).map_err(|e| {
+        LingoPackError::InvalidInput(format!("build record '{build_id}' not found: {e}"))
+    })?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+struct StageContext {
+    workspace: PathBuf,
+    plan: Arc<BuildPlan>,
+    cache: Option<CacheStore>,
+    cache_reuse_allowed: bool,
+    toolchains: ToolchainResolution,
+    redactor: SecretRedactor,
+    logger: BuildLogger,
+    cancel: CancelToken,
+    allowed_read_paths: Vec<PathBuf>,
+    secret_vars: BTreeMap<String, String>,
+    cache_summary: Arc<Mutex<CacheSummary>>,
+    actual_backend: BackendKind,
+}
+
+fn is_secret_like_key(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    [
+        "SECRET",
+        "TOKEN",
+        "PASSWORD",
+        "PASSWD",
+        "PRIVATE",
+        "CREDENTIAL",
+        "API_KEY",
+        "ACCESS_KEY",
+        "SESSION_KEY",
+    ]
+    .iter()
+    .any(|needle| upper.contains(needle))
+}
+
+fn stage_nonsecret_environment(plan: &BuildPlan, stage: &Stage) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::new();
+    for (key, value) in &plan.environment {
+        if !is_secret_like_key(key) {
+            env.insert(key.clone(), value.clone());
+        }
+    }
+    for toolchain in &plan.toolchains {
+        for (key, value) in &toolchain.environment {
+            if !is_secret_like_key(key) {
+                env.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    for (key, value) in &stage.environment {
+        if !is_secret_like_key(key) {
+            env.insert(key.clone(), value.clone());
+        }
+    }
+    for command in &stage.commands {
+        for (key, value) in &command.env {
+            if !is_secret_like_key(key) {
+                env.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    env.entry("CI".into()).or_insert_with(|| "true".into());
+    env.entry("TZ".into()).or_insert_with(|| "UTC".into());
+    env.entry("LANG".into()).or_insert_with(|| "C.UTF-8".into());
+    env.entry("LC_ALL".into())
+        .or_insert_with(|| "C.UTF-8".into());
+    if plan.reproducibility.enabled {
+        env.entry("SOURCE_DATE_EPOCH".into())
+            .or_insert_with(|| "0".into());
+        env.entry("ZERO_AR_DATE".into())
+            .or_insert_with(|| "1".into());
+        env.entry("PYTHONHASHSEED".into())
+            .or_insert_with(|| "0".into());
+    }
+    env
+}
+
+fn make_stage_key(
+    plan: &BuildPlan,
+    plan_digest: &Digest,
+    stage: &Stage,
+    dependency_keys: &BTreeMap<String, Digest>,
+    toolchain_fingerprint: &str,
+) -> Result<Digest> {
+    let stage_bytes = serde_json::to_vec(stage)?;
+    let stage_digest = Digest::tagged("lingopack-stage-ir-v1", &[&stage_bytes]);
+    let deps: Vec<(String, Digest)> = stage
+        .depends_on
+        .iter()
+        .map(|dep| {
+            dependency_keys
+                .get(dep)
+                .map(|k| (dep.clone(), *k))
+                .ok_or_else(|| {
+                    LingoPackError::InvalidPlan(format!(
+                        "internal scheduler error: dependency '{dep}' has no cache key"
+                    ))
+                })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let inputs_bytes = stage.inputs.join("\0");
+    let relevant_inputs_digest = Digest::tagged(
+        "lingopack-stage-relevant-inputs-v1",
+        &[inputs_bytes.as_bytes(), plan.source.tree_digest.as_bytes()],
+    );
+    let mut provider_versions: Vec<(String, String)> = plan
+        .providers
+        .iter()
+        .map(|p| (p.id.clone(), p.version.clone()))
+        .collect();
+    provider_versions.sort();
+    provider_versions.dedup();
+    let fingerprint = StageFingerprint {
+        source_tree_digest: plan.source.tree_digest,
+        plan_digest: *plan_digest,
+        stage_id: stage.id.clone(),
+        stage_digest,
+        dependency_keys: deps,
+        platform: plan.target.platform.clone(),
+        architecture: plan.target.architecture.clone(),
+        policy_version: plan.security.policy_version,
+        toolchain_fingerprint: toolchain_fingerprint.to_string(),
+        relevant_inputs_digest,
+        non_secret_environment: stage_nonsecret_environment(plan, stage),
+        provider_versions,
+    };
+    Ok(compute_stage_cache_key(&fingerprint))
+}
+
+fn directory_size(path: &Path) -> u64 {
+    if path.is_file() {
+        return fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    }
+    WalkDir::new(path)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter_map(|e| e.metadata().ok())
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
+        .sum()
+}
+
+fn update_cache_summary(summary: &Arc<Mutex<CacheSummary>>, f: impl FnOnce(&mut CacheSummary)) {
+    if let Ok(mut guard) = summary.lock() {
+        f(&mut guard);
+    }
+}
+
+fn env_with_secrets_and_base(
+    ctx: &StageContext,
+    stage: &Stage,
+    command_env: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    let mut env = ctx.plan.environment.clone();
+    for toolchain in &ctx.plan.toolchains {
+        for (key, value) in &toolchain.environment {
+            env.insert(key.clone(), value.clone());
+        }
+    }
+    env.extend(stage.environment.clone());
+    env.extend(command_env.clone());
+    env.entry("CI".into()).or_insert_with(|| "true".into());
+    env.entry("TZ".into()).or_insert_with(|| "UTC".into());
+    env.entry("LANG".into()).or_insert_with(|| "C.UTF-8".into());
+    env.entry("LC_ALL".into())
+        .or_insert_with(|| "C.UTF-8".into());
+    // Rustup shims need the host's read-only toolchain directory explicitly
+    // because HOME inside the sandbox is the private workspace home.
+    if !env.contains_key("RUSTUP_HOME") {
+        if let Some(home) = std::env::var_os("HOME") {
+            let rustup = PathBuf::from(home).join(".rustup");
+            if rustup.is_dir() {
+                env.insert("RUSTUP_HOME".into(), rustup.to_string_lossy().to_string());
+            }
+        }
+    }
+    if ctx.plan.reproducibility.enabled {
+        env.entry("SOURCE_DATE_EPOCH".into())
+            .or_insert_with(|| "0".into());
+        env.entry("ZERO_AR_DATE".into())
+            .or_insert_with(|| "1".into());
+        env.entry("PYTHONHASHSEED".into())
+            .or_insert_with(|| "0".into());
+    }
+    // Path prefix from verified toolchains first, then the operator's host PATH.
+    let host_path = std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into());
+    let mut path_entries: Vec<PathBuf> = ctx.toolchains.path_prefix.clone();
+    path_entries.extend(std::env::split_paths(&host_path));
+    env.insert(
+        "PATH".into(),
+        std::env::join_paths(path_entries)
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or(host_path),
+    );
+    // Ephemeral secret delivery: values are only placed in the child process environment.
+    for (key, value) in &ctx.secret_vars {
+        env.insert(key.clone(), value.clone());
+    }
+    env
+}
+
+async fn execute_one_stage(
+    ctx: Arc<StageContext>,
+    stage: Stage,
+    key: Digest,
+    resources: ResourceLimits,
+) -> Result<StageResult> {
+    if ctx.cancel.is_cancelled() {
+        return Err(LingoPackError::Cancelled);
+    }
+    let started = Instant::now();
+    let cacheable = stage.cache.enabled && !stage.cache.paths.is_empty();
+    let mut cache_state = "disabled".to_string();
+    if cacheable && ctx.cache_reuse_allowed {
+        if let Some(store) = &ctx.cache {
+            match store.get(&key, &ctx.workspace)? {
+                CacheGetResult::Hit { paths: _, bytes } => {
+                    update_cache_summary(&ctx.cache_summary, |s| {
+                        s.hits += 1;
+                        s.bytes_restored += bytes;
+                    });
+                    ctx.logger.emit(
+                        "info",
+                        "cache_hit",
+                        Some(&stage.id),
+                        &format!(
+                            "cache hit restored {} cached path(s) ({} archive bytes)",
+                            stage.cache.paths.len(),
+                            bytes
+                        ),
+                        BTreeMap::new(),
+                    );
+                    return Ok(StageResult {
+                        id: stage.id.clone(),
+                        status: "succeeded".into(),
+                        duration_ms: started.elapsed().as_millis() as u64,
+                        cache: "hit".into(),
+                        exit_code: Some(0),
+                        cache_key: Some(key.to_string()),
+                        backend: Some(ctx.actual_backend),
+                    });
+                }
+                CacheGetResult::Miss => {
+                    update_cache_summary(&ctx.cache_summary, |s| s.misses += 1);
+                    cache_state = "miss".into();
+                }
+                CacheGetResult::Rejected { reason } => {
+                    update_cache_summary(&ctx.cache_summary, |s| s.misses += 1);
+                    cache_state = "miss".into();
+                    ctx.logger.warn(
+                        "cache_rejected",
+                        Some(&stage.id),
+                        &format!("cache entry rejected and will not be used: {reason}"),
+                    );
+                }
+            }
+        }
+    } else if cacheable {
+        cache_state = "bypass".into();
+    }
+    if !cacheable {
+        cache_state = "disabled".into();
+    }
+
+    let stage_deadline = Duration::from_secs(stage.timeout_secs);
+    for (index, command) in stage.commands.iter().enumerate() {
+        if ctx.cancel.is_cancelled() {
+            return Err(LingoPackError::Cancelled);
+        }
+        let elapsed = started.elapsed();
+        if elapsed >= stage_deadline {
+            return Err(LingoPackError::StageTimeout {
+                stage: stage.id.clone(),
+                seconds: stage.timeout_secs,
+            });
+        }
+        let remaining = stage_deadline
+            .saturating_sub(elapsed)
+            .max(Duration::from_secs(1));
+        let argv = command.effective_argv().ok_or_else(|| {
+            LingoPackError::InvalidPlan(format!(
+                "stage '{}' command {index} has no executable argv",
+                stage.id
+            ))
+        })?;
+        let env = env_with_secrets_and_base(&ctx, &stage, &command.env);
+        let spec = lingopack_sandbox::SandboxSpec {
+            workspace: ctx.workspace.clone(),
+            working_directory: stage.working_directory.clone(),
+            command: argv.clone(),
+            environment: env,
+            network: ctx.plan.security.network.clone(),
+            resources: resources.clone(),
+            timeout: remaining,
+            allowed_read_paths: ctx.allowed_read_paths.clone(),
+            image: None,
+        };
+        let output = {
+            let backend_future = lingopack_sandbox::execute_stage(
+                ctx.actual_backend,
+                ctx.plan.security.profile,
+                &spec,
+            );
+            tokio::pin!(backend_future);
+            tokio::select! {
+                biased;
+                _ = ctx.cancel.cancelled() => return Err(LingoPackError::Cancelled),
+                result = &mut backend_future => result?,
+            }
+        };
+        let redacted = ctx.logger.redact(&output.stdio);
+        if !redacted.trim().is_empty() {
+            ctx.logger.emit(
+                "info",
+                "stage_output",
+                Some(&stage.id),
+                &redacted,
+                BTreeMap::new(),
+            );
+        }
+        if output.timed_out {
+            return Err(LingoPackError::StageTimeout {
+                stage: stage.id.clone(),
+                seconds: stage.timeout_secs,
+            });
+        }
+        if output.exit_code != Some(0) {
+            let program = argv.first().cloned().unwrap_or_else(|| "command".into());
+            let message = format!(
+                "command {index} ('{program}') exited with {:?}",
+                output.exit_code
+            );
+            ctx.logger.error("stage_failed", Some(&stage.id), &message);
+            return Err(LingoPackError::StageFailed {
+                stage: stage.id.clone(),
+                message,
+            });
+        }
+    }
+
+    if cacheable && ctx.cache_reuse_allowed && cache_state != "hit" {
+        if let Some(store) = &ctx.cache {
+            let put = store.put(
+                &key,
+                &ctx.workspace,
+                &stage.cache.paths,
+                &ctx.redactor,
+                &ctx.toolchains.fingerprint,
+            );
+            match put {
+                Ok(CachePutResult::Stored) => {
+                    let stored_bytes: u64 = stage
+                        .cache
+                        .paths
+                        .iter()
+                        .map(|p| {
+                            let path = ctx.workspace.join(p.trim_start_matches("./"));
+                            directory_size(&path)
+                        })
+                        .sum();
+                    update_cache_summary(&ctx.cache_summary, |s| s.bytes_stored += stored_bytes);
+                }
+                Ok(CachePutResult::AlreadyPresent) => {}
+                Ok(CachePutResult::SkippedMissing) => {}
+                Ok(CachePutResult::SkippedSecret) => {
+                    update_cache_summary(&ctx.cache_summary, |s| s.skipped_secret += 1);
+                    ctx.logger.warn("cache_skipped", Some(&stage.id), "stage outputs were not cached because registered secret material was found in declared cache paths");
+                }
+                Err(e @ LingoPackError::Security(_)) => return Err(e),
+                Err(e) => ctx.logger.warn(
+                    "cache_store_warning",
+                    Some(&stage.id),
+                    &format!("stage outputs could not be cached: {e}"),
+                ),
+            }
+        }
+    }
+    Ok(StageResult {
+        id: stage.id.clone(),
+        status: "succeeded".into(),
+        duration_ms: started.elapsed().as_millis() as u64,
+        cache: cache_state,
+        exit_code: Some(0),
+        cache_key: Some(key.to_string()),
+        backend: Some(ctx.actual_backend),
+    })
+}
+
+fn path_overlap(a: &str, b: &str) -> bool {
+    let a = a.trim_start_matches("./").trim_end_matches('/');
+    let b = b.trim_start_matches("./").trim_end_matches('/');
+    a == b
+        || a == "."
+        || b == "."
+        || a.starts_with(&format!("{b}/"))
+        || b.starts_with(&format!("{a}/"))
+}
+
+fn layer_can_run_concurrently(stages: &[&Stage]) -> bool {
+    for i in 0..stages.len() {
+        for j in (i + 1)..stages.len() {
+            let a = stages[i];
+            let b = stages[j];
+            let wa = a
+                .working_directory
+                .trim_start_matches("./")
+                .trim_end_matches('/');
+            let wb = b
+                .working_directory
+                .trim_start_matches("./")
+                .trim_end_matches('/');
+            if wa == wb
+                || (wa != "." && wb.starts_with(&format!("{wa}/")))
+                || (wb != "." && wa.starts_with(&format!("{wb}/")))
+                || wa == "."
+                || wb == "."
+            {
+                return false;
+            }
+            for pa in a.outputs.iter().chain(a.cache.paths.iter()) {
+                for pb in b.outputs.iter().chain(b.cache.paths.iter()) {
+                    if path_overlap(pa, pb) {
+                        return false;
+                    }
+                }
+            }
+        }
+    }
+    true
+}
+
+fn compute_allowed_read_paths(
+    store: &ToolchainStore,
+    toolchains: &ToolchainResolution,
+) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut push = |path: PathBuf| {
+        if let Some(home) = &home {
+            if path == *home {
+                return;
+            }
+        }
+        if path == Path::new("/") || path == Path::new("/Users") || path == Path::new("/home") {
+            return;
+        }
+        if let Ok(canonical) = fs::canonicalize(&path) {
+            if canonical.is_dir() && !paths.contains(&canonical) {
+                paths.push(canonical);
+            }
+        }
+    };
+    push(store.root().to_path_buf());
+    for dir in &toolchains.path_prefix {
+        push(dir.clone());
+    }
+    for toolchain in &toolchains.toolchains {
+        for dir in &toolchain.directories {
+            push(dir.clone());
+        }
+        for executable in &toolchain.executables {
+            if let Some(parent) = executable.path.parent() {
+                push(parent.to_path_buf());
+            }
+        }
+    }
+    if let Some(home) = &home {
+        for relative in [
+            ".cargo/bin",
+            ".rustup",
+            ".local/bin",
+            ".bun/bin",
+            ".deno/bin",
+            ".local/share/lingopack/toolchains",
+        ] {
+            push(home.join(relative));
+        }
+    }
+    paths
+}
+
+fn modified_source_inputs(
+    initial: &SourceManifest,
+    workspace: &Path,
+    stages: &[Stage],
+) -> Vec<String> {
+    let mut ignored: Vec<String> = vec![".lingopack".into()];
+    for stage in stages {
+        for path in stage.outputs.iter().chain(stage.cache.paths.iter()) {
+            if path != "." {
+                ignored.push(
+                    path.trim_start_matches("./")
+                        .trim_end_matches('/')
+                        .to_string(),
+                );
+            }
+        }
+    }
+    let is_ignored = |path: &str| {
+        ignored
+            .iter()
+            .any(|prefix| path == prefix || path.starts_with(&format!("{prefix}/")))
+    };
+    let mut modified = Vec::new();
+    for entry in &initial.entries {
+        if !matches!(
+            entry.kind,
+            SnapshotEntryKind::File | SnapshotEntryKind::Symlink
+        ) {
+            continue;
+        }
+        if is_ignored(&entry.path) {
+            continue;
+        }
+        let path = workspace.join(&entry.path);
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(_) => {
+                modified.push(entry.path.clone());
+                continue;
+            }
+        };
+        if entry.kind == SnapshotEntryKind::Symlink {
+            match fs::read_link(&path)
+                .ok()
+                .and_then(|t| t.to_str().map(|s| s.replace('\\', "/")))
+            {
+                Some(target) if Some(target.as_str()) == entry.symlink_target.as_deref() => {}
+                _ => modified.push(entry.path.clone()),
+            }
+            continue;
+        }
+        if !metadata.is_file() {
+            modified.push(entry.path.clone());
+            continue;
+        }
+        let mut file = match fs::File::open(&path) {
+            Ok(file) => file,
+            Err(_) => {
+                modified.push(entry.path.clone());
+                continue;
+            }
+        };
+        let mut hasher = sha2::Sha256::new();
+        use sha2::Digest as _;
+        let mut buffer = [0u8; 65536];
+        let mut ok = true;
+        loop {
+            match std::io::Read::read(&mut file, &mut buffer) {
+                Ok(0) => break,
+                Ok(n) => hasher.update(&buffer[..n]),
+                Err(_) => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if !ok {
+            modified.push(entry.path.clone());
+            continue;
+        }
+        let out = hasher.finalize();
+        let mut bytes = [0u8; 32];
+        bytes.copy_from_slice(&out);
+        let digest = Digest::from_bytes(bytes);
+        if Some(digest) != entry.digest {
+            modified.push(entry.path.clone());
+        }
+    }
+    modified
+}
+
+async fn execute_inner(
+    plan: BuildPlan,
+    request: &BuildRequest,
+    options: &ExecuteOptions,
+    logger: BuildLogger,
+    redactor: SecretRedactor,
+) -> Result<BuildExecution> {
+    let started_at = Utc::now();
+    let start_instant = Instant::now();
+    plan.validate()?;
+    let source_dir = fs::canonicalize(&request.source_dir).map_err(|e| {
+        LingoPackError::InvalidInput(format!(
+            "cannot resolve source directory {}: {e}",
+            request.source_dir.display()
+        ))
+    })?;
+    let temp = tempfile::Builder::new()
+        .prefix("lingopack-build-")
+        .tempdir()
+        .map_err(|e| {
+            LingoPackError::Backend(format!("cannot create private build workspace: {e}"))
+        })?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o700));
+    }
+    let workspace = temp.path().join("workspace");
+    let initial_manifest =
+        snapshot_source_tree(&source_dir, &workspace, &SourceSnapshotOptions::default())?;
+    if initial_manifest.tree_digest != plan.source.tree_digest {
+        return Err(LingoPackError::Security(format!("source tree changed since planning (plan {}, snapshot {}); refusing to build a stale plan", plan.source.tree_digest, initial_manifest.tree_digest)));
+    }
+    logger.info(
+        "source_snapshotted",
+        None,
+        &format!(
+            "verified source snapshot {} ({} files)",
+            initial_manifest.tree_digest.short(),
+            initial_manifest.file_count
+        ),
+    );
+
+    let store = ToolchainStore::open()?;
+    let toolchain_offline = request.offline || plan.security.network != NetworkPolicy::Allow;
+    let toolchains =
+        resolve_toolchains(&store, &plan.toolchains, toolchain_offline).map_err(|e| {
+            logger.error("toolchain_resolution_failed", None, &format!("{e}"));
+            e
+        })?;
+    let actual_backend =
+        lingopack_sandbox::resolve_backend(plan.security.backend, plan.security.profile).map_err(
+            |e| {
+                logger.error("backend_unavailable", None, &format!("{e}"));
+                e
+            },
+        )?;
+    logger.info(
+        "backend_selected",
+        None,
+        &format!(
+            "execution backend: {actual_backend} (requested {})",
+            plan.security.backend
+        ),
+    );
+
+    let plan_digest = plan.plan_digest()?;
+    let cache_summary = Arc::new(Mutex::new(CacheSummary::default()));
+    let cache_store = if plan.cache.enabled && plan.cache.reuse_allowed {
+        let identity = if let Some(claims) = &request.cache_identity {
+            CacheIdentity::new(
+                &claims.organization_id,
+                &claims.project_id,
+                &claims.application_id,
+                &claims.service_id,
+                &claims.trust_domain,
+                &plan.target.platform,
+                &plan.target.architecture,
+                &toolchains.fingerprint,
+                plan.security.policy_version,
+            )?
+        } else {
+            let tenant = request
+                .tenant_id
+                .clone()
+                .or_else(|| std::env::var("LINGOPACK_TENANT_ID").ok())
+                .unwrap_or_else(|| {
+                    format!(
+                        "local-{}",
+                        std::env::var("USER")
+                            .or_else(|_| std::env::var("USERNAME"))
+                            .unwrap_or_else(|_| "user".into())
+                    )
+                });
+            let service_scope = plan.cache.scope.clone().unwrap_or_else(|| "default".into());
+            CacheIdentity::standalone(
+                &tenant,
+                &plan.application.name,
+                &service_scope,
+                &plan.cache.trust_domain,
+                &plan.target.platform,
+                &plan.target.architecture,
+                &toolchains.fingerprint,
+                plan.security.policy_version,
+            )?
+        };
+        let root = options
+            .cache_root
+            .clone()
+            .unwrap_or_else(lingopack_cache::cache_root);
+        let store = CacheStore::open(root, identity, plan.cache.max_size_mb).map_err(|e| {
+            logger.error("cache_open_failed", None, &format!("{e}"));
+            e
+        })?;
+        logger.debug(
+            "cache_opened",
+            None,
+            &format!("tenant cache namespace {}", store.namespace()),
+        );
+        Some(store)
+    } else {
+        None
+    };
+
+    let mut secret_vars: BTreeMap<String, String> = BTreeMap::new();
+    let mut secret_keys: Vec<String> = std::env::vars()
+        .map(|(k, _)| k)
+        .filter(|k| k.starts_with("LINGOPACK_SECRET_"))
+        .collect();
+    secret_keys.sort();
+    for key in secret_keys {
+        if let Ok(value) = std::env::var(&key) {
+            let short = key.trim_start_matches("LINGOPACK_SECRET_").to_string();
+            if !short.is_empty() {
+                secret_vars.insert(short, value);
+            }
+        }
+    }
+    let allowed_read_paths = compute_allowed_read_paths(&store, &toolchains);
+
+    let context = Arc::new(StageContext {
+        workspace: workspace.clone(),
+        plan: Arc::new(plan.clone()),
+        cache: cache_store,
+        cache_reuse_allowed: plan.cache.enabled && plan.cache.reuse_allowed,
+        toolchains: toolchains.clone(),
+        redactor: redactor.clone(),
+        logger: logger.clone(),
+        cancel: options.cancel.clone(),
+        allowed_read_paths,
+        secret_vars,
+        cache_summary: cache_summary.clone(),
+        actual_backend,
+    });
+    let layers = execution_layers(&plan.stages)?;
+    let stage_by_id: BTreeMap<&str, &Stage> =
+        plan.stages.iter().map(|s| (s.id.as_str(), s)).collect();
+    let mut completed_keys: BTreeMap<String, Digest> = BTreeMap::new();
+    let mut stage_order: BTreeMap<String, usize> = plan
+        .stages
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.id.clone(), i))
+        .collect();
+    let mut all_results: Vec<StageResult> = Vec::new();
+    let max_parallel_host = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(2)
+        .min(4);
+    let cpu_slots = ((plan.resources.cpu_millis / 1000).max(1)) as usize;
+    let memory_slots = ((plan.resources.memory_mib / 128).max(1)) as usize;
+
+    for layer in &layers {
+        if options.cancel.is_cancelled() {
+            return Err(LingoPackError::Cancelled);
+        }
+        let stages: Vec<&Stage> = layer
+            .iter()
+            .filter_map(|id| stage_by_id.get(id.as_str()).copied())
+            .collect();
+        let mut keys: BTreeMap<String, Digest> = BTreeMap::new();
+        for stage in &stages {
+            keys.insert(
+                stage.id.clone(),
+                make_stage_key(
+                    &plan,
+                    &plan_digest,
+                    stage,
+                    &completed_keys,
+                    &toolchains.fingerprint,
+                )?,
+            );
+        }
+        let concurrency = if stages.len() > 1 && layer_can_run_concurrently(&stages) {
+            stages
+                .len()
+                .min(max_parallel_host)
+                .min(cpu_slots)
+                .min(memory_slots)
+                .max(1)
+        } else {
+            1
+        };
+        let stage_resources = ResourceLimits {
+            cpu_millis: (plan.resources.cpu_millis / concurrency as u32).max(250),
+            memory_mib: (plan.resources.memory_mib / concurrency as u64).max(128),
+            ..plan.resources.clone()
+        };
+        let mut layer_results: Vec<StageResult> = Vec::new();
+        if concurrency <= 1 {
+            for stage in &stages {
+                let key = keys[&stage.id];
+                let result = execute_one_stage(
+                    context.clone(),
+                    (*stage).clone(),
+                    key,
+                    stage_resources.clone(),
+                )
+                .await?;
+                layer_results.push(result);
+            }
+        } else {
+            let mut join_set = tokio::task::JoinSet::new();
+            for stage in &stages {
+                let ctx = context.clone();
+                let stage = (*stage).clone();
+                let key = keys[&stage.id];
+                let resources = stage_resources.clone();
+                join_set.spawn(async move {
+                    let id = stage.id.clone();
+                    let result = execute_one_stage(ctx, stage, key, resources).await;
+                    (id, result)
+                });
+            }
+            let mut failure: Option<LingoPackError> = None;
+            while let Some(joined) = join_set.join_next().await {
+                match joined {
+                    Ok((_, Ok(result))) => layer_results.push(result),
+                    Ok((_, Err(error))) => {
+                        failure = Some(error);
+                        join_set.abort_all();
+                        break;
+                    }
+                    Err(join_error) => {
+                        failure = Some(LingoPackError::Other(format!(
+                            "stage task failed: {join_error}"
+                        )));
+                        join_set.abort_all();
+                        break;
+                    }
+                }
+            }
+            if let Some(error) = failure {
+                return Err(error);
+            }
+            layer_results
+                .sort_by_key(|result| stage_order.get(&result.id).copied().unwrap_or(usize::MAX));
+        }
+        for stage in &stages {
+            completed_keys.insert(stage.id.clone(), keys[&stage.id]);
+        }
+        for result in &layer_results {
+            logger.info(
+                "stage_finished",
+                Some(&result.id),
+                &format!(
+                    "stage '{}' {} in {} ms (cache: {})",
+                    result.id, result.status, result.duration_ms, result.cache
+                ),
+            );
+        }
+        all_results.extend(layer_results);
+    }
+    all_results.sort_by_key(|result| stage_order.get(&result.id).copied().unwrap_or(usize::MAX));
+    let _ = &mut stage_order;
+
+    let modified_source = modified_source_inputs(&initial_manifest, &workspace, &plan.stages);
+    if !modified_source.is_empty() {
+        if request.reproducible {
+            return Err(LingoPackError::Security(format!(
+                "reproducible build failed source-integrity check; modified source inputs: {}",
+                modified_source.join(", ")
+            )));
+        }
+        logger.warn(
+            "source_modified",
+            None,
+            &format!(
+                "build modified {} source input(s) outside declared outputs: {}",
+                modified_source.len(),
+                modified_source.join(", ")
+            ),
+        );
+    }
+    if options.cancel.is_cancelled() {
+        return Err(LingoPackError::Cancelled);
+    }
+
+    let finished_at = Utc::now();
+    let cache_summary_snapshot = cache_summary.lock().map(|s| s.clone()).unwrap_or_default();
+    let toolchain_evidence: Vec<lingopack_artifacts::ToolchainEvidence> = toolchains
+        .evidence
+        .iter()
+        .map(|e| lingopack_artifacts::ToolchainEvidence {
+            id: e.id.clone(),
+            version: e.version.clone(),
+            fingerprint: e.fingerprint.clone(),
+            executables: e.executables.clone(),
+        })
+        .collect();
+    let stage_summaries: Vec<StageSummary> = all_results
+        .iter()
+        .map(|r| StageSummary {
+            id: r.id.clone(),
+            status: r.status.clone(),
+            duration_ms: r.duration_ms,
+            cache: r.cache.clone(),
+            exit_code: r.exit_code,
+        })
+        .collect();
+    let export_options = ExportOptions {
+        build_id: options.build_id.clone(),
+        output_dir: options.output_dir.clone(),
+        started_at: started_at.to_rfc3339_opts(SecondsFormat::Millis, true),
+        finished_at: finished_at.to_rfc3339_opts(SecondsFormat::Millis, true),
+        duration_ms: start_instant.elapsed().as_millis() as u64,
+        backend: actual_backend,
+        cache: cache_summary_snapshot.clone(),
+        stages: stage_summaries,
+        toolchains: toolchain_evidence,
+        source_manifest: Some(initial_manifest.clone()),
+        signing_key_path: None,
+        secret_redactor: redactor.clone(),
+        source_modified: modified_source.clone(),
+    };
+    logger.info(
+        "artifact_export",
+        None,
+        "assembling artifacts, SBOMs, provenance, signatures, and deployment contract",
+    );
+    let export = export_artifacts(&plan, &workspace, &export_options)?;
+
+    let mut record_request = request.clone();
+    record_request.source_dir = source_dir.clone();
+    record_request.output_dir = Some(options.output_dir.clone());
+    let record = BuildRecord {
+        schema_version: 1,
+        build_id: options.build_id.clone(),
+        created_at: finished_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+        request: record_request,
+        output_dir: options.output_dir.clone(),
+        plan_digest,
+        artifact_digest: export.artifact_digest,
+        source_digest: plan.source.tree_digest,
+        duration_ms: start_instant.elapsed().as_millis() as u64,
+        backend: actual_backend,
+        cache: cache_summary_snapshot.clone(),
+        stages: all_results.clone(),
+    };
+    if let Err(error) = save_build_record(&record, options.state_dir.as_deref()) {
+        logger.warn(
+            "build_record_warning",
+            None,
+            &format!("could not save reproducibility build record: {error}"),
+        );
+    }
+
+    let workspace_path = if options.keep_workspace {
+        let kept = temp.keep();
+        logger.info(
+            "workspace_kept",
+            None,
+            &format!("workspace preserved at {}", kept.display()),
+        );
+        Some(kept)
+    } else {
+        None
+    };
+    let duration_ms = start_instant.elapsed().as_millis() as u64;
+    logger.info(
+        "build_succeeded",
+        None,
+        &format!(
+            "build {} completed in {} ms; artifact digest {}",
+            options.build_id, duration_ms, export.artifact_digest
+        ),
+    );
+    Ok(BuildExecution {
+        build_id: options.build_id.clone(),
+        plan_digest,
+        artifact_digest: export.artifact_digest,
+        output_dir: options.output_dir.clone(),
+        export,
+        stage_results: all_results,
+        cache: cache_summary_snapshot,
+        backend: actual_backend,
+        duration_ms,
+        workspace_path,
+        source_modified: modified_source,
+        events: logger.events(),
+    })
+}
+
+/// Execute a validated build plan. The source directory is snapshotted into a
+/// private workspace and verified against the plan's source digest before any
+/// stage runs. Independent stages with non-overlapping working directories may
+/// execute concurrently within the plan's CPU/memory envelope.
+pub async fn execute_build_logged(
+    plan: &BuildPlan,
+    request: &BuildRequest,
+    options: &ExecuteOptions,
+) -> (Result<BuildExecution>, Vec<lingopack_logging::LogEvent>) {
+    let mut canonical_plan = plan.clone();
+    if let Err(error) = canonical_plan.validate() {
+        return (Err(error), Vec::new());
+    }
+    if let Err(error) = canonical_plan.canonicalize() {
+        return (Err(error), Vec::new());
+    }
+    let mut redactor = SecretRedactor::new();
+    redactor.add_from_env_prefix("LINGOPACK_SECRET_");
+    let logger = BuildLogger::new(
+        options.build_id.clone(),
+        redactor.clone(),
+        request.json,
+        request.verbose,
+        false,
+    );
+    let result = execute_inner(canonical_plan, request, options, logger.clone(), redactor).await;
+    if let Err(error) = &result {
+        if !matches!(error, LingoPackError::Cancelled) {
+            logger.error("build_failed", None, &format!("{error}"));
+        } else {
+            logger.warn("build_cancelled", None, "build cancelled");
+        }
+    }
+    (result, logger.events())
+}
+
+pub async fn execute_build(
+    plan: &BuildPlan,
+    request: &BuildRequest,
+    options: &ExecuteOptions,
+) -> Result<BuildExecution> {
+    execute_build_logged(plan, request, options).await.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lingopack_core::model::StageKind;
+
+    #[test]
+    fn secret_like_environment_names_are_excluded_from_cache_fingerprints() {
+        assert!(is_secret_like_key("NPM_TOKEN"));
+        assert!(is_secret_like_key("database_password"));
+        assert!(is_secret_like_key("AWS_SECRET_ACCESS_KEY"));
+        assert!(!is_secret_like_key("NODE_ENV"));
+        assert!(!is_secret_like_key("PATH"));
+    }
+
+    #[test]
+    fn parallel_layers_require_disjoint_working_directories() {
+        let mk = |id: &str, wd: &str, out: &str| Stage {
+            id: id.into(),
+            description: String::new(),
+            kind: StageKind::Build,
+            depends_on: vec![],
+            working_directory: wd.into(),
+            commands: vec![],
+            environment: Default::default(),
+            inputs: vec![".".into()],
+            outputs: vec![out.into()],
+            cache: Default::default(),
+            network: Default::default(),
+            timeout_secs: 60,
+        };
+        let a = mk("a", "services/a", "services/a/dist");
+        let b = mk("b", "services/b", "services/b/dist");
+        assert!(layer_can_run_concurrently(&[&a, &b]));
+        let c = mk("c", "services/a", "services/a/other");
+        assert!(!layer_can_run_concurrently(&[&a, &c]));
+    }
+}
+#[cfg(test)]
+mod end_to_end_tests {
+    use super::*;
+    use lingopack_planner::plan_build;
+    use std::fs;
+
+    async fn run(project: &Path, label: &str) -> BuildExecution {
+        let request = BuildRequest::new(project);
+        let planned = plan_build(&request).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let output = scratch.path().join("lingopack-output");
+        let mut options = ExecuteOptions::new(&output);
+        options.build_id = format!("test-{label}");
+        options.cache_root = Some(scratch.path().join("cache"));
+        options.state_dir = Some(scratch.path().join("state"));
+        let execution = execute_build(&planned.plan, &request, &options)
+            .await
+            .unwrap_or_else(|e| panic!("{label} build failed: {e}"));
+        assert!(execution.output_dir.join("metadata/build.json").is_file());
+        assert!(execution
+            .output_dir
+            .join("metadata/deployment-contract.json")
+            .is_file());
+        assert!(lingopack_artifacts::verify_artifacts(&execution.output_dir, None).is_ok());
+        // Keep the output directory alive for the assertions below.
+        std::mem::forget(scratch);
+        execution
+    }
+
+    #[tokio::test]
+    async fn builds_static_site_end_to_end() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(
+            project.path().join("index.html"),
+            "<h1>Hello LingoPack</h1>",
+        )
+        .unwrap();
+        let execution = run(project.path(), "static").await;
+        assert_eq!(
+            fs::read_to_string(execution.output_dir.join("artifact/index.html")).unwrap(),
+            "<h1>Hello LingoPack</h1>"
+        );
+        let contract: serde_json::Value = serde_json::from_slice(
+            &fs::read(
+                execution
+                    .output_dir
+                    .join("metadata/deployment-contract.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(contract["runtime"]["kind"], "static-site");
+        let _ = fs::remove_dir_all(execution.output_dir.parent().unwrap());
+    }
+
+    #[tokio::test]
+    async fn builds_python_cli_end_to_end_and_reuses_cache() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(
+            project.path().join("main.py"),
+            "print('hello from python')\n",
+        )
+        .unwrap();
+        let request = BuildRequest::new(project.path());
+        let planned = plan_build(&request).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let output = scratch.path().join("out");
+        let mut options = ExecuteOptions::new(&output);
+        options.build_id = "test-python".into();
+        options.cache_root = Some(scratch.path().join("cache"));
+        options.state_dir = Some(scratch.path().join("state"));
+        let execution = execute_build(&planned.plan, &request, &options)
+            .await
+            .unwrap_or_else(|e| panic!("python build failed: {e}"));
+        assert!(execution.output_dir.join("artifact/main.py").is_file());
+        let contract: serde_json::Value = serde_json::from_slice(
+            &fs::read(
+                execution
+                    .output_dir
+                    .join("metadata/deployment-contract.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            contract["runtime"]["command"],
+            serde_json::json!(["python3", "main.py"])
+        );
+    }
+
+    #[tokio::test]
+    async fn builds_zero_dependency_rust_binary_end_to_end() {
+        let project = tempfile::tempdir().unwrap();
+        fs::create_dir_all(project.path().join("src")).unwrap();
+        fs::write(
+            project.path().join("Cargo.toml"),
+            "[package]\nname = \"rusty\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
+        fs::write(
+            project.path().join("src/main.rs"),
+            "fn main() { println!(\"rust-ok\"); }\n",
+        )
+        .unwrap();
+        let execution = run(project.path(), "rust").await;
+        assert!(execution
+            .output_dir
+            .join("artifact/.lingopack/target/release/rusty")
+            .is_file());
+        let contract: serde_json::Value = serde_json::from_slice(
+            &fs::read(
+                execution
+                    .output_dir
+                    .join("metadata/deployment-contract.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            contract["runtime"]["command"],
+            serde_json::json!(["./.lingopack/target/release/rusty"])
+        );
+        let _ = fs::remove_dir_all(execution.output_dir.parent().unwrap());
+    }
+}

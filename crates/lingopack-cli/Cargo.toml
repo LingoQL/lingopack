@@ -1,0 +1,49 @@
+[package]
+name = "lingopack-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The lingopack command-line interface"
+
+[[bin]]
+name = "lingopack"
+path = "src/main.rs"
+
+[dependencies]
+lingopack-core = { workspace = true }
+lingopack-ir = { workspace = true }
+lingopack-policy = { workspace = true }
+lingopack-security = { workspace = true }
+lingopack-providers = { workspace = true }
+lingopack-detector = { workspace = true }
+lingopack-planner = { workspace = true }
+lingopack-toolchains = { workspace = true }
+lingopack-cache = { workspace = true }
+lingopack-artifacts = { workspace = true }
+lingopack-sandbox = { workspace = true }
+lingopack-logging = { workspace = true }
+lingopack-executor = { workspace = true }
+lingopack-lingoql = { workspace = true }
+lingopack-benchmark = { workspace = true }
+clap = { workspace = true }
+clap_complete = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+walkdir = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+globset = { workspace = true }
+tar = { workspace = true }
+flate2 = { workspace = true }
+ureq = { workspace = true }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

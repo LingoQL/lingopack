@@ -1,0 +1,80 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            target: aarch64-apple-darwin
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install stable Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - name: Test
+        run: cargo test --workspace --all-targets
+      - name: Build release with metadata
+        env:
+          LINGOPACK_BUILD_VERSION: ${{ github.ref_name }}
+          LINGOPACK_GIT_COMMIT: ${{ github.sha }}
+        run: |
+          RUSTC_VERSION="$(rustc --version)"
+          export LINGOPACK_RUSTC_VERSION="$RUSTC_VERSION"
+          export LINGOPACK_VERIFIED_EVIDENCE="$(cat tests/verified.json)"
+          cargo build --workspace --release --locked
+      - name: Package binary and checksums
+        run: |
+          VERSION="${GITHUB_REF_NAME:-v0.1.0}"
+          ASSET="lingopack-${VERSION}-${{ matrix.target }}.tar.gz"
+          mkdir -p dist/${{ matrix.target }}
+          cp target/release/lingopack dist/${{ matrix.target }}/lingopack
+          cp README.md LICENSE NOTICE CHANGELOG.md dist/${{ matrix.target }}/
+          tar -czf "dist/$ASSET" -C dist/${{ matrix.target }} lingopack README.md LICENSE NOTICE CHANGELOG.md
+          (cd dist && shasum -a 256 "$ASSET" | awk '{print $1 "  " $2}' >> SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built archives
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="${GITHUB_REF_NAME:-v0.1.0}"
+          ls -l dist
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" dist/*.tar.gz dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$VERSION" dist/*.tar.gz dist/SHA256SUMS.txt --title "LingoPack $VERSION" --notes-file CHANGELOG.md
+          fi

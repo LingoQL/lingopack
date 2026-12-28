@@ -1,0 +1,2129 @@
+//! LingoPack command-line interface.
+
+mod reports;
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use clap::{Args, CommandFactory, Parser, Subcommand};
+use clap_complete::Shell;
+use lingopack_benchmark::{execute_case, load_report, report_from_samples, save_report, RunSpec};
+use lingopack_core::model::{BuildRequest, SecurityProfile};
+use lingopack_core::{LingoPackError, Result, VERSION};
+use lingopack_executor::{
+    execute_build, execute_build_logged, load_build_record, CancelToken, ExecuteOptions,
+};
+use lingopack_logging::LogEvent;
+use lingopack_planner::{plan_build, PlannedBuild};
+use lingopack_toolchains::ToolchainStore;
+use serde_json::{json, Value};
+
+use reports::{run_doctor, run_info, DoctorArgs, InfoArgs};
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "lingopack",
+    version = VERSION,
+    about = "LingoPack — build any application, from any language, once.",
+    long_about = "LingoPack is a language-agnostic build engine with automatic detection, universal custom builds, verified toolchains, isolated execution, content-addressed caching, and verifiable supply-chain artifacts."
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Commands>,
+}
+
+#[derive(Subcommand, Debug)]
+enum Commands {
+    /// Build an application
+    Build(BuildArgs),
+    /// Plan a build and print the canonical JSON plan
+    Plan(PlanArgs),
+    /// Inspect source files, language signals, and detections
+    Inspect(InspectArgs),
+    /// Show the automatic detections for a project
+    Detect(InspectArgs),
+    /// Validate that a project can be planned
+    Validate(PlanFlags),
+    /// Security checks and advisories
+    Security(SecurityArgs),
+    /// Manage verified toolchains
+    Toolchain(ToolchainArgs),
+    /// Inspect and maintain the local cache
+    Cache(CacheArgs),
+    /// List built-in providers and language compatibility records
+    Providers(ProvidersArgs),
+    /// Run or compare local benchmarks
+    Benchmark(BenchmarkArgs),
+    /// LingoQL compatibility adapter commands
+    Lingoql(LingoqlArgs),
+    /// Verify artifact checksums, signature, provenance, and consistency
+    Verify(VerifyArgs),
+    /// Rebuild a recorded build with a fresh cache and compare artifact payloads
+    VerifyReproducibility(ReproducibilityArgs),
+    /// System, security, language, provider, backend, cache, toolchain, and feature information
+    Info(InfoArgs),
+    /// Diagnose the local environment and optionally probe the sandbox
+    Doctor(DoctorArgs),
+    /// Show detailed version information
+    Version(VersionArgs),
+    /// Upgrade information and release checks (never auto-updates)
+    Upgrade(UpgradeArgs),
+    /// Generate shell completion scripts
+    Completions(CompletionsArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct PlanFlags {
+    /// Project directory
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Execution backend: auto, sandbox-exec, bubblewrap, oci, microvm, bare-metal
+    #[arg(long)]
+    backend: Option<String>,
+    /// Security profile: hardened, networked, trusted-bare-metal
+    #[arg(long)]
+    security_profile: Option<String>,
+    /// Explicit network override: deny or allow
+    #[arg(long)]
+    network: Option<String>,
+    /// Target platform (current release supports the host platform only)
+    #[arg(long)]
+    platform: Option<String>,
+    /// Target architecture (current release supports the host architecture only)
+    #[arg(long)]
+    architecture: Option<String>,
+    /// Build timeout in seconds
+    #[arg(long)]
+    timeout: Option<u64>,
+    /// Application name
+    #[arg(long)]
+    name: Option<String>,
+    /// Cache setting: enabled or disabled
+    #[arg(long, default_value = "enabled")]
+    cache: String,
+    /// Disable cache reuse for this build (isolation boundaries are unchanged)
+    #[arg(long)]
+    no_cache: bool,
+    /// Standalone cache key/scope label (ignored for trusted structured identities)
+    #[arg(long)]
+    cache_key: Option<String>,
+    /// Request reproducible artifact output
+    #[arg(long)]
+    reproducible: bool,
+    /// Disable network for toolchains and stages
+    #[arg(long)]
+    offline: bool,
+    /// Platform policy file
+    #[arg(long)]
+    platform_policy: Option<PathBuf>,
+    /// Organization policy file
+    #[arg(long = "org-policy")]
+    org_policy: Option<PathBuf>,
+    /// Project policy file
+    #[arg(long)]
+    project_policy: Option<PathBuf>,
+    /// Machine-readable JSON output
+    #[arg(long)]
+    #[arg(global = true)]
+    json: bool,
+    /// Verbose diagnostics
+    #[arg(long)]
+    verbose: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct InspectArgs {
+    /// Project directory
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Machine-readable JSON output
+    #[arg(long)]
+    json: bool,
+    /// Include file lists and details
+    #[arg(long)]
+    verbose: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct PlanArgs {
+    #[command(flatten)]
+    flags: PlanFlags,
+    /// Write the canonical plan to this file instead of stdout
+    #[arg(long)]
+    output: Option<PathBuf>,
+}
+
+#[derive(Args, Debug, Clone)]
+struct BuildArgs {
+    #[command(flatten)]
+    plan: PlanFlags,
+    /// Output directory for the sealed build artifact and metadata
+    #[arg(long, default_value = "lingopack-output")]
+    output: PathBuf,
+    /// Keep the temporary build workspace for inspection
+    #[arg(long)]
+    keep_workspace: bool,
+    /// Progress mode: auto, plain, or none
+    #[arg(long, default_value = "auto")]
+    progress: String,
+    /// Show per-stage timing and cache statistics
+    #[arg(long)]
+    stats: bool,
+    /// Additional artifact format (directory, static-directory, tar-gz, oci)
+    #[arg(long = "format")]
+    artifact_format: Vec<String>,
+    /// Skip artifact signing (not allowed by hardened policy)
+    #[arg(long)]
+    no_sign: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct SecurityArgs {
+    #[command(subcommand)]
+    command: SecurityCommands,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
+enum SecurityCommands {
+    /// Plan, evaluate policy, and preflight the selected backend
+    Check(SecurityCheckArgs),
+    /// Query published GitHub security advisories
+    Advisories(AdvisoriesArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct SecurityCheckArgs {
+    #[command(flatten)]
+    flags: PlanFlags,
+}
+
+#[derive(Args, Debug, Clone)]
+struct AdvisoriesArgs {
+    #[arg(long)]
+    json: bool,
+    /// GitHub repository in owner/name form
+    #[arg(long, default_value = "LingoQL/lingopack")]
+    repository: String,
+}
+
+#[derive(Args, Debug, Clone)]
+struct ToolchainArgs {
+    #[command(subcommand)]
+    command: ToolchainCommands,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+enum ToolchainCommands {
+    /// List built-in acquisition sources and installed verified toolchains
+    List(JsonFlag),
+    /// Install a verified built-in toolchain (node@22, go@1.22, ...)
+    Install(InstallArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct JsonFlag {
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct InstallArgs {
+    /// Toolchain specification, e.g. node@22 or go@1.22
+    spec: String,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct CacheArgs {
+    #[command(subcommand)]
+    command: CacheCommands,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+enum CacheCommands {
+    /// Show local cache namespace and size summary
+    Status(JsonFlag),
+    /// Remove unreferenced, unpinned cache entries from all namespaces
+    Clean(JsonFlag),
+    /// Verify signatures, namespace binding, manifests, and archives
+    Verify(JsonFlag),
+    /// Remove corrupt cache entries
+    Repair(JsonFlag),
+}
+
+#[derive(Args, Debug, Clone)]
+struct ProvidersArgs {
+    #[command(subcommand)]
+    command: ProvidersCommands,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+enum ProvidersCommands {
+    /// List all built-in providers
+    List(JsonFlag),
+    /// Show a provider or language compatibility record
+    Info(ProviderInfoArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct ProviderInfoArgs {
+    /// Provider id, language id, or language name
+    query: String,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct BenchmarkArgs {
+    #[command(subcommand)]
+    command: BenchmarkCommands,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+enum BenchmarkCommands {
+    /// Run the local LingoPack benchmark harness against fixture directories
+    Run(BenchmarkRunArgs),
+    /// Compare median wall times between two benchmark reports
+    Compare(BenchmarkCompareArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct BenchmarkRunArgs {
+    #[arg(long, default_value = "benchmarks/fixtures")]
+    fixtures: PathBuf,
+    #[arg(long, default_value = "benchmarks/results/lingopack-local.json")]
+    output: PathBuf,
+    #[arg(long, default_value_t = 3)]
+    runs: u32,
+    /// Comma-separated modes: cold,warm
+    #[arg(long, default_value = "cold,warm")]
+    modes: String,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct BenchmarkCompareArgs {
+    baseline: PathBuf,
+    candidate: PathBuf,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct LingoqlArgs {
+    #[command(subcommand)]
+    command: LingoqlCommands,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+enum LingoqlCommands {
+    /// Decode and inspect a RainbowBuildRequest (bare or message envelope)
+    InspectRequest(LingoqlInspectArgs),
+    /// Materialize, plan, and build a delegated LingoQL request
+    BuildRequest(LingoqlBuildArgs),
+    /// Show protocol feature negotiation
+    Features(LingoqlFeaturesArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct LingoqlInspectArgs {
+    /// Request JSON file, or '-' for stdin
+    input: String,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct LingoqlBuildArgs {
+    /// Request JSON file, or '-' for stdin
+    input: String,
+    /// Output artifact directory
+    #[arg(long, default_value = "lingopack-output")]
+    output: PathBuf,
+    /// Trusted auth context JSON file (authenticated tenant/project/application/service/trust domain)
+    #[arg(long)]
+    auth_context: Option<PathBuf>,
+    /// Agent name recorded in the result
+    #[arg(long, default_value = "lingopack")]
+    agent: String,
+    /// Write the RainbowBuildResult JSON to this file
+    #[arg(long)]
+    result: Option<PathBuf>,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct LingoqlFeaturesArgs {
+    /// Requested feature names (optional; unsupported ones are not granted)
+    #[arg(long = "feature")]
+    features: Vec<String>,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct VerifyArgs {
+    /// Output directory produced by a LingoPack build
+    output: PathBuf,
+    /// Pin verification to this Ed25519 public key (hex)
+    #[arg(long)]
+    trusted_public_key: Option<String>,
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct ReproducibilityArgs {
+    /// Build id recorded in the local build state directory
+    build_id: String,
+    #[arg(long)]
+    json: bool,
+    #[arg(long)]
+    verbose: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct VersionArgs {
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct UpgradeArgs {
+    #[command(subcommand)]
+    command: UpgradeCommands,
+}
+
+#[derive(Subcommand, Debug, Clone)]
+enum UpgradeCommands {
+    /// Show release channels, schema versions, and rollback guidance
+    Info(JsonFlag),
+    /// Check the latest published GitHub release (read-only; does not install)
+    Check(JsonFlag),
+}
+
+#[derive(Args, Debug, Clone)]
+struct CompletionsArgs {
+    shell: Shell,
+}
+
+fn request_from_flags(flags: &PlanFlags) -> Result<BuildRequest> {
+    let mut request = BuildRequest::new(&flags.path);
+    if let Some(backend) = &flags.backend {
+        request.backend = backend.parse()?;
+    }
+    if let Some(profile) = &flags.security_profile {
+        request.security_profile = Some(profile.parse::<SecurityProfile>()?);
+    }
+    if let Some(network) = &flags.network {
+        request.network_override = Some(network.parse()?);
+    }
+    request.platform = flags.platform.clone();
+    request.architecture = flags.architecture.clone();
+    request.timeout_secs = flags.timeout;
+    request.name = flags.name.clone();
+    request.cache_enabled = match flags.cache.trim().to_ascii_lowercase().as_str() {
+        "enabled" | "true" | "on" => true,
+        "disabled" | "false" | "off" => false,
+        other => {
+            return Err(LingoPackError::InvalidInput(format!(
+                "invalid --cache value '{other}' (expected enabled or disabled)"
+            )))
+        }
+    };
+    if flags.no_cache {
+        request.disable_cache_reuse = true;
+    }
+    request.cache_scope = flags.cache_key.clone();
+    request.reproducible = flags.reproducible;
+    request.offline = flags.offline;
+    request.json = flags.json;
+    request.verbose = flags.verbose;
+    request.platform_policy_path = flags.platform_policy.clone();
+    request.organization_policy_path = flags.org_policy.clone();
+    request.project_policy_path = flags.project_policy.clone();
+    request.tenant_id = std::env::var("LINGOPACK_TENANT_ID")
+        .ok()
+        .filter(|v| !v.is_empty());
+    request.operator_bare_metal_authorized = std::env::var("LINGOPACK_BARE_METAL_AUTHORIZED")
+        .ok()
+        .as_deref()
+        == Some("1");
+    Ok(request)
+}
+
+fn compact(value: &impl serde::Serialize) -> String {
+    serde_json::to_value(value)
+        .map(|v| match v {
+            Value::String(s) => s,
+            other => other.to_string(),
+        })
+        .unwrap_or_else(|_| "unknown".into())
+}
+
+fn plan_overview(planned: &PlannedBuild) -> String {
+    let plan = &planned.plan;
+    let mut out = String::new();
+    out.push_str(&format!("LingoPack {VERSION}\n"));
+    out.push_str(&format!(
+        "Application: {} ({})\n",
+        plan.application.name,
+        compact(&plan.application.kind)
+    ));
+    if let Some(framework) = &plan.application.framework {
+        out.push_str(&format!("Framework: {framework}\n"));
+    }
+    let providers: Vec<&str> = plan.providers.iter().map(|p| p.id.as_str()).collect();
+    out.push_str(&format!(
+        "Providers: {}\n",
+        if providers.is_empty() {
+            "custom build".into()
+        } else {
+            providers.join(", ")
+        }
+    ));
+    out.push_str(&format!(
+        "Plan digest: {}\n",
+        plan.plan_digest()
+            .map(|d| d.to_string())
+            .unwrap_or_else(|_| "unavailable".into())
+    ));
+    out.push_str(&format!(
+        "Security: profile {}, network {}, backend {}\n",
+        planned.policy.profile.as_str(),
+        compact(&planned.policy.network),
+        planned.policy.backend.as_str()
+    ));
+    out.push_str(&format!(
+        "Cache: {} | reuse {}\n",
+        if planned.policy.cache_reuse_allowed {
+            "enabled (tenant-isolated)"
+        } else {
+            "disabled (fresh build)"
+        },
+        if planned.policy.cache_reuse_allowed {
+            "allowed"
+        } else {
+            "disabled"
+        }
+    ));
+    out.push_str(&format!("Stages ({}):\n", plan.stages.len()));
+    for stage in &plan.stages {
+        let command = stage
+            .commands
+            .first()
+            .map(|c| {
+                c.effective_argv()
+                    .map(|a| a.join(" "))
+                    .unwrap_or_else(|| "(builtin)".into())
+            })
+            .unwrap_or_else(|| "(none)".into());
+        out.push_str(&format!(
+            "  {:<18} {}\n",
+            stage.id,
+            if command.len() > 110 {
+                format!("{}...", &command[..110])
+            } else {
+                command
+            }
+        ));
+    }
+    out.push_str(&format!(
+        "Artifact include: {}\n",
+        if plan.artifact.include.is_empty() {
+            "(auto)".into()
+        } else {
+            plan.artifact.include.join(", ")
+        }
+    ));
+    out
+}
+
+fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(value)?);
+    Ok(())
+}
+
+fn json_error(error: &LingoPackError) -> Value {
+    json!({"success": false, "error": {"code": error.code(), "message": error.to_string(), "exit_code": error.exit_code()}})
+}
+
+async fn cmd_build(args: BuildArgs) -> Result<i32> {
+    let json_mode = args.plan.json;
+    let mut request = match request_from_flags(&args.plan) {
+        Ok(request) => request,
+        Err(error) => {
+            if json_mode {
+                print_json(&json_error(&error))?;
+            } else {
+                eprintln!("error: {error}");
+            }
+            return Ok(error.exit_code());
+        }
+    };
+    match args.progress.trim().to_ascii_lowercase().as_str() {
+        "auto" | "plain" => request.show_progress = true,
+        "none" | "quiet" => request.show_progress = false,
+        other => {
+            let error = LingoPackError::InvalidInput(format!(
+                "invalid --progress value '{other}' (expected auto, plain, or none)"
+            ));
+            if json_mode {
+                print_json(&json_error(&error))?;
+            } else {
+                eprintln!("error: {error}");
+            }
+            return Ok(error.exit_code());
+        }
+    }
+    request.stats = args.stats;
+    request.keep_workspace = args.keep_workspace;
+    request.no_sign = args.no_sign;
+    for format in &args.artifact_format {
+        if !request.artifact_formats.contains(format) {
+            request.artifact_formats.push(format.clone());
+        }
+    }
+    let planned = match plan_build(&request) {
+        Ok(planned) => planned,
+        Err(error) => {
+            if json_mode {
+                print_json(&json_error(&error))?;
+            } else {
+                eprintln!("error: {error}");
+            }
+            return Ok(error.exit_code());
+        }
+    };
+    if !json_mode {
+        print!("{}", plan_overview(&planned));
+        println!("Executing build...\n");
+    }
+    let mut options = ExecuteOptions::new(&args.output);
+    options.keep_workspace = args.keep_workspace;
+    let cancel: CancelToken = options.cancel.clone();
+    let signal = tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            cancel.cancel();
+        }
+    });
+    let result = execute_build(&planned.plan, &request, &options).await;
+    signal.abort();
+    match result {
+        Ok(execution) => {
+            if json_mode {
+                let mut value = serde_json::to_value(&execution)?;
+                if let Value::Object(map) = &mut value {
+                    map.remove("events");
+                    map.insert("success".into(), Value::Bool(true));
+                    map.insert("application".into(), json!({"name": execution.export.output_dir.file_name().map(|n| n.to_string_lossy().to_string()), "plan_application": planned.plan.application.name, "kind": planned.plan.application.kind, "framework": planned.plan.application.framework}));
+                    map.insert("security".into(), json!({"profile": planned.policy.profile, "network": planned.policy.network, "requested_backend": planned.policy.backend, "actual_backend": execution.backend, "policy_version": planned.policy.policy_version, "reproducible": request.reproducible, "artifact_verified": true}));
+                }
+                print_json(&value)?;
+            } else {
+                println!("Build succeeded");
+                println!("  Build ID:        {}", execution.build_id);
+                println!("  Artifact digest: {}", execution.artifact_digest);
+                println!("  Output:          {}", execution.output_dir.display());
+                println!(
+                    "  Artifact root:   {}",
+                    execution.export.artifact_dir.display()
+                );
+                if let Some(primary) = &execution.export.primary_artifact {
+                    println!(
+                        "  Primary artifact: {} ({} bytes, selected by {})",
+                        primary.path, primary.size, primary.selected_by
+                    );
+                }
+                if !execution.export.resolved_runtime_command.is_empty() {
+                    println!(
+                        "  Runtime command: {}",
+                        execution.export.resolved_runtime_command.join(" ")
+                    );
+                }
+                println!("  Backend:         {}", execution.backend.as_str());
+                println!(
+                    "  Security:        profile {}, network {}",
+                    planned.policy.profile.as_str(),
+                    compact(&planned.policy.network)
+                );
+                println!("  Duration:        {} ms", execution.duration_ms);
+                println!(
+                    "  Stages:          {} completed",
+                    execution.stage_results.len()
+                );
+                println!("  Cache:           {} hit(s), {} miss(es), {} byte(s) restored, {} byte(s) stored", execution.cache.hits, execution.cache.misses, execution.cache.bytes_restored, execution.cache.bytes_stored);
+                if !execution.source_modified.is_empty() {
+                    println!(
+                        "  Warning: source files modified during build: {}",
+                        execution.source_modified.join(", ")
+                    );
+                }
+                if let Some(workspace) = &execution.workspace_path {
+                    println!("  Workspace kept:  {}", workspace.display());
+                }
+                if args.stats {
+                    println!("\nStage statistics:");
+                    for stage in &execution.stage_results {
+                        println!(
+                            "  {:<20} {:<9} {:>7} ms  cache={}  exit={}",
+                            stage.id,
+                            stage.status,
+                            stage.duration_ms,
+                            stage.cache,
+                            stage
+                                .exit_code
+                                .map(|c| c.to_string())
+                                .unwrap_or_else(|| "-".into())
+                        );
+                    }
+                }
+                println!(
+                    "\nNext: lingopack verify {}",
+                    execution.output_dir.display()
+                );
+            }
+            Ok(0)
+        }
+        Err(error) => {
+            if json_mode {
+                print_json(&json_error(&error))?;
+            } else {
+                eprintln!("error: {error}");
+            }
+            Ok(error.exit_code())
+        }
+    }
+}
+
+async fn cmd_plan(args: PlanArgs) -> Result<i32> {
+    let request = request_from_flags(&args.flags)?;
+    let planned = plan_build(&request)?;
+    let plan_json = planned.plan.canonical_json_pretty()?;
+    if let Some(output) = &args.output {
+        if let Some(parent) = output.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)?;
+            }
+        }
+        fs::write(output, &plan_json)?;
+        if args.flags.json {
+            print_json(
+                &json!({"success": true, "plan_path": output, "plan_digest": planned.plan.plan_digest()?, "stage_count": planned.plan.stages.len(), "policy": planned.policy}),
+            )?;
+        } else {
+            println!("{}", plan_overview(&planned));
+            println!("Plan written to {}", output.display());
+        }
+    } else {
+        if !args.flags.json {
+            eprintln!("{}", plan_overview(&planned));
+        }
+        println!("{plan_json}");
+    }
+    Ok(0)
+}
+
+fn cmd_inspect(args: &InspectArgs, detailed: bool) -> Result<i32> {
+    let canonical = fs::canonicalize(&args.path).map_err(|e| {
+        LingoPackError::InvalidInput(format!("cannot resolve {}: {e}", args.path.display()))
+    })?;
+    let inspection = lingopack_detector::inspect_source(&canonical)?;
+    if args.json {
+        let value = json!({
+            "source": {"root": canonical, "tree_digest": inspection.source.tree_digest, "file_count": inspection.source.file_count, "directory_count": inspection.source.directory_count, "symlink_count": inspection.source.symlink_count, "total_bytes": inspection.source.total_bytes, "entries": if args.verbose { Some(&inspection.source.entries) } else { None }},
+            "detections": inspection.detections,
+            "language_signals": inspection.language_signals,
+            "files": if args.verbose { Some(&inspection.files) } else { None },
+        });
+        print_json(&value)?;
+        return Ok(0);
+    }
+    println!(
+        "LingoPack {} — {}",
+        if detailed { "detect" } else { "inspect" },
+        canonical.display()
+    );
+    println!("Source digest: {}", inspection.source.tree_digest);
+    println!(
+        "Files: {} regular, {} directories, {} symlinks, {} bytes",
+        inspection.source.file_count,
+        inspection.source.directory_count,
+        inspection.source.symlink_count,
+        inspection.source.total_bytes
+    );
+    if inspection.detections.is_empty() {
+        println!("Detections: none automatic (a custom build via lingopack.toml is required)");
+    } else {
+        println!("Detections:");
+        for d in &inspection.detections {
+            println!("  {:<12} {:<10} kind={:<12} framework={:<14} package_manager={:<8} build_system={:<10} confidence={:.2} root={}", d.provider_id, d.language, compact(&d.kind), d.framework.as_deref().unwrap_or("-"), d.package_manager.as_deref().unwrap_or("-"), d.build_system.as_deref().unwrap_or("-"), d.confidence, d.root);
+            for evidence in &d.evidence {
+                println!("      evidence: {evidence}");
+            }
+            if !d.toolchains.is_empty() {
+                println!("      toolchains: {}", d.toolchains.join(", "));
+            }
+        }
+    }
+    if !inspection.language_signals.is_empty() {
+        println!("Language signals:");
+        for s in &inspection.language_signals {
+            println!(
+                "  {:<14} {:>4} file(s)  {}  [{}]",
+                s.language,
+                s.file_count,
+                s.evidence,
+                s.extensions.join(", ")
+            );
+        }
+    }
+    if args.verbose {
+        println!("Files ({}):", inspection.files.len());
+        for file in &inspection.files {
+            println!("  {file}");
+        }
+    }
+    Ok(0)
+}
+
+fn cmd_validate(flags: &PlanFlags) -> Result<i32> {
+    match plan_build(&request_from_flags(flags)?) {
+        Ok(planned) => {
+            if flags.json {
+                print_json(
+                    &json!({"valid": true, "plan_digest": planned.plan.plan_digest()?, "stage_count": planned.plan.stages.len(), "stages": planned.plan.stages.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), "policy": planned.policy}),
+                )?;
+            } else {
+                println!(
+                    "Valid: {} plan(s) with {} stage(s), plan digest {}",
+                    planned.plan.application.name,
+                    planned.plan.stages.len(),
+                    planned.plan.plan_digest()?
+                );
+            }
+            Ok(0)
+        }
+        Err(error) => {
+            if flags.json {
+                print_json(
+                    &json!({"valid": false, "error": {"code": error.code(), "message": error.to_string()}}),
+                )?;
+            } else {
+                eprintln!("Invalid: {error}");
+            }
+            Ok(error.exit_code())
+        }
+    }
+}
+
+async fn cmd_security(args: SecurityArgs) -> Result<i32> {
+    match args.command {
+        SecurityCommands::Check(args) => {
+            let json_mode = args.flags.json;
+            let request = match request_from_flags(&args.flags) {
+                Ok(r) => r,
+                Err(e) => {
+                    if json_mode {
+                        print_json(&json_error(&e))?;
+                    } else {
+                        eprintln!("error: {e}");
+                    }
+                    return Ok(e.exit_code());
+                }
+            };
+            match plan_build(&request) {
+                Ok(planned) => {
+                    let resolved = request.backend; // requested backend; effective selection follows policy
+                    let backend = lingopack_sandbox::resolve_backend(
+                        planned.policy.backend,
+                        planned.policy.profile,
+                    );
+                    let capabilities = lingopack_sandbox::probe_capabilities();
+                    match backend {
+                        Ok(kind) => {
+                            let plan_digest = planned.plan.plan_digest()?;
+                            if json_mode {
+                                print_json(
+                                    &json!({"ok": true, "plan": {"application": planned.plan.application.name, "plan_digest": plan_digest, "stages": planned.plan.stages.len()}, "policy": planned.policy, "requested_backend": resolved, "resolved_backend": kind, "backend_capabilities": capabilities, "independent_verification": {"status": "not-run", "note": "preflight only; run 'lingopack doctor --security' for a live sandbox probe"}}),
+                                )?;
+                            } else {
+                                println!("Security check: OK");
+                                println!("  Application: {}", planned.plan.application.name);
+                                println!("  Profile:     {}", planned.policy.profile.as_str());
+                                println!("  Network:     {}", compact(&planned.policy.network));
+                                println!(
+                                    "  Backend:     {} -> {}",
+                                    planned.policy.backend.as_str(),
+                                    kind.as_str()
+                                );
+                                println!("  Policy hash: {}", planned.policy.policy_version);
+                                println!(
+                                    "  Cache:       tenant-isolated, reuse {}",
+                                    if planned.policy.cache_reuse_allowed {
+                                        "allowed"
+                                    } else {
+                                        "disabled"
+                                    }
+                                );
+                                println!("  Note: preflight only. Run 'lingopack doctor --security' for a live backend probe; this is not a security audit.");
+                                if let Some(cap) = capabilities.iter().find(|c| c.kind == kind) {
+                                    println!("  Isolation:   {}", cap.isolation);
+                                    if cap.residual_risks.is_empty() {
+                                        println!(
+                                            "  Residual risks: see docs/security/threat-model.md"
+                                        );
+                                    } else {
+                                        for risk in &cap.residual_risks {
+                                            println!("  Residual risk: {risk}");
+                                        }
+                                    }
+                                }
+                            }
+                            Ok(0)
+                        }
+                        Err(error) => {
+                            if json_mode {
+                                print_json(
+                                    &json!({"ok": false, "policy": planned.policy, "requested_backend": resolved, "backend_capabilities": capabilities, "error": {"code": error.code(), "message": error.to_string(), "exit_code": error.exit_code()}}),
+                                )?;
+                            } else {
+                                eprintln!("Security check: FAILED — {error}");
+                            }
+                            Ok(error.exit_code())
+                        }
+                    }
+                }
+                Err(error) => {
+                    if json_mode {
+                        print_json(&json_error(&error))?;
+                    } else {
+                        eprintln!("Security check failed: {error}");
+                    }
+                    Ok(error.exit_code())
+                }
+            }
+        }
+        SecurityCommands::Advisories(args) => {
+            let repository = args.repository.trim();
+            if repository.contains("..")
+                || repository.matches('/').count() != 1
+                || repository.chars().any(|c| c.is_whitespace())
+            {
+                return Err(LingoPackError::InvalidInput(
+                    "repository must be in owner/name form".into(),
+                ));
+            }
+            let agent = ureq::AgentBuilder::new()
+                .timeout(Duration::from_secs(10))
+                .build();
+            let url = format!(
+                "https://api.github.com/repos/{repository}/security-advisories?per_page=100"
+            );
+            let response = agent
+                .get(&url)
+                .set("User-Agent", &format!("lingopack/{VERSION}"))
+                .set("Accept", "application/vnd.github+json")
+                .call();
+            match response {
+                Ok(response) => {
+                    let value: Value = response.into_json().map_err(|e| {
+                        LingoPackError::InvalidInput(format!(
+                            "cannot parse advisories response: {e}"
+                        ))
+                    })?;
+                    let advisories = value.as_array().cloned().unwrap_or_default();
+                    let items: Vec<Value> = advisories.iter().map(|a| json!({"ghsa_id": a.get("ghsa_id"), "cve_id": a.get("cve_id"), "severity": a.get("severity"), "summary": a.get("summary"), "html_url": a.get("html_url"), "published_at": a.get("published_at")})).collect();
+                    if args.json {
+                        print_json(
+                            &json!({"repository": repository, "advisories": items, "count": items.len()}),
+                        )?;
+                    } else if items.is_empty() {
+                        println!("No published security advisories for {repository}.");
+                    } else {
+                        println!(
+                            "{} published security advisor{} for {repository}:",
+                            items.len(),
+                            if items.len() == 1 { "y" } else { "ies" }
+                        );
+                        for item in &items {
+                            println!(
+                                "  [{}] {} — {}\n    {}",
+                                item["severity"].as_str().unwrap_or("unknown"),
+                                item["ghsa_id"].as_str().unwrap_or("?"),
+                                item["summary"].as_str().unwrap_or(""),
+                                item["html_url"].as_str().unwrap_or("")
+                            );
+                        }
+                    }
+                    Ok(0)
+                }
+                Err(ureq::Error::Status(404, _)) => {
+                    if args.json {
+                        print_json(
+                            &json!({"repository": repository, "status": "not-found-or-unavailable", "advisories": []}),
+                        )?;
+                    } else {
+                        println!("No advisory data is available for {repository} (repository or advisories endpoint not found).");
+                    }
+                    Ok(0)
+                }
+                Err(error) => {
+                    let message = format!("unable to query GitHub advisories: {error}");
+                    if args.json {
+                        print_json(
+                            &json!({"repository": repository, "status": "query-failed", "error": message}),
+                        )?;
+                    } else {
+                        eprintln!("{message}");
+                    }
+                    Ok(1)
+                }
+            }
+        }
+    }
+}
+
+fn split_spec(spec: &str) -> Result<(String, String)> {
+    let trimmed = spec.trim();
+    let (id, version) = match trimmed.split_once('@') {
+        Some((id, version)) => (id, version),
+        None => (trimmed, "latest"),
+    };
+    if id.is_empty()
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(LingoPackError::InvalidInput(format!(
+            "invalid toolchain specification '{spec}' (expected id@version, e.g. node@22)"
+        )));
+    }
+    if version.len() > 64
+        || version
+            .chars()
+            .any(|c| !(c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_'))
+    {
+        return Err(LingoPackError::InvalidInput(format!(
+            "invalid toolchain version in '{spec}'"
+        )));
+    }
+    Ok((
+        id.to_ascii_lowercase(),
+        if version.is_empty() {
+            "latest".into()
+        } else {
+            version.to_string()
+        },
+    ))
+}
+
+fn cmd_toolchain(args: ToolchainArgs) -> Result<i32> {
+    match args.command {
+        ToolchainCommands::List(flag) => {
+            let store = ToolchainStore::open()?;
+            if flag.json {
+                print_json(
+                    &json!({"store": store.root(), "sources": lingopack_toolchains::BUILTIN_SOURCES.iter().map(|s| json!({"id": s.id, "name": s.name, "executables": s.executables, "acquisition": s.acquisition})).collect::<Vec<_>>(), "installed": store.list_installed()?}),
+                )?;
+            } else {
+                print!("{}", lingopack_toolchains::format_source_list(&store)?);
+            }
+            Ok(0)
+        }
+        ToolchainCommands::Install(args) => {
+            let (id, version) = split_spec(&args.spec)?;
+            let offline = std::env::var("LINGOPACK_OFFLINE").ok().as_deref() == Some("1");
+            let store = ToolchainStore::open()?.offline(offline);
+            match store.install(&id, &version) {
+                Ok(outcome) => {
+                    let value = match &outcome {
+                        lingopack_toolchains::InstallOutcome::Installed {
+                            id,
+                            version,
+                            path,
+                            archive_sha256,
+                        } => {
+                            json!({"success": true, "outcome": "installed", "id": id, "version": version, "path": path, "archive_sha256": archive_sha256})
+                        }
+                        lingopack_toolchains::InstallOutcome::AlreadyInstalled {
+                            id,
+                            version,
+                            path,
+                        } => {
+                            json!({"success": true, "outcome": "already-installed", "id": id, "version": version, "path": path})
+                        }
+                    };
+                    if args.json {
+                        print_json(&value)?;
+                    } else {
+                        println!(
+                            "{} toolchain {} {} at {}",
+                            if value["outcome"] == "installed" {
+                                "Installed"
+                            } else {
+                                "Already installed"
+                            },
+                            id,
+                            version,
+                            value["path"].as_str().unwrap_or("")
+                        );
+                        if let Some(hash) = value.get("archive_sha256").and_then(|v| v.as_str()) {
+                            println!("Archive SHA-256: {hash}");
+                        }
+                    }
+                    Ok(0)
+                }
+                Err(error) => {
+                    if args.json {
+                        print_json(&json_error(&error))?;
+                    } else {
+                        eprintln!("error: {error}");
+                    }
+                    Ok(error.exit_code())
+                }
+            }
+        }
+    }
+}
+
+fn cmd_cache(args: CacheArgs) -> Result<i32> {
+    let root = lingopack_cache::cache_root();
+    match args.command {
+        CacheCommands::Status(flag) => {
+            let namespaces = if root.is_dir() {
+                lingopack_cache::list_namespaces(&root)?
+            } else {
+                Vec::new()
+            };
+            let entries: u64 = namespaces.iter().map(|n| n.entry_count).sum();
+            let bytes: u64 = namespaces.iter().map(|n| n.total_bytes).sum();
+            if flag.json {
+                print_json(
+                    &json!({"root": root, "status": "enabled", "isolation": "tenant", "namespace_count": namespaces.len(), "entry_count": entries, "total_bytes": bytes, "namespaces": namespaces.iter().map(|n| json!({"namespace": n.namespace, "entries": n.entry_count, "bytes": n.total_bytes})).collect::<Vec<_>>()}),
+                )?;
+            } else {
+                println!("Cache root: {}", root.display());
+                println!("Isolation: tenant-scoped namespaces with signed manifests");
+                println!(
+                    "Namespaces: {} | entries: {} | bytes: {}",
+                    namespaces.len(),
+                    entries,
+                    bytes
+                );
+                for n in &namespaces {
+                    println!(
+                        "  {} entries={} bytes={}",
+                        n.namespace, n.entry_count, n.total_bytes
+                    );
+                }
+            }
+            Ok(0)
+        }
+        CacheCommands::Clean(flag) => {
+            let report = if root.is_dir() {
+                lingopack_cache::clean_all(&root)?
+            } else {
+                Default::default()
+            };
+            if flag.json {
+                print_json(
+                    &json!({"success": true, "action": "clean", "root": root, "removed_entries": report.removed_entries, "removed_bytes": report.removed_bytes, "skipped_active": report.skipped_active}),
+                )?;
+            } else {
+                println!(
+                    "Cache clean: removed {} entries ({} bytes), {} active/pinned skipped",
+                    report.removed_entries, report.removed_bytes, report.skipped_active
+                );
+            }
+            Ok(0)
+        }
+        CacheCommands::Verify(flag) => {
+            let report = if root.is_dir() {
+                lingopack_cache::verify_all(&root)?
+            } else {
+                Default::default()
+            };
+            let ok = report.corrupt.is_empty();
+            if flag.json {
+                print_json(
+                    &json!({"success": ok, "action": "verify", "root": root, "checked": report.checked, "valid": report.valid, "corrupt": report.corrupt}),
+                )?;
+            } else {
+                println!(
+                    "Cache verify: checked {} entries, {} valid, {} corrupt",
+                    report.checked,
+                    report.valid,
+                    report.corrupt.len()
+                );
+                for entry in &report.corrupt {
+                    println!("  corrupt: {entry}");
+                }
+            }
+            Ok(if ok { 0 } else { 1 })
+        }
+        CacheCommands::Repair(flag) => {
+            let report = if root.is_dir() {
+                lingopack_cache::repair_all(&root)?
+            } else {
+                Default::default()
+            };
+            if flag.json {
+                print_json(
+                    &json!({"success": true, "action": "repair", "root": root, "removed_entries": report.removed_entries, "removed_bytes": report.removed_bytes, "skipped_active": report.skipped_active}),
+                )?;
+            } else {
+                println!(
+                    "Cache repair: removed {} corrupt entries ({} bytes), {} active/pinned skipped",
+                    report.removed_entries, report.removed_bytes, report.skipped_active
+                );
+            }
+            Ok(0)
+        }
+    }
+}
+
+fn cmd_providers(args: ProvidersArgs) -> Result<i32> {
+    match args.command {
+        ProvidersCommands::List(flag) => {
+            let providers: Vec<Value> = lingopack_providers::builtin_providers().into_iter().map(|p| json!({"id": p.id(), "version": p.version(), "api_version": lingopack_core::PROVIDER_API_VERSION, "languages": p.languages()})).collect();
+            if flag.json {
+                print_json(&Value::Array(providers))?;
+            } else {
+                println!("{:<16} {:<8} {:<8} LANGUAGES", "ID", "VERSION", "API");
+                for p in providers {
+                    println!(
+                        "{:<16} {:<8} {:<8} {}",
+                        p["id"].as_str().unwrap_or(""),
+                        p["version"].as_str().unwrap_or(""),
+                        p["api_version"],
+                        p["languages"]
+                            .as_array()
+                            .map(|l| l
+                                .iter()
+                                .filter_map(|v| v.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", "))
+                            .unwrap_or_default()
+                    );
+                }
+            }
+            Ok(0)
+        }
+        ProvidersCommands::Info(args) => {
+            let query = args.query.trim().to_ascii_lowercase();
+            if let Some(provider) = lingopack_providers::provider_by_id(&query) {
+                let value = json!({"kind": "provider", "id": provider.id(), "version": provider.version(), "api_version": lingopack_core::PROVIDER_API_VERSION, "languages": provider.languages()});
+                if args.json {
+                    print_json(&value)?;
+                } else {
+                    println!("Provider {}", provider.id());
+                    println!("  Version: {}", provider.version());
+                    println!("  API version: {}", lingopack_core::PROVIDER_API_VERSION);
+                    println!("  Languages: {}", provider.languages().join(", "));
+                }
+                return Ok(0);
+            }
+            let catalog = lingopack_providers::catalog::verified_catalog();
+            let found = catalog.iter().find(|r| {
+                r.id.eq_ignore_ascii_case(&query)
+                    || r.name.eq_ignore_ascii_case(&query)
+                    || r.aliases.iter().any(|a| a.eq_ignore_ascii_case(&query))
+            });
+            match found {
+                Some(record) => {
+                    if args.json {
+                        print_json(record)?;
+                    } else {
+                        println!("{} ({})", record.name, record.id);
+                        if !record.aliases.is_empty() {
+                            println!("  Aliases: {}", record.aliases.join(", "));
+                        }
+                        println!("  Extensions: {}", record.extensions.join(", "));
+                        println!("  Automatic detection: {} | Native provider: {} | Generic toolchain: {}", record.detection, record.native_provider.as_deref().unwrap_or("none"), record.generic_toolchain);
+                        println!("  Build systems: {}", record.build_systems.join(", "));
+                        println!("  Toolchains: {}", record.toolchains.join(", "));
+                        println!(
+                            "  Test result: {:?} | Maturity: {:?}",
+                            record.test_result, record.maturity
+                        );
+                        println!(
+                            "  Tested platforms: {}",
+                            if record.tested_platforms.is_empty() {
+                                "not run".into()
+                            } else {
+                                record.tested_platforms.join(", ")
+                            }
+                        );
+                        if let Some(notes) = &record.notes {
+                            println!("  Notes: {notes}");
+                        }
+                    }
+                    Ok(0)
+                }
+                None => {
+                    let error = LingoPackError::InvalidInput(format!(
+                        "unknown provider or language '{}'",
+                        args.query
+                    ));
+                    if args.json {
+                        print_json(&json_error(&error))?;
+                    } else {
+                        eprintln!("error: {error}");
+                    }
+                    Ok(error.exit_code())
+                }
+            }
+        }
+    }
+}
+
+fn copy_dir_all(source: &Path, destination: &Path) -> Result<()> {
+    fs::create_dir_all(destination)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        let target = destination.join(entry.file_name());
+        if file_type.is_dir() {
+            if entry.file_name() == "node_modules"
+                || entry.file_name() == "target"
+                || entry.file_name() == ".git"
+            {
+                continue;
+            }
+            copy_dir_all(&entry.path(), &target)?;
+        } else if file_type.is_file() {
+            fs::copy(entry.path(), &target)?;
+        } else if file_type.is_symlink() {
+            let link = fs::read_link(entry.path())?;
+            if link.is_absolute()
+                || link
+                    .components()
+                    .any(|c| matches!(c, std::path::Component::ParentDir))
+            {
+                return Err(LingoPackError::Security(format!(
+                    "fixture contains unsafe symlink {}",
+                    entry.path().display()
+                )));
+            }
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&link, &target)?;
+        }
+    }
+    Ok(())
+}
+
+fn fixture_category(fixtures: &Path, name: &str) -> String {
+    let manifest = fixtures.join("manifest.json");
+    if let Ok(text) = fs::read_to_string(manifest) {
+        if let Ok(value) = serde_json::from_str::<Value>(&text) {
+            if let Some(entry) = value
+                .get("fixtures")
+                .and_then(|v| v.get(name))
+                .or_else(|| value.get(name))
+            {
+                if let Some(category) = entry.get("category").and_then(|v| v.as_str()) {
+                    return category.to_string();
+                }
+                if let Some(category) = entry.as_str() {
+                    return category.to_string();
+                }
+            }
+        }
+    }
+    name.to_string()
+}
+
+fn cmd_benchmark(args: BenchmarkArgs) -> Result<i32> {
+    match args.command {
+        BenchmarkCommands::Run(args) => {
+            let fixtures_dir = fs::canonicalize(&args.fixtures).map_err(|e| {
+                LingoPackError::InvalidInput(format!(
+                    "cannot resolve benchmark fixtures directory {}: {e}",
+                    args.fixtures.display()
+                ))
+            })?;
+            let modes: Vec<String> = args
+                .modes
+                .split(',')
+                .map(|m| m.trim().to_ascii_lowercase())
+                .filter(|m| !m.is_empty())
+                .collect();
+            if modes.is_empty() || modes.iter().any(|m| m != "cold" && m != "warm") {
+                return Err(LingoPackError::InvalidInput(
+                    "benchmark --modes accepts only cold and warm".into(),
+                ));
+            }
+            if args.runs == 0 || args.runs > 100 {
+                return Err(LingoPackError::InvalidInput(
+                    "benchmark --runs must be between 1 and 100".into(),
+                ));
+            }
+            let mut fixture_paths: Vec<PathBuf> = fs::read_dir(&fixtures_dir)?
+                .filter_map(|e| e.ok())
+                .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+                .map(|e| e.path())
+                .collect();
+            fixture_paths.sort();
+            if fixture_paths.is_empty() {
+                return Err(LingoPackError::Unsupported(
+                    "no fixture directories found under benchmarks/fixtures".into(),
+                ));
+            }
+            let executable = std::env::current_exe()?;
+            let results_parent = args
+                .output
+                .parent()
+                .unwrap_or_else(|| Path::new("."))
+                .to_path_buf();
+            let logs_dir = results_parent.join("logs");
+            fs::create_dir_all(&logs_dir)?;
+            let mut samples = Vec::new();
+            let mut succeeded_runs = 0usize;
+            let mut total_runs = 0usize;
+            for fixture in &fixture_paths {
+                let name = fixture
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("fixture")
+                    .to_string();
+                let category = fixture_category(&fixtures_dir, &name);
+                if !args.json {
+                    println!("Benchmark fixture: {name} ({category})");
+                }
+                let scratch = tempfile::tempdir().map_err(|e| {
+                    LingoPackError::InvalidInput(format!(
+                        "cannot create benchmark scratch directory: {e}"
+                    ))
+                })?;
+                let project = scratch.path().join("project");
+                copy_dir_all(fixture, &project)?;
+                let cache_dir = scratch.path().join("cache");
+                let state_dir = scratch.path().join("state");
+                let signing_key = scratch.path().join("signing.key");
+                let output_project = scratch.path().join("lingopack-output");
+                let log_root = logs_dir.join(&name);
+                fs::create_dir_all(&log_root)?;
+                let env = BTreeMap::from([
+                    (
+                        "LINGOPACK_CACHE_DIR".to_string(),
+                        cache_dir.to_string_lossy().to_string(),
+                    ),
+                    (
+                        "LINGOPACK_STATE_DIR".to_string(),
+                        state_dir.to_string_lossy().to_string(),
+                    ),
+                    (
+                        "LINGOPACK_SIGNING_KEY_FILE".to_string(),
+                        signing_key.to_string_lossy().to_string(),
+                    ),
+                ]);
+                let args_for = |mode: &str, run: u32| -> Vec<String> {
+                    let a = vec![
+                        "build".into(),
+                        project.to_string_lossy().to_string(),
+                        "--output".into(),
+                        output_project.to_string_lossy().to_string(),
+                        "--json".into(),
+                        "--progress".into(),
+                        "none".into(),
+                        "--timeout".into(),
+                        "900".into(),
+                    ];
+                    if mode == "warm" {
+                        let _ = run;
+                    }
+                    a
+                };
+                for mode in &modes {
+                    for run in 1..=args.runs {
+                        if mode == "warm" {
+                            // Warm runs require a successful cold run to have populated the cache.
+                            let cold_log = log_root.join(format!("cold-run-{run}.log"));
+                            let cold_ok = fs::read_to_string(&cold_log)
+                                .map(|t| t.contains("\"success\": true"))
+                                .unwrap_or(false);
+                            if !cold_ok {
+                                if !args.json {
+                                    println!("  {mode} run {run}: skipped (cold run failed)");
+                                }
+                                continue;
+                            }
+                        }
+                        let log_path = log_root.join(format!("{mode}-run-{run}.log"));
+                        let spec = RunSpec {
+                            tool: "lingopack".into(),
+                            tool_version: VERSION.into(),
+                            fixture: name.clone(),
+                            category: category.clone(),
+                            mode: mode.clone(),
+                            run,
+                            program: executable.to_string_lossy().to_string(),
+                            args: args_for(mode, run),
+                            env: env.clone(),
+                            timeout_secs: 960,
+                            artifact_path: Some(output_project.join("artifact")),
+                            log_path: Some(log_path.clone()),
+                            cache_hit_rate: None,
+                        };
+                        let sample = execute_case(&spec, scratch.path());
+                        total_runs += 1;
+                        if sample.success {
+                            succeeded_runs += 1;
+                        }
+                        if !args.json {
+                            println!(
+                                "  {mode} run {run}: {} ms, success={}, exit={:?}{}",
+                                sample.wall_ms,
+                                sample.success,
+                                sample.exit_code,
+                                if sample.timed_out { " (timed out)" } else { "" }
+                            );
+                        }
+                        samples.push(sample);
+                    }
+                }
+            }
+            let report = report_from_samples(samples, vec![
+                "LingoPack-only local harness; every cold run gets a fresh source copy, cache, state directory, and signing key. Warm runs reuse only that run's scratch cache.".into(),
+                "Wall time is measured by the harness around the lingopack CLI process; max RSS and user CPU are parsed from /usr/bin/time when available. Artifact size is the payload directory size.".into(),
+                "Competitor measurements are produced separately by benchmarks/run_competitors.py when the tools are installed; only measured numbers belong in comparisons.".into(),
+            ]);
+            save_report(&report, &args.output)?;
+            if args.json {
+                print_json(
+                    &json!({"success": succeeded_runs == total_runs && total_runs > 0, "report_path": args.output, "runs": total_runs, "successes": succeeded_runs, "report": report}),
+                )?;
+            } else {
+                println!(
+                    "\nBenchmark summary ({}/{} runs succeeded) — report saved to {}",
+                    succeeded_runs,
+                    total_runs,
+                    args.output.display()
+                );
+                println!(
+                    "{:<18} {:<8} {:<6} {:>5} {:>12} {:>10} {:>12}",
+                    "FIXTURE", "MODE", "RUNS", "OK", "MEDIAN(ms)", "RSS(KB)", "ARTIFACT(B)"
+                );
+                for s in &report.summaries {
+                    println!(
+                        "{:<18} {:<8} {:<6} {:>5} {:>12.1} {:>10} {:>12.0}",
+                        s.fixture,
+                        s.mode,
+                        s.runs,
+                        s.successes,
+                        s.median_ms,
+                        s.median_rss_kb
+                            .map(|v| format!("{v:.0}"))
+                            .unwrap_or_else(|| "n/a".into()),
+                        s.median_artifact_bytes
+                    );
+                }
+            }
+            Ok(if succeeded_runs == total_runs && total_runs > 0 {
+                0
+            } else {
+                1
+            })
+        }
+        BenchmarkCommands::Compare(args) => {
+            let baseline = load_report(&args.baseline)?;
+            let candidate = load_report(&args.candidate)?;
+            let mut rows = Vec::new();
+            for base in &baseline.summaries {
+                let matches: Vec<_> = candidate
+                    .summaries
+                    .iter()
+                    .filter(|c| c.fixture == base.fixture && c.mode == base.mode)
+                    .collect();
+                let cand = matches
+                    .iter()
+                    .find(|c| c.tool == base.tool)
+                    .or_else(|| matches.iter().find(|c| c.tool == "lingopack"))
+                    .or_else(|| matches.first());
+                if let Some(cand) = cand {
+                    let ratio = if base.median_ms > 0.0 {
+                        cand.median_ms / base.median_ms
+                    } else {
+                        f64::NAN
+                    };
+                    rows.push(json!({"fixture": base.fixture, "mode": base.mode, "baseline_tool": base.tool, "baseline_median_ms": base.median_ms, "candidate_tool": cand.tool, "candidate_median_ms": cand.median_ms, "ratio_candidate_over_baseline": ratio, "speedup_baseline_over_candidate": if ratio > 0.0 { 1.0 / ratio } else { 0.0 }, "baseline_success_rate": base.success_rate, "candidate_success_rate": cand.success_rate}));
+                }
+            }
+            let has_rows = !rows.is_empty();
+            if args.json {
+                print_json(&Value::Array(rows))?;
+            } else {
+                println!(
+                    "{:<18} {:<6} {:<12} {:>13} {:<12} {:>13} {:>9}",
+                    "FIXTURE",
+                    "MODE",
+                    "BASELINE",
+                    "MEDIAN(ms)",
+                    "CANDIDATE",
+                    "MEDIAN(ms)",
+                    "CAND/BASE"
+                );
+                for row in &rows {
+                    println!(
+                        "{:<18} {:<6} {:<12} {:>13.1} {:<12} {:>13.1} {:>9.2}",
+                        row["fixture"].as_str().unwrap_or(""),
+                        row["mode"].as_str().unwrap_or(""),
+                        row["baseline_tool"].as_str().unwrap_or(""),
+                        row["baseline_median_ms"].as_f64().unwrap_or(0.0),
+                        row["candidate_tool"].as_str().unwrap_or(""),
+                        row["candidate_median_ms"].as_f64().unwrap_or(0.0),
+                        row["ratio_candidate_over_baseline"]
+                            .as_f64()
+                            .unwrap_or(f64::NAN)
+                    );
+                }
+                if rows.is_empty() {
+                    println!("No matching fixture/mode summaries in both reports.");
+                }
+            }
+            Ok(if has_rows { 0 } else { 1 })
+        }
+    }
+}
+
+fn read_input(input: &str) -> Result<String> {
+    if input == "-" {
+        use std::io::Read;
+        let mut text = String::new();
+        std::io::stdin().read_to_string(&mut text)?;
+        Ok(text)
+    } else {
+        Ok(fs::read_to_string(input).map_err(|e| {
+            LingoPackError::InvalidInput(format!("cannot read request file '{input}': {e}"))
+        })?)
+    }
+}
+
+fn failure_logs(events: &[LogEvent]) -> String {
+    let mut out = String::new();
+    for event in events {
+        if event.event == "stage_output" {
+            out.push_str(&event.message);
+            if !out.ends_with('\n') {
+                out.push('\n');
+            }
+        } else if event.level == "error"
+            || event.event == "stage_finished"
+            || event.event == "cache_hit"
+            || event.event == "cache_rejected"
+            || event.event == "toolchain_resolved"
+        {
+            out.push_str(&format!("{} {}\n", event.level, event.message));
+        }
+    }
+    lingopack_lingoql::truncate_log(&out)
+}
+
+async fn cmd_lingoql(args: LingoqlArgs) -> Result<i32> {
+    match args.command {
+        LingoqlCommands::InspectRequest(args) => {
+            let text = read_input(&args.input)?;
+            let request = lingopack_lingoql::decode_build_request(&text)?;
+            if args.json {
+                print_json(
+                    &json!({"protocol_version": lingopack_lingoql::PROTOCOL_VERSION, "supported_features": lingopack_lingoql::SUPPORTED_FEATURES, "job_id": request.job_id, "framework": request.framework, "is_static": request.is_static, "file_count": request.files.len(), "total_source_bytes": request.files.values().map(|v| v.len()).sum::<usize>(), "build_command": request.build_command, "start_command": request.start_command, "memory_mb": request.memory_mb, "cpu_millis": request.cpu_millis, "timeout_secs": request.timeout_secs, "client_cache_key_present": request.cache_key.is_some(), "client_cache_key_used_for_authorization": false, "suggested_name": lingopack_lingoql::suggested_name(&request)}),
+                )?;
+            } else {
+                println!("LingoQL RainbowBuild request");
+                println!("  Job ID:          {}", request.job_id);
+                println!(
+                    "  Framework:       {}",
+                    if request.framework.is_empty() {
+                        "(none)"
+                    } else {
+                        &request.framework
+                    }
+                );
+                println!("  Static:          {}", request.is_static);
+                println!(
+                    "  Files:           {} ({} bytes)",
+                    request.files.len(),
+                    request.files.values().map(|v| v.len()).sum::<usize>()
+                );
+                println!(
+                    "  Build command:   {}",
+                    request.build_command.as_deref().unwrap_or("(detected)")
+                );
+                println!(
+                    "  Start command:   {}",
+                    request.start_command.as_deref().unwrap_or("(detected)")
+                );
+                println!(
+                    "  Resources:       {} MiB memory, {} millicpu, {} s timeout",
+                    request.memory_mb, request.cpu_millis, request.timeout_secs
+                );
+                println!("  Client cache_key: {} (ignored for tenant identity; only trusted --auth-context claims select a namespace)", if request.cache_key.is_some() { "present" } else { "absent" });
+                println!(
+                    "  Protocol: {} (engine {})",
+                    lingopack_lingoql::PROTOCOL_VERSION,
+                    VERSION
+                );
+            }
+            Ok(0)
+        }
+        LingoqlCommands::BuildRequest(args) => {
+            let json_mode = true;
+            let agent = args.agent.clone();
+            let job_id_for_fail = |text: &str| -> String {
+                lingopack_lingoql::decode_build_request(text)
+                    .map(|r| r.job_id)
+                    .unwrap_or_else(|_| "unknown".into())
+            };
+            let text = match read_input(&args.input) {
+                Ok(t) => t,
+                Err(e) => {
+                    let r = lingopack_lingoql::failure_result("unknown", &agent, &e, 0, "");
+                    if let Some(path) = &args.result {
+                        let _ = fs::write(path, serde_json::to_vec_pretty(&r)?);
+                    }
+                    print_json(&r)?;
+                    if !json_mode {
+                        eprintln!("{e}");
+                    }
+                    return Ok(e.exit_code());
+                }
+            };
+            let request = match lingopack_lingoql::decode_build_request(&text) {
+                Ok(r) => r,
+                Err(e) => {
+                    let job_id = job_id_for_fail(&text);
+                    let r = lingopack_lingoql::failure_result(&job_id, &agent, &e, 0, "");
+                    if let Some(path) = &args.result {
+                        let _ = fs::write(path, serde_json::to_vec_pretty(&r)?);
+                    }
+                    print_json(&r)?;
+                    return Ok(e.exit_code());
+                }
+            };
+            let job_id = request.job_id.clone();
+            let started = std::time::Instant::now();
+            let auth = if let Some(path) = &args.auth_context {
+                let bytes = fs::read(path).map_err(|e| {
+                    LingoPackError::Integration(format!(
+                        "cannot read auth context {}: {e}",
+                        path.display()
+                    ))
+                })?;
+                let parsed: lingopack_lingoql::LingoQLAuthContext = serde_json::from_slice(&bytes)
+                    .map_err(|e| {
+                        LingoPackError::Integration(format!("invalid auth context JSON: {e}"))
+                    })?;
+                lingopack_lingoql::LingoQLAuthContext::authenticated(
+                    &parsed.organization_id,
+                    &parsed.project_id,
+                    &parsed.application_id,
+                    &parsed.service_id,
+                    &parsed.trust_domain,
+                )?
+            } else {
+                lingopack_lingoql::LingoQLAuthContext::isolated_legacy(&job_id)?
+            };
+            let finish =
+                |result: lingopack_lingoql::LingoQLBuildResult, code: i32| -> Result<i32> {
+                    if let Some(path) = &args.result {
+                        if let Some(parent) = path.parent() {
+                            if !parent.as_os_str().is_empty() {
+                                fs::create_dir_all(parent)?;
+                            }
+                        }
+                        let tmp = path.with_extension(format!("json.tmp-{}", std::process::id()));
+                        fs::write(&tmp, serde_json::to_vec_pretty(&result)?)?;
+                        fs::rename(&tmp, path)?;
+                    }
+                    print_json(&result)?;
+                    Ok(code)
+                };
+            let scratch = match tempfile::tempdir() {
+                Ok(t) => t,
+                Err(e) => {
+                    let error = LingoPackError::Io(e);
+                    let r = lingopack_lingoql::failure_result(
+                        &job_id,
+                        &agent,
+                        &error,
+                        started.elapsed().as_millis() as u64,
+                        "",
+                    );
+                    return finish(r, error.exit_code());
+                }
+            };
+            let source = scratch.path().join("source");
+            if let Err(error) = lingopack_lingoql::materialize_files(&source, &request.files)
+                .and_then(|()| lingopack_lingoql::apply_request_overrides(&source, &request))
+            {
+                let r = lingopack_lingoql::failure_result(
+                    &job_id,
+                    &agent,
+                    &error,
+                    started.elapsed().as_millis() as u64,
+                    "",
+                );
+                return finish(r, error.exit_code());
+            }
+            let build_request =
+                match lingopack_lingoql::build_request(&request, &source, &args.output, &auth) {
+                    Ok(r) => r,
+                    Err(error) => {
+                        let r = lingopack_lingoql::failure_result(
+                            &job_id,
+                            &agent,
+                            &error,
+                            started.elapsed().as_millis() as u64,
+                            "",
+                        );
+                        return finish(r, error.exit_code());
+                    }
+                };
+            let planned = match plan_build(&build_request) {
+                Ok(p) => p,
+                Err(error) => {
+                    let r = lingopack_lingoql::failure_result(
+                        &job_id,
+                        &agent,
+                        &error,
+                        started.elapsed().as_millis() as u64,
+                        "",
+                    );
+                    return finish(r, error.exit_code());
+                }
+            };
+            let mut options = ExecuteOptions::new(&args.output);
+            options.state_dir = Some(scratch.path().join("state"));
+            let (outcome, events) =
+                execute_build_logged(&planned.plan, &build_request, &options).await;
+            match outcome {
+                Ok(execution) => {
+                    let result = lingopack_lingoql::success_result(&job_id, &agent, &execution);
+                    finish(result, 0)
+                }
+                Err(error) => {
+                    let logs = failure_logs(&events);
+                    let result = lingopack_lingoql::failure_result(
+                        &job_id,
+                        &agent,
+                        &error,
+                        started.elapsed().as_millis() as u64,
+                        &logs,
+                    );
+                    finish(result, error.exit_code())
+                }
+            }
+        }
+        LingoqlCommands::Features(args) => {
+            let negotiation = lingopack_lingoql::negotiate_features(&args.features);
+            if args.json {
+                print_json(&negotiation)?;
+            } else {
+                println!("Protocol version: {}", negotiation.protocol_version);
+                println!("Engine version:   {}", negotiation.engine_version);
+                println!("Supported features ({}):", negotiation.features.len());
+                for feature in &negotiation.features {
+                    println!("  {feature}");
+                }
+            }
+            Ok(0)
+        }
+    }
+}
+
+fn cmd_verify(args: VerifyArgs) -> Result<i32> {
+    match lingopack_artifacts::verify_artifacts(&args.output, args.trusted_public_key.as_deref()) {
+        Ok(report) => {
+            if args.json {
+                print_json(&json!({"success": true, "verification": report}))?;
+            } else {
+                println!("Verification succeeded for build {}", report.build_id);
+                println!("  Artifact digest:    {}", report.artifact_digest);
+                println!("  Checksums verified: {}", report.checksums_verified);
+                println!(
+                    "  Signature verified: {} (key {})",
+                    report.signature_verified, report.key_id
+                );
+                println!("  Provenance verified: {}", report.provenance_verified);
+                println!("  Files checked:      {}", report.files_checked);
+                for warning in &report.warnings {
+                    println!("  Warning: {warning}");
+                }
+            }
+            Ok(0)
+        }
+        Err(error) => {
+            if args.json {
+                print_json(&json_error(&error))?;
+            } else {
+                eprintln!("Verification failed: {error}");
+            }
+            Ok(error.exit_code())
+        }
+    }
+}
+
+async fn cmd_verify_reproducibility(args: ReproducibilityArgs) -> Result<i32> {
+    let record = load_build_record(&args.build_id, None)?;
+    let scratch = tempfile::tempdir()?;
+    let new_output = scratch.path().join("output");
+    let mut rebuilt = record.request.clone();
+    rebuilt.output_dir = Some(new_output.clone());
+    rebuilt.disable_cache_reuse = true;
+    rebuilt.cache_enabled = true;
+    rebuilt.json = false;
+    rebuilt.stats = false;
+    rebuilt.show_progress = false;
+    rebuilt.verbose = args.verbose;
+    rebuilt.keep_workspace = false;
+    rebuilt.no_sign = record.request.no_sign;
+    let planned = plan_build(&rebuilt)?;
+    if planned.plan.source.tree_digest != record.source_digest {
+        if args.json {
+            print_json(
+                &json!({"identical": false, "error": "source tree changed since the recorded build", "recorded_source_digest": record.source_digest, "current_source_digest": planned.plan.source.tree_digest, "cache_used_for_rebuild": false}),
+            )?;
+        } else {
+            println!("REPRODUCIBILITY CHECK FAILED: source tree changed since the recorded build");
+            println!("  recorded: {}", record.source_digest);
+            println!("  current:  {}", planned.plan.source.tree_digest);
+        }
+        return Ok(1);
+    }
+    let mut options = ExecuteOptions::new(&new_output);
+    options.cache_root = Some(scratch.path().join("fresh-cache"));
+    options.state_dir = Some(scratch.path().join("state"));
+    let execution = execute_build(&planned.plan, &rebuilt, &options).await?;
+    let report =
+        lingopack_artifacts::verify_reproducibility(Path::new(&record.output_dir), &new_output)?;
+    if args.json {
+        let mut value = serde_json::to_value(&report)?;
+        if let Value::Object(map) = &mut value {
+            map.insert("build_id".into(), json!(record.build_id));
+            map.insert("cache_used_for_rebuild".into(), Value::Bool(false));
+            map.insert("source_digest_verified".into(), Value::Bool(true));
+            map.insert(
+                "reproducible_build_plan".into(),
+                Value::Bool(rebuilt.reproducible),
+            );
+            map.insert("rebuild_build_id".into(), json!(execution.build_id));
+        }
+        print_json(&value)?;
+    } else {
+        println!(
+            "Reproducibility check {}",
+            if report.identical { "PASSED" } else { "FAILED" }
+        );
+        println!("  Build ID:             {}", record.build_id);
+        println!(
+            "  Source digest:        {} (verified unchanged)",
+            record.source_digest
+        );
+        println!(
+            "  Recorded artifact:    {} ({})",
+            report.digest_a,
+            record.output_dir.display()
+        );
+        println!(
+            "  Rebuilt artifact:     {} (fresh cache, no cache reuse)",
+            report.digest_b
+        );
+        if !report.differing_files.is_empty() {
+            println!("  Differing files ({}):", report.differing_files.len());
+            for f in &report.differing_files {
+                println!("    {f}");
+            }
+        }
+        if !rebuilt.reproducible {
+            println!("  Note: the original build did not set --reproducible; source modifications are allowed unless --reproducible was requested.");
+        }
+    }
+    Ok(if report.identical { 0 } else { 1 })
+}
+
+fn cmd_version(args: VersionArgs) -> Result<i32> {
+    let value = json!({
+        "name": "lingopack", "version": VERSION, "rustc_version": lingopack_core::rustc_version(),
+        "build_version": lingopack_core::build_version(), "git_commit": lingopack_core::git_commit(),
+        "provider_api_version": lingopack_core::PROVIDER_API_VERSION, "plan_schema_version": lingopack_core::BUILD_PLAN_VERSION,
+        "cache_format_version": lingopack_core::CACHE_FORMAT_VERSION, "lingoql_protocol_version": lingopack_lingoql::PROTOCOL_VERSION,
+    });
+    if args.json {
+        print_json(&value)?;
+    } else {
+        println!("lingopack {VERSION}");
+        println!("build version: {}", lingopack_core::build_version());
+        println!(
+            "git commit:    {}",
+            lingopack_core::git_commit().unwrap_or("unavailable")
+        );
+        println!("rustc:         {}", lingopack_core::rustc_version());
+        println!("provider API:  v{}", lingopack_core::PROVIDER_API_VERSION);
+        println!("plan schema:   v{}", lingopack_core::BUILD_PLAN_VERSION);
+        println!("cache format:  v{}", lingopack_core::CACHE_FORMAT_VERSION);
+        println!("LingoQL wire:  {}", lingopack_lingoql::PROTOCOL_VERSION);
+    }
+    Ok(0)
+}
+
+fn parse_version(value: &str) -> Option<(u64, u64, u64)> {
+    let trimmed = value.trim().trim_start_matches('v');
+    let core = trimmed.split(['-', '+']).next().unwrap_or(trimmed);
+    let mut parts = core.split('.').map(|p| p.parse::<u64>().ok());
+    Some((parts.next()??, parts.next()??, parts.next()??))
+}
+
+fn cmd_upgrade(args: UpgradeArgs) -> Result<i32> {
+    match args.command {
+        UpgradeCommands::Info(flag) => {
+            let value = json!({
+                "current_version": VERSION, "repository": lingopack_core::REPOSITORY_URL, "release_checks": "read-only GitHub Releases API lookup",
+                "auto_update": false, "install_method": "download release asset, verify SHA-256 and signature where published, replace binary; never execute unverified remote content",
+                "channels": ["stable"], "compatibility": {"plan_schema_versions": [lingopack_core::BUILD_PLAN_VERSION], "cache_format_versions": [lingopack_core::CACHE_FORMAT_VERSION], "provider_api_versions": [lingopack_core::PROVIDER_API_VERSION], "lingoql_protocol_versions": [lingopack_lingoql::PROTOCOL_VERSION]},
+                "rollback": "Keep the previous binary and release notes. Stop new builds, restore the previous binary, and pin the workspace/schema versions. Cache entries and build plans from newer format versions are rejected rather than silently migrated; run a fresh build or restore the matching binary. No persistent service state is migrated automatically.",
+                "upgrade_steps": ["run 'lingopack upgrade check'", "review release notes and changelog", "download the platform asset and verify published checksum", "back up the current binary", "replace the binary atomically", "run 'lingopack doctor' and 'lingopack info --features'"],
+            });
+            if flag.json {
+                print_json(&value)?;
+            } else {
+                println!("LingoPack {VERSION} — upgrade information");
+                println!("  Repository:    {}", lingopack_core::REPOSITORY_URL);
+                println!("  Channel:       stable");
+                println!("  Auto-update:   disabled (upgrades are explicit and user-controlled)");
+                println!("  Check:         lingopack upgrade check");
+                println!("  Install:       download the release asset, verify its published SHA-256, replace the binary atomically");
+                println!("  Compatibility: plan schema v{}, cache format v{}, provider API v{}, LingoQL wire {}", lingopack_core::BUILD_PLAN_VERSION, lingopack_core::CACHE_FORMAT_VERSION, lingopack_core::PROVIDER_API_VERSION, lingopack_lingoql::PROTOCOL_VERSION);
+                println!("  Rollback:      restore the previous binary; newer plan/cache format versions are rejected rather than silently migrated. No service state is migrated automatically.");
+            }
+            Ok(0)
+        }
+        UpgradeCommands::Check(flag) => {
+            let agent = ureq::AgentBuilder::new()
+                .timeout(Duration::from_secs(10))
+                .build();
+            let endpoint = format!("{}/releases/latest", lingopack_core::REPOSITORY_URL);
+            let response = agent
+                .get(&endpoint)
+                .set("User-Agent", &format!("lingopack/{VERSION}"))
+                .set("Accept", "application/vnd.github+json")
+                .call();
+            match response {
+                Ok(response) => {
+                    let release: Value = response.into_json().map_err(|e| {
+                        LingoPackError::InvalidInput(format!("cannot parse release metadata: {e}"))
+                    })?;
+                    let tag = release
+                        .get("tag_name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let url = release
+                        .get("html_url")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let current = parse_version(VERSION);
+                    let latest = parse_version(&tag);
+                    let update_available = match (current, latest) {
+                        (Some(c), Some(l)) => l > c,
+                        _ => false,
+                    };
+                    let value = json!({"current_version": VERSION, "latest_version": tag, "update_available": update_available, "release_url": url, "published_at": release.get("published_at"), "auto_update": false, "action_required": "download and verify the release asset manually or through the documented install script"});
+                    if flag.json {
+                        print_json(&value)?;
+                    } else {
+                        println!("Current version: {VERSION}");
+                        println!(
+                            "Latest release:  {} ({})",
+                            if tag.is_empty() { "unknown" } else { &tag },
+                            url
+                        );
+                        if update_available {
+                            println!("An update is available. Review {} before upgrading.", url);
+                        } else {
+                            println!("You are running the latest published release (or no comparable published release exists).");
+                        }
+                        println!("LingoPack does not auto-update. Download, verify checksums, and replace the binary explicitly.");
+                    }
+                    Ok(0)
+                }
+                Err(error) => {
+                    let message = format!("unable to check GitHub releases at {endpoint}: {error}");
+                    if flag.json {
+                        print_json(
+                            &json!({"current_version": VERSION, "update_available": null, "error": message, "auto_update": false}),
+                        )?;
+                    } else {
+                        eprintln!("{message}");
+                    }
+                    Ok(1)
+                }
+            }
+        }
+    }
+}
+
+async fn run(cli: Cli) -> Result<i32> {
+    match cli.command {
+        None => {
+            println!("LingoPack {VERSION} — build any application, from any language, once.\n");
+            println!("No command supplied. Common next steps:");
+            println!("  lingopack build <path>         detect, plan, build in an isolated sandbox, and verify artifacts");
+            println!("  lingopack plan <path>          inspect the canonical build plan without executing it");
+            println!("  lingopack inspect <path>       show detected language/framework evidence");
+            println!("  lingopack doctor --security    probe the local environment and sandbox");
+            println!("  lingopack info --features      show implemented and unimplemented capabilities\n");
+            let mut command = Cli::command();
+            command.print_help().map_err(LingoPackError::Io)?;
+            println!();
+            Ok(0)
+        }
+        Some(Commands::Build(args)) => cmd_build(args).await,
+        Some(Commands::Plan(args)) => cmd_plan(args).await,
+        Some(Commands::Inspect(args)) => cmd_inspect(&args, false),
+        Some(Commands::Detect(args)) => cmd_inspect(&args, true),
+        Some(Commands::Validate(flags)) => cmd_validate(&flags),
+        Some(Commands::Security(args)) => cmd_security(args).await,
+        Some(Commands::Toolchain(args)) => cmd_toolchain(args),
+        Some(Commands::Cache(args)) => cmd_cache(args),
+        Some(Commands::Providers(args)) => cmd_providers(args),
+        Some(Commands::Benchmark(args)) => cmd_benchmark(args),
+        Some(Commands::Lingoql(args)) => cmd_lingoql(args).await,
+        Some(Commands::Verify(args)) => cmd_verify(args),
+        Some(Commands::VerifyReproducibility(args)) => cmd_verify_reproducibility(args).await,
+        Some(Commands::Info(args)) => run_info(&args).await,
+        Some(Commands::Doctor(args)) => run_doctor(&args).await,
+        Some(Commands::Version(args)) => cmd_version(args),
+        Some(Commands::Upgrade(args)) => cmd_upgrade(args),
+        Some(Commands::Completions(args)) => {
+            let mut command = Cli::command();
+            clap_complete::generate(
+                args.shell,
+                &mut command,
+                "lingopack",
+                &mut std::io::stdout(),
+            );
+            Ok(0)
+        }
+    }
+}
+
+#[tokio::main]
+async fn main() {
+    let cli = Cli::parse();
+    let code = match run(cli).await {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("error: {error}");
+            error.exit_code()
+        }
+    };
+    std::process::exit(code);
+}

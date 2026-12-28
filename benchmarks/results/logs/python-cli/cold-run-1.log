@@ -1,0 +1,72 @@
+{"timestamp":"2026-12-28T09:43:34.804Z","level":"info","event":"source_snapshotted","build_id":"22c80fb4-5d7b-4548-a627-63815d6abdbf","message":"verified source snapshot 136df4cf599c33ce (1 files)"}
+{"timestamp":"2026-12-28T09:43:34.846Z","level":"info","event":"backend_selected","build_id":"22c80fb4-5d7b-4548-a627-63815d6abdbf","message":"execution backend: sandbox-exec (requested auto)"}
+{"timestamp":"2026-12-28T09:43:34.847Z","level":"debug","event":"cache_opened","build_id":"22c80fb4-5d7b-4548-a627-63815d6abdbf","message":"tenant cache namespace ns-5dd423b92a11ece77995a4e8c31991e03044f51e09c35e050c6c7b552daca99c"}
+{"timestamp":"2026-12-28T09:43:38.917Z","level":"info","event":"stage_output","build_id":"22c80fb4-5d7b-4548-a627-63815d6abdbf","stage_id":"build","message":"2026-12-28 09:43:35.666 xcodebuild[96628:53850126]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-28 09:43:35.830 xcodebuild[96628:53850122] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"}
+{"timestamp":"2026-12-28T09:43:38.917Z","level":"info","event":"stage_finished","build_id":"22c80fb4-5d7b-4548-a627-63815d6abdbf","stage_id":"build","message":"stage 'build' succeeded in 4069 ms (cache: disabled)"}
+{"timestamp":"2026-12-28T09:43:38.918Z","level":"info","event":"artifact_export","build_id":"22c80fb4-5d7b-4548-a627-63815d6abdbf","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-28T09:43:38.983Z","level":"info","event":"build_succeeded","build_id":"22c80fb4-5d7b-4548-a627-63815d6abdbf","message":"build 22c80fb4-5d7b-4548-a627-63815d6abdbf completed in 4180 ms; artifact digest sha256:ae24c396723193719041fcfc8a253c4ef01bfac663298e18f5ea019ab2149adc"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "lingopack-output",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:ae24c396723193719041fcfc8a253c4ef01bfac663298e18f5ea019ab2149adc",
+  "backend": "sandbox-exec",
+  "build_id": "22c80fb4-5d7b-4548-a627-63815d6abdbf",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 0,
+    "hits": 0,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "duration_ms": 4180,
+  "export": {
+    "artifact_digest": "sha256:ae24c396723193719041fcfc8a253c4ef01bfac663298e18f5ea019ab2149adc",
+    "artifact_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmp495C2E/lingopack-output/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmp495C2E/lingopack-output/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmp495C2E/lingopack-output",
+    "primary_artifact": {
+      "executable": true,
+      "path": "main.py",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:9922fbc32a588cd34d3728654782eab481584e37ae6dee0fb7b7eb9b411f0dfc",
+      "size": 197,
+      "working_directory_relative": "main.py"
+    },
+    "resolved_runtime_command": [
+      "python3",
+      "main.py"
+    ],
+    "signature_key_id": "4bb74e737a50a3e7"
+  },
+  "output_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmp495C2E/lingopack-output",
+  "plan_digest": "sha256:1387c19dd87dae9cc5dcc014f94e984c29b2abb0d4d58fea71aeedf6bafa88ca",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:cd2dfe58acbc4f2fda33e6d0245b64673ffb0a92e5ea2cfa802e1a19d2d05390",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "auto"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "disabled",
+      "cache_key": "sha256:55f0e2c327e1e86bb04747e3032160a48bd2abe2c60b429c68a607fb32640ece",
+      "duration_ms": 4069,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

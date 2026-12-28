@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""End-to-end fixture verification harness.
+
+Builds every fixture with the real CLI in an isolated sandbox/cache/state,
+independently verifies the produced artifact, and executes representative
+artifacts. Writes reports/e2e-evidence.json and tests/verified.json.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "target" / "release" / "lingopack"
+EVIDENCE = ROOT / "reports" / "e2e-evidence.json"
+VERIFIED = ROOT / "tests" / "verified.json"
+
+LANGUAGE_MAP = {
+    "static-site": ["html", "css"],
+    "python-cli": ["python"],
+    "rust-cli": ["rust"],
+    "go-cli": ["go"],
+    "c-cli": ["c"],
+    "cpp-cli": ["cpp"],
+    "make-c": ["c"],
+    "node-cli": ["javascript", "nodejs"],
+    "java-cli": ["java"],
+    "ruby-cli": ["ruby"],
+    "swift-cli": ["swift"],
+    "perl-cli": ["perl"],
+    "shell-cli": ["shell"],
+}
+
+def smoke(name, artifact, primary, env):
+    def run(argv, cwd=None, timeout=30):
+        p = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)
+        return p.returncode, (p.stdout + p.stderr).strip()[:300]
+    if name == "static-site":
+        text = (artifact / "index.html").read_text()
+        return "hello from lingopack" in text.lower(), "read artifact/index.html"
+    if name == "python-cli":
+        code, out = run(["python3", str(artifact / primary)])
+        return code == 0 and "hello from python fixture" in out, out
+    if name == "rust-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from rust fixture" in out, out
+    if name == "go-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from go fixture" in out, out
+    if name in ("c-cli", "cpp-cli"):
+        code, out = run([str(artifact / primary)])
+        expected = "hello from c fixture" if name == "c-cli" else "hello from cpp fixture"
+        return code == 0 and expected in out, out
+    if name == "make-c":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from make fixture" in out, out
+    if name == "node-cli":
+        code, out = run(["node", str(artifact / primary)])
+        return code == 0 and "hello from node fixture" in out, out
+    if name == "java-cli":
+        code, out = run(["java", "-jar", str(artifact / primary)])
+        return code == 0 and "hello from java fixture" in out, out
+    if name == "ruby-cli":
+        code, out = run(["ruby", str(artifact / primary)])
+        return code == 0 and "hello from ruby fixture" in out, out
+    if name == "swift-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from swift fixture" in out, out
+    if name == "perl-cli":
+        code, out = run(["perl", str(artifact / primary)])
+        return code == 0 and "hello from perl fixture" in out, out
+    if name == "shell-cli":
+        code, out = run(["sh", str(artifact / primary)])
+        return code == 0 and "hello from shell fixture" in out, out
+    if name == "custom-build":
+        text = (artifact / "out" / "message.txt").read_text()
+        return "hello from custom build fixture" in text, "read artifact/out/message.txt"
+    if name == "multi-service":
+        code, out = run(["python3", str(artifact / "services" / "api" / "main.py")])
+        web_ok = "multi-service web" in (artifact / "services" / "web" / "index.html").read_text()
+        return code == 0 and "hello from multi-service api" in out and web_ok, out + " | web index present"
+    return None, "no smoke check defined"
+
+def main():
+    work = Path(tempfile.mkdtemp(prefix="lingopack-e2e-"))
+    env = {k: os.environ[k] for k in ["PATH", "HOME", "USER", "TMPDIR", "LANG"] if k in os.environ}
+    env.update({"LINGOPACK_CACHE_DIR": str(work / "cache"), "LINGOPACK_STATE_DIR": str(work / "state"), "LINGOPACK_SIGNING_KEY_FILE": str(work / "signing.key")})
+    results = []
+    verified = {}
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    platform_id = "%s-%s" % ("macos" if sys.platform == "darwin" else sys.platform, os.uname().machine)
+    for fixture in sorted((ROOT / "tests" / "fixtures").iterdir()):
+        if not fixture.is_dir():
+            continue
+        name = fixture.name
+        out = work / (name + "-out")
+        proc = subprocess.run([str(BIN), "build", str(fixture), "--output", str(out), "--json", "--progress", "none", "--timeout", "240"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=400)
+        data = None
+        try:
+            data = json.loads(proc.stdout)
+        except Exception:
+            pass
+        entry = {"fixture": name, "exit_code": proc.returncode, "build_success": bool(data and data.get("success")), "command_exit": proc.returncode}
+        if data and data.get("success"):
+            export = data.get("export", {})
+            primary = (export.get("primary_artifact") or {}).get("path")
+            entry.update({"build_id": data.get("build_id"), "artifact_digest": data.get("artifact_digest"), "backend": data.get("backend"), "stages": [(s.get("id"), s.get("status"), s.get("cache")) for s in data.get("stage_results", [])], "primary_artifact": primary})
+            verify = subprocess.run([str(BIN), "verify", str(out), "--json"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
+            vdata = {}
+            try:
+                vdata = json.loads(verify.stdout)
+            except Exception:
+                pass
+            entry["verify_exit"] = verify.returncode
+            entry["verify_ok"] = verify.returncode == 0 and vdata.get("success") is True and bool((vdata.get("verification") or {}).get("signature_verified"))
+            artifact = out / "artifact"
+            try:
+                entry["smoke_ok"], entry["smoke_evidence"] = smoke(name, artifact, primary, env)
+            except Exception as exc:
+                entry["smoke_ok"], entry["smoke_evidence"] = False, "smoke check error: %s" % exc
+            entry["security_report_config"] = {}
+            report_path = out / "metadata" / "security-report.json"
+            if report_path.exists():
+                report = json.loads(report_path.read_text())
+                entry["security_report_config"] = report.get("configured", {})
+            if entry["verify_ok"] and entry["smoke_ok"] is not False:
+                for lang in LANGUAGE_MAP.get(name, []):
+                    record = verified.setdefault(lang, {"tested_platforms": [], "last_verified": today, "test_result": "passed", "maturity": "integration-tested", "fixtures": []})
+                    if platform_id not in record["tested_platforms"]:
+                        record["tested_platforms"].append(platform_id)
+                    record["fixtures"].append(name)
+                    record["last_verified"] = today
+        else:
+            entry["error"] = (data or {}).get("error") or proc.stderr[-800:] or proc.stdout[-800:]
+        results.append(entry)
+        print(("PASS" if entry.get("build_success") and entry.get("verify_ok", False) and entry.get("smoke_ok") is not False else "FAIL") + " " + name + " " + json.dumps({k: entry.get(k) for k in ["exit_code", "artifact_digest", "verify_ok", "smoke_ok"]}))
+    # Re-read any previous verified evidence to preserve other platforms/dates.
+    merged = {}
+    if VERIFIED.exists():
+        try:
+            merged = json.loads(VERIFIED.read_text())
+        except Exception:
+            merged = {}
+    for lang, record in verified.items():
+        existing = merged.setdefault(lang, {"tested_platforms": [], "last_verified": today, "test_result": "passed", "maturity": "integration-tested"})
+        for p in record["tested_platforms"]:
+            if p not in existing.setdefault("tested_platforms", []):
+                existing["tested_platforms"].append(p)
+        existing["last_verified"] = today
+        existing["test_result"] = "passed"
+        if existing.get("maturity") not in ("reproducible", "production-validated"):
+            existing["maturity"] = "integration-tested"
+        existing["fixtures"] = sorted(set(existing.get("fixtures", [])) | set(record["fixtures"]))
+    VERIFIED.write_text(json.dumps(merged, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    total = len(results)
+    passed = sum(1 for r in results if r.get("build_success") and r.get("verify_ok", False) and r.get("smoke_ok") is not False)
+    report = {"generated_at": datetime.now(timezone.utc).isoformat(), "binary": str(BIN), "platform": platform_id, "total": total, "passed": passed, "failed": total - passed, "results": results}
+    EVIDENCE.parent.mkdir(parents=True, exist_ok=True)
+    EVIDENCE.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print("\n%d/%d fixtures passed build+verify+runtime smoke; evidence: %s" % (passed, total, EVIDENCE))
+    if passed != total:
+        sys.exit(1)
+
+if __name__ == "__main__":
+    main()
