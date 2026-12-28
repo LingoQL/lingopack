@@ -44,12 +44,12 @@ socket. Docker Desktop runs containers in a Linux VM separate from macOS.
 
 ## Linux CI
 
-CI runs the Rust tests and the adversarial harness on Ubuntu with Bubblewrap
-(`LINGOPACK_TEST_BACKEND=bubblewrap`). Bubblewrap is deny-only, so the harness
-expects explicit networked builds to fail closed there instead of allowing
-network. It also pre-pulls `ubuntu:24.04` and `node:22-bookworm`, then runs
-the Docker smoke test. Exact CI run links are in
-[`test-summary.md`](test-summary.md).
+CI run [`52357416406`](https://github.com/LingoQL/lingopack/actions/runs/52357416406)
+passed on Ubuntu and Windows. Ubuntu ran the Rust tests, the Bubblewrap
+adversarial harness (12/12; explicit networked builds fail closed because
+Bubblewrap is deny-only), and the Docker smoke test (5/5) after pulling
+`ubuntu:24.04` and `node:22-bookworm`. Windows ran tests, strict clippy and
+release build. See [`test-summary.md`](test-summary.md).
 
 ## Residual risk
 

@@ -63,9 +63,20 @@ Evidence host: macOS arm64 (Apple M1 Pro, 8 logical CPUs, 16 GB RAM), Rust
 
 ## Hosted CI
 
-See the repository Actions tab for run results on this commit. Workflows now
-run Ubuntu and Windows jobs; Linux runs the Bubblewrap adversarial harness and
-the Docker smoke test after pulling `ubuntu:24.04` and `node:22-bookworm`.
+CI run [`52357416406`](https://github.com/LingoQL/lingopack/actions/runs/52357416406)
+on commit `6ef9999` passed both jobs:
+
+- **ubuntu-latest:** formatting, strict clippy, 92 workspace tests, release
+  build, Bubblewrap adversarial harness, Docker smoke test (build in a
+  container, export `image.tar`, `docker load`, run image).
+- **windows-latest:** strict clippy, 92 workspace tests (Unix symlink-only tests
+  skipped), release build, PowerShell parse validation of `install.ps1`,
+  `lingopack.exe version`, doctor run.
+
+Before green, Windows CI caught and we fixed real Windows issues: cache path
+separators, atomic publish holding an open archive handle, toolchain `.exe`
+lookup, and Unix-only symlink tests. None were claimed as passing before the
+run actually succeeded.
 
 ## Not run / limitations
 

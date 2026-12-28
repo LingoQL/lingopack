@@ -64,8 +64,8 @@ jobs:
             tar -czf "dist/${ASSET}" -C "dist/pkg-${TARGET}" lingopack README.md LICENSE NOTICE CHANGELOG.md install.sh
             rm -rf "dist/pkg-${TARGET}"
           fi
-          (cd dist && sha256sum "${ASSET}" | awk '{print $1 "  " $2}' >> SHA256SUMS.txt)
-          cat dist/SHA256SUMS.txt
+          (cd dist && sha256sum "${ASSET}" | awk '{print $1 "  " $2}' > "SHA256SUMS-${RUNNER_OS}.txt")
+          cat "dist/SHA256SUMS-${RUNNER_OS}.txt"
       - name: Upload workflow artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -73,7 +73,7 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.zip
-            dist/SHA256SUMS.txt
+            dist/SHA256SUMS-*.txt
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -95,7 +95,7 @@ jobs:
           if gh release view "$VERSION" >/dev/null 2>&1; then
             gh release download "$VERSION" --pattern SHA256SUMS.txt --dir existing --clobber || true
           fi
-          { cat existing/SHA256SUMS.txt 2>/dev/null || true; cat dist/SHA256SUMS.txt; } | sort -u > dist/SHA256SUMS.merged.txt
+          { cat existing/SHA256SUMS.txt 2>/dev/null || true; cat dist/SHA256SUMS-*.txt; } | sort -u > dist/SHA256SUMS.merged.txt
           mv dist/SHA256SUMS.merged.txt dist/SHA256SUMS.txt
           if gh release view "$VERSION" >/dev/null 2>&1; then
             gh release upload "$VERSION" dist/*.tar.gz dist/*.zip dist/SHA256SUMS.txt --clobber
