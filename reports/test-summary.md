@@ -66,6 +66,26 @@ passed** on real CLI builds. Raw data:
 - Toolchain live installs: Node 22.24.0 and Go 1.27.5 installed and listed;
   `go@1.22` failed cleanly as not present in current index.
 
+## Hosted GitHub Actions CI — Linux
+
+Workflow run [`52272257831`](https://github.com/LingoQL/lingopack/actions/runs/52272257831)
+on final commit `f419e4b332ba020cef58bd1271beb1e564008808`, job
+`Test (ubuntu-latest)`: **success** (completed 2026-12-28 ~10:09 UTC).
+Steps: checkout, stable Rust toolchain, `cargo fmt --all -- --check`,
+`cargo clippy --workspace --all-targets --all-features -- -D warnings`,
+`cargo test --workspace --all-targets`, `cargo build --workspace --release`,
+install bubblewrap/curl, and `python3 tests/security/adversarial.py
+target/release/lingopack` (passed on the Bubblewrap backend; the
+networked-profile check asserts fail-closed behavior on the deny-only
+Bubblewrap backend, so 12/12 checks passed). Doctor ran informationally.
+
+An earlier Linux CI failure revealed two macOS-only assumptions (libc rlimit
+constant types and an unnecessary `return` under Linux cfg); both were fixed
+and the full Linux job now passes. The GitHub-hosted macOS runner stayed
+queued/unavailable for this repository during the session, so CI was limited
+to Ubuntu; the macOS arm64 E2E and adversarial evidence above was produced
+locally on the evidence host.
+
 ## Not run / limitations
 
 - Linux Bubblewrap, rootless Podman OCI, bare-metal execution, Firecracker

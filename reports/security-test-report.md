@@ -23,7 +23,15 @@ evidence for executed checks, **not** an independent security audit.
 | 11 | Repository cannot weaken policy | repo `[security]` network/profile request still planned `network: deny` |
 | 12 | Security report records hardened config | `network_policy: deny`, `non_root_required: true`, `no_new_privileges: true`, execution backend `sandbox-exec`; report explicitly marks host enforcement as "reported-by-executor-not-independently-audited" |
 
-## Rust security tests included in the 90-test suite
+## Linux CI observation (Bubblewrap)
+
+GitHub Actions run `52272257831` on `ubuntu-latest` (final commit
+`f419e4b`) passed strict clippy, 90 tests, release build, and the adversarial
+harness on the Bubblewrap backend. Because Bubblewrap is deny-only in 0.1.0,
+the harness's networked-profile check expects fail-closed rejection on Linux
+instead of successful allow (Seatbelt on macOS verifies the allow path). Rootless
+Podman OCI execution and Firecracker execution were not run in CI. See
+[test-summary.md](test-summary.md).
 
 - `lingopack-security` (15): path/symlink escape, traversal/absolute/hardlink
   archives, duplicate/oversize entries, escaping symlink, internal relative
