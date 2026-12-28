@@ -36,7 +36,38 @@ after Git/GitHub actions are attempted; only observed results are claimed.
 
 ## Publication and release artifacts
 
-To be appended with exact Git commit, repository URL, tag/release URL, uploaded
-asset checksums and installer verification result. If publishing is blocked by
-credentials or organization permissions, the exact blocker is recorded and the
-local repository remains the deliverable.
+- **Repository (public):** https://github.com/LingoQL/lingopack (verified
+  `visibility: PUBLIC`, default branch `main`).
+- **Tag:** `v0.1.0`.
+- **GitHub release:** https://github.com/LingoQL/lingopack/releases/tag/v0.1.0
+  (published, non-draft, non-prerelease).
+- **Local release binary:** `target/release/lingopack` built with
+  `LINGOPACK_BUILD_VERSION=v0.1.0`, rustc 1.98.1, embedded verified evidence
+  (14 catalog records `passed`) and git metadata from code commit
+  `d418fbb0fe9ecda9b19ef499b2cc58cbd52e10a1` (subsequent commits only change
+  tests/docs/benchmark evidence or CI workflow metadata; the Rust build logic
+  is unchanged).
+- **Uploaded macOS arm64 asset:**
+  `lingopack-v0.1.0-aarch64-apple-darwin.tar.gz`, 3,844,070 bytes, SHA-256
+  `6c956858f517dbfb6cc6cdacd2d02bd4d75b9c6999d6ff3141cfacf69de760f6`.
+  `SHA256SUMS.txt` uploaded alongside and verified with GitHub asset digest.
+- **Installer verification:** re-tested against the final uploaded asset:
+  `sh install.sh --version v0.1.0 --install-dir /tmp/lingopack-install-final`
+  exited 0 after downloading and verifying SHA-256
+  `6c956858f517dbfb6cc6cdacd2d02bd4d75b9c6999d6ff3141cfacf69de760f6`, and the
+  installed binary reported build version `v0.1.0` and git commit
+  `d418fbb0fe9ecda9b19ef499b2cc58cbd52e10a1`. The installer rejects
+  unverified downloads, never uses sudo, and defaults to `~/.local/bin`. No
+  signed release checksum asset is published (keyless signing not
+  implemented); checksum verification is mandatory.
+- **CI / GitHub Actions:** see the repository Actions tab for actual run
+  results. Local workflows are committed at the tag; any CI failure details are
+  recorded in the final test summary rather than claimed as passing. Dependabot
+  was enabled by the GitHub organization upon repository creation and opened
+  dependency-update PRs; they are not part of the v0.1.0 code except where
+  workflow metadata was fixed for hosted-runner availability.
+- **Other release assets:** only the locally built and tested macOS arm64 binary
+  is uploaded. No Linux or Windows binary is claimed locally; Linux/macOS
+  artifacts are produced only if the tag-triggered release workflow actually
+  completes on GitHub-hosted runners.
+

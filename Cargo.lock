@@ -936,7 +936,6 @@ dependencies = [
  "chrono",
  "libc",
  "lingopack-core",
- "lingopack-ir",
  "lingopack-policy",
  "lingopack-security",
  "serde",

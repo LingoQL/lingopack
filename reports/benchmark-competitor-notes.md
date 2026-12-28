@@ -20,5 +20,33 @@ were checksum/digest verified before execution.
    contained only `.nixpacks/Dockerfile`, `build.sh` and a nixpkgs expression
    — it did not build an image, so it is **not** a completed build timing and is
    excluded from comparison. Nixpacks full build requires Docker.
-3. **Railpack/Nixpacks full Node builds:** in progress / result recorded below
-   by the session evidence (see appended final observation section).
+3. **Railpack full Node build with BuildKit container:** started a privileged
+   `moby/buildkit:latest` container named `lingopack-buildkit` and set
+   `BUILDKIT_HOST=docker-container://lingopack-buildkit`. The Railpack plan
+   resolved (node 26.15.0, `npm install`, `node index.js`) and BuildKit built
+   layers, installing mise/Node and merging artifacts. The run reached
+   `#21 exporting to client directory / copying files` (partial output ~88 MB)
+   and did **not** complete during an extended wait; the job was terminated and
+   the container removed. No completed timing exists, so Railpack is excluded
+   from the comparison chart. This is a harness/runtime observation, not a
+   statement about Railpack quality.
+4. **Nixpacks full Node build (cold):** `nixpacks build <copy> --name
+   lingopack-bench-node-nixpacks` with Docker Desktop 29.9.2 (linux/aarch64
+   VM) exited 0. Shell timing with `date +%s` measured **654 s** (1 s
+   resolution). The log (copied to
+   `benchmarks/results/logs/nixpacks/nixpacks-node-cli-cold-run-1.log`)
+   shows first-time base image pulls, Nix package downloads for `nodejs_18`
+   and `npm-9_x`, `npm i`, Docker build layers, and image export/unpacking.
+5. **Nixpacks full Node build (warm):** `python3
+   benchmarks/run_competitors.py --tool nixpacks --binary
+   /tmp/lingopack-competitors/nixpacks/nixpacks --version 1.41.0 --fixture
+   node-cli --modes warm --runs 1 --output
+   benchmarks/results/nixpacks-local.json` exited 0 in **15,706 ms**. Docker
+   image `lingopack-bench-nixpacks-node-cli-warm-1` size was
+   928,805,739 bytes (includes base image/toolchain, not app payload alone).
+   Log: `benchmarks/results/logs/nixpacks/nixpacks-node-cli-warm-run-1.log`.
+6. **Interpretation:** Nixpacks builds Docker images through a Docker daemon;
+   LingoPack builds a local sandboxed payload using host toolchains. Timings
+   and artifact sizes are not apples-to-apples. Only the node-cli fixture was
+   measured with Nixpacks; other fixtures and other competitors were not
+   completed and are not claimed.

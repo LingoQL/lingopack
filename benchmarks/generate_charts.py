@@ -102,7 +102,7 @@ def main():
         colors = ["#3b6fb6", "#b4533b", "#7a4fb0"]
         for idx, (tool, report) in enumerate(others):
             series.append((tool, colors[idx % len(colors)], {s["fixture"]: s["median_ms"] for s in report["summaries"] if s["mode"] == "cold" and s["successes"] > 0}))
-        out = bar_chart("Cold build wall time: measured tools", "Only successful measured fixtures are plotted; failures are listed in reports/benchmark-report.md and raw JSON", all_fixtures, series, ASSETS / "competitor-cold-ms.png")
+        out = bar_chart("Cold build wall time: measured tools", "One observed Nixpacks node-cli run (654 s, includes first-run downloads/image export) vs LingoPack (338 ms); Docker image vs macOS payload — not apples-to-apples", all_fixtures, series, ASSETS / "competitor-cold-ms.png")
         print("wrote", out)
 
 if __name__ == "__main__":

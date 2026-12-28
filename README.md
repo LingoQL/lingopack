@@ -541,11 +541,23 @@ Interpretation: these are small fixtures; fixed CLI/artifact/signing cost and
 host toolchain startup dominate. Warm cache did not produce large gains for
 most fixtures because their build stages are intentionally cache-disabled
 (static/interpreted copies), and make-c ran the Makefile each time. LingoPack
-makes no universal "faster than X" claim. Competitor results (Railpack 0.46.2,
-Nixpacks 1.41.0, and Docker/BuildKit where actually executed) are recorded in
-[reports/benchmark-report.md](reports/benchmark-report.md) with raw JSON,
-failures, and methodology. See `benchmarks/results/` and
-`assets/benchmarks/` for data and charts.
+makes no universal "faster than X" claim.
+
+**Measured competitor sample (only completed runs are reported):** official
+Nixpacks 1.41.0 (verified against its GitHub release digest) built the
+`node-cli` fixture through Docker Desktop linux/arm64: cold run **654 s**
+(one run; includes first-time base image, nixpkgs and Nix store downloads, npm
+install, and Docker image export) and warm run **15,706 ms**; Docker image size
+~929 MB including base image/toolchain. LingoPack `node-cli`: 338 ms cold /
+257 ms warm, macOS payload 150 bytes. These architectures are not
+apples-to-apples (Docker image vs local sandboxed payload using host Node), so
+the numbers show one executed workload, not a general speed ranking. Railpack
+0.46.2 (verified checksum) had a setup failure without `BUILDKIT_HOST` and
+then remained in BuildKit's local-directory export stage without completing
+during an extended wait; it was terminated and no timing is claimed. Details,
+logs, raw JSON and charts: [reports/benchmark-report.md](reports/benchmark-report.md),
+`benchmarks/results/`, and `assets/benchmarks/` (including
+`competitor-cold-ms.png`).
 
 ## 22. Security testing
 

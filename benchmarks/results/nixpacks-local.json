@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-28T09:55:03.714959+00:00",
+  "machine": {
+    "model": "macOS-26.7.3-arm64-arm-64bit",
+    "cpu": "arm",
+    "cpu_count": 8,
+    "memory_bytes": null,
+    "os": "Darwin",
+    "kernel": "25.6.0",
+    "architecture": "arm64",
+    "harness_version": "competitor-harness/1"
+  },
+  "environment_notes": [
+    "Official release binary nixpacks 1.41.0, verified against release checksum/digest before use.",
+    "Wall time measured around the CLI process; includes daemon/container image work and network image pulls where applicable. RSS/CPU are not measured for these remote-daemon CLIs.",
+    "Cold runs pass --no-cache (fresh build cache); warm runs reuse the daemon's cache. Hosted image pulls are still subject to Docker/BuildKit layer cache outside the builder's build cache for warm runs.",
+    "Failures are retained with success=false and are never converted into timings for comparison claims.",
+    "Cold node-cli sample was observed with /usr/bin/time-like shell date-second resolution: wall=654s (654000ms) for the first full Nixpacks build; it includes Docker base image pull, nixpkgs/nix store downloads, npm install, and Docker image export. Warm sample is 15.7s reusing Docker/BuildKit and Nix caches; image size ~929MB includes base image, not just application payload.",
+    "Architecture difference: Nixpacks produces a Docker image (here ~929MB) via Docker Desktop linux/arm64; LingoPack produces a local macOS payload (150 bytes for node-cli) with sandbox execution. Timings are end-to-end wall times, not directly comparable per-byte and not a claim that one tool is universally faster."
+  ],
+  "samples": [
+    {
+      "tool": "nixpacks",
+      "tool_version": "1.41.0",
+      "fixture": "node-cli",
+      "category": "node-cli",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 654000,
+      "max_rss_kb": null,
+      "user_cpu_ms": null,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "artifact_bytes": 928805739,
+      "cache_hit_rate": null,
+      "log_path": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/benchmarks/results/logs/nixpacks/nixpacks-node-cli-cold-run-1.log"
+    },
+    {
+      "tool": "nixpacks",
+      "tool_version": "1.41.0",
+      "fixture": "node-cli",
+      "category": "node-cli",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 15706,
+      "max_rss_kb": null,
+      "user_cpu_ms": null,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "artifact_bytes": 928805739,
+      "cache_hit_rate": null,
+      "log_path": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/benchmarks/results/logs/nixpacks/nixpacks-node-cli-warm-run-1.log"
+    }
+  ],
+  "summaries": [
+    {
+      "tool": "nixpacks",
+      "fixture": "node-cli",
+      "category": "node-cli",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "median_ms": 654000.0,
+      "min_ms": 654000,
+      "max_ms": 654000,
+      "mean_ms": 654000.0,
+      "stddev_ms": 0.0,
+      "median_rss_kb": null,
+      "median_user_cpu_ms": null,
+      "median_artifact_bytes": 928805739,
+      "median_cache_hit_rate": null,
+      "success_rate": 1.0
+    },
+    {
+      "tool": "nixpacks",
+      "fixture": "node-cli",
+      "category": "node-cli",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "median_ms": 15706,
+      "min_ms": 15706,
+      "max_ms": 15706,
+      "mean_ms": 15706.0,
+      "stddev_ms": 0.0,
+      "median_rss_kb": null,
+      "median_user_cpu_ms": null,
+      "median_artifact_bytes": 928805739,
+      "median_cache_hit_rate": null,
+      "success_rate": 1.0
+    }
+  ]
+}
