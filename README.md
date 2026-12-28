@@ -70,7 +70,13 @@ Download the archive and `SHA256SUMS.txt` from the
 [releases page](https://github.com/LingoQL/lingopack/releases/latest), verify the
 checksum, then extract the binary into a directory on your PATH.
 
-Published SHA-256 checksums are listed in the release's `SHA256SUMS.txt` asset.
+Published SHA-256 checksums for v0.1.4:
+
+| Asset | SHA-256 |
+|-------|---------|
+| `lingopack-v0.1.4-aarch64-apple-darwin.tar.gz` | `a8161f9ca63856db20db77efb1f99ddccd9d5824fc7d136a5c0719957774b72a` |
+| `lingopack-v0.1.4-x86_64-unknown-linux-gnu.tar.gz` | `74e9df35f969e7042a8d27fbf2ec041c0f5087f87031b62270c7f7313e0fac98` |
+| `lingopack-v0.1.4-x86_64-pc-windows-msvc.zip` | `0b0f9384bcdaff1a04d13efdf13d8368feb1d1d79c872affa8af403cff987197` |
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt

@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-12-28T21:03:11.840120+00:00",
-  "binary": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/target/release/lingopack",
+  "binary": "$REPO/target/release/lingopack",
   "platform": "macos-arm64",
   "total": 20,
   "passed": 20,

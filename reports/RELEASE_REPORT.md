@@ -39,16 +39,44 @@
 
 ## Publication and assets
 
-See the GitHub release page for v0.1.4 assets, checksums and final run links.
+- **Repository:** https://github.com/LingoQL/lingopack (Apache-2.0)
+- **Tag:** `v0.1.4` → commit `85dc95c41ad9d6fd18295713bdab5b17d713e243`
+- **Release:** https://github.com/LingoQL/lingopack/releases/tag/v0.1.4
+
+| Asset | Built by | Size | SHA-256 |
+|-------|----------|-----:|---------|
+| `lingopack-v0.1.4-aarch64-apple-darwin.tar.gz` | Local macOS arm64 release build | 3,166,958 | `a8161f9ca63856db20db77efb1f99ddccd9d5824fc7d136a5c0719957774b72a` |
+| `lingopack-v0.1.4-x86_64-pc-windows-msvc.zip` | GitHub Actions Windows release workflow | 3,565,945 | `0b0f9384bcdaff1a04d13efdf13d8368feb1d1d79c872affa8af403cff987197` |
+| `lingopack-v0.1.4-x86_64-unknown-linux-gnu.tar.gz` | GitHub Actions Ubuntu release workflow | 3,551,971 | `74e9df35f969e7042a8d27fbf2ec041c0f5087f87031b62270c7f7313e0fac98` |
+
+- **CI (commit 85dc95c):** run
+  [`52385610748`](https://github.com/LingoQL/lingopack/actions/runs/52385610748)
+  passed Ubuntu and Windows: formatting, strict clippy, tests, release build,
+  Bubblewrap adversarial harness (11/11), Docker smoke (5/5), public Docker
+  readiness (12/12) and Windows CLI/installer validation.
+- **Release workflow:** run
+  [`52386544171`](https://github.com/LingoQL/lingopack/actions/runs/52386544171)
+  completed success on tag `v0.1.4`; Linux, Windows and macOS assets published
+  with merged checksums.
+- **Security workflow:** run
+  [`52386610224`](https://github.com/LingoQL/lingopack/actions/runs/52386610224)
+  passed: `cargo audit`, release build and Bubblewrap adversarial harness.
+- **Installer:** default `sh install.sh` downloaded the mac asset, verified
+  SHA-256 `a8161f9c...`, installed 0.1.4 (Rust 1.101.0, commit `85dc95c`),
+  and public `--help` contains no internal integration naming.
+- **Final docs commit:** reruns CI with the live Windows installer pointed at
+  published v0.1.4.
 
 ## Honest gaps not completed in this release
 
-- Firecracker microVM execution remains a fail-closed preflight model. The
-  macOS arm64 evidence host has no `/dev/kvm` (Docker Desktop's Linux VM also
-  exposes none), so a real Firecracker build/run could not be executed or
-  validated here. It is not claimed operational.
-- 19 of 81 catalog language records are integration-tested (20 fixtures);
-  the remaining catalog languages/frameworks are listed as not yet run E2E in
-  the README. Their compilers are not installed on this host.
-- The optional instant-deploy-to-LingoQL convenience command is not included
-  in this release.
+- **Firecracker microVM execution** remains a fail-closed preflight/config
+  model, not an operational runtime. This macOS arm64 host has no `/dev/kvm`
+  and Docker Desktop exposes none, so Firecracker cannot be run or validated
+  here. We did not claim a fake success.
+- **Instant deploy to LingoQL** is not implemented in this release.
+- **Language coverage:** 19 of 81 catalog language records are
+  integration-tested (20 fixtures including Zig and Haskell). The other 62
+  records remain untested because their compilers/fixtures are not installed.
+- Cross-tool benchmark head-to-head is only `node-cli`; LingoPack wins cold
+  and warm there, but universal superiority for every project/language is not
+  claimed without measurements.

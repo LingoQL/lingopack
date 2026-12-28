@@ -79,19 +79,15 @@ or published product surface).
 
 ## Hosted CI
 
-- **CI run [`52374977806`](https://github.com/LingoQL/lingopack/actions/runs/52374977806)**
-  on v0.1.3 commit `30299e3` passed both jobs:
-  - **ubuntu-latest:** formatting, strict clippy, 92 workspace tests, release
-    build, Bubblewrap adversarial harness (11/11), Docker smoke test (5/5), and
-    the public 12-check Docker readiness harness.
-  - **windows-latest:** strict clippy, 92 workspace tests, release build,
-    installer validation and CLI smoke.
+- **CI run [`52385610748`](https://github.com/LingoQL/lingopack/actions/runs/52385610748)**
+  on v0.1.4 commit `85dc95c` passed both jobs: Ubuntu formatting, strict
+  clippy, 92 workspace tests, release build, Bubblewrap adversarial (11/11),
+  Docker smoke (5/5) and public Docker readiness (12/12); Windows strict
+  clippy, 92 tests, release build, installer validation and CLI smoke.
 - **Security workflow run
-  [`52376459792`](https://github.com/LingoQL/lingopack/actions/runs/52376459792)**
-  passed: `cargo audit`, release build, Bubblewrap adversarial harness.
+  [`52386610224`](https://github.com/LingoQL/lingopack/actions/runs/52386610224)**
+  passed: `cargo audit`, release build and Bubblewrap harness.
 - **Release workflow run
-  [`52375690804`](https://github.com/LingoQL/lingopack/actions/runs/52375690804)**
-  passed for Linux and Windows and published v0.1.3 assets with merged
-  checksums.
-- A final docs commit reruns CI with `install.ps1` pointed at published
-  v0.1.3 so the real Windows installer is exercised against the final release.
+  [`52386544171`](https://github.com/LingoQL/lingopack/actions/runs/52386544171)**
+  passed for Linux and Windows and published v0.1.4 assets with merged checksums.
+- A final docs commit reruns CI with `install.ps1` pointed at published v0.1.4.
