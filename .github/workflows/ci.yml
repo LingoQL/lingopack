@@ -19,10 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
-            target: aarch64-apple-darwin
+          - os: macos-latest
           - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -49,8 +47,11 @@ jobs:
       - name: Install Linux sandbox prerequisites for harnesses
         if: matrix.os == 'ubuntu-latest'
         run: sudo apt-get update && sudo apt-get install -y bubblewrap curl
+      - name: Install Go into verified store for macOS fixture (no system Go assumed on hosted runners)
+        if: matrix.os == 'macos-latest'
+        run: target/release/lingopack toolchain install go@latest --json
       - name: End-to-end fixtures (macOS hosted runner has the fixture toolchains)
-        if: matrix.os == 'macos-14'
+        if: matrix.os == 'macos-latest'
         run: python3 tests/run_e2e.py target/release/lingopack
       - name: Adversarial sandbox harness
         run: python3 tests/security/adversarial.py target/release/lingopack

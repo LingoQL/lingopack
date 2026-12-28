@@ -15,10 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
-            target: aarch64-apple-darwin
+          - os: macos-latest
           - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -43,17 +41,24 @@ jobs:
       - name: Package binary and checksums
         run: |
           VERSION="${GITHUB_REF_NAME:-v0.1.0}"
-          ASSET="lingopack-${VERSION}-${{ matrix.target }}.tar.gz"
-          mkdir -p dist/${{ matrix.target }}
-          cp target/release/lingopack dist/${{ matrix.target }}/lingopack
-          cp README.md LICENSE NOTICE CHANGELOG.md dist/${{ matrix.target }}/
-          tar -czf "dist/$ASSET" -C dist/${{ matrix.target }} lingopack README.md LICENSE NOTICE CHANGELOG.md
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            if [ "$(uname -m)" = "arm64" ]; then TARGET="aarch64-apple-darwin"; else TARGET="x86_64-apple-darwin"; fi
+          else
+            TARGET="x86_64-unknown-linux-gnu"
+          fi
+          echo "Packaging $TARGET"
+          ASSET="lingopack-${VERSION}-${TARGET}.tar.gz"
+          mkdir -p "dist/pkg-${TARGET}"
+          cp target/release/lingopack "dist/pkg-${TARGET}/lingopack"
+          cp README.md LICENSE NOTICE CHANGELOG.md "dist/pkg-${TARGET}/"
+          tar -czf "dist/$ASSET" -C "dist/pkg-${TARGET}" lingopack README.md LICENSE NOTICE CHANGELOG.md
+          rm -rf "dist/pkg-${TARGET}"
           (cd dist && shasum -a 256 "$ASSET" | awk '{print $1 "  " $2}' >> SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
       - name: Upload workflow artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-${{ matrix.target }}
+          name: release-${{ matrix.os }}
           path: |
             dist/*.tar.gz
             dist/SHA256SUMS.txt
