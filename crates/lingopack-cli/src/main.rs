@@ -94,6 +94,9 @@ struct PlanFlags {
     /// Container image for Docker builds and Docker image export (default: per-language official image)
     #[arg(long)]
     image: Option<String>,
+    /// Output image reference for Docker export (default: lingopack/<app>:<version>)
+    #[arg(long)]
+    docker_tag: Option<String>,
     /// Security profile: hardened, networked, trusted-bare-metal
     #[arg(long)]
     security_profile: Option<String>,
@@ -375,6 +378,18 @@ struct LingoqlBuildArgs {
     /// Write the RainbowBuildResult JSON to this file
     #[arg(long)]
     result: Option<PathBuf>,
+    /// Also build and load a Docker daemon image (tag: rainbow-build-<job_id>:latest by default)
+    #[arg(long)]
+    docker: bool,
+    /// Output Docker image tag (implies a Docker build)
+    #[arg(long)]
+    docker_tag: Option<String>,
+    /// Container base image for Docker builds
+    #[arg(long)]
+    image: Option<String>,
+    /// Additional artifact format (docker, docker-daemon, oci, bundle, ...)
+    #[arg(long = "format")]
+    format: Vec<String>,
     #[arg(long)]
     json: bool,
 }
@@ -455,6 +470,7 @@ fn request_from_flags(flags: &PlanFlags) -> Result<BuildRequest> {
     request.timeout_secs = flags.timeout;
     request.name = flags.name.clone();
     request.container_image = flags.image.clone();
+    request.docker_tag = flags.docker_tag.clone();
     request.cache_enabled = match flags.cache.trim().to_ascii_lowercase().as_str() {
         "enabled" | "true" | "on" => true,
         "disabled" | "false" | "off" => false,
@@ -1861,7 +1877,7 @@ async fn cmd_lingoql(args: LingoqlArgs) -> Result<i32> {
                 );
                 return finish(r, error.exit_code());
             }
-            let build_request =
+            let mut build_request =
                 match lingopack_lingoql::build_request(&request, &source, &args.output, &auth) {
                     Ok(r) => r,
                     Err(error) => {
@@ -1875,6 +1891,37 @@ async fn cmd_lingoql(args: LingoqlArgs) -> Result<i32> {
                         return finish(r, error.exit_code());
                     }
                 };
+            let want_docker = args.docker || args.docker_tag.is_some();
+            if want_docker {
+                if !build_request
+                    .artifact_formats
+                    .iter()
+                    .any(|f| f == "docker-daemon")
+                {
+                    build_request.artifact_formats.push("docker-daemon".into());
+                }
+                if build_request.docker_tag.is_none() {
+                    build_request.docker_tag = Some(format!("rainbow-build-{job_id}:latest"));
+                }
+            }
+            if let Some(tag) = &args.docker_tag {
+                build_request.docker_tag = Some(tag.clone());
+                if !build_request
+                    .artifact_formats
+                    .iter()
+                    .any(|f| f == "docker-daemon")
+                {
+                    build_request.artifact_formats.push("docker-daemon".into());
+                }
+            }
+            if let Some(image) = &args.image {
+                build_request.container_image = Some(image.clone());
+            }
+            for format in &args.format {
+                if !build_request.artifact_formats.iter().any(|f| f == format) {
+                    build_request.artifact_formats.push(format.clone());
+                }
+            }
             let planned = match plan_build(&build_request) {
                 Ok(p) => p,
                 Err(error) => {

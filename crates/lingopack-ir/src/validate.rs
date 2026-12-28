@@ -268,7 +268,13 @@ impl BuildPlan {
         for format in &self.artifact.formats {
             if !matches!(
                 format.as_str(),
-                "directory" | "bundle" | "oci" | "docker" | "executable" | "static-directory"
+                "directory"
+                    | "bundle"
+                    | "oci"
+                    | "docker"
+                    | "docker-daemon"
+                    | "executable"
+                    | "static-directory"
             ) {
                 return Err(LingoPackError::InvalidPlan(format!(
                     "unsupported artifact format '{format}'"

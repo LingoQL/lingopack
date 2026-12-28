@@ -467,6 +467,7 @@ impl RepoConfig {
                             | "bundle"
                             | "oci"
                             | "docker"
+                            | "docker-daemon"
                             | "executable"
                             | "static-directory"
                     ) {

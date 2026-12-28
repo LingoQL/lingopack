@@ -1,0 +1,73 @@
+{
+  "generated_at": "2026-12-28T19:01:33.175057+00:00",
+  "binary": "$REPO/target/debug/lingopack",
+  "total": 13,
+  "passed": 13,
+  "checks": [
+    {
+      "name": "node_cli_container_build",
+      "passed": true,
+      "evidence": "exit=0 backend=docker image=lingopack/node-cli:latest"
+    },
+    {
+      "name": "node_cli_image_archive_verify",
+      "passed": true,
+      "evidence": "verify exit=0 archive=399928832 bytes"
+    },
+    {
+      "name": "node_cli_image_archive_load",
+      "passed": true,
+      "evidence": "Loaded image: lingopack/node-cli:latest"
+    },
+    {
+      "name": "node_cli_image_run",
+      "passed": true,
+      "evidence": "exit=0 stdout='hello from node fixture'"
+    },
+    {
+      "name": "node_http_daemon_tag_build",
+      "passed": true,
+      "evidence": "exit=0 image=rainbow-build-node-http-test:latest format=docker-daemon archive_present=False"
+    },
+    {
+      "name": "node_http_image_run_and_probe",
+      "passed": true,
+      "evidence": "GET http://127.0.0.1:61886/ -> 'hello from node http'; state=running exit=0"
+    },
+    {
+      "name": "python_http_daemon_tag_build",
+      "passed": true,
+      "evidence": "exit=0 image=rainbow-build-python-http-test:latest base=python:3.12-bookworm"
+    },
+    {
+      "name": "python_http_image_run_and_probe",
+      "passed": true,
+      "evidence": "GET http://127.0.0.1:61891/ -> 'hello from python http'; state=running exit=0"
+    },
+    {
+      "name": "static_site_nginx_image_build",
+      "passed": true,
+      "evidence": "exit=0 image=rainbow-build-static-test:latest base=nginx:1.27-alpine"
+    },
+    {
+      "name": "static_site_image_run_and_probe",
+      "passed": true,
+      "evidence": "GET http://127.0.0.1:61896/ -> '<!doctype html>\\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>LingoPack static fixture</title><link rel=\"stylesheet\" href=\"style.css\"></head>\\n<body><h1>Hel'; state=running exit=0"
+    },
+    {
+      "name": "lingoql_adapter_docker_build",
+      "passed": true,
+      "evidence": "exit=0 success=True message='delegated build succeeded'"
+    },
+    {
+      "name": "lingoql_adapter_uses_expected_image_tag",
+      "passed": true,
+      "evidence": "image_ref=rainbow-build-lingoql-readiness-job-1:latest expected=rainbow-build-lingoql-readiness-job-1:latest"
+    },
+    {
+      "name": "lingoql_adapter_image_run_and_probe",
+      "passed": true,
+      "evidence": "GET http://127.0.0.1:61901/ -> 'hello from node http'; state=running exit=0"
+    }
+  ]
+}

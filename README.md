@@ -18,8 +18,8 @@ user only and do not use sudo or Administrator.
 ### macOS and Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.1/install.sh -o install.sh
-sh install.sh --version v0.1.1
+curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.2/install.sh -o install.sh
+sh install.sh --version v0.1.2
 ```
 
 The default install directory is `~/.local/bin`. Use `--install-dir` to
@@ -38,8 +38,8 @@ sudo apt-get install bubblewrap
 Open PowerShell and run:
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.1/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.1
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.2/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.2
 ```
 
 This installs `lingopack.exe` under `%LOCALAPPDATA%\Programs\LingoPack` and
@@ -62,28 +62,28 @@ Every release provides:
 
 | Platform | Archive |
 |----------|---------|
-| macOS arm64 | `lingopack-v0.1.1-aarch64-apple-darwin.tar.gz` |
-| Linux x86_64 | `lingopack-v0.1.1-x86_64-unknown-linux-gnu.tar.gz` |
-| Windows x64 | `lingopack-v0.1.1-x86_64-pc-windows-msvc.zip` |
+| macOS arm64 | `lingopack-v0.1.2-aarch64-apple-darwin.tar.gz` |
+| Linux x86_64 | `lingopack-v0.1.2-x86_64-unknown-linux-gnu.tar.gz` |
+| Windows x64 | `lingopack-v0.1.2-x86_64-pc-windows-msvc.zip` |
 
 Download the archive and `SHA256SUMS.txt` from the
 [releases page](https://github.com/LingoQL/lingopack/releases/latest), verify the
 checksum, then extract the binary into a directory on your PATH.
 
-Published SHA-256 checksums for v0.1.1:
+Published SHA-256 checksums for v0.1.2:
 
 | Asset | SHA-256 |
 |-------|---------|
-| `lingopack-v0.1.1-aarch64-apple-darwin.tar.gz` | `a8854fcaffa38d3b99d83278e620c1c83734f9a38b15ab1cb3d8aa1804b1f5c7` |
-| `lingopack-v0.1.1-x86_64-unknown-linux-gnu.tar.gz` | `22162fe0ebc906a32d7b70172da5947904ab1e3b0443d00aa64eb885609ce89f` |
-| `lingopack-v0.1.1-x86_64-pc-windows-msvc.zip` | `56e57eacee32fde9911083313cccdca6658eac9f9dff910e54519fbd6b49b4bc` |
+| `lingopack-v0.1.2-aarch64-apple-darwin.tar.gz` | `a8854fcaffa38d3b99d83278e620c1c83734f9a38b15ab1cb3d8aa1804b1f5c7` |
+| `lingopack-v0.1.2-x86_64-unknown-linux-gnu.tar.gz` | `22162fe0ebc906a32d7b70172da5947904ab1e3b0443d00aa64eb885609ce89f` |
+| `lingopack-v0.1.2-x86_64-pc-windows-msvc.zip` | `56e57eacee32fde9911083313cccdca6658eac9f9dff910e54519fbd6b49b4bc` |
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 
 ```powershell
-Get-FileHash .\lingopack-v0.1.1-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Get-FileHash .\lingopack-v0.1.2-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 # Compare the hash with the matching line in SHA256SUMS.txt
 ```
 
@@ -176,19 +176,52 @@ needs network and you did not opt in.
   preflight/config model and does not execute builds in 0.1.1. It does not
   affect default builds.
 
-### Build a Docker image
+### Build and run a Docker image
 
 ```bash
+# Write a portable image archive
 lingopack build . --image node:22-bookworm --format docker --output ./out
 docker load -i ./out/image.tar
 docker run --rm lingopack/my-app:1.0.0
+
+# Or load the image straight into the Docker daemon with a custom tag
+lingopack build . --backend docker --image node:22-bookworm \
+  --format docker-daemon --docker-tag my-app:latest --output ./out
+docker run --rm my-app:latest
+
+# Static sites become a runnable nginx:1.27-alpine image on port 3000
+lingopack build ./static-site --format docker-daemon \
+  --docker-tag my-static-site:latest
 ```
 
 `--format docker` writes `image.tar` and `metadata/docker-image.json`.
-`--format oci` still writes an OCI image layout under `oci/`, and
-`--format bundle` writes `bundle.tar.gz`. Docker image export requires a
-runtime command (for example `[start] command` in `lingopack.toml`).
-Static sites do not have a runtime command by default.
+`--format docker-daemon` builds and loads the image without writing the
+archive. `--docker-tag` sets the output image reference (default
+`lingopack/<app>:<version>`). `--format oci` writes an OCI image layout under
+`oci/`, and `--format bundle` writes `bundle.tar.gz`.
+
+Static sites get a generated nginx image that serves the artifact on port 3000
+and works with `--read-only --tmpfs /tmp:rw`.
+
+For a LingoQL-compatible delegated build that produces and loads an image
+tagged `rainbow-build-<job_id>:latest`:
+
+```bash
+lingopack lingoql build-request request.json --output ./out --result result.json \
+  --docker --image node:22-bookworm
+```
+
+The container readiness harness tests all of these paths:
+
+```bash
+docker pull node:22-bookworm python:3.12-bookworm nginx:1.27-alpine
+python3 tests/docker_readiness.py target/release/lingopack
+```
+
+Latest local result: **13/13 checks passed** (Node CLI image archive/verify/load/
+run; Node HTTP daemon-tagged image run and HTTP probe; Python HTTP run and
+probe; static nginx image read-only run and probe; LingoQL adapter image build,
+tag and probe). Evidence: [reports/docker-readiness-evidence.json](reports/docker-readiness-evidence.json).
 
 ## Benchmarks
 
@@ -343,7 +376,9 @@ not end-to-end tested. See [reports/language-compatibility.md](reports/language-
 - `lingopack lingoql build-request request.json --output ./out --result result.json`
   materializes the request files into a private source tree, applies command/
   resource overrides, runs the build (hardened, network-denied), and writes a
-  `RainbowBuildResult`. Pass `--auth-context auth.json` with tenant claims
+  `RainbowBuildResult`. Add `--docker --image node:22-bookworm` to also build
+  and load a runnable Docker image tagged `rainbow-build-<job_id>:latest`.
+  Pass `--auth-context auth.json` with tenant claims
   for shared cache identity; without it each job gets an isolated namespace.
   A client-supplied `cache_key` is never trusted for cache access.
 - `lingopack lingoql features [--json]` prints the protocol version and

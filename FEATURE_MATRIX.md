@@ -1,4 +1,4 @@
-# Feature matrix — LingoPack v0.1.1
+# Feature matrix — LingoPack v0.1.2
 
 | Capability | Status | Evidence / notes |
 |------------|--------|------------------|
@@ -12,6 +12,8 @@
 | Hardened default + explicit networked profile | Implemented | 12/12 macOS adversarial checks |
 | Docker container backend | Implemented, default Auto where daemon reachable | Docker smoke 5/5 on macOS: build in container, image export, load, run; CI Linux smoke |
 | Docker image export (`--format docker`) | Implemented | `image.tar` loadable with `docker load`, `metadata/docker-image.json`; artifact verify includes it |
+| Daemon-only tagged image (`--format docker-daemon --docker-tag`) | Implemented | Readiness harness: Node/Python HTTP images run and respond on port 3000; static nginx image runs read-only |
+| LingoQL adapter Docker image (`lingoql build-request --docker`) | Implemented | Builds/loads `rainbow-build-<job_id>:latest`; run/probe passes, client `cache_key` still ignored |
 | macOS Seatbelt backend | Implemented | 18/18 E2E + 12/12 adversarial on macOS |
 | Bubblewrap backend | Implemented | Linux CI adversarial harness (deny-only network) |
 | Rootless Podman OCI backend | Implemented, execution unverified | Compile/config tests; not executed |

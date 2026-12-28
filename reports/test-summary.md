@@ -1,4 +1,4 @@
-# Test summary — LingoPack v0.1.1
+# Test summary — LingoPack v0.1.2
 
 Evidence host: macOS arm64 (Apple M1 Pro, 8 logical CPUs, 16 GB RAM), Rust
 1.101.0, Docker Desktop 29.9.2. Raw JSON evidence is in this directory.
@@ -45,6 +45,11 @@ Evidence host: macOS arm64 (Apple M1 Pro, 8 logical CPUs, 16 GB RAM), Rust
   **5/5 passed** — build in Docker container, `--format docker` image export,
   artifact verify, `docker load`, run image and check output. Raw:
   `docker-smoke-evidence.json`.
+- `python3 tests/docker_readiness.py target/release/lingopack`: **13/13 passed**
+  — Node CLI archive, Node HTTP daemon-only tagged image + HTTP probe, Python
+  HTTP image + probe, static nginx read-only image + probe, and LingoQL
+  adapter Docker image with `rainbow-build-<job_id>:latest` tag + probe. Raw:
+  `docker-readiness-evidence.json`.
 - `lingopack doctor --security --json`: resolved default backend `docker`;
   Docker live probe passed (workspace write allowed, outside sentinel read
   denied); 0 failures, 4 warnings for optional unavailable backends

@@ -4,6 +4,25 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-28
+
+### Added
+
+- Docker image readiness for the planned Railpack replacement in LingoQL Deploy:
+  - `--docker-tag <ref>` sets the output image reference, for example
+    `rainbow-build-<job_id>:latest`.
+  - `--format docker-daemon` builds and loads the image into the Docker
+    daemon without writing a 300–400 MB `image.tar`.
+  - `lingoql build-request --docker [--image <base>] [--docker-tag <ref>]`
+    builds a runnable Docker image; the default tag is
+    `rainbow-build-<job_id>:latest`, matching LingoQL Deploy's Railpack flow.
+  - Static sites export a runnable `nginx:1.27-alpine` image serving on port
+    3000 with a read-only root filesystem and `/tmp` tmpfs.
+- `tests/docker_readiness.py`: 13-check container harness covering Node CLI
+  image archive, Node HTTP service, Python HTTP service, static nginx site, and
+  the LingoQL adapter image, including run and HTTP probes on port 3000.
+- `tests/services/node-http` and `tests/services/python-http` service fixtures.
+
 ## [0.1.1] - 2026-12-28
 
 ### Added

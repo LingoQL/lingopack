@@ -85,6 +85,21 @@ lingopack lingoql features --json
 
 The result JSON is printed to stdout and also written atomically to `--result`
 when provided. Exit code is 0 on success and maps the LingoPack error otherwise.
+
+For a Docker image (matching LingoQL Deploy's Railpack flow), add
+`--docker --image <base-image>` (and optionally `--docker-tag <ref>`):
+
+```bash
+lingopack lingoql build-request request.json --output ./out --result result.json \
+  --docker --image node:22-bookworm
+```
+
+This builds the image inside the Docker backend, tags it
+`rainbow-build-<job_id>:latest` by default, loads it into the Docker daemon
+without writing a large archive, and records it in
+`out/metadata/docker-image.json`. Static requests export an nginx image on
+port 3000. The adapter still ignores the client `cache_key` for cache access.
+LingoQL Deploy itself is not modified by LingoPack 0.1.2.
 Protocol version: `lingopack.lingoql/v1`. Supported feature names:
 `files`, `build_command`, `start_command`, `is_static`, `resource_limits`,
 `timeout`, `cache_identity_v1`.

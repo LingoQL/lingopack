@@ -827,6 +827,11 @@ pub struct BuildRequest {
     /// Defaults to a per-language official image when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub container_image: Option<String>,
+    /// Optional output image reference for Docker image export
+    /// (for example `rainbow-build-job-123:latest`). Defaults to
+    /// `lingopack/<app>:<version>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub docker_tag: Option<String>,
     /// Operator-only authorization for trusted bare-metal builds, normally set
     /// from `LINGOPACK_BARE_METAL_AUTHORIZED=1`. Repository configuration cannot
     /// set this field.
@@ -865,6 +870,7 @@ impl BuildRequest {
             keep_workspace: false,
             no_sign: false,
             container_image: None,
+            docker_tag: None,
             operator_bare_metal_authorized: false,
         }
     }
@@ -882,12 +888,25 @@ pub fn validate_build_request(request: &BuildRequest) -> Result<()> {
             ));
         }
     }
+    if let Some(tag) = &request.docker_tag {
+        let trimmed = tag.trim();
+        if trimmed.is_empty()
+            || trimmed.len() > 255
+            || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+            || trimmed.starts_with('-')
+        {
+            return Err(LingoPackError::InvalidInput(
+                "docker_tag must be a non-empty image reference without whitespace".into(),
+            ));
+        }
+    }
     for key in request.environment.keys() {
         validate_env_key(key)?;
     }
     for format in &request.artifact_formats {
         match format.as_str() {
-            "directory" | "bundle" | "oci" | "docker" | "executable" | "static-directory" => {}
+            "directory" | "bundle" | "oci" | "docker" | "docker-daemon" | "executable"
+            | "static-directory" => {}
             other => {
                 return Err(LingoPackError::InvalidInput(format!(
                     "unsupported artifact format '{other}'"

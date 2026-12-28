@@ -674,6 +674,9 @@ pub(crate) fn selected_container_image(plan: &BuildPlan, request: &BuildRequest)
     {
         return image;
     }
+    if plan.runtime.kind == lingopack_core::model::RuntimeKind::StaticSite {
+        return "nginx:1.27-alpine".into();
+    }
     let (language, provider) = plan
         .providers
         .first()
@@ -1217,6 +1220,7 @@ async fn execute_inner(
         source_manifest: Some(initial_manifest.clone()),
         signing_key_path: None,
         base_image: Some(selected_container_image(&plan, request)),
+        docker_tag: request.docker_tag.clone(),
         secret_redactor: redactor.clone(),
         source_modified: modified_source.clone(),
     };

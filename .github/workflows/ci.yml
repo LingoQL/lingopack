@@ -64,8 +64,11 @@ jobs:
           docker info
           docker pull ubuntu:24.04
           docker pull node:22-bookworm
+          docker pull python:3.12-bookworm
+          docker pull nginx:1.27-alpine
           python3 tests/security/adversarial.py target/release/lingopack
           python3 tests/docker_smoke.py target/release/lingopack node:22-bookworm reports/docker-smoke-evidence.json
+          python3 tests/docker_readiness.py target/release/lingopack reports/docker-readiness-evidence.json
       - name: Windows CLI smoke
         if: runner.os == 'Windows'
         run: |

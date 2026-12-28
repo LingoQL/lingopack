@@ -768,7 +768,7 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "lingopack-artifacts"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64",
  "chrono",
@@ -795,7 +795,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-benchmark"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "hex",
@@ -808,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-cache"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "ed25519-dalek",
@@ -829,7 +829,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -867,7 +867,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "hex",
@@ -881,7 +881,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-detector"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "lingopack-core",
  "lingopack-providers",
@@ -894,7 +894,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-executor"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -927,7 +927,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-ir"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "lingopack-core",
  "serde",
@@ -938,7 +938,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-lingoql"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64",
  "hex",
@@ -956,7 +956,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-logging"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "lingopack-core",
@@ -967,7 +967,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-planner"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "lingopack-core",
  "lingopack-detector",
@@ -984,7 +984,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-policy"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "lingopack-core",
  "serde",
@@ -995,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-providers"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "lingopack-core",
  "serde",
@@ -1007,7 +1007,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-sandbox"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1024,7 +1024,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-security"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "flate2",
  "globset",
@@ -1044,7 +1044,7 @@ dependencies = [
 
 [[package]]
 name = "lingopack-toolchains"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "flate2",

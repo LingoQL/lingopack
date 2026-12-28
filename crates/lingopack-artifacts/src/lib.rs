@@ -74,6 +74,8 @@ pub struct ExportOptions {
     pub signing_key_path: Option<PathBuf>,
     /// Base container image used for a `docker` archive export.
     pub base_image: Option<String>,
+    /// Output image reference override (e.g. `rainbow-build-job:latest`).
+    pub docker_tag: Option<String>,
     /// Registered secret values that must never appear in an exported artifact.
     pub secret_redactor: SecretRedactor,
     /// Source inputs detected as modified during the build.
@@ -96,6 +98,7 @@ impl Default for ExportOptions {
             source_manifest: None,
             signing_key_path: None,
             base_image: None,
+            docker_tag: None,
             secret_redactor: SecretRedactor::new(),
             source_modified: Vec::new(),
         }
@@ -1384,7 +1387,8 @@ fn export_into_staging(
             "bundle" => {
                 write_tar_gz_from_dir(&artifact_dir, &staging.join("bundle.tar.gz"), "")?;
             }
-            "docker" => {
+            "docker" | "docker-daemon" => {
+                let save_archive = format == "docker";
                 let resolved = runtime_contract(&plan.runtime, primary.as_ref());
                 let base = options
                     .base_image
@@ -1392,32 +1396,50 @@ fn export_into_staging(
                     .or_else(|| std::env::var("LINGOPACK_CONTAINER_IMAGE").ok())
                     .filter(|s| !s.trim().is_empty())
                     .unwrap_or_else(|| {
-                        let (language, provider) = plan
-                            .providers
-                            .first()
-                            .map(|p| (p.language.as_str(), p.id.as_str()))
-                            .unwrap_or(("", ""));
-                        lingopack_core::model::default_container_image(language, provider)
+                        if plan.runtime.kind == lingopack_core::model::RuntimeKind::StaticSite {
+                            "nginx:1.27-alpine".to_string()
+                        } else {
+                            let (language, provider) = plan
+                                .providers
+                                .first()
+                                .map(|p| (p.language.as_str(), p.id.as_str()))
+                                .unwrap_or(("", ""));
+                            lingopack_core::model::default_container_image(language, provider)
+                        }
                     });
+                let env_tag = std::env::var("LINGOPACK_DOCKER_TAG").ok();
+                let tag_override = options
+                    .docker_tag
+                    .as_deref()
+                    .or(env_tag.as_deref())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
                 let (archive_digest, image_ref, base_id) = oci::export_docker_image(
                     &artifact_dir,
                     staging,
                     plan,
                     &resolved,
                     &base,
+                    tag_override,
+                    save_archive,
                     &options.finished_at,
                     &options.build_id,
                 )?;
-                let docker_meta = json!({
+                let mut docker_meta = json!({
                     "schema_version": 1,
-                    "format": "docker-archive",
-                    "archive": "image.tar",
+                    "format": if save_archive { "docker-archive" } else { "docker-daemon" },
                     "image_ref": image_ref,
                     "base_image": base,
                     "base_image_id": base_id,
-                    "archive_sha256": archive_digest,
-                    "load_command": format!("docker load -i image.tar  # then: docker run --rm {image_ref}"),
+                    "run_command": format!("docker run --rm {image_ref}"),
                 });
+                if save_archive {
+                    docker_meta["archive"] = json!("image.tar");
+                    docker_meta["archive_sha256"] = json!(archive_digest);
+                    docker_meta["load_command"] = json!(format!(
+                        "docker load -i image.tar  # then: docker run --rm {image_ref}"
+                    ));
+                }
                 fs::write(
                     metadata_dir.join("docker-image.json"),
                     serde_json::to_vec_pretty(&docker_meta)?,
