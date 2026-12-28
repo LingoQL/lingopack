@@ -858,6 +858,8 @@ impl CacheStore {
                 .finish()
                 .map_err(|e| cache_err(format!("cannot finish cache compression: {e}")))?;
             file.sync_all()?;
+            // Windows cannot rename a directory while a file inside it is open.
+            drop(file);
             let (archive_digest, archive_size) = sha256_file(&archive_path)?;
             let manifest = CacheEntryManifest {
                 format_version: CACHE_FORMAT_VERSION,
