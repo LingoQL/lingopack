@@ -1,34 +1,35 @@
-{"timestamp":"2026-12-28T21:05:21.009Z","level":"info","event":"source_snapshotted","build_id":"a7648728-8a47-4d3a-a59e-c07bef32b6ff","message":"verified source snapshot 62ce83792c62ff0b (1 files)"}
-{"timestamp":"2026-12-28T21:05:21.163Z","level":"info","event":"backend_selected","build_id":"a7648728-8a47-4d3a-a59e-c07bef32b6ff","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
-{"timestamp":"2026-12-28T21:05:21.163Z","level":"debug","event":"cache_opened","build_id":"a7648728-8a47-4d3a-a59e-c07bef32b6ff","message":"tenant cache namespace ns-9f8532311fbbf819b0e5119523d05d10db13ef3076c8677650ba4a0731a1289b"}
-{"timestamp":"2026-12-28T21:05:21.327Z","level":"info","event":"stage_finished","build_id":"a7648728-8a47-4d3a-a59e-c07bef32b6ff","stage_id":"build","message":"stage 'build' succeeded in 163 ms (cache: disabled)"}
-{"timestamp":"2026-12-28T21:05:21.327Z","level":"info","event":"artifact_export","build_id":"a7648728-8a47-4d3a-a59e-c07bef32b6ff","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
-{"timestamp":"2026-12-28T21:05:21.337Z","level":"info","event":"build_succeeded","build_id":"a7648728-8a47-4d3a-a59e-c07bef32b6ff","message":"build a7648728-8a47-4d3a-a59e-c07bef32b6ff completed in 328 ms; artifact digest sha256:62ce83792c62ff0b7fe66622337003e36da02f517573d814145e36b0223746ed"}
+{"timestamp":"2026-12-28T22:46:21.831Z","level":"info","event":"source_snapshotted","build_id":"c34c5f33-b53f-4a2a-b58c-bd2b5c0b1a44","message":"verified source snapshot 62ce83792c62ff0b (1 files)"}
+{"timestamp":"2026-12-28T22:46:22.024Z","level":"info","event":"backend_selected","build_id":"c34c5f33-b53f-4a2a-b58c-bd2b5c0b1a44","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-28T22:46:22.024Z","level":"debug","event":"cache_opened","build_id":"c34c5f33-b53f-4a2a-b58c-bd2b5c0b1a44","message":"tenant cache namespace ns-e28eb3dda98b87a0cf2c800106690d980ba117cf1005882be1b1c7365390dcf7"}
+{"timestamp":"2026-12-28T22:46:22.025Z","level":"info","event":"cache_hit","build_id":"c34c5f33-b53f-4a2a-b58c-bd2b5c0b1a44","stage_id":"build","message":"cache hit restored 0 cached path(s) (35 archive bytes)"}
+{"timestamp":"2026-12-28T22:46:22.025Z","level":"info","event":"stage_finished","build_id":"c34c5f33-b53f-4a2a-b58c-bd2b5c0b1a44","stage_id":"build","message":"stage 'build' succeeded in 0 ms (cache: hit)"}
+{"timestamp":"2026-12-28T22:46:22.025Z","level":"info","event":"artifact_export","build_id":"c34c5f33-b53f-4a2a-b58c-bd2b5c0b1a44","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-28T22:46:22.033Z","level":"info","event":"build_succeeded","build_id":"c34c5f33-b53f-4a2a-b58c-bd2b5c0b1a44","message":"build c34c5f33-b53f-4a2a-b58c-bd2b5c0b1a44 completed in 202 ms; artifact digest sha256:62ce83792c62ff0b7fe66622337003e36da02f517573d814145e36b0223746ed"}
 {
   "application": {
     "framework": null,
     "kind": "cli",
-    "name": "lingopack-output",
+    "name": "output-warm-3",
     "plan_application": "project"
   },
   "artifact_digest": "sha256:62ce83792c62ff0b7fe66622337003e36da02f517573d814145e36b0223746ed",
   "backend": "sandbox-exec",
-  "build_id": "a7648728-8a47-4d3a-a59e-c07bef32b6ff",
+  "build_id": "c34c5f33-b53f-4a2a-b58c-bd2b5c0b1a44",
   "cache": {
-    "bytes_restored": 0,
+    "bytes_restored": 35,
     "bytes_stored": 0,
-    "hits": 0,
+    "hits": 1,
     "misses": 0,
     "skipped_secret": 0
   },
-  "duration_ms": 328,
+  "duration_ms": 202,
   "export": {
     "artifact_digest": "sha256:62ce83792c62ff0b7fe66622337003e36da02f517573d814145e36b0223746ed",
-    "artifact_dir": "<scratch>/lingopack-output/artifact",
+    "artifact_dir": "<scratch>/output-warm-3/artifact",
     "dependency_count": 0,
-    "metadata_dir": "<scratch>/lingopack-output/metadata",
+    "metadata_dir": "<scratch>/output-warm-3/metadata",
     "oci_manifest_digest": null,
-    "output_dir": "<scratch>/lingopack-output",
+    "output_dir": "<scratch>/output-warm-3",
     "primary_artifact": {
       "executable": true,
       "path": "main.sh",
@@ -41,10 +42,10 @@
       "sh",
       "main.sh"
     ],
-    "signature_key_id": "ddf085256009997f"
+    "signature_key_id": "84c538e8e73fd75c"
   },
-  "output_dir": "<scratch>/lingopack-output",
-  "plan_digest": "sha256:477125d10f7a3c79a8e953c9320724e1939db4b453c993d5483633537491c31e",
+  "output_dir": "<scratch>/output-warm-3",
+  "plan_digest": "sha256:b9a7845287ad0f8d742d25436568a540bc65711a5dbeaf94367cc02c912352d2",
   "security": {
     "actual_backend": "sandbox-exec",
     "artifact_verified": true,
@@ -58,9 +59,9 @@
   "stage_results": [
     {
       "backend": "sandbox-exec",
-      "cache": "disabled",
-      "cache_key": "sha256:7f42eadbf2be224bbc9d1638542b9bd484d7f2f929b206c68827f3932457674f",
-      "duration_ms": 163,
+      "cache": "hit",
+      "cache_key": "sha256:c580725b08c20371459c50a150d856143a1b4fd7382775b82bc560f3f33a00e1",
+      "duration_ms": 0,
       "exit_code": 0,
       "id": "build",
       "status": "succeeded"

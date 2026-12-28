@@ -3,7 +3,7 @@
 # installs under %LOCALAPPDATA%\Programs\LingoPack and adds it to the user PATH.
 [CmdletBinding()]
 param(
-    [string]$Version = "v0.1.7",
+    [string]$Version = "v0.1.8",
     [string]$InstallDir = "$env:LOCALAPPDATA\Programs\LingoPack",
     [string]$Repo = "LingoQL/lingopack"
 )

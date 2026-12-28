@@ -313,8 +313,7 @@ impl Provider for StaticProvider {
             vec![CommandDraft::argv(["true"])],
         )
         .with_desc("Static application: no compilation step required")
-        .in_dir(root)
-        .no_cache();
+        .in_dir(root);
         let mut build = build;
         build.inputs = vec![global_root.clone()];
         plan.stages.push(build);

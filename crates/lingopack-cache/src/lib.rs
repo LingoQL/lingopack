@@ -775,7 +775,10 @@ impl CacheStore {
                 entries.push((rel, entry.path().to_path_buf(), meta));
             }
         }
-        if entries.is_empty() {
+        // An empty path list is a valid cached result for no-output stages
+        // (syntax checks / no-op builds). Only skip when paths were requested
+        // but none of them exist on disk.
+        if entries.is_empty() && !normalized.is_empty() {
             return Ok(CachePutResult::SkippedMissing);
         }
         // Scan all regular files for secrets before creating an archive.

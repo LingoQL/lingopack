@@ -488,7 +488,8 @@ impl Provider for CProvider {
                     vec![CommandDraft::argv(["make"])],
                 )
                 .with_desc("Build with GNU Make")
-                .in_dir(root);
+                .in_dir(root)
+                .no_cache();
                 stages.push(attach_inputs(build, ctx, root));
                 plan.toolchains.push(toolchain("make", &["make"], None));
             }

@@ -355,8 +355,7 @@ impl Provider for PythonProvider {
             ])],
         )
         .with_desc("Byte-compile Python sources to validate syntax")
-        .in_dir(root)
-        .no_cache();
+        .in_dir(root);
         build_stage.inputs = vec![global_root.clone()];
         build_stage.depends_on = deps;
         plan.stages.push(build_stage);

@@ -315,6 +315,11 @@ impl Provider for TableProvider {
                 build_stage.cache.paths = vec![out_dir.clone()];
                 build_stage.cache.enabled = true;
                 plan.cache_paths.push(out_dir.clone());
+            } else if spec.id == "perl" || (build_argv.len() == 1 && build_argv[0] == "true") {
+                // Pure syntax checks and no-op validation stages have no output
+                // files, but caching their successful result lets warm builds
+                // skip repeating the check.
+                build_stage.cache.enabled = true;
             } else {
                 build_stage.cache.enabled = false;
             }
@@ -589,8 +594,7 @@ impl Provider for ShellProvider {
             vec![CommandDraft::argv([check, "-n", entry.as_str()])],
         )
         .with_desc("Validate shell script syntax")
-        .in_dir(root)
-        .no_cache();
+        .in_dir(root);
         build.inputs = vec![global_root.clone()];
         plan.stages.push(build);
         let kind = detection.kind;
@@ -838,8 +842,7 @@ impl Provider for ElixirProvider {
                 ])],
             )
             .with_desc("Parse Elixir source")
-            .in_dir(root)
-            .no_cache();
+            .in_dir(root);
             let mut build = build;
             build.inputs = vec![global_root.clone()];
             plan.stages.push(build);

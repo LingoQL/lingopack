@@ -4,6 +4,31 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [0.1.8] - 2026-12-28
+
+### Added
+
+- ASCII build-start banner: shows the LingoPack ASCII logo, version, app name,
+  detected app type/framework and providers before every non-JSON build.
+- ASCII logo now also prints for `lingopack --version` (and the `version`
+  command); installers already print it after installation.
+
+### Fixed
+
+- Benchmark methodology: every cold run now uses its own fresh cache directory;
+  warm runs use a separate cache warmed by one untimed build before the timed
+  warm measurements. Previously all runs shared one cache, so "cold" runs after
+  the first were actually warm and could make warm medians appear slower.
+- Corrected cold/warm benchmark results regenerated for 20 fixtures and Docker
+  Node fixture. Every cold run gets a fresh cache/state/output; warm runs use a
+  separately warmed cache plus fresh state/output per run.
+- No-output validation stages (syntax checks, no-op static build) now cache their
+  successful result; the cache supports zero-path entries. Warm builds skip
+  those checks (for example Perl/Tcl/Python/Shell/Ruby/bash/zsh). The Git-free
+  Make fixture has no cacheable output path so its warm and cold times are
+  effectively equal within measurement noise.
+- Version 0.1.8.
+
 ## [0.1.7] - 2026-12-28
 
 ### Fixed

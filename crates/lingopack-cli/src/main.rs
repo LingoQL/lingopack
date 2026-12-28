@@ -36,10 +36,14 @@ pub const BANNER: &str = r#"  _     _                 ____             _
 #[command(
     name = "lingopack",
     version = VERSION,
+    disable_version_flag = true,
     about = "LingoPack — build any application, from any language, once.",
     long_about = "LingoPack is a language-agnostic build engine with automatic detection, universal custom builds, verified toolchains, isolated execution, content-addressed caching, and verifiable supply-chain artifacts."
 )]
 struct Cli {
+    /// Print the LingoPack banner and version
+    #[arg(short = 'V', long = "version", action = clap::ArgAction::SetTrue)]
+    version: bool,
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -668,6 +672,7 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
         }
     };
     if !json_mode {
+        print_build_start_banner(&planned.plan);
         print!("{}", plan_overview(&planned));
         println!("Executing build...\n");
     }
@@ -1476,27 +1481,26 @@ fn cmd_benchmark(args: BenchmarkArgs) -> Result<i32> {
                 })?;
                 let project = scratch.path().join("project");
                 copy_dir_all(fixture, &project)?;
-                let cache_dir = scratch.path().join("cache");
-                let state_dir = scratch.path().join("state");
                 let signing_key = scratch.path().join("signing.key");
-                let output_project = scratch.path().join("lingopack-output");
                 let log_root = logs_dir.join(&name);
                 fs::create_dir_all(&log_root)?;
-                let env = BTreeMap::from([
-                    (
-                        "LINGOPACK_CACHE_DIR".to_string(),
-                        cache_dir.to_string_lossy().to_string(),
-                    ),
-                    (
-                        "LINGOPACK_STATE_DIR".to_string(),
-                        state_dir.to_string_lossy().to_string(),
-                    ),
-                    (
-                        "LINGOPACK_SIGNING_KEY_FILE".to_string(),
-                        signing_key.to_string_lossy().to_string(),
-                    ),
-                ]);
-                let args_for = |mode: &str, run: u32| -> Vec<String> {
+                let env_for = |cache_dir: &Path, state_dir: &Path| -> BTreeMap<String, String> {
+                    BTreeMap::from([
+                        (
+                            "LINGOPACK_CACHE_DIR".to_string(),
+                            cache_dir.to_string_lossy().to_string(),
+                        ),
+                        (
+                            "LINGOPACK_STATE_DIR".to_string(),
+                            state_dir.to_string_lossy().to_string(),
+                        ),
+                        (
+                            "LINGOPACK_SIGNING_KEY_FILE".to_string(),
+                            signing_key.to_string_lossy().to_string(),
+                        ),
+                    ])
+                };
+                let args_for = |mode: &str, run: u32, output_project: &Path| -> Vec<String> {
                     let mut a = vec![
                         "build".into(),
                         project.to_string_lossy().to_string(),
@@ -1523,9 +1527,19 @@ fn cmd_benchmark(args: BenchmarkArgs) -> Result<i32> {
                     a
                 };
                 for mode in &modes {
+                    // Cold: every run gets its own empty cache directory, so
+                    // later cold runs cannot silently reuse an earlier run's
+                    // cache. Warm: one untimed warm-up populates a separate
+                    // cache, then every timed warm run reuses it.
+                    let cache_dir = match mode.as_str() {
+                        "cold" => scratch.path().join("cache-cold"),
+                        _ => scratch.path().join("cache-warm"),
+                    };
                     for run in 1..=args.runs {
+                        let state_dir = scratch.path().join(format!("state-{mode}-{run}"));
+                        let env = env_for(&cache_dir, &state_dir);
+                        let output_project = scratch.path().join(format!("output-{mode}-{run}"));
                         if mode == "warm" {
-                            // Warm runs require a successful cold run to have populated the cache.
                             let cold_log = log_root.join(format!("cold-run-{run}.log"));
                             let cold_ok = fs::read_to_string(&cold_log)
                                 .map(|t| t.contains("\"success\": true"))
@@ -1536,6 +1550,30 @@ fn cmd_benchmark(args: BenchmarkArgs) -> Result<i32> {
                                 }
                                 continue;
                             }
+                            if run == 1 {
+                                let warmup_log = log_root.join("warmup.log");
+                                let warmup_state = scratch.path().join("state-warmup");
+                                let warmup_output = scratch.path().join("output-warmup");
+                                let warmup_spec = RunSpec {
+                                    tool: "lingopack".into(),
+                                    tool_version: VERSION.into(),
+                                    fixture: name.clone(),
+                                    category: category.clone(),
+                                    mode: "warmup".into(),
+                                    run: 0,
+                                    program: executable.to_string_lossy().to_string(),
+                                    args: args_for("warm", 0, &warmup_output),
+                                    env: env_for(&cache_dir, &warmup_state),
+                                    timeout_secs: 960,
+                                    artifact_path: Some(warmup_output.join("artifact")),
+                                    log_path: Some(warmup_log),
+                                    cache_hit_rate: None,
+                                };
+                                let _ = execute_case(&warmup_spec, scratch.path());
+                            }
+                        } else {
+                            // Fresh cache for every cold run.
+                            let _ = fs::remove_dir_all(&cache_dir);
                         }
                         let log_path = log_root.join(format!("{mode}-run-{run}.log"));
                         let spec = RunSpec {
@@ -1546,7 +1584,7 @@ fn cmd_benchmark(args: BenchmarkArgs) -> Result<i32> {
                             mode: mode.clone(),
                             run,
                             program: executable.to_string_lossy().to_string(),
-                            args: args_for(mode, run),
+                            args: args_for(mode, run, &output_project),
                             env: env.clone(),
                             timeout_secs: 960,
                             artifact_path: Some(output_project.join("artifact")),
@@ -2100,6 +2138,58 @@ async fn cmd_verify_reproducibility(args: ReproducibilityArgs) -> Result<i32> {
     Ok(if report.identical { 0 } else { 1 })
 }
 
+fn print_version_banner() {
+    println!("{BANNER}");
+    println!("LingoPack {VERSION} — build any application, from any language, once.");
+    println!("https://github.com/LingoQL/lingopack");
+}
+
+fn ascii_box_line(text: &str) -> String {
+    let width = 62usize;
+    let trimmed: String = text.chars().take(width).collect();
+    format!("| {:<width$} |", trimmed, width = width)
+}
+
+fn print_build_start_banner(plan: &lingopack_ir::BuildPlan) {
+    println!("{BANNER}");
+    let app = &plan.application;
+    let framework = app
+        .framework
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or("auto-detected");
+    let providers: Vec<String> = plan
+        .providers
+        .iter()
+        .map(|p| {
+            if p.language.is_empty() {
+                p.id.clone()
+            } else {
+                format!("{} ({})", p.id, p.language)
+            }
+        })
+        .collect();
+    let providers_text = if providers.is_empty() {
+        "generic".to_string()
+    } else {
+        providers.join(", ")
+    };
+    let border = format!("+{:-<64}+", "");
+    println!("{border}");
+    println!("{}", ascii_box_line(&format!("LingoPack v{VERSION}")));
+    println!("{}", ascii_box_line(&format!("App: {}", app.name)));
+    println!(
+        "{}",
+        ascii_box_line(&format!("Detected app type: {} / {}", app.kind, framework))
+    );
+    println!(
+        "{}",
+        ascii_box_line(&format!("Providers: {providers_text}"))
+    );
+    println!("{border}");
+    println!();
+}
+
 fn cmd_version(args: VersionArgs) -> Result<i32> {
     let value = json!({
         "name": "lingopack", "version": VERSION, "rustc_version": lingopack_core::rustc_version(),
@@ -2110,6 +2200,8 @@ fn cmd_version(args: VersionArgs) -> Result<i32> {
     if args.json {
         print_json(&value)?;
     } else {
+        print_version_banner();
+        println!();
         println!("lingopack {VERSION}");
         println!("build version: {}", lingopack_core::build_version());
         println!(
@@ -2236,6 +2328,10 @@ fn cmd_upgrade(args: UpgradeArgs) -> Result<i32> {
 }
 
 async fn run(cli: Cli) -> Result<i32> {
+    if cli.version {
+        print_version_banner();
+        return Ok(0);
+    }
     match cli.command {
         None => {
             println!("{BANNER}");

@@ -16,8 +16,8 @@ in the Docker daemon. Lower is better.
 
 | Builder | Version | Output | Cold median | Cold runs | Warm median | Warm runs |
 |---------|---------|--------|------------:|----------:|------------:|----------:|
-| LingoPack native macOS sandbox | 0.1.4 | macOS payload (150 B) | 501 ms | 3 | 486 ms | 3 |
-| LingoPack Docker, image loaded in daemon | 0.1.4 | Docker image (`--format docker-daemon`) | 1,470 ms | 3 | 1,315 ms | 3 |
+| LingoPack native macOS sandbox | 0.1.8 | macOS payload (150 B) | 592 ms | 3 | 388 ms | 3 |
+| LingoPack Docker, image loaded in daemon | 0.1.8 | Docker image (`--format docker-daemon`) | 1,711 ms | 3 | 794 ms | 3 |
 | Railpack | 0.46.2 | Docker image loaded into daemon | 40,082 ms | 1 | 3,976 ms | 3 |
 | Nixpacks | 1.41.0 | Docker image (~929 MB incl. base) | 654,000 ms | 1 | 1,875 ms | 3 |
 
@@ -60,10 +60,10 @@ How each tool was run:
 Interpretation:
 
 - On this Node fixture LingoPack is fastest in **both cold and warm** runs:
-  native 501 ms / 486 ms; Docker daemon image 1.47 s / 1.32 s; Railpack
-  40.1 s / 3.98 s; Nixpacks 654 s / 1.88 s. LingoPack Docker warm is 3.0×
-  faster than Railpack and 1.43× faster than Nixpacks; cold is 27.3× faster
-  than Railpack and 445× faster than Nixpacks (Nixpacks includes first-run
+  native 592 ms / 388 ms; Docker daemon image 1.71 s / 0.79 s; Railpack
+  40.1 s / 3.98 s; Nixpacks 654 s / 1.88 s. LingoPack Docker warm is ~5.0×
+  faster than Railpack and ~2.4× faster than Nixpacks; cold is ~23.4× faster
+  than Railpack and ~382× faster than Nixpacks (Nixpacks includes first-run
   downloads).
 - Cold run counts differ (3 for LingoPack, 1 for Railpack/Nixpacks); warm has
   3 runs each. These are measured results for this host and fixture, not a

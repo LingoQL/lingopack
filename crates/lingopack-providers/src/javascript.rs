@@ -855,6 +855,10 @@ impl Provider for NodeProvider {
         }
 
         let input = ctx.global(root, ".");
+        let no_op_build = !build_commands.is_empty()
+            && build_commands
+                .iter()
+                .all(|c| c.argv.len() == 1 && c.argv[0] == "true");
         let mut build_stage_draft = StageDraft::new("build", StageKind::Build, build_commands)
             .with_desc("Build the Node.js application");
         build_stage_draft.working_directory = root.into();
@@ -880,6 +884,10 @@ impl Provider for NodeProvider {
             build_stage_draft.cache.paths = build_outputs.clone();
             build_stage_draft.cache.enabled = true;
             plan.cache_paths.extend(build_outputs.clone());
+        } else if no_op_build {
+            // Plain JS/TS needs no compilation; cache the successful no-op
+            // validation result so warm builds can skip the stage entirely.
+            build_stage_draft.cache.enabled = true;
         } else {
             build_stage_draft.cache.enabled = false;
         }

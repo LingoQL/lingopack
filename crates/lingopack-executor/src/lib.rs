@@ -430,7 +430,9 @@ async fn execute_one_stage(
         return Err(LingoPackError::Cancelled);
     }
     let started = Instant::now();
-    let cacheable = stage.cache.enabled && !stage.cache.paths.is_empty();
+    // A stage with no output paths can still cache a successful result
+    // (syntax checks, no-op build stages) so warm builds skip that work.
+    let cacheable = stage.cache.enabled;
     let mut cache_state = "disabled".to_string();
     if cacheable && ctx.cache_reuse_allowed {
         if let Some(store) = &ctx.cache {

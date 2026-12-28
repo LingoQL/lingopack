@@ -195,7 +195,6 @@ impl Provider for RubyProvider {
         )
         .with_desc("Validate Ruby syntax")
         .in_dir(root)
-        .no_cache()
         .env("BUNDLE_PATH", ".lingopack/bundle");
         build.inputs = vec![global_root.clone()];
         build.depends_on = deps;
@@ -475,8 +474,7 @@ impl Provider for PhpProvider {
             vec![CommandDraft::argv(["/bin/sh", "-c", script])],
         )
         .with_desc("Lint PHP sources")
-        .in_dir(root)
-        .no_cache();
+        .in_dir(root);
         build.inputs = vec![global_root.clone()];
         build.depends_on = deps;
         plan.stages.push(build);

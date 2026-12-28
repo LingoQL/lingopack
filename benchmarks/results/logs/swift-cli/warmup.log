@@ -1,0 +1,71 @@
+{"timestamp":"2026-12-28T22:46:38.451Z","level":"info","event":"source_snapshotted","build_id":"07d6ebd4-c580-4db4-a3f8-e2af36a8b068","message":"verified source snapshot 211df2d265addf49 (1 files)"}
+{"timestamp":"2026-12-28T22:46:38.956Z","level":"info","event":"backend_selected","build_id":"07d6ebd4-c580-4db4-a3f8-e2af36a8b068","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-28T22:46:38.956Z","level":"debug","event":"cache_opened","build_id":"07d6ebd4-c580-4db4-a3f8-e2af36a8b068","message":"tenant cache namespace ns-9ff839635ba549af6bea3767362d122ef3b80666980e7f3e3c9c4a501c98873a"}
+{"timestamp":"2026-12-28T22:46:42.363Z","level":"info","event":"stage_output","build_id":"07d6ebd4-c580-4db4-a3f8-e2af36a8b068","stage_id":"build","message":"2026-12-28 22:46:39.695 xcodebuild[11109:56403066]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-28 22:46:39.813 xcodebuild[11109:56403065] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n2026-12-28 22:46:40.517 xcodebuild[11121:56403084]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-28 22:46:40.637 xcodebuild[11121:56403082] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"}
+{"timestamp":"2026-12-28T22:46:42.376Z","level":"info","event":"stage_finished","build_id":"07d6ebd4-c580-4db4-a3f8-e2af36a8b068","stage_id":"build","message":"stage 'build' succeeded in 3419 ms (cache: miss)"}
+{"timestamp":"2026-12-28T22:46:42.376Z","level":"info","event":"artifact_export","build_id":"07d6ebd4-c580-4db4-a3f8-e2af36a8b068","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-28T22:46:42.385Z","level":"info","event":"build_succeeded","build_id":"07d6ebd4-c580-4db4-a3f8-e2af36a8b068","message":"build 07d6ebd4-c580-4db4-a3f8-e2af36a8b068 completed in 3933 ms; artifact digest sha256:c1687a7dfe89a794e3e715d81d7a291067039c759afeed5b0d5a171005160117"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "output-warmup",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:c1687a7dfe89a794e3e715d81d7a291067039c759afeed5b0d5a171005160117",
+  "backend": "sandbox-exec",
+  "build_id": "07d6ebd4-c580-4db4-a3f8-e2af36a8b068",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 50640,
+    "hits": 0,
+    "misses": 1,
+    "skipped_secret": 0
+  },
+  "duration_ms": 3933,
+  "export": {
+    "artifact_digest": "sha256:c1687a7dfe89a794e3e715d81d7a291067039c759afeed5b0d5a171005160117",
+    "artifact_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpiyzo29/output-warmup/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpiyzo29/output-warmup/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpiyzo29/output-warmup",
+    "primary_artifact": {
+      "executable": true,
+      "path": ".lingopack/out/app",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:75d6a9b04b91707db23229b74b5f1a10f6afe8b399700458088534e79eddb76b",
+      "size": 50640,
+      "working_directory_relative": ".lingopack/out/app"
+    },
+    "resolved_runtime_command": [
+      "./.lingopack/out/app"
+    ],
+    "signature_key_id": "defd97e6094a0e93"
+  },
+  "output_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpiyzo29/output-warmup",
+  "plan_digest": "sha256:6c8f84cd21bbe9742c1b17eef23ae90776c7e4b79dd260207fe70c77bce0dbe7",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:77a102a1a757ccda3a2f9eb1331c01ab81f325cdf9a0d3309043ba4d8b3f96fa",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:081d777886419bf795328635500c61ea21f639a394c68ee74d02ac10abecd1d4",
+      "duration_ms": 3419,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

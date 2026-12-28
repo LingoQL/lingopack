@@ -18,8 +18,8 @@ user only and do not use sudo or Administrator.
 ### macOS and Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.7/install.sh -o install.sh
-sh install.sh --version v0.1.7
+curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.8/install.sh -o install.sh
+sh install.sh --version v0.1.8
 ```
 
 The default install directory is `~/.local/bin`. Use `--install-dir` to
@@ -38,8 +38,8 @@ sudo apt-get install bubblewrap
 Open PowerShell and run:
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.7/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.7
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.8/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.8
 ```
 
 This installs `lingopack.exe` under `%LOCALAPPDATA%\Programs\LingoPack` and
@@ -62,28 +62,22 @@ Every release provides:
 
 | Platform | Archive |
 |----------|---------|
-| macOS arm64 | `lingopack-v0.1.7-aarch64-apple-darwin.tar.gz` |
-| Linux x86_64 | `lingopack-v0.1.7-x86_64-unknown-linux-gnu.tar.gz` |
-| Windows x64 | `lingopack-v0.1.7-x86_64-pc-windows-msvc.zip` |
+| macOS arm64 | `lingopack-v0.1.8-aarch64-apple-darwin.tar.gz` |
+| Linux x86_64 | `lingopack-v0.1.8-x86_64-unknown-linux-gnu.tar.gz` |
+| Windows x64 | `lingopack-v0.1.8-x86_64-pc-windows-msvc.zip` |
 
 Download the archive and `SHA256SUMS.txt` from the
 [releases page](https://github.com/LingoQL/lingopack/releases/latest), verify the
 checksum, then extract the binary into a directory on your PATH.
 
-Published SHA-256 checksums for v0.1.7:
-
-| Asset | SHA-256 |
-|-------|---------|
-| `lingopack-v0.1.7-aarch64-apple-darwin.tar.gz` | `e3e29824d2d33b29cfe0c9d7ff7d430c99da3a583a9b4df94e8a33c83a7cc4ce` |
-| `lingopack-v0.1.7-x86_64-unknown-linux-gnu.tar.gz` | `c144a608e8288ad8338c0a4df2be12abcdca4099229be6dcddfcfe4fc8f8e845` |
-| `lingopack-v0.1.7-x86_64-pc-windows-msvc.zip` | `95d21af46d7bf13ac1c881a8b90ca4fe773d8cfb043062f0c815b295f9f7459a` |
+Published SHA-256 checksums are listed in the release's `SHA256SUMS.txt` asset.
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 
 ```powershell
-Get-FileHash .\lingopack-v0.1.7-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Get-FileHash .\lingopack-v0.1.8-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 # Compare the hash with the matching line in SHA256SUMS.txt
 ```
 
@@ -95,12 +89,12 @@ Get-FileHash .\lingopack-v0.1.7-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 updates automatically. To upgrade, run the installer again with the new tag:
 
 ```bash
-sh install.sh --version v0.1.7
+sh install.sh --version v0.1.8
 lingopack version
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.7
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.8
 lingopack version
 ```
 
@@ -136,6 +130,11 @@ lingopack verify ./out
 lingopack info --backends
 lingopack doctor --security
 ```
+
+`lingopack --version` (and `lingopack version`) prints the LingoPack ASCII logo;
+the installers print the same logo after installation. Every non-JSON
+`lingopack build` starts with an ASCII build header showing the LingoPack
+version, app name, detected app type/framework and providers.
 
 `lingopack plan ./` succeeds even when the project has dependency-install
 stages that need network access. The plan prints a note naming those stages
@@ -345,8 +344,8 @@ for the build; "warm" reuses the builder's cache. Lower is better.
 
 | Builder | Output | Cold median | Cold runs | Warm median | Warm runs |
 |---------|--------|------------:|----------:|------------:|----------:|
-| LingoPack 0.1.4 (native macOS sandbox) | macOS payload (150 B) | 501 ms | 3 | 486 ms | 3 |
-| LingoPack 0.1.4 (Docker, image loaded in daemon) | Docker image | 1,470 ms | 3 | 1,315 ms | 3 |
+| LingoPack 0.1.8 (native macOS sandbox) | macOS payload (150 B) | 592 ms | 3 | 388 ms | 3 |
+| LingoPack 0.1.8 (Docker, image loaded in daemon) | Docker image | 1,711 ms | 3 | 794 ms | 3 |
 | Railpack 0.46.2 | Docker image | 40,082 ms | 1 | 3,976 ms | 3 |
 | Nixpacks 1.41.0 | Docker image (~929 MB incl. base) | 654,000 ms | 1 | 1,875 ms | 3 |
 
@@ -358,9 +357,15 @@ What these numbers mean:
   writing a portable archive.
 - LingoPack's native sandbox is fastest overall because it runs no container
   build. LingoPack's Docker builder is also fastest in **both cold and warm**
-  runs on this Node fixture: 1.47 s / 1.31 s versus Railpack 40.1 s / 3.98 s
-  and Nixpacks 654 s / 1.88 s. Cold LingoPack includes a fresh cache; warm
+  runs on this Node fixture: 1.71 s / 0.79 s versus Railpack 40.1 s / 3.98 s
+  and Nixpacks 654 s / 1.88 s. LingoPack Docker warm is ~5.0× faster than
+  Railpack and ~2.4× faster than Nixpacks. Cold LingoPack includes a fresh cache; warm
   reuses the local build cache and base image.
+- Benchmark harness (v0.1.8): every cold run gets its own fresh cache, fresh
+  state and fresh output directory; warm runs use a separately cache-warmed
+  cache plus fresh state/output per run, with one untimed warm-up build before
+  timed warm runs. This removes the old bug where later "cold" runs were
+  silently warm.
 - Railpack cold used `--no-cache` with its base/toolchain layers already
   pulled. Nixpacks cold was the first full build and includes first-time
   Docker image pulls, nixpkgs/Nix store downloads and image export; treat that
@@ -401,30 +406,34 @@ head-to-head remains the zero-dependency Node fixture above.
 
 | Fixture | Cold median | Warm median | Payload bytes |
 |---------|------------:|------------:|--------------:|
-| bash-cli | 380 ms | 386 ms | 69 |
-| c-cli | 274 ms | 227 ms | 33,424 |
-| cpp-cli | 231 ms | 506 ms | 36,208 |
-| custom-build | 221 ms | 204 ms | 58 |
-| go-cli | 246 ms | 221 ms | 1,571,202 |
-| haskell-cli | 328 ms | 308 ms | 13,386,768 |
-| java-cli | 396 ms | 392 ms | 761 |
-| make-c | 3,395 ms | 3,375 ms | 33,424 |
-| multi-service | 2,244 ms | 2,170 ms | 106 |
-| node-cli | 501 ms | 486 ms | 150 |
-| perl-cli | 381 ms | 357 ms | 81 |
-| python-cli | 2,040 ms | 2,057 ms | 424,998 |
-| ruby-cli | 507 ms | 462 ms | 51 |
-| rust-cli | 255 ms | 248 ms | 342,016 |
-| shell-cli | 361 ms | 357 ms | 50 |
-| static-site | 382 ms | 365 ms | 393 |
-| swift-cli | 465 ms | 444 ms | 50,640 |
-| tcl-cli | 366 ms | 366 ms | 51 |
-| zig-cli | 356 ms | 255 ms | 468,960 |
-| zsh-cli | 419 ms | 494 ms | 56 |
+| bash-cli | 883 ms | 247 ms | 69 |
+| c-cli | 2,569 ms | 246 ms | 33,424 |
+| cpp-cli | 3,367 ms | 249 ms | 36,208 |
+| custom-build | 448 ms | 226 ms | 58 |
+| go-cli | 3,615 ms | 249 ms | 1,571,202 |
+| haskell-cli | 4,317 ms | 446 ms | 13,386,768 |
+| java-cli | 1,371 ms | 445 ms | 761 |
+| make-c | 4,606 ms | 4,316 ms | 33,424 |
+| multi-service | 2,821 ms | 252 ms | 106 |
+| node-cli | 592 ms | 388 ms | 150 |
+| perl-cli | 449 ms | 340 ms | 81 |
+| python-cli | 2,989 ms | 245 ms | 424,998 |
+| ruby-cli | 576 ms | 338 ms | 51 |
+| rust-cli | 3,522 ms | 308 ms | 342,016 |
+| shell-cli | 583 ms | 228 ms | 50 |
+| static-site | 441 ms | 252 ms | 393 |
+| swift-cli | 4,258 ms | 543 ms | 50,640 |
+| tcl-cli | 546 ms | 557 ms | 51 |
+| zig-cli | 15,789 ms | 322 ms | 468,960 |
+| zsh-cli | 409 ms | 218 ms | 56 |
 
 ![LingoPack native cold and warm build times](assets/benchmarks/lingopack-cold-warm-ms.png)
 
-Full local run: 120/120 runs succeeded across 20 fixtures. See
+Full local run: 120/120 runs succeeded across 20 fixtures. Warm median is
+lower than cold on 19/20 fixtures; the cacheless Git-free `make-c` fixture is
+equal within noise (no cacheable stage), and `tcl-cli` is equal within noise
+(its no-op validation stage hits the cache in 0 ms, but wall-time variance is
+~10 ms on this host). See
 [reports/benchmark-report.md](reports/benchmark-report.md) for methodology
 and caveats. Earlier v0.1.0 results are in git history.
 
