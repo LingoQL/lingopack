@@ -9,7 +9,7 @@ labels: enhancement
 ## Proposed behavior
 
 ## Scope and limitations
-- Does this affect trust boundaries, policy, cache, artifacts, or the LingoQL wire contract?
+- Does this affect trust boundaries, policy, cache, artifacts, or optional integration adapters?
 - Which platforms/toolchains would be needed to verify it end-to-end?
 
 ## Alternatives considered

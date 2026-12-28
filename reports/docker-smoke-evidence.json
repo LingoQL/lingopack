@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-12-28T18:06:25.954251+00:00",
-  "binary": "$HOME/Documents/LingoQL/LingoPack/target/release/lingopack",
+  "binary": "$REPO/target/release/lingopack",
   "image": "node:22-bookworm",
   "total": 5,
   "passed": 5,

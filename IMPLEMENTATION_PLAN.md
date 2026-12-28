@@ -15,7 +15,7 @@ document, not a claim that future work is complete.
 | 7 | Cache (identity, keys, signed CAS, GC, verify/repair, secret scan) | Complete, tested |
 | 8 | Artifacts (seal, SBOM, provenance, signing, bundle, OCI, verify, reproducibility) | Complete, tested |
 | 9 | Logging + executor (DAG, cache, sandbox, export, build records, cancel) | Complete; 15 fixtures E2E; OCI cancel cleanup documented best-effort |
-| 10 | LingoQL adapter library + CLI + protocol tests | Complete; no orchestration server |
+| 10 | Optional internal integration adapter (feature-gated; outside standalone CLI) | Present under `integrations/`; excluded from public binary/docs |
 | 11 | CLI (all commands, info/doctor, benchmark, upgrade, completions) | Complete, exercised; strict clippy/fmt clean |
 | 12 | Fixtures + E2E harness + evidence overlay | Complete: 15/15 pass build+verify+smoke; `tests/verified.json` updated |
 | 13 | Adversarial security harness + report | Complete: 12/12 pass on macOS Seatbelt |

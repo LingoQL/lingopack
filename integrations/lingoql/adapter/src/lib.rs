@@ -13,12 +13,12 @@ use lingopack_core::digest::Digest;
 use lingopack_core::ids::sanitize_app_name;
 use lingopack_core::model::{BuildRequest, CacheIdentityInput};
 use lingopack_core::path::validate_relative_path;
-use lingopack_core::{LingoPackError, Result, LINGOQL_PROTOCOL_VERSION};
+use lingopack_core::{LingoPackError, Result, INTERNAL_ADAPTER_PROTOCOL_VERSION};
 use lingopack_security::{canonical_root, ensure_safe_dir, safe_open_for_write};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL_VERSION: &str = LINGOQL_PROTOCOL_VERSION;
+pub const PROTOCOL_VERSION: &str = INTERNAL_ADAPTER_PROTOCOL_VERSION;
 pub const SUPPORTED_FEATURES: &[&str] = &[
     "files",
     "build_command",

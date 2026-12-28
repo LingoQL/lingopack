@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""End-to-end container readiness tests for LingoPack.
+"""End-to-end container readiness tests for standalone LingoPack.
 
 Covers: Docker CLI image archive, daemon-only tagged image, Node HTTP service
 build+run+probe, Python HTTP service build+run+probe, static nginx image
-build+run+probe, and the LingoQL RainbowBuild adapter producing a runnable
-Docker image under the LingoQL-compatible tag.
+build+run+probe, and extraction of static files from /app for object-storage
+(S3/R2/GCS) uploads.
 """
 import json
 import os
@@ -92,7 +92,7 @@ def main():
 
     # 2. Node HTTP service: daemon-only custom tag, run, probe
     out = work / "node-http-out"
-    tag = "rainbow-build-node-http-test:latest"
+    tag = "demo-node-http-test:latest"
     proc = run([str(BIN), "build", str(ROOT / "tests/services/node-http"), "--backend", "docker", "--image", "node:22-bookworm", "--format", "docker-daemon", "--docker-tag", tag, "--output", str(out), "--json", "--progress", "none"], env=env)
     try: data = json.loads(proc.stdout)
     except Exception: data = {}
@@ -103,7 +103,7 @@ def main():
 
     # 3. Python HTTP service: daemon-only custom tag, run, probe
     out = work / "python-http-out"
-    tag = "rainbow-build-python-http-test:latest"
+    tag = "demo-python-http-test:latest"
     proc = run([str(BIN), "build", str(ROOT / "tests/services/python-http"), "--backend", "docker", "--image", "python:3.12-bookworm", "--format", "docker-daemon", "--docker-tag", tag, "--output", str(out), "--json", "--progress", "none"], env=env)
     try: data = json.loads(proc.stdout)
     except Exception: data = {}
@@ -114,7 +114,7 @@ def main():
 
     # 4. Static site: nginx image, read-only container, probe index
     out = work / "static-out"
-    tag = "rainbow-build-static-test:latest"
+    tag = "demo-static-test:latest"
     proc = run([str(BIN), "build", str(ROOT / "tests/fixtures/static-site"), "--backend", "docker", "--format", "docker-daemon", "--docker-tag", tag, "--output", str(out), "--json", "--progress", "none"], env=env)
     try: data = json.loads(proc.stdout)
     except Exception: data = {}
@@ -123,40 +123,30 @@ def main():
     ok, evidence = probe_container("lp-ready-static", tag, read_only=True)
     record("static_site_image_run_and_probe", ok and "LingoPack static fixture" in evidence, evidence)
 
-    # 5. LingoQL RainbowBuild adapter producing a runnable Docker image
-    job_id = "lingoql-readiness-job-1"
-    req = {
-        "action": "RainbowBuild",
-        "rainbow_build": {
-            "job_id": job_id,
-            "files": {
-                "package.json": (ROOT / "tests/services/node-http/package.json").read_text(),
-                "server.js": (ROOT / "tests/services/node-http/server.js").read_text(),
-            },
-            "framework": "node",
-            "cache_key": "client-supplied-ignored",
-            "is_static": False,
-            "memory_mb": 2048,
-            "cpu_millis": 1000,
-            "timeout_secs": 120,
-        },
-    }
-    req_path = work / "request.json"
-    req_path.write_text(json.dumps(req))
-    result_path = work / "result.json"
-    out = work / "adapter-out"
-    proc = run([str(BIN), "lingoql", "build-request", str(req_path), "--output", str(out), "--result", str(result_path), "--docker", "--image", "node:22-bookworm"], env=env, timeout=300)
-    try: result = json.loads(result_path.read_text()) if result_path.exists() else {}
-    except Exception: result = {}
-    record("lingoql_adapter_docker_build", proc.returncode == 0 and result.get("success") is True and result.get("job_id") == job_id, "exit=%d success=%s message=%r" % (proc.returncode, result.get("success"), result.get("message")))
-    adapter_tag = "rainbow-build-%s:latest" % job_id
-    meta = json.loads((out / "metadata/docker-image.json").read_text()) if (out / "metadata/docker-image.json").exists() else {}
-    record("lingoql_adapter_uses_expected_image_tag", meta.get("image_ref") == adapter_tag, "image_ref=%s expected=%s" % (meta.get("image_ref"), adapter_tag))
-    ok, evidence = probe_container("lp-ready-lingoql", adapter_tag)
-    record("lingoql_adapter_image_run_and_probe", ok and "hello from node http" in evidence, evidence)
+    # 5. Static site image: files must also be available at /app for S3-style exports.
+    export_tag = "demo-static-test:latest"
+    export_dir = work / "static-export"
+    export_dir.mkdir()
+    created = run(["docker", "create", "--name", "lp-ready-static-export", export_tag], timeout=30)
+    copied = run(["docker", "cp", "lp-ready-static-export:/app/.", str(export_dir)], timeout=30)
+    subprocess.run(["docker", "rm", "-f", "lp-ready-static-export"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    exported_files = sorted(str(p.relative_to(export_dir)) for p in export_dir.rglob("*") if p.is_file())
+    html_ok = (export_dir / "index.html").exists() and "LingoPack static fixture" in (export_dir / "index.html").read_text(errors="replace")
+    css_ok = (export_dir / "style.css").exists()
+    config_leaked = any(name.endswith("nginx.conf") or name.startswith(".lingopack") for name in exported_files)
+    record("static_site_files_exportable_for_object_storage", created.returncode == 0 and copied.returncode == 0 and html_ok and css_ok and not config_leaked, "docker cp /app/. files=%s html=%s css=%s config_leaked=%s" % (exported_files, html_ok, css_ok, config_leaked))
+    shutil.rmtree(export_dir, ignore_errors=True)
 
-    # Cleanup test images to mimic LingoQL Deploy cleanup.
-    for tag in ["lingopack/node-cli:latest", "rainbow-build-node-http-test:latest", "rainbow-build-python-http-test:latest", "rainbow-build-static-test:latest", adapter_tag]:
+    # 6. A directory-format static build has an uploadable payload root (out/artifact/).
+    out = work / "static-dir-out"
+    proc = run([str(BIN), "build", str(ROOT / "tests/fixtures/static-site"), "--backend", "docker", "--format", "static-directory", "--output", str(out), "--json", "--progress", "none"], env=env)
+    try: data = json.loads(proc.stdout)
+    except Exception: data = {}
+    payload_ok = (out / "artifact/index.html").exists() and (out / "artifact/style.css").exists()
+    record("static_site_directory_payload_for_upload", proc.returncode == 0 and data.get("success") is True and payload_ok, "exit=%d artifact/index.html=%s artifact/style.css=%s (upload root: %s/artifact/)" % (proc.returncode, (out / "artifact/index.html").exists(), (out / "artifact/style.css").exists(), out.name))
+
+    # Cleanup test images.
+    for tag in ["lingopack/node-cli:latest", "demo-node-http-test:latest", "demo-python-http-test:latest", "demo-static-test:latest"]:
         subprocess.run(["docker", "image", "rm", "-f", tag], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     report = {"generated_at": datetime.now(timezone.utc).isoformat(), "binary": str(BIN).replace(str(ROOT), "$REPO"), "total": len(CHECKS), "passed": sum(1 for c in CHECKS if c["passed"]), "checks": CHECKS}

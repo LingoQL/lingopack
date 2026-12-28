@@ -12,9 +12,10 @@ use clap_complete::Shell;
 use lingopack_benchmark::{execute_case, load_report, report_from_samples, save_report, RunSpec};
 use lingopack_core::model::{BuildRequest, SecurityProfile};
 use lingopack_core::{LingoPackError, Result, VERSION};
-use lingopack_executor::{
-    execute_build, execute_build_logged, load_build_record, CancelToken, ExecuteOptions,
-};
+#[cfg(feature = "internal-adapters")]
+use lingopack_executor::execute_build_logged;
+use lingopack_executor::{execute_build, load_build_record, CancelToken, ExecuteOptions};
+#[cfg(feature = "internal-adapters")]
 use lingopack_logging::LogEvent;
 use lingopack_planner::{plan_build, PlannedBuild};
 use lingopack_toolchains::ToolchainStore;
@@ -65,7 +66,9 @@ enum Commands {
     Providers(ProvidersArgs),
     /// Run or compare local benchmarks
     Benchmark(BenchmarkArgs),
-    /// LingoQL compatibility adapter commands
+    /// Optional ecosystem integration adapter commands (only with internal-adapters feature)
+    #[cfg(feature = "internal-adapters")]
+    #[command(hide = true)]
     Lingoql(LingoqlArgs),
     /// Verify artifact checksums, signature, provenance, and consistency
     Verify(VerifyArgs),
@@ -338,22 +341,25 @@ struct BenchmarkCompareArgs {
     json: bool,
 }
 
+#[cfg(feature = "internal-adapters")]
 #[derive(Args, Debug, Clone)]
 struct LingoqlArgs {
     #[command(subcommand)]
     command: LingoqlCommands,
 }
 
+#[cfg(feature = "internal-adapters")]
 #[derive(Subcommand, Debug, Clone)]
 enum LingoqlCommands {
-    /// Decode and inspect a RainbowBuildRequest (bare or message envelope)
+    /// Decode and inspect a delegated build request (bare or message envelope)
     InspectRequest(LingoqlInspectArgs),
-    /// Materialize, plan, and build a delegated LingoQL request
+    /// Materialize, plan, and build a delegated request
     BuildRequest(LingoqlBuildArgs),
     /// Show protocol feature negotiation
     Features(LingoqlFeaturesArgs),
 }
 
+#[cfg(feature = "internal-adapters")]
 #[derive(Args, Debug, Clone)]
 struct LingoqlInspectArgs {
     /// Request JSON file, or '-' for stdin
@@ -362,6 +368,7 @@ struct LingoqlInspectArgs {
     json: bool,
 }
 
+#[cfg(feature = "internal-adapters")]
 #[derive(Args, Debug, Clone)]
 struct LingoqlBuildArgs {
     /// Request JSON file, or '-' for stdin
@@ -375,10 +382,10 @@ struct LingoqlBuildArgs {
     /// Agent name recorded in the result
     #[arg(long, default_value = "lingopack")]
     agent: String,
-    /// Write the RainbowBuildResult JSON to this file
+    /// Write the delegated build result JSON to this file
     #[arg(long)]
     result: Option<PathBuf>,
-    /// Also build and load a Docker daemon image (tag: rainbow-build-<job_id>:latest by default)
+    /// Also build and load a Docker daemon image (default tag: rainbow-build-<job_id>:latest)
     #[arg(long)]
     docker: bool,
     /// Output Docker image tag (implies a Docker build)
@@ -394,6 +401,7 @@ struct LingoqlBuildArgs {
     json: bool,
 }
 
+#[cfg(feature = "internal-adapters")]
 #[derive(Args, Debug, Clone)]
 struct LingoqlFeaturesArgs {
     /// Requested feature names (optional; unsupported ones are not granted)
@@ -1698,6 +1706,7 @@ fn cmd_benchmark(args: BenchmarkArgs) -> Result<i32> {
     }
 }
 
+#[cfg(feature = "internal-adapters")]
 fn read_input(input: &str) -> Result<String> {
     if input == "-" {
         use std::io::Read;
@@ -1711,6 +1720,7 @@ fn read_input(input: &str) -> Result<String> {
     }
 }
 
+#[cfg(feature = "internal-adapters")]
 fn failure_logs(events: &[LogEvent]) -> String {
     let mut out = String::new();
     for event in events {
@@ -1731,6 +1741,7 @@ fn failure_logs(events: &[LogEvent]) -> String {
     lingopack_lingoql::truncate_log(&out)
 }
 
+#[cfg(feature = "internal-adapters")]
 async fn cmd_lingoql(args: LingoqlArgs) -> Result<i32> {
     match args.command {
         LingoqlCommands::InspectRequest(args) => {
@@ -1741,7 +1752,7 @@ async fn cmd_lingoql(args: LingoqlArgs) -> Result<i32> {
                     &json!({"protocol_version": lingopack_lingoql::PROTOCOL_VERSION, "supported_features": lingopack_lingoql::SUPPORTED_FEATURES, "job_id": request.job_id, "framework": request.framework, "is_static": request.is_static, "file_count": request.files.len(), "total_source_bytes": request.files.values().map(|v| v.len()).sum::<usize>(), "build_command": request.build_command, "start_command": request.start_command, "memory_mb": request.memory_mb, "cpu_millis": request.cpu_millis, "timeout_secs": request.timeout_secs, "client_cache_key_present": request.cache_key.is_some(), "client_cache_key_used_for_authorization": false, "suggested_name": lingopack_lingoql::suggested_name(&request)}),
                 )?;
             } else {
-                println!("LingoQL RainbowBuild request");
+                println!("Delegated build request");
                 println!("  Job ID:          {}", request.job_id);
                 println!(
                     "  Framework:       {}",
@@ -2089,7 +2100,7 @@ fn cmd_version(args: VersionArgs) -> Result<i32> {
         "name": "lingopack", "version": VERSION, "rustc_version": lingopack_core::rustc_version(),
         "build_version": lingopack_core::build_version(), "git_commit": lingopack_core::git_commit(),
         "provider_api_version": lingopack_core::PROVIDER_API_VERSION, "plan_schema_version": lingopack_core::BUILD_PLAN_VERSION,
-        "cache_format_version": lingopack_core::CACHE_FORMAT_VERSION, "lingoql_protocol_version": lingopack_lingoql::PROTOCOL_VERSION,
+        "cache_format_version": lingopack_core::CACHE_FORMAT_VERSION,
     });
     if args.json {
         print_json(&value)?;
@@ -2104,7 +2115,6 @@ fn cmd_version(args: VersionArgs) -> Result<i32> {
         println!("provider API:  v{}", lingopack_core::PROVIDER_API_VERSION);
         println!("plan schema:   v{}", lingopack_core::BUILD_PLAN_VERSION);
         println!("cache format:  v{}", lingopack_core::CACHE_FORMAT_VERSION);
-        println!("LingoQL wire:  {}", lingopack_lingoql::PROTOCOL_VERSION);
     }
     Ok(0)
 }
@@ -2122,7 +2132,7 @@ fn cmd_upgrade(args: UpgradeArgs) -> Result<i32> {
             let value = json!({
                 "current_version": VERSION, "repository": lingopack_core::REPOSITORY_URL, "release_checks": "read-only GitHub Releases API lookup",
                 "auto_update": false, "install_method": "download release asset, verify SHA-256 and signature where published, replace binary; never execute unverified remote content",
-                "channels": ["stable"], "compatibility": {"plan_schema_versions": [lingopack_core::BUILD_PLAN_VERSION], "cache_format_versions": [lingopack_core::CACHE_FORMAT_VERSION], "provider_api_versions": [lingopack_core::PROVIDER_API_VERSION], "lingoql_protocol_versions": [lingopack_lingoql::PROTOCOL_VERSION]},
+                "channels": ["stable"], "compatibility": {"plan_schema_versions": [lingopack_core::BUILD_PLAN_VERSION], "cache_format_versions": [lingopack_core::CACHE_FORMAT_VERSION], "provider_api_versions": [lingopack_core::PROVIDER_API_VERSION]},
                 "rollback": "Keep the previous binary and release notes. Stop new builds, restore the previous binary, and pin the workspace/schema versions. Cache entries and build plans from newer format versions are rejected rather than silently migrated; run a fresh build or restore the matching binary. No persistent service state is migrated automatically.",
                 "upgrade_steps": ["run 'lingopack upgrade check'", "review release notes and changelog", "download the platform asset and verify published checksum", "back up the current binary", "replace the binary atomically", "run 'lingopack doctor' and 'lingopack info --features'"],
             });
@@ -2135,7 +2145,12 @@ fn cmd_upgrade(args: UpgradeArgs) -> Result<i32> {
                 println!("  Auto-update:   disabled (upgrades are explicit and user-controlled)");
                 println!("  Check:         lingopack upgrade check");
                 println!("  Install:       download the release asset, verify its published SHA-256, replace the binary atomically");
-                println!("  Compatibility: plan schema v{}, cache format v{}, provider API v{}, LingoQL wire {}", lingopack_core::BUILD_PLAN_VERSION, lingopack_core::CACHE_FORMAT_VERSION, lingopack_core::PROVIDER_API_VERSION, lingopack_lingoql::PROTOCOL_VERSION);
+                println!(
+                    "  Compatibility: plan schema v{}, cache format v{}, provider API v{}",
+                    lingopack_core::BUILD_PLAN_VERSION,
+                    lingopack_core::CACHE_FORMAT_VERSION,
+                    lingopack_core::PROVIDER_API_VERSION
+                );
                 println!("  Rollback:      restore the previous binary; newer plan/cache format versions are rejected rather than silently migrated. No service state is migrated automatically.");
             }
             Ok(0)
@@ -2233,6 +2248,7 @@ async fn run(cli: Cli) -> Result<i32> {
         Some(Commands::Cache(args)) => cmd_cache(args),
         Some(Commands::Providers(args)) => cmd_providers(args),
         Some(Commands::Benchmark(args)) => cmd_benchmark(args),
+        #[cfg(feature = "internal-adapters")]
         Some(Commands::Lingoql(args)) => cmd_lingoql(args).await,
         Some(Commands::Verify(args)) => cmd_verify(args),
         Some(Commands::VerifyReproducibility(args)) => cmd_verify_reproducibility(args).await,

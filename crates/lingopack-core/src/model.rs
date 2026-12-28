@@ -811,7 +811,7 @@ pub struct BuildRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_scope: Option<String>,
     /// Structured identity supplied by a trusted integration (for example the
-    /// LingoQL adapter from authenticated platform claims). Repository
+    /// trusted integration adapter from authenticated platform claims). Repository
     /// configuration can never populate this field directly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_identity: Option<CacheIdentityInput>,
@@ -828,7 +828,7 @@ pub struct BuildRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub container_image: Option<String>,
     /// Optional output image reference for Docker image export
-    /// (for example `rainbow-build-job-123:latest`). Defaults to
+    /// (for example `my-app:latest`). Defaults to
     /// `lingopack/<app>:<version>`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub docker_tag: Option<String>,

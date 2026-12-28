@@ -1,13 +1,15 @@
-# Test summary — LingoPack v0.1.2
+# Test summary — LingoPack v0.1.3
 
-Evidence host: macOS arm64 (Apple M1 Pro, 8 logical CPUs, 16 GB RAM), Rust
+Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 1.101.0, Docker Desktop 29.9.2. Raw JSON evidence is in this directory.
 
 ## Rust workspace
 
-`cargo test --workspace --all-targets` — **92 passed, 0 failed**.
+`cargo test --workspace --all-targets` — **92 passed, 0 failed** (this includes
+the optional internal adapter crate, which is not part of the standalone CLI
+or published product surface).
 
-| Crate | Passed |
+| Crate / area | Passed |
 |-------|-------:|
 | lingopack-artifacts | 7 |
 | lingopack-benchmark | 3 |
@@ -17,38 +19,39 @@ Evidence host: macOS arm64 (Apple M1 Pro, 8 logical CPUs, 16 GB RAM), Rust
 | lingopack-detector | 2 |
 | lingopack-executor | 5 |
 | lingopack-ir | 6 |
-| lingopack-lingoql | 4 |
+| optional internal adapter (outside standalone CLI) | 4 |
 | lingopack-logging | 0 |
 | lingopack-planner | 6 |
 | lingopack-policy | 8 |
 | lingopack-providers | 5 |
-| lingopack-sandbox | 9 (adds Docker capability/identity tests) |
+| lingopack-sandbox | 9 |
 | lingopack-security | 15 |
 | lingopack-toolchains | 3 |
 | **Total** | **92** |
 
 - `cargo fmt --all -- --check`: pass
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: pass
-  on native macOS and for Windows target `x86_64-pc-windows-msvc`
+- Default-feature standalone build has no internal integration subcommand and
+  no adapter naming in `--help` or `version` output.
 - `cargo build --workspace --release`: pass
-- Cross-compile check `cargo check --workspace --all-targets --target x86_64-pc-windows-msvc`: pass
+- Cross-compile check for Windows target `x86_64-pc-windows-msvc`: pass
 
-## Harnesses (macOS)
+## Public harnesses (macOS)
 
 - `python3 tests/run_e2e.py target/release/lingopack`: **18/18 passed**
   build in Seatbelt + `lingopack verify` + runtime smoke. Rows: c, cpp,
   custom-build, go, java, make-c, multi-service, node, perl, python, ruby,
   rust, shell, static, swift, bash, zsh, tcl. Raw: `e2e-evidence.json`.
-- `python3 tests/security/adversarial.py target/release/lingopack`: **12/12
+- `python3 tests/security/adversarial.py target/release/lingopack`: **11/11
   passed** with pinned Seatbelt backend. Raw: `security-test-evidence.json`.
 - `python3 tests/docker_smoke.py target/release/lingopack node:22-bookworm`:
   **5/5 passed** — build in Docker container, `--format docker` image export,
   artifact verify, `docker load`, run image and check output. Raw:
   `docker-smoke-evidence.json`.
-- `python3 tests/docker_readiness.py target/release/lingopack`: **13/13 passed**
-  — Node CLI archive, Node HTTP daemon-only tagged image + HTTP probe, Python
-  HTTP image + probe, static nginx read-only image + probe, and LingoQL
-  adapter Docker image with `rainbow-build-<job_id>:latest` tag + probe. Raw:
+- `python3 tests/docker_readiness.py target/release/lingopack`: **12/12 passed**
+  — Node CLI archive; Node HTTP and Python HTTP daemon-only tagged images run
+  and HTTP-probed; static nginx image read-only run and probed; static files
+  extracted from `/app`; static directory artifact payload checked. Raw:
   `docker-readiness-evidence.json`.
 - `lingopack doctor --security --json`: resolved default backend `docker`;
   Docker live probe passed (workspace write allowed, outside sentinel read
@@ -56,8 +59,15 @@ Evidence host: macOS arm64 (Apple M1 Pro, 8 logical CPUs, 16 GB RAM), Rust
   (Bubblewrap/OCI/microVM/bare-metal on macOS).
 - Benchmark harness: 90/90 native runs succeeded; Docker Node benchmark 6/6
   succeeded; Railpack/Nixpacks runs described in `benchmark-report.md`.
-- `lingopack plan ./` on the LingoPack workspace now exits 0 and prints the
+- `lingopack plan ./` on the LingoPack workspace exits 0 and prints the
   network note for the `install` stage.
+
+## Optional internal adapter harness (outside standalone surface)
+
+- Local run: **6/6 passed** — internal CLI feature build, Node HTTP adapter
+  image with default tag, run/probe; static nginx image, raw files extracted
+  from `/app`; static image run/probe; delegated path traversal rejected.
+  Evidence lives with the internal integration folder, not in public reports.
 
 ## Toolchain downloads
 
@@ -68,25 +78,10 @@ Evidence host: macOS arm64 (Apple M1 Pro, 8 logical CPUs, 16 GB RAM), Rust
 
 ## Hosted CI
 
-- **CI run [`52364303172`](https://github.com/LingoQL/lingopack/actions/runs/52364303172)**
-  on v0.1.2 commit `63063bb` passed both jobs:
-  - **ubuntu-latest:** formatting, strict clippy, 92 tests, release build,
-    Bubblewrap adversarial harness, Docker smoke test (5/5), and the 13-check
-    Docker readiness harness (Node CLI archive, Node/Python HTTP services,
-    static nginx image, LingoQL adapter image — all built, loaded, run and
-    HTTP-probed).
-  - **windows-latest:** strict clippy, 92 tests, release build, installer
-    validation and CLI smoke.
-- **Security workflow run
-  [`52365812942`](https://github.com/LingoQL/lingopack/actions/runs/52365812942)**
-  passed on the same code: `cargo audit`, release build, Bubblewrap
-  adversarial harness. The earlier audit finding `curve25519-dalek` 4.1.4
-  (RUSTSEC-2026-0620) is fixed by `ed25519-dalek` 3.0 /
-  `curve25519-dalek` 5.1.1.
-- **Release workflow run
-  [`52365063154`](https://github.com/LingoQL/lingopack/actions/runs/52365063154)**
-  passed for Linux and Windows and published v0.1.2 assets with merged
-  checksums.
-- A final docs commit reruns CI with `install.ps1` pointed at the published
-  v0.1.2 Windows asset so the real Windows installer is exercised against the
-  final release.
+Final v0.1.3 run links are recorded in the release report and on GitHub
+Actions. The Ubuntu job runs formatting, strict clippy, workspace tests,
+release build, Bubblewrap adversarial harness (11/11), Docker smoke test (5/5)
+and public Docker readiness harness (12/12). Windows runs strict clippy, tests,
+release build, installer validation, CLI smoke and the live Windows installer.
+The security workflow runs `cargo audit`, release build and the Bubblewrap
+harness.

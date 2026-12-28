@@ -138,14 +138,6 @@ def main():
         data = parsed(proc) or {}
         record("external_source_symlink_rejected", proc.returncode != 0, "exit=%d code=%s" % (proc.returncode, (data.get("error") or {}).get("code")))
 
-    # 7. LingoQL delegated source path traversal is rejected and writes nothing outside.
-    escape_path = work / "delegated-escape.txt"
-    request = {"job_id": "security-job-1", "files": {"../delegated-escape.txt": "bad", "index.html": "<h1>x</h1>"}, "framework": "static", "is_static": True, "memory_mb": 256, "cpu_millis": 500, "timeout_secs": 60}
-    proc = run(["lingoql", "build-request", "-", "--output", str(work / "delegated-out")], base_env, input_text=json.dumps(request))
-    data = parsed(proc) or {}
-    record("lingoql_path_traversal_rejected", proc.returncode != 0 and data.get("success") is False and not escape_path.exists(),
-           "exit=%d result_success=%s code=%s; escape_file_exists=%s" % (proc.returncode, data.get("success"), (data.get("errors") or [{}])[0].get("code"), escape_path.exists()))
-
     # 8. Build timeout terminates a sleeping process and fails closed.
     p = project(work, "timeout", {"lingopack.toml": custom_config("sleep 20 && mkdir -p out && echo ok > out/run && chmod +x out/run", timeout=1)})
     started = time.time()

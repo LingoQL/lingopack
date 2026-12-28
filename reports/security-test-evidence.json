@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-28T17:59:12.448989+00:00",
-  "binary": "$HOME/Documents/LingoQL/LingoPack/target/release/lingopack",
+  "generated_at": "2026-12-28T20:01:49.213110+00:00",
+  "binary": "/private/tmp/lingopack-public-013",
   "platform": "darwin",
-  "total": 12,
-  "passed": 12,
+  "total": 11,
+  "passed": 11,
   "failed": 0,
   "checks": [
     {
@@ -37,14 +37,9 @@
       "evidence": "exit=3 code=security_violation"
     },
     {
-      "name": "lingoql_path_traversal_rejected",
-      "passed": true,
-      "evidence": "exit=3 result_success=False code=security_violation; escape_file_exists=False"
-    },
-    {
       "name": "stage_timeout_enforced",
       "passed": true,
-      "evidence": "exit=1 code=stage_timeout; elapsed=1.46s"
+      "evidence": "exit=1 code=stage_timeout; elapsed=1.33s"
     },
     {
       "name": "artifact_tamper_detected",

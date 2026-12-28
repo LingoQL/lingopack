@@ -17,8 +17,7 @@ toolchains ── executor ── sandbox (Seatbelt / Bubblewrap / OCI / microVM
                  │       security (safe paths, archives, snapshots, secret redaction)
                  ├── cache (tenant-scoped signed CAS)
                  ├── artifacts (seal, SBOM, provenance, signing, OCI, verification)
-                 ├── logging (structured redacted events)
-                 └── lingoql adapter
+                 └── logging (structured redacted events)
 ```
 
 ## Crate responsibilities
@@ -38,13 +37,12 @@ toolchains ── executor ── sandbox (Seatbelt / Bubblewrap / OCI / microVM
 | `lingopack-sandbox` | Backend capabilities, process runtime, bounded output, timeouts/process-group cleanup |
 | `lingopack-logging` | Redacted structured build logger and metrics |
 | `lingopack-executor` | DAG scheduling, toolchain resolution, cache orchestration, execution, artifact export, build records |
-| `lingopack-lingoql` | RainbowBuildRequest/Result adapter, file materialization, trusted cache identity |
 | `lingopack-benchmark` | Local benchmark runner, timing/RSS parsing, summaries, report compare |
-| `lingopack-cli` | Clap command-line interface, reporting, doctor, integrator commands |
+| `lingopack-cli` | Clap command-line interface, reporting, doctor |
 
 ## Trust flow
 
-1. **Request**: CLI or LingoQL adapter creates a `BuildRequest`. Trusted
+1. **Request**: CLI or an optional internal integration adapter creates a `BuildRequest`. Trusted
    integration claims (tenant/project/application/service/trust domain) are
    kept separate from wire fields and can only come from authenticated caller
    context.

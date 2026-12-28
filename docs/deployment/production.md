@@ -34,7 +34,5 @@ LingoPack 0.1.0 is a pre-1.0 source release. A prudent production rollout:
 10. **Deployment**: use `deployment-contract.json` to derive runtime commands,
     working directories, env, ports and healthcheck. LingoPack builds artifacts;
     process supervision, registry push, routing, and rolling deploys are
-    platform responsibilities (for LingoQL, see the integration guide).
-11. **LingoQL**: run the adapter command or link the crate with authenticated
-    tenant identity; do not trust client `cache_key`. The orchestration
-    server protocol is not included.
+    platform responsibilities. Optional integration adapters must supply
+    authenticated tenant identity themselves and never trust client cache keys.

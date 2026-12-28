@@ -354,6 +354,8 @@ http {
         fs::write(&nginx_conf, config)?;
         cleanup_extra.push(nginx_conf);
         dockerfile.push_str(&format!("FROM {base_image}\n"));
+        dockerfile.push_str("WORKDIR /app\n");
+        dockerfile.push_str("COPY artifact/ /app/\n");
         dockerfile.push_str("COPY artifact/ /usr/share/nginx/html/\n");
         dockerfile.push_str("COPY .lingopack-nginx.conf /etc/nginx/nginx.conf\n");
         dockerfile.push_str("USER 65532:65532\n");

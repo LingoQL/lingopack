@@ -7,7 +7,7 @@ Version numbers are targets, not guarantees.
 
 Implemented, tested locally on macOS arm64 (Seatbelt): detection, planning,
 universal custom builds, local tenant cache, signed artifacts/SBOM/provenance,
-verified Node.js and Go toolchains, CLI, LingoQL adapter, security harness,
+verified Node.js and Go toolchains, CLI, security harness,
 benchmarks, docs, CI and install scripts.
 
 Limitations are listed in the [changelog](CHANGELOG.md) and
@@ -39,8 +39,8 @@ Limitations are listed in the [changelog](CHANGELOG.md) and
 - Operable Firecracker microVM backend with a verified guest agent, kernel
   and rootfs lifecycle; current code is a deterministic config/preflight model.
 - Optional BuildKit-compatible frontend/backend integration.
-- Authenticated worker/service orchestration protocol and queue for LingoQL
-  at scale (adapter library exists today).
+- Authenticated worker/service orchestration protocol and queue for
+  large-scale hosted build services (optional internal adapters exist).
 
 ## Research / evaluate
 

@@ -18,8 +18,8 @@ user only and do not use sudo or Administrator.
 ### macOS and Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.2/install.sh -o install.sh
-sh install.sh --version v0.1.2
+curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.3/install.sh -o install.sh
+sh install.sh --version v0.1.3
 ```
 
 The default install directory is `~/.local/bin`. Use `--install-dir` to
@@ -38,8 +38,8 @@ sudo apt-get install bubblewrap
 Open PowerShell and run:
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.2/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.2
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.3/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.3
 ```
 
 This installs `lingopack.exe` under `%LOCALAPPDATA%\Programs\LingoPack` and
@@ -62,28 +62,22 @@ Every release provides:
 
 | Platform | Archive |
 |----------|---------|
-| macOS arm64 | `lingopack-v0.1.2-aarch64-apple-darwin.tar.gz` |
-| Linux x86_64 | `lingopack-v0.1.2-x86_64-unknown-linux-gnu.tar.gz` |
-| Windows x64 | `lingopack-v0.1.2-x86_64-pc-windows-msvc.zip` |
+| macOS arm64 | `lingopack-v0.1.3-aarch64-apple-darwin.tar.gz` |
+| Linux x86_64 | `lingopack-v0.1.3-x86_64-unknown-linux-gnu.tar.gz` |
+| Windows x64 | `lingopack-v0.1.3-x86_64-pc-windows-msvc.zip` |
 
 Download the archive and `SHA256SUMS.txt` from the
 [releases page](https://github.com/LingoQL/lingopack/releases/latest), verify the
 checksum, then extract the binary into a directory on your PATH.
 
-Published SHA-256 checksums for v0.1.2:
-
-| Asset | SHA-256 |
-|-------|---------|
-| `lingopack-v0.1.2-aarch64-apple-darwin.tar.gz` | `26b6cbfa165bd18d8026280f57fca2865bc9a344b12831fe45506c49370c3ea6` |
-| `lingopack-v0.1.2-x86_64-unknown-linux-gnu.tar.gz` | `685d684d68dc5ddd4377dba09cb5b766a6d2297ec90a8de6ccb1208b2ba72a04` |
-| `lingopack-v0.1.2-x86_64-pc-windows-msvc.zip` | `41144bd0c5247240fc8d2d7faf980c103205f27e2cc461ebe1792a0db9636c6c` |
+Published SHA-256 checksums are listed in the release's `SHA256SUMS.txt` asset.
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 
 ```powershell
-Get-FileHash .\lingopack-v0.1.2-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Get-FileHash .\lingopack-v0.1.3-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 # Compare the hash with the matching line in SHA256SUMS.txt
 ```
 
@@ -95,12 +89,12 @@ Get-FileHash .\lingopack-v0.1.2-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 updates automatically. To upgrade, run the installer again with the new tag:
 
 ```bash
-sh install.sh --version v0.1.2
+sh install.sh --version v0.1.3
 lingopack version
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.2
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.3
 lingopack version
 ```
 
@@ -173,8 +167,38 @@ needs network and you did not opt in.
 - **Use the native sandbox explicitly** with `--backend sandbox-exec` (macOS)
   or `--backend bubblewrap` (Linux).
 - **Firecracker is opt-in** via `--backend microvm`. It is still a
-  preflight/config model and does not execute builds in 0.1.1. It does not
+  preflight/config model and does not execute builds in 0.1.3. It does not
   affect default builds.
+
+### Base images and `--image`
+
+A base image is the starting filesystem (`FROM`) for the container that runs
+each build stage and, when you export a Docker image, the base of the image
+you run. LingoPack does not bundle language runtimes or ship its own image
+registry. It selects an official per-language base automatically:
+
+| Project | Default base image |
+|---------|--------------------|
+| Node / JavaScript / TypeScript | `node:22-bookworm` |
+| Python | `python:3.12-bookworm` |
+| Rust | `rust:1-bookworm` |
+| Go | `golang:1-bookworm` |
+| Java | `eclipse-temurin:21-jdk` |
+| .NET | `mcr.microsoft.com/dotnet/sdk:8.0` |
+| Ruby | `ruby:3-bookworm` |
+| PHP | `php:8.3-cli-bookworm` |
+| Static sites (image export) | `nginx:1.27-alpine` |
+| Other / generic | `ubuntu:24.04` |
+
+You only pass `--image <ref>` (or set `LINGOPACK_CONTAINER_IMAGE`) to
+override that default — for example to pin Node 24, use a slimmer distro, or
+use an image from your private registry. The image must use Linux containers
+on a Docker Desktop host. LingoPack runs Docker builds with `--pull=false`
+so it never reaches out to a registry behind your back: pull the image once
+with `docker pull <ref>` (or let your platform's image cache manage it)
+before building. If it is missing, the build fails with an actionable error
+telling you which tag to pull. No other network access is required for the
+build itself under the hardened profile.
 
 ### Build and run a Docker image
 
@@ -203,13 +227,40 @@ archive. `--docker-tag` sets the output image reference (default
 Static sites get a generated nginx image that serves the artifact on port 3000
 and works with `--read-only --tmpfs /tmp:rw`.
 
-For a LingoQL-compatible delegated build that produces and loads an image
-tagged `rainbow-build-<job_id>:latest`:
+### Static sites: export built files for S3 or any object store
+
+Static sites do not have to run in nginx. Build the site as a directory payload:
 
 ```bash
-lingopack lingoql build-request request.json --output ./out --result result.json \
-  --docker --image node:22-bookworm
+lingopack build ./my-static-site --format static-directory --output ./out
+# Built files ready to publish:
+ls ./out/artifact/
 ```
+
+Upload **`./out/artifact/`** to any static host or object store (S3, Cloudflare
+R2, Google Cloud Storage, Azure Blob, or a CDN origin):
+
+```bash
+# Amazon S3
+aws s3 sync ./out/artifact/ s3://my-bucket/site/ --delete
+# Google Cloud Storage
+gsutil -m rsync -r ./out/artifact/ gs://my-bucket/site/
+# Any S3-compatible store (R2, MinIO, etc.) with rclone
+rclone sync ./out/artifact/ r2:my-bucket/site/
+```
+
+Only files under `out/artifact/` are the deployable payload; `out/metadata/`
+(SBOM, provenance, checksums, deployment contract) stays local. `lingopack
+verify ./out` still verifies the build before you upload. If you build a
+project whose static output is a subdirectory (for example Vite's `dist/` or
+Next's `out/`), the artifact already contains that built output directory;
+configure your framework output as usual so the publish files land in
+`out/artifact/`.
+
+If you prefer a container instead of object storage, the generated nginx image
+also places the same static files at `/app` (and serves them from
+`/usr/share/nginx/html`), so `docker cp <container>:/app/. ./export/` gives
+you the raw files to upload.
 
 The container readiness harness tests all of these paths:
 
@@ -218,10 +269,10 @@ docker pull node:22-bookworm python:3.12-bookworm nginx:1.27-alpine
 python3 tests/docker_readiness.py target/release/lingopack
 ```
 
-Latest local result: **13/13 checks passed** (Node CLI image archive/verify/load/
-run; Node HTTP daemon-tagged image run and HTTP probe; Python HTTP run and
-probe; static nginx image read-only run and probe; LingoQL adapter image build,
-tag and probe). Evidence: [reports/docker-readiness-evidence.json](reports/docker-readiness-evidence.json).
+Latest local result: **12/12 checks passed** (Node CLI image archive/verify/load/
+run; Node HTTP and Python HTTP daemon-tagged images run and HTTP-probed; static
+nginx image run read-only and probed; static files extracted from `/app` and an
+uploadable directory payload checked). Evidence: [reports/docker-readiness-evidence.json](reports/docker-readiness-evidence.json).
 
 ## Benchmarks
 
@@ -300,15 +351,14 @@ policy; platform policy can be pinned with `--platform-policy`.
 | Network with `--security-profile networked` | Allowed on Seatbelt and Docker |
 | Secret in `LINGOPACK_SECRET_*` | Redacted in logs; artifact export blocked |
 | External symlink in source | Rejected |
-| LingoQL path traversal | Rejected, nothing written |
 | Stage timeout | Process group killed, build failed |
 | Artifact tampered after build | `lingopack verify` fails |
 | Bare-metal without operator authorization | Rejected |
 | Repo config weakens policy | Effective policy stays deny |
 | Security report flags | Records configured controls, labels host enforcement as not independently audited |
 
-macOS Seatbelt: 12/12 adversarial checks passed. Linux CI runs the same harness
-on Bubblewrap (12/12, with explicit networked builds failing closed because
+macOS Seatbelt: 11/11 adversarial checks passed. Linux CI runs the same harness
+on Bubblewrap (11/11, with explicit networked builds failing closed because
 Bubblewrap is deny-only). Docker smoke test: build, image export, `docker load`,
 and run container successfully; see `reports/docker-smoke-evidence.json`.
 
@@ -338,8 +388,9 @@ Each user and project gets its own cache namespace:
   user profile hash).
 - The project id is a hash of the application name and canonical source path.
 - The namespace also includes platform, architecture, toolchain/image
-  fingerprint, policy version and service scope. Trusted LingoQL builds use
-  authenticated tenant claims and ignore the client `cache_key`.
+  fingerprint, policy version and service scope. Trusted integration adapters
+  can supply authenticated tenant claims; untrusted client cache keys are never
+  used for cache access.
 
 So if user A and user B share a cache directory, or build two projects with the
 same package name, their entries do not collide. Cache entries are signed and
@@ -361,30 +412,6 @@ compilers/toolchains are not installed on the evidence host. Their catalog
 status remains `not run`; detection is not a support claim. TypeScript with
 third-party packages and package-manager installs requiring network were also
 not end-to-end tested. See [reports/language-compatibility.md](reports/language-compatibility.md).
-
-## LingoQL commands explained
-
-`lingopack lingoql` is a compatibility adapter for LingoQL jobs that send a
-`RainbowBuildRequest` JSON message.
-
-- `lingopack lingoql inspect-request request.json [--json]` **only parses and
-  validates the request**. It prints the job id, framework, static flag, file
-  count and total bytes, build/start command overrides, resource limits,
-  timeout, whether a client `cache_key` is present, the suggested app name,
-  and protocol/feature support. It does not write files, build anything, or
-  touch the cache. Use it to diagnose a request before delegating it.
-- `lingopack lingoql build-request request.json --output ./out --result result.json`
-  materializes the request files into a private source tree, applies command/
-  resource overrides, runs the build (hardened, network-denied), and writes a
-  `RainbowBuildResult`. Add `--docker --image node:22-bookworm` to also build
-  and load a runnable Docker image tagged `rainbow-build-<job_id>:latest`.
-  Pass `--auth-context auth.json` with tenant claims
-  for shared cache identity; without it each job gets an isolated namespace.
-  A client-supplied `cache_key` is never trusted for cache access.
-- `lingopack lingoql features [--json]` prints the protocol version and
-  supported feature names.
-
-Details: [docs/integration/lingoql.md](docs/integration/lingoql.md).
 
 ## Configuration example
 
@@ -431,7 +458,6 @@ evidence.
 
 - [Architecture](docs/architecture/overview.md) · [IR and planning](docs/architecture/ir-and-planning.md) · [Execution and artifacts](docs/architecture/execution.md)
 - [Threat model](docs/security/threat-model.md) · [Limitations](docs/security/limitations.md)
-- [LingoQL integration](docs/integration/lingoql.md)
 - [Deployment](docs/deployment/production.md) · [Artifact layout](docs/deployment/artifacts.md)
 - [Feature matrix](FEATURE_MATRIX.md) · [Roadmap](ROADMAP.md) · [Release report](reports/RELEASE_REPORT.md)
 

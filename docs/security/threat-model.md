@@ -6,7 +6,7 @@
 - Network access and the local network.
 - Build secrets passed through environment.
 - Source integrity and artifact integrity (cache poisoning, artifact tampering).
-- Tenant isolation for cache namespaces and delegated LingoQL builds.
+- Tenant isolation for cache namespaces and optional delegated integration builds.
 - Host availability (CPU, memory, processes, disk, output flooding).
 
 ## Adversary
@@ -25,19 +25,19 @@ adversary may tamper with cache or artifact files at rest.
 | Exfiltrate over network | Seatbelt network deny by default; explicit `--security-profile networked` required | `hardened_network_denied`, `networked_profile_allows_network` (real CLI, loopback server) |
 | Read/alter host processes | Process-exec/fork allowed, signals and pidinfo restricted to self; no host pid namespace access | Sandbox unit tests; adversarial suite (process-boundary subchecks remain a documented gap on Seatbelt; not claimed as malicious process isolation) |
 | Secrets in logs, cache, artifacts | Ephemeral filtered child env; redactor on logs; secret scan before cache put and artifact export; cache/artifact secret exclusion | `secret_redacted_and_excluded_from_artifact` (real CLI), `secrets_never_enter_cache_even_across_scan_chunks`, redaction unit tests |
-| Path traversal / symlink escape | Safe joins with `O_NOFOLLOW`, canonical containment checks, source snapshot external symlink rejection, archive extractor rejects traversal/absolute/hardlinks/escaping symlinks | `external_source_symlink_rejected`, `lingoql_path_traversal_rejected`, archive/path unit tests |
+| Path traversal / symlink escape | Safe joins with `O_NOFOLLOW`, canonical containment checks, source snapshot external symlink rejection, archive extractor rejects traversal/absolute/hardlinks/escaping symlinks | `external_source_symlink_rejected`, archive/path unit tests; internal adapter harness checks delegated path traversal |
 | Resource exhaustion | rlimits, stage timeouts, process groups killed, bounded stdout/stderr capture | `stage_timeout_enforced` (real CLI) |
 | Policy downgrade by repo | Platform > org > project > repo restriction merge; hardened default; bare metal requires operator env + platform policy + explicit profile | `repository_cannot_weaken_policy`, `bare_metal_requires_operator_authorization`, policy tests |
 | Cache poisoning/tamper | Tenant namespace binding, Ed25519-signed manifest, archive digest verify, safe extraction, per-entry locks, pins; copy into another namespace rejected | `tenant_namespaces_are_isolated_and_entries_cannot_be_promoted`, `restoration_roundtrips_and_detects_tampering`, `corruption_is_reported_and_repaired` |
 | Artifact tamper | Checksums, Ed25519 signature bundle, provenance/plan/marker consistency, artifact tree digest, unlisted-file rejection | `artifact_tamper_detected` (real CLI), artifact unit tests |
-| Tenant cache confusion in LingoQL | Wire `cache_key` ignored for namespace; structured claims only from trusted auth context; legacy jobs get isolated namespace | `client_cache_key_is_ignored_for_tenant_identity`, `overrides_preserve_security_and_plan_as_hardened` |
+| Tenant cache confusion in integration adapters | Client-supplied `cache_key` ignored for namespace; structured claims only from trusted caller context; legacy jobs get isolated namespace | Adapter tests in the internal harness; cache tenant isolation tests |
 | Source modification during build | Post-build snapshot comparison; reproducible builds fail on modification | Executor unit tests (static/Python/Rust builds detect clean source) |
 
 ## Residual risks and unimplemented protections (honest)
 
 1. **Process sandbox, not a VM.** macOS Seatbelt shares the host kernel. A
    Seatbelt or kernel escape, side-channel, or bug in the profile is possible.
-   Hardware-isolated Firecracker execution is **not operational** in 0.1.0.
+   Hardware-isolated Firecracker execution is **not operational** in 0.1.3.
 2. **Linux backends coverage differs.** Bubblewrap passed the Rust suite and
    the adversarial harness on GitHub Actions `ubuntu-latest` (Linux CI run
    `52272257831`), with explicit networked builds failing closed because
@@ -45,7 +45,7 @@ adversary may tamper with cache or artifact files at rest.
    for fail-closed/availability and configuration, but its execution was not
    exercised in local or CI evidence; validate it on your Linux runtime with a
    pre-pulled image before relying on it.
-3. **OCI cancellation cleanup** is best-effort in 0.1.0: container cleanup may
+3. **OCI cancellation cleanup** is best-effort in 0.1.3: container cleanup may
    not run if the async task is dropped on cancellation; operators should
    check for leftover containers or avoid cancelling OCI builds until fixed.
 4. **Bare metal has no isolation.** `trusted-bare-metal` only limits resources

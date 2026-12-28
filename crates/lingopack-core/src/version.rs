@@ -19,8 +19,8 @@ pub const CACHE_FORMAT_VERSION: u32 = 1;
 pub const PROVIDER_API_VERSION: u32 = 1;
 /// Version of the authenticated worker protocol.
 pub const WORKER_PROTOCOL_VERSION: u32 = 1;
-/// Version of the LingoQL compatibility adapter protocol.
-pub const LINGOQL_PROTOCOL_VERSION: &str = "lingopack.lingoql/v1";
+/// Version of the optional internal adapter protocol (not part of the standalone CLI).
+pub const INTERNAL_ADAPTER_PROTOCOL_VERSION: &str = "lingopack.adapter/v1";
 
 pub fn build_version() -> &'static str {
     option_env!("LINGOPACK_BUILD_VERSION").unwrap_or(VERSION)

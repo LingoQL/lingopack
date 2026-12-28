@@ -4,23 +4,37 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [0.1.3] - 2026-12-28
+
+### Changed
+
+- **Standalone public surface.** LingoPack's published CLI and public docs no
+  longer expose any ecosystem-specific integration commands or naming.
+  Optional integration adapters are feature-gated (`internal-adapters`),
+  live under `integrations/`, are absent from the standalone binary, and are
+  not documented in the public README or public docs.
+- Static sites can be exported as an uploadable directory payload
+  (`--format static-directory`, files under `out/artifact/`) for S3, R2, GCS
+  or any object store. Static container images also place the raw built files
+  at `/app` for `docker cp`-style extraction.
+- Public test harnesses contain only standalone checks
+  (`tests/docker_readiness.py` 12 checks; adversarial harness 11 checks on
+  macOS Seatbelt). Internal adapter readiness checks live under
+  `integrations/`.
+- Version 0.1.3; installers default to v0.1.3.
+
 ## [0.1.2] - 2026-12-28
 
 ### Added
 
-- Docker image readiness for the planned Railpack replacement in LingoQL Deploy:
-  - `--docker-tag <ref>` sets the output image reference, for example
-    `rainbow-build-<job_id>:latest`.
-  - `--format docker-daemon` builds and loads the image into the Docker
-    daemon without writing a 300–400 MB `image.tar`.
-  - `lingoql build-request --docker [--image <base>] [--docker-tag <ref>]`
-    builds a runnable Docker image; the default tag is
-    `rainbow-build-<job_id>:latest`, matching LingoQL Deploy's Railpack flow.
-  - Static sites export a runnable `nginx:1.27-alpine` image serving on port
-    3000 with a read-only root filesystem and `/tmp` tmpfs.
-- `tests/docker_readiness.py`: 13-check container harness covering Node CLI
-  image archive, Node HTTP service, Python HTTP service, static nginx site, and
-  the LingoQL adapter image, including run and HTTP probes on port 3000.
+- `--docker-tag <ref>` sets the output image reference.
+- `--format docker-daemon` builds and loads the image into the Docker daemon
+  without writing a 300–400 MB `image.tar`.
+- Static sites can export a runnable `nginx:1.27-alpine` image serving on port
+  3000 with a read-only root filesystem and `/tmp` tmpfs.
+- Container readiness harness covering Node CLI image archive, Node HTTP
+  service, Python HTTP service, static nginx site, static file extraction and
+  directory payload checks, including run and HTTP probes on port 3000.
 - `tests/services/node-http` and `tests/services/python-http` service fixtures.
 
 ## [0.1.1] - 2026-12-28
@@ -107,10 +121,8 @@ versions use [Semantic Versioning](https://semver.org/).
 - **CLI**: `build`, `plan`, `inspect`, `detect`, `validate`, `verify`,
   `verify-reproducibility`, `security check/advisories`, `toolchain`,
   `cache`, `providers`, `benchmark`, `doctor`, `info`, `version`,
-  `upgrade`, `completions`, and `lingoql` adapter commands.
-- **LingoQL integration**: compatible RainbowBuildRequest/RainbowBuildResult
-  wire structs, message-envelope decoding, safe file materialization, trusted
-  cache identity claims, and authenticated/isolated legacy contexts.
+  `upgrade`, and `completions`. Optional internal integration adapters are
+  not part of the standalone CLI.
 - **Verification**: unit/integration tests, end-to-end fixture harness,
   adversarial sandbox harness, reproducibility checks, and benchmark harness.
 - **Documentation and CI**: README, threat model, architecture decisions,

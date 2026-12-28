@@ -101,7 +101,6 @@ fn features() -> Vec<Value> {
         json!({"name": "Remote/shared cache tiers L5 and remote execution", "status": "not implemented"}),
         json!({"name": "BuildKit compatibility backend", "status": "not implemented"}),
         json!({"name": "Authenticated worker/service orchestration protocol", "status": "not implemented: adapter library only"}),
-        json!({"name": "LingoQL protocol adapter (RainbowBuildRequest/Result)", "status": "implemented"}),
     ]
 }
 

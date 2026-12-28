@@ -14,13 +14,13 @@ members = [
   "crates/lingopack-sandbox",
   "crates/lingopack-logging",
   "crates/lingopack-executor",
-  "crates/lingopack-lingoql",
+  "integrations/lingoql/adapter",
   "crates/lingopack-benchmark",
   "crates/lingopack-cli",
 ]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.1.3"
 edition = "2021"
 rust-version = "1.101"
 license = "Apache-2.0"
@@ -67,7 +67,7 @@ lingopack-artifacts = { path = "crates/lingopack-artifacts" }
 lingopack-sandbox = { path = "crates/lingopack-sandbox" }
 lingopack-logging = { path = "crates/lingopack-logging" }
 lingopack-executor = { path = "crates/lingopack-executor" }
-lingopack-lingoql = { path = "crates/lingopack-lingoql" }
+lingopack-lingoql = { path = "integrations/lingoql/adapter" }
 lingopack-benchmark = { path = "crates/lingopack-benchmark" }
 
 [profile.release]

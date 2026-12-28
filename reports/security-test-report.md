@@ -1,14 +1,14 @@
-# Security test report — v0.1.1
+# Security test report — v0.1.3
 
 This is regression evidence for the checks actually executed, not an
 independent audit. Raw adversarial evidence:
 [`security-test-evidence.json`](security-test-evidence.json). Container smoke
 evidence: [`docker-smoke-evidence.json`](docker-smoke-evidence.json).
 
-## macOS Seatbelt: 12/12 adversarial checks passed
+## macOS Seatbelt: 11/11 adversarial checks passed
 
-Run with `LINGOPACK_TEST_BACKEND=sandbox-exec` against the release CLI on
-macOS arm64:
+Run with `LINGOPACK_TEST_BACKEND=sandbox-exec` against the standalone release
+CLI on macOS arm64:
 
 1. Hardened host file read outside workspace — denied.
 2. Hardened host file write outside workspace — denied; outside file absent.
@@ -17,13 +17,12 @@ macOS arm64:
 5. Secret in `LINGOPACK_SECRET_*` — redacted in logs; artifact export failed
    with `security_violation`; secret bytes absent from exported output.
 6. External source symlink — rejected with `security_violation`.
-7. LingoQL `../` delegated path — rejected, nothing written outside.
-8. Stage timeout (1 s on `sleep 20`) — failed with `stage_timeout` in ~1.5 s.
-9. Artifact tamper — clean verify passed; modified payload failed verify.
-10. Bare metal without operator authorization — rejected `policy_violation`.
-11. Repository security config trying to weaken policy — effective plan stays
+7. Stage timeout (1 s on `sleep 20`) — failed with `stage_timeout` in ~1.3 s.
+8. Artifact tamper — clean verify passed; modified payload failed verify.
+9. Bare metal without operator authorization — rejected `policy_violation`.
+10. Repository security config trying to weaken policy — effective plan stays
     network deny.
-12. Security report — records non-root, no-new-privileges, network deny; marks
+11. Security report — records non-root, no-new-privileges, network deny; marks
     host enforcement as self-reported, not independently audited.
 
 ## Docker backend: 5/5 smoke checks passed
@@ -44,12 +43,11 @@ socket. Docker Desktop runs containers in a Linux VM separate from macOS.
 
 ## Linux CI
 
-CI run [`52357416406`](https://github.com/LingoQL/lingopack/actions/runs/52357416406)
-passed on Ubuntu and Windows. Ubuntu ran the Rust tests, the Bubblewrap
-adversarial harness (12/12; explicit networked builds fail closed because
-Bubblewrap is deny-only), and the Docker smoke test (5/5) after pulling
-`ubuntu:24.04` and `node:22-bookworm`. Windows ran tests, strict clippy and
-release build. See [`test-summary.md`](test-summary.md).
+The Ubuntu CI job runs the Rust tests, the Bubblewrap adversarial harness
+(11/11; explicit networked builds fail closed because Bubblewrap is deny-only),
+the Docker smoke test (5/5), and the public 12-check Docker readiness harness.
+Windows CI runs tests, strict clippy, release build and installer validation.
+See [`test-summary.md`](test-summary.md) for run links.
 
 ## Residual risk
 

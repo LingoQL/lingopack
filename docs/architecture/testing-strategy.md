@@ -2,7 +2,7 @@
 
 - **Unit/integration tests** in every crate: `cargo test --workspace --all-targets`.
   Tests cover policy precedence, IR validation, path/archive security, cache
-  tamper detection, artifact verification, LingoQL contracts, sandbox escapes,
+  tamper detection, artifact verification, sandbox escapes,
   and executor end-to-end static/Python/Rust builds.
 - **End-to-end fixture harness** (`tests/run_e2e.py`): builds each fixture with
   the real CLI in an isolated cache/state/signing key, runs `verify`, and
@@ -10,7 +10,7 @@
   actual passes.
 - **Adversarial security harness** (`tests/security/adversarial.py`): host
   read/write denial, network deny/allow, secret redaction/exclusion, external
-  symlink rejection, LingoQL path traversal, timeout, artifact tamper,
+  symlink rejection, timeout, artifact tamper,
   bare-metal authorization, repository policy weakening, and security report.
 - **Reproducibility**: `lingopack verify-reproducibility` rebuilds from a saved
   record with a fresh cache and compares payload digests.

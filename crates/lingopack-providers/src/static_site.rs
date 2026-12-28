@@ -330,6 +330,7 @@ impl Provider for StaticProvider {
                 ctx.global(root, "lingopack-output"),
                 ctx.global(root, "node_modules"),
                 ctx.global(root, "target"),
+                ctx.global(root, "lingopack.toml"),
                 root_glob(root, "**/__pycache__"),
             ];
             artifact.exclude.retain(|p| !p.is_empty());

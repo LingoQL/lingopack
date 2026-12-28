@@ -25,7 +25,7 @@ lingopack-artifacts = { workspace = true }
 lingopack-sandbox = { workspace = true }
 lingopack-logging = { workspace = true }
 lingopack-executor = { workspace = true }
-lingopack-lingoql = { workspace = true }
+lingopack-lingoql = { workspace = true, optional = true }
 lingopack-benchmark = { workspace = true }
 clap = { workspace = true }
 clap_complete = { workspace = true }
@@ -47,3 +47,6 @@ tempfile = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+[features]
+default = []
+internal-adapters = ["dep:lingopack-lingoql"]
