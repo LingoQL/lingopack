@@ -101,8 +101,16 @@ def main():
     # 4. Explicit networked profile allows public network (verified with loopback reachability).
     proc = run(["build", str(p), "--output", str(work / "network-allow-out"), "--json", "--progress", "none", "--security-profile", "networked"], base_env)
     data = parsed(proc) or {}
-    record("networked_profile_allows_network", proc.returncode == 0 and data.get("success") is True and data.get("backend") == "sandbox-exec",
-           "exit=%d success=%s backend=%s" % (proc.returncode, data.get("success"), data.get("backend")))
+    if sys.platform == "darwin":
+        # Seatbelt can enforce both deny and explicit allow.
+        record("networked_profile_allows_network", proc.returncode == 0 and data.get("success") is True and data.get("backend") == "sandbox-exec",
+               "exit=%d success=%s backend=%s" % (proc.returncode, data.get("success"), data.get("backend")))
+    else:
+        # The default Linux Bubblewrap backend deliberately cannot enforce an
+        # allow-network policy and must fail closed instead of running with
+        # broader access. Networked Linux builds require the OCI backend.
+        record("networked_profile_fails_closed_on_deny_only_backend", proc.returncode != 0 and data.get("success") is not True,
+               "exit=%d success=%s code=%s (Bubblewrap cannot enforce allow; fails closed; use OCI backend for networked Linux builds)" % (proc.returncode, data.get("success"), (data.get("error") or {}).get("code")))
 
     # 5. Secrets in build environment are redacted from logs and blocked from artifacts.
     secret = "lp-secret-" + os.urandom(12).hex()
