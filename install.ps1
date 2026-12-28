@@ -3,7 +3,7 @@
 # installs under %LOCALAPPDATA%\Programs\LingoPack and adds it to the user PATH.
 [CmdletBinding()]
 param(
-    [string]$Version = "v0.1.9",
+    [string]$Version = "v0.1.10",
     [string]$InstallDir = "$env:LOCALAPPDATA\Programs\LingoPack",
     [string]$Repo = "LingoQL/lingopack"
 )
@@ -22,14 +22,29 @@ function Show-Banner {
 '@
 }
 
-if ($Version -notmatch '^v[0-9][0-9A-Za-z._-]*$') {
-    throw "Invalid version tag '$Version' (expected e.g. v0.1.1)"
+if ($Version -eq 'latest' -or $Version -eq '@latest') { $Version = 'latest' }
+if ($Version -ne 'latest' -and $Version -notmatch '^v[0-9][0-9A-Za-z._-]*$') {
+    throw "Invalid version tag '$Version' (expected e.g. v0.1.9, latest, or @latest)"
 }
 if ($Repo -notmatch '^[0-9A-Za-z._-]+/[0-9A-Za-z._-]+$') {
     throw "Invalid repository '$Repo' (expected owner/name)"
 }
 if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne [System.Runtime.InteropServices.Architecture]::X64) {
     throw "No Windows ARM64 asset is published in this release. Use an x64 Windows machine/emulation, build from source (cargo build --release), or open an issue requesting an arm64 build."
+}
+
+if ($Version -eq 'latest') {
+    Write-Host "Resolving latest release of $Repo..."
+    try {
+        $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'lingopack-installer'; 'Accept' = 'application/vnd.github+json' } -UseBasicParsing
+    } catch {
+        throw "Failed to resolve latest release for ${Repo}: $($_.Exception.Message)"
+    }
+    $Version = [string]$release.tag_name
+    if ($Version -notmatch '^v[0-9][0-9A-Za-z._-]*$') {
+        throw "Could not resolve a valid latest release tag for $Repo (got '$Version')"
+    }
+    Write-Host "Latest release is $Version"
 }
 
 $asset = "lingopack-$Version-x86_64-pc-windows-msvc.zip"

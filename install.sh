@@ -4,7 +4,7 @@
 # and installs the binary without sudo/root (default: ~/.local/bin).
 set -eu
 
-VERSION="v0.1.9"
+VERSION="v0.1.10"
 INSTALL_DIR="${HOME:-}/.local/bin"
 PUBLIC_KEY=""
 REPO="LingoQL/lingopack"
@@ -35,10 +35,15 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$VERSION" in
-  v[0-9]*) ;;
-  *) echo "invalid version tag: $VERSION (expected e.g. v0.1.0)" >&2; exit 2 ;;
+  latest|@latest) VERSION="latest" ;;
 esac
-case "$VERSION" in *[!A-Za-z0-9._-]*) echo "invalid version tag: $VERSION" >&2; exit 2 ;; esac
+if [ "$VERSION" != "latest" ]; then
+  case "$VERSION" in
+    v[0-9]*) ;;
+    *) echo "invalid version tag: $VERSION (expected e.g. v0.1.9, latest, or @latest)" >&2; exit 2 ;;
+  esac
+  case "$VERSION" in *[!A-Za-z0-9._-]*) echo "invalid version tag: $VERSION" >&2; exit 2 ;; esac
+fi
 case "$REPO" in *[!A-Za-z0-9._/-]*|*..*|/*|*/) echo "invalid repository: $REPO" >&2; exit 2 ;; esac
 case "$REPO" in */*/*) echo "invalid repository: $REPO" >&2; exit 2 ;; esac
 case "$INSTALL_DIR" in /*) ;; *) INSTALL_DIR="$(pwd)/$INSTALL_DIR" ;; esac
@@ -73,11 +78,24 @@ else
   echo "sha256sum or shasum is required for verification" >&2; exit 1
 fi
 
-BASE="https://github.com/$REPO/releases/download/$VERSION"
-ASSET="lingopack-$VERSION-$TARGET.tar.gz"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/lingopack-install.XXXXXX")"
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT INT TERM
+
+if [ "$VERSION" = "latest" ]; then
+  echo "Resolving latest release of $REPO..."
+  fetch "https://api.github.com/repos/$REPO/releases/latest" "$TMP/latest.json" || { echo "failed to resolve latest release for $REPO" >&2; exit 1; }
+  VERSION="$(sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/latest.json" | head -n 1)"
+  case "$VERSION" in
+    v[0-9]*) ;;
+    *) echo "could not resolve a valid latest release tag for $REPO (got: ${VERSION:-empty})" >&2; exit 1 ;;
+  esac
+  case "$VERSION" in *[!A-Za-z0-9._-]*) echo "invalid resolved release tag: $VERSION" >&2; exit 1 ;; esac
+  echo "Latest release is $VERSION"
+fi
+
+BASE="https://github.com/$REPO/releases/download/$VERSION"
+ASSET="lingopack-$VERSION-$TARGET.tar.gz"
 
 echo "Downloading $ASSET from $REPO $VERSION..."
 fetch "$BASE/$ASSET" "$TMP/$ASSET" || { echo "download failed: $BASE/$ASSET" >&2; exit 1; }

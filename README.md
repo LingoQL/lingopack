@@ -18,9 +18,22 @@ user only and do not use sudo or Administrator.
 ### macOS and Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.9/install.sh -o install.sh
-sh install.sh --version v0.1.9
+curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.10/install.sh -o install.sh
+sh install.sh --version v0.1.10
 ```
+
+To upgrade to the latest published release without knowing its tag, pass
+`latest` or `@latest`:
+
+```bash
+sh install.sh --version latest
+# or: sh install.sh --version @latest
+```
+
+The installer resolves the latest tag from the GitHub Releases API, downloads
+that release's asset and `SHA256SUMS.txt`, and verifies the SHA-256 before
+installing. Pinning an explicit tag such as `--version v0.1.10` is still
+supported for reproducible installs.
 
 The default install directory is `~/.local/bin`. Use `--install-dir` to
 change it. Supported: macOS arm64/x86_64, Linux x86_64/aarch64.
@@ -38,8 +51,9 @@ sudo apt-get install bubblewrap
 Open PowerShell and run:
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.9/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.9
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.10/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.10
+# or latest: -Version latest   (or -Version @latest)
 ```
 
 This installs `lingopack.exe` under `%LOCALAPPDATA%\Programs\LingoPack` and
@@ -62,28 +76,22 @@ Every release provides:
 
 | Platform | Archive |
 |----------|---------|
-| macOS arm64 | `lingopack-v0.1.9-aarch64-apple-darwin.tar.gz` |
-| Linux x86_64 | `lingopack-v0.1.9-x86_64-unknown-linux-gnu.tar.gz` |
-| Windows x64 | `lingopack-v0.1.9-x86_64-pc-windows-msvc.zip` |
+| macOS arm64 | `lingopack-v0.1.10-aarch64-apple-darwin.tar.gz` |
+| Linux x86_64 | `lingopack-v0.1.10-x86_64-unknown-linux-gnu.tar.gz` |
+| Windows x64 | `lingopack-v0.1.10-x86_64-pc-windows-msvc.zip` |
 
 Download the archive and `SHA256SUMS.txt` from the
 [releases page](https://github.com/LingoQL/lingopack/releases/latest), verify the
 checksum, then extract the binary into a directory on your PATH.
 
-Published SHA-256 checksums for v0.1.9:
-
-| Asset | SHA-256 |
-|-------|---------|
-| `lingopack-v0.1.9-aarch64-apple-darwin.tar.gz` | `3dfea7c5bb600dd12c671dd16b341a3b36b6daa09c64a3955c45bea2cca1ce6b` |
-| `lingopack-v0.1.9-x86_64-unknown-linux-gnu.tar.gz` | `e00534a7a8e84675e89fab3cc98445164d6c760240c4a8b8466bed2bed20e6a4` |
-| `lingopack-v0.1.9-x86_64-pc-windows-msvc.zip` | `6d379afcdc5d0fdb21b5d50e378d6c881776523b57416123dd4bf166d3ed15f8` |
+Published SHA-256 checksums are listed in the release's `SHA256SUMS.txt` asset.
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 
 ```powershell
-Get-FileHash .\lingopack-v0.1.9-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Get-FileHash .\lingopack-v0.1.10-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 # Compare the hash with the matching line in SHA256SUMS.txt
 ```
 
@@ -95,12 +103,12 @@ Get-FileHash .\lingopack-v0.1.9-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 updates automatically. To upgrade, run the installer again with the new tag:
 
 ```bash
-sh install.sh --version v0.1.9
+sh install.sh --version latest
 lingopack version
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.9
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version latest
 lingopack version
 ```
 
@@ -406,7 +414,7 @@ What these numbers mean:
   and Nixpacks 654 s / 1.88 s. LingoPack Docker warm is ~5.0× faster than
   Railpack and ~2.4× faster than Nixpacks. Cold LingoPack includes a fresh cache; warm
   reuses the local build cache and base image.
-- Benchmark harness (v0.1.9): every cold run gets its own fresh cache, fresh
+- Benchmark harness (v0.1.10): every cold run gets its own fresh cache, fresh
   state and fresh output directory; warm runs use a separately cache-warmed
   cache plus fresh state/output per run, with one untimed warm-up build before
   timed warm runs. This removes the old bug where later "cold" runs were
