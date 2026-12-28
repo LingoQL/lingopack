@@ -22,3 +22,5 @@ crates/*/tests/fixtures/**/dist
 *.key
 !tests/fixtures/**/*.pem
 !crates/*/tests/fixtures/**/*.key
+/dist
+
