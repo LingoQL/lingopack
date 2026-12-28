@@ -68,24 +68,25 @@ Evidence host: macOS arm64 (Apple M1 Pro, 8 logical CPUs, 16 GB RAM), Rust
 
 ## Hosted CI
 
-CI run [`52360532989`](https://github.com/LingoQL/lingopack/actions/runs/52360532989)
-on final commit `309ca69` passed both jobs:
-
-- **ubuntu-latest:** formatting, strict clippy, 92 workspace tests, release
-  build, Bubblewrap adversarial harness, Docker smoke test (build in a
-  container, export `image.tar`, `docker load`, run image).
-- **windows-latest:** strict clippy, 92 workspace tests (Unix symlink-only tests
-  skipped), release build, PowerShell parse validation AND end-to-end execution
-  of `install.ps1` against the published v0.1.1 release, then
-  `lingopack.exe version --json`.
-
-Security workflow run
-[`52360566615`](https://github.com/LingoQL/lingopack/actions/runs/52360566615)
-passed on the same commit: `cargo audit`, release build, and Bubblewrap
-adversarial harness. The first audit found `curve25519-dalek` 4.1.4
-(RUSTSEC-2026-0620); upgrading `ed25519-dalek` to 3.0 / `curve25519-dalek`
-5.1.1 fixed it and the rerun passed.
-
-Earlier Windows CI failures found real portability bugs and fixes: cache path
-separators, atomic publish holding an open archive handle, toolchain `.exe`
-lookup, and Unix-only symlink tests. Those fixes are in 0.1.1.
+- **CI run [`52364303172`](https://github.com/LingoQL/lingopack/actions/runs/52364303172)**
+  on v0.1.2 commit `63063bb` passed both jobs:
+  - **ubuntu-latest:** formatting, strict clippy, 92 tests, release build,
+    Bubblewrap adversarial harness, Docker smoke test (5/5), and the 13-check
+    Docker readiness harness (Node CLI archive, Node/Python HTTP services,
+    static nginx image, LingoQL adapter image — all built, loaded, run and
+    HTTP-probed).
+  - **windows-latest:** strict clippy, 92 tests, release build, installer
+    validation and CLI smoke.
+- **Security workflow run
+  [`52365812942`](https://github.com/LingoQL/lingopack/actions/runs/52365812942)**
+  passed on the same code: `cargo audit`, release build, Bubblewrap
+  adversarial harness. The earlier audit finding `curve25519-dalek` 4.1.4
+  (RUSTSEC-2026-0620) is fixed by `ed25519-dalek` 3.0 /
+  `curve25519-dalek` 5.1.1.
+- **Release workflow run
+  [`52365063154`](https://github.com/LingoQL/lingopack/actions/runs/52365063154)**
+  passed for Linux and Windows and published v0.1.2 assets with merged
+  checksums.
+- A final docs commit reruns CI with `install.ps1` pointed at the published
+  v0.1.2 Windows asset so the real Windows installer is exercised against the
+  final release.
