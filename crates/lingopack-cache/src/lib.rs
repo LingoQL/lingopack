@@ -728,7 +728,7 @@ impl CacheStore {
                     .map_err(|_| security("cache path escaped workspace"))?
                     .to_str()
                     .ok_or_else(|| security("cache path is not UTF-8"))?
-                    .to_string();
+                    .replace('\\', "/");
                 validate_cache_path(&rel)?;
                 let meta = fs::symlink_metadata(entry.path())?;
                 if meta.file_type().is_symlink() {
@@ -752,7 +752,7 @@ impl CacheStore {
                         .strip_prefix(&workspace)
                         .map_err(|_| security("cache symlink escaped workspace"))?
                         .to_string_lossy()
-                        .to_string();
+                        .replace('\\', "/");
                     if !normalized
                         .iter()
                         .any(|top| target_rel == *top || target_rel.starts_with(&format!("{top}/")))
