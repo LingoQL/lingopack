@@ -911,21 +911,36 @@ fn jdk_bin_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+fn find_in_dir(dir: &Path, name: &str) -> Option<PathBuf> {
+    let candidate = dir.join(name);
+    if candidate.is_file() {
+        return Some(candidate);
+    }
+    #[cfg(windows)]
+    if !name.contains('.') {
+        for ext in ["exe", "cmd", "bat", "com"] {
+            let candidate = dir.join(format!("{name}.{ext}"));
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
 fn find_program(name: &str, extra_dirs: &[PathBuf]) -> Option<PathBuf> {
-    if name.contains('/') {
+    if name.contains('/') || name.contains('\\') {
         let path = PathBuf::from(name);
         return path.is_file().then_some(path);
     }
     for dir in extra_dirs {
-        let candidate = dir.join(name);
-        if candidate.is_file() {
+        if let Some(candidate) = find_in_dir(dir, name) {
             return Some(candidate);
         }
     }
     let paths = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&paths) {
-        let candidate = dir.join(name);
-        if candidate.is_file() {
+        if let Some(candidate) = find_in_dir(&dir, name) {
             return Some(candidate);
         }
     }
