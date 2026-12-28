@@ -494,6 +494,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn rejects_symlink_that_escapes_source_root() {
         let src = tempfile::tempdir().unwrap();
@@ -504,6 +505,7 @@ mod tests {
         assert!(scan_source_tree(src.path(), &SourceSnapshotOptions::default()).is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn accepts_internal_relative_symlink() {
         let src = tempfile::tempdir().unwrap();

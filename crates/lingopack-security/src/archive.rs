@@ -451,6 +451,7 @@ mod tests {
         assert!(extract_tar(&bytes[..], dir.path(), &ExtractionLimits::default()).is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn accepts_internal_relative_symlink() {
         let bytes = archive_bytes(|builder| {

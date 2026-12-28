@@ -228,6 +228,7 @@ pub fn relative_components(path: &Path) -> Option<Vec<String>> {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn rejects_symlink_escape() {
         let dir = tempfile::tempdir().unwrap();
