@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T17:59:59.404436+00:00",
+  "generated_at": "2026-12-28T20:05:32.484109+00:00",
   "binary": "$REPO/target/release/lingopack",
   "platform": "macos-arm64",
   "total": 18,
@@ -11,7 +11,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "519b9c33-f73e-4ea3-9af3-393ac961575e",
+      "build_id": "b26c1d62-6bb9-451e-87a7-424173c74eee",
       "artifact_digest": "sha256:ac91c5a0e46c9adb45fb805158e5f5b80abea83a7c894aae38b832e2c8fa5d8f",
       "backend": "sandbox-exec",
       "stages": [
@@ -76,7 +76,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "77b15078-d911-4e6d-b331-c1c0689d1ba7",
+      "build_id": "ba5406ac-c6ee-45d1-b9e4-ad319cf078a2",
       "artifact_digest": "sha256:e3ab2239ee62361564fb373700c1a7ed47beba46a0b43c7e0a7485d9e0809976",
       "backend": "sandbox-exec",
       "stages": [
@@ -141,7 +141,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "7dcadba2-857f-4fe4-b6bf-baf8dc8b0694",
+      "build_id": "335d6ea2-8915-47cc-ac1b-bee529d5f274",
       "artifact_digest": "sha256:abb8b4e172e15508e456e9d7d27e021c032158028a16cd24c08919c9503f7fad",
       "backend": "sandbox-exec",
       "stages": [
@@ -206,7 +206,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "2e96b9b5-fdea-495b-8400-c67dcc238672",
+      "build_id": "b326a460-46ac-49a7-96f9-8e4cdf5db502",
       "artifact_digest": "sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41",
       "backend": "sandbox-exec",
       "stages": [
@@ -271,7 +271,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "08f7dbe0-5cf2-456d-a5a6-8484c4a88ecb",
+      "build_id": "ded6fb9f-1f1b-4d5a-b4a1-f043c5bd0356",
       "artifact_digest": "sha256:0e52dd68f2df7b3daf46f221bdb1a3e5ec51f44d76b110d127a553fa7940d4bb",
       "backend": "sandbox-exec",
       "stages": [
@@ -336,8 +336,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "aa859820-b007-4c8e-87be-7343d448f64b",
-      "artifact_digest": "sha256:e4c660e08e29dc0d50403eeb1fcaa7fa4007ed8dd37d5c0bd1aeac8ea054ba15",
+      "build_id": "69d39277-209b-4aaa-81be-71390103fe45",
+      "artifact_digest": "sha256:088f1faabe683919d1bbc721dd5b5912b50cede97bc53000fc1eb54718794a27",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -401,8 +401,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "01875f29-a157-4cb0-b1d2-ff19e14d1ea9",
-      "artifact_digest": "sha256:00192fc9059f952250d11ba634413067acc26ebc2a47e9c5505a9be054a05abe",
+      "build_id": "9c89f98b-d825-412f-8113-a80041dad795",
+      "artifact_digest": "sha256:493b8554073431f6700ece9f072f40e3e7dc40ed1e051228bb072f4e9778d463",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -466,7 +466,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "6e8fb7f2-62b1-41cb-aa18-24d9594dc556",
+      "build_id": "d489044b-fdc2-438f-81e1-cc8a4ce78f1b",
       "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
       "backend": "sandbox-exec",
       "stages": [
@@ -536,7 +536,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "28c14762-fa30-406c-8f0d-426f4f10dfbb",
+      "build_id": "fc6a9e1c-8082-4543-89bf-167b7ea24573",
       "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef",
       "backend": "sandbox-exec",
       "stages": [
@@ -601,7 +601,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "e5c6ea71-a5c2-4878-afbd-e5a7872655c9",
+      "build_id": "e18c84a2-6ff4-4fba-9464-77907e8d9d93",
       "artifact_digest": "sha256:3398d92f2929957609a1acd8c6cb972b6038c561c58fd85861c19e6510b350e3",
       "backend": "sandbox-exec",
       "stages": [
@@ -666,8 +666,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "0531bbae-a27a-4525-87c4-dc3f3a339f02",
-      "artifact_digest": "sha256:d99066935520776e8463fddc1c09168807b11c11d04163e327b13c868d474516",
+      "build_id": "d743aa2b-6b3f-4137-95fc-d9993ca8e1c0",
+      "artifact_digest": "sha256:425ae0c2b0be747c17bbc4482a3a341a0ab07b6ba4009f546c6030d7458b5e30",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -731,7 +731,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "84fa6b01-d8a7-4f5a-8121-bbb7570a0285",
+      "build_id": "437588bb-f82c-4be1-a779-20d46c0c06c6",
       "artifact_digest": "sha256:df4fd51b679fa0c9a0fc8481f5d81c2596037cf65d9064cc0fe752c5aeeb24ea",
       "backend": "sandbox-exec",
       "stages": [
@@ -796,7 +796,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "62c0a380-bd65-43c6-b995-859ee6a15b98",
+      "build_id": "a795f643-576a-4ff7-a69b-0503004bb6b9",
       "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
       "backend": "sandbox-exec",
       "stages": [
@@ -861,7 +861,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "353e9107-9b55-4ebb-8a71-1a6d74180b9f",
+      "build_id": "e2650298-39b3-4e4c-af0b-960a63da706e",
       "artifact_digest": "sha256:62ce83792c62ff0b7fe66622337003e36da02f517573d814145e36b0223746ed",
       "backend": "sandbox-exec",
       "stages": [
@@ -926,7 +926,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "371b160e-12d0-4fde-8d88-06aef049ebc7",
+      "build_id": "32718923-35ec-45f9-829b-3b4946f012b8",
       "artifact_digest": "sha256:0d12ecef1334d7bbb520cbcae494a9fd8ee0a0602bd2d5e400bf2e64f6a0abfc",
       "backend": "sandbox-exec",
       "stages": [
@@ -991,7 +991,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "9bafd0c5-0a52-4324-b397-764f04ce5d6c",
+      "build_id": "45097ffa-6551-448a-8088-b83787542adc",
       "artifact_digest": "sha256:c1687a7dfe89a794e3e715d81d7a291067039c759afeed5b0d5a171005160117",
       "backend": "sandbox-exec",
       "stages": [
@@ -1056,7 +1056,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "7e44a6ab-5680-47b6-af48-79d04f73fe75",
+      "build_id": "a23c33d0-8ad9-4b87-85b6-03adbfbf34c0",
       "artifact_digest": "sha256:a5ae702233f4a854b1f3b3ccbf3ab546400cf66234fe423ca2be7519a492604f",
       "backend": "sandbox-exec",
       "stages": [
@@ -1121,7 +1121,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "c5c58cc6-b182-4d30-8990-5f87a53acb7f",
+      "build_id": "ef576439-42f4-43e3-a2be-f046a920a12f",
       "artifact_digest": "sha256:0ed64ad7540592055d037e076ed846ada7acd83655d9b9e99f1f94df9e742691",
       "backend": "sandbox-exec",
       "stages": [

@@ -60,7 +60,32 @@ Test images were removed after probing.
 
 ## Publication and assets
 
-See the GitHub release page for v0.1.3 assets, checksums and CI run links.
-Docker base images are not bundled by LingoPack: `node:22-bookworm`,
-`python:3.12-bookworm`, `nginx:1.27-alpine` and other per-language images
-must already be present on the host or supplied with `--image`.
+- **Repository:** https://github.com/LingoQL/lingopack (Apache-2.0)
+- **Tag:** `v0.1.3` → commit `30299e3bb666e5920c8aaf03cb2a5f6879fcfa2f`
+- **Release:** https://github.com/LingoQL/lingopack/releases/tag/v0.1.3
+
+| Asset | Built by | Size | SHA-256 |
+|-------|----------|-----:|---------|
+| `lingopack-v0.1.3-aarch64-apple-darwin.tar.gz` | Local macOS arm64 release build | 3,160,875 | `50cbfd7a12bf0afc7923029205444b8dc72be6e17e9fa4238ddb2679f21e3ab6` |
+| `lingopack-v0.1.3-x86_64-pc-windows-msvc.zip` | GitHub Actions Windows release workflow | 3,559,023 | `ddcc0b1ab8d2f5ce198ba2315c68d20684f04a13cded722a1f3b199cad8850cf` |
+| `lingopack-v0.1.3-x86_64-unknown-linux-gnu.tar.gz` | GitHub Actions Ubuntu release workflow | 3,543,114 | `6f5f4e2dd819f666cf6f4e263fb511f321bc6e5f5f01f00cb296eab02eb739c4` |
+
+- **CI (commit 30299e3):** run
+  [`52374977806`](https://github.com/LingoQL/lingopack/actions/runs/52374977806)
+  passed both Ubuntu and Windows jobs. Ubuntu ran formatting, strict clippy,
+  workspace tests, release build, Bubblewrap adversarial harness (11/11),
+  Docker smoke test (5/5) and public Docker readiness harness (12/12). Windows
+  ran strict clippy, tests, release build, installer validation and CLI smoke.
+- **Release workflow:** run
+  [`52375690804`](https://github.com/LingoQL/lingopack/actions/runs/52375690804)
+  completed success on tag `v0.1.3`: Linux and Windows builds passed and the
+  publish job uploaded the archives and merged the three checksum lines.
+- **Installer:** `sh install.sh` with default v0.1.3 downloaded the mac asset,
+  verified SHA-256 `50cbfd7a...`, installed and the binary reported version
+  `0.1.3`, build `v0.1.3`, Rust 1.101.0, git commit `30299e3...`. Public
+  `--help` and `version` contain no ecosystem integration naming.
+- **Security workflow:** run
+  [`52376459792`](https://github.com/LingoQL/lingopack/actions/runs/52376459792)
+  passed: `cargo audit`, release build and Bubblewrap adversarial harness.
+- **Final docs commit:** reruns CI with the live Windows installer pointed at
+  published v0.1.3.

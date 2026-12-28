@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-28T20:01:49.213110+00:00",
-  "binary": "/private/tmp/lingopack-public-013",
+  "generated_at": "2026-12-28T20:05:38.440248+00:00",
+  "binary": "$REPO/target/release/lingopack",
   "platform": "darwin",
   "total": 11,
   "passed": 11,
@@ -39,7 +39,7 @@
     {
       "name": "stage_timeout_enforced",
       "passed": true,
-      "evidence": "exit=1 code=stage_timeout; elapsed=1.33s"
+      "evidence": "exit=1 code=stage_timeout; elapsed=1.32s"
     },
     {
       "name": "artifact_tamper_detected",

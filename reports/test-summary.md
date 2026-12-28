@@ -78,10 +78,19 @@ or published product surface).
 
 ## Hosted CI
 
-Final v0.1.3 run links are recorded in the release report and on GitHub
-Actions. The Ubuntu job runs formatting, strict clippy, workspace tests,
-release build, Bubblewrap adversarial harness (11/11), Docker smoke test (5/5)
-and public Docker readiness harness (12/12). Windows runs strict clippy, tests,
-release build, installer validation, CLI smoke and the live Windows installer.
-The security workflow runs `cargo audit`, release build and the Bubblewrap
-harness.
+- **CI run [`52374977806`](https://github.com/LingoQL/lingopack/actions/runs/52374977806)**
+  on v0.1.3 commit `30299e3` passed both jobs:
+  - **ubuntu-latest:** formatting, strict clippy, 92 workspace tests, release
+    build, Bubblewrap adversarial harness (11/11), Docker smoke test (5/5), and
+    the public 12-check Docker readiness harness.
+  - **windows-latest:** strict clippy, 92 workspace tests, release build,
+    installer validation and CLI smoke.
+- **Security workflow run
+  [`52376459792`](https://github.com/LingoQL/lingopack/actions/runs/52376459792)**
+  passed: `cargo audit`, release build, Bubblewrap adversarial harness.
+- **Release workflow run
+  [`52375690804`](https://github.com/LingoQL/lingopack/actions/runs/52375690804)**
+  passed for Linux and Windows and published v0.1.3 assets with merged
+  checksums.
+- A final docs commit reruns CI with `install.ps1` pointed at published
+  v0.1.3 so the real Windows installer is exercised against the final release.

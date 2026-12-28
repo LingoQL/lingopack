@@ -74,12 +74,12 @@ jobs:
         run: |
           ./target/release/lingopack.exe version --json
           ./target/release/lingopack.exe doctor --json || true
-      - name: Windows installer end-to-end (downloads and verifies published v0.1.2)
+      - name: Windows installer end-to-end (downloads and verifies published v0.1.3)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $dest = Join-Path $env:RUNNER_TEMP "lingopack-install"
-          powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.2 -InstallDir $dest
+          powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.3 -InstallDir $dest
           & (Join-Path $dest "lingopack.exe") version --json
       - name: Doctor (non-fatal diagnostics)
         if: runner.os == 'Linux'

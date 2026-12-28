@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T18:06:25.954251+00:00",
+  "generated_at": "2026-12-28T20:05:52.372074+00:00",
   "binary": "$REPO/target/release/lingopack",
   "image": "node:22-bookworm",
   "total": 5,
@@ -13,7 +13,7 @@
     {
       "name": "docker_image_archive_exported",
       "passed": true,
-      "evidence": "archive=True image_ref=lingopack/node-cli:latest size=399920640"
+      "evidence": "archive=True image_ref=lingopack/node-cli:latest size=399944192"
     },
     {
       "name": "artifact_verify_includes_docker_archive",
