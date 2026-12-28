@@ -114,7 +114,7 @@ pub fn resolve_backend(requested: BackendKind, profile: SecurityProfile) -> Resu
                 if bwrap.available { return Ok(BackendKind::Bubblewrap); }
                 let oci = oci::capabilities();
                 if oci.available { return Ok(BackendKind::Oci); }
-                return Err(LingoPackError::Backend(format!("no secure backend available: bubblewrap: {}; oci: {}", bwrap.reason.unwrap_or_default(), oci.reason.unwrap_or_default())));
+                Err(LingoPackError::Backend(format!("no secure backend available: bubblewrap: {}; oci: {}", bwrap.reason.unwrap_or_default(), oci.reason.unwrap_or_default())))
             }
             #[cfg(not(any(target_os = "macos", target_os = "linux")))]
             {

@@ -9,7 +9,6 @@ description = "Fail-closed execution backends: sandbox-exec, bubblewrap, OCI, mi
 
 [dependencies]
 lingopack-core = { workspace = true }
-lingopack-ir = { workspace = true }
 lingopack-policy = { workspace = true }
 lingopack-security = { workspace = true }
 serde = { workspace = true }
