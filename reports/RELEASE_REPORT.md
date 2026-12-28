@@ -1,4 +1,4 @@
-# LingoPack v0.1.7 release report
+# LingoPack v0.1.8 release report
 
 ## Focus: zero-flag images, verified Zig/Haskell support, and fair benchmarks
 
@@ -26,6 +26,18 @@
   and common build flags; internal adapter commands remain absent.
 - **Static S3 export** unchanged from 0.1.3 and still verified: uploadable
   `out/artifact/` and `/app` files inside static images.
+
+## v0.1.8 changes
+
+- ASCII build-start banner (logo, version, app, detected type/framework,
+  providers) and ASCII logo for `lingopack --version`/`version` command.
+- Benchmark methodology fixed: fresh cache/state/output per cold run; separate
+  warmed cache + untimed warm-up + fresh state/output for timed warm runs.
+- No-output validation/no-op stages cache successful results (zero-path cache
+  support): Perl, Tcl, Python compileall, Shell, Ruby, Elixir, Node plain JS.
+- Final native benchmark: 120/120 runs; warm lower than cold on 19/20 fixtures,
+  `make-c` (no cacheable stage) equal within noise; Docker node cold 1711 ms /
+  warm 794 ms.
 
 ## v0.1.7 fix
 

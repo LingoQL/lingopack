@@ -1,4 +1,4 @@
-# Test summary — LingoPack v0.1.7
+# Test summary — LingoPack v0.1.8
 
 Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 1.101.0, Docker Desktop 29.9.2. Raw JSON evidence is in this directory.
@@ -76,6 +76,13 @@ or published product surface).
   `3c50870c...`).
 - Go 1.27.5 installed via published SHA-256 (archive `fc3e42ad...`).
 - Go 1.22 request failed cleanly (not present in current go.dev index).
+
+## Cold/warm benchmark verification
+
+- 120/120 native runs across 20 fixtures (3 runs cold/warm); warm median lower
+  than cold on 19/20; cacheless `make-c` equal within noise. Docker Node daemon
+  image: cold 1711 ms, warm 794 ms. ASCII banners verified on `--version`,
+  `version`, and build start.
 
 ## Cache verification (Docker backend, Node dependency workload)
 
