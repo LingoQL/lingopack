@@ -4,6 +4,17 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [0.1.10] - 2026-12-28
+
+### Added
+
+- Installers accept `--version latest` / `--version @latest` (PowerShell:
+  `-Version latest` / `-Version @latest`). They resolve the latest published
+  release tag from the GitHub Releases API, then download and SHA-256 verify
+  that release's asset as usual. Explicit tags remain supported.
+- README install/upgrade examples and help text updated; tested live with both
+  `latest` and `@latest`.
+
 ## [0.1.9] - 2026-12-28
 
 ### Added
