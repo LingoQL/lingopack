@@ -10,12 +10,11 @@ permissions:
 
 jobs:
   build:
-    name: Build ${{ matrix.target }}
+    name: Build (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
           - os: ubuntu-latest
     runs-on: ${{ matrix.os }}
     steps:
@@ -78,6 +77,12 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME:-v0.1.0}"
           ls -l dist
+          mkdir -p existing
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release download "$VERSION" --pattern SHA256SUMS.txt --dir existing --clobber || true
+          fi
+          { cat existing/SHA256SUMS.txt 2>/dev/null || true; cat dist/SHA256SUMS.txt; } | sort -u > dist/SHA256SUMS.merged.txt
+          mv dist/SHA256SUMS.merged.txt dist/SHA256SUMS.txt
           if gh release view "$VERSION" >/dev/null 2>&1; then
             gh release upload "$VERSION" dist/*.tar.gz dist/SHA256SUMS.txt --clobber
           else
