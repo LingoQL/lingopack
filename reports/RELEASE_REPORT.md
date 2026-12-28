@@ -82,36 +82,44 @@ includes first-run downloads. Only Node was compared across tools. See
 ## Publication and release assets
 
 - **Repository:** https://github.com/LingoQL/lingopack (public, Apache-2.0)
-- **Tag:** `v0.1.1` → `6ef99998cf798085046e9d02a5fcb1028742ac0c`
+- **Tag:** `v0.1.1` → commit `309ca69dea262682f92c621d8b56a31960a334d7`
+  (annotated tag `31bf5da`).
 - **Release:** https://github.com/LingoQL/lingopack/releases/tag/v0.1.1
   (published, not draft/prerelease)
 
 | Asset | Built by | Size | SHA-256 |
 |-------|----------|-----:|---------|
-| `lingopack-v0.1.1-aarch64-apple-darwin.tar.gz` | Local macOS arm64 release build | 3,309,076 | `46a8d794d4bf7cb8e4a803f084386196f9d9ce81b69cf4bbd63636d99b567c88` |
-| `lingopack-v0.1.1-x86_64-pc-windows-msvc.zip` | GitHub Actions `windows-latest` release workflow | 3,738,619 | `82200e79228987d441f88e5533cda6a5e8a7e0d47af43275fa4eb41a11ed2ea9` |
-| `lingopack-v0.1.1-x86_64-unknown-linux-gnu.tar.gz` | GitHub Actions `ubuntu-latest` release workflow | 3,713,433 | `aa072dd8b025d5d6aa5724d9692c044e91850dafd367140ac77f4c752b20e8c3` |
+| `lingopack-v0.1.1-aarch64-apple-darwin.tar.gz` | Local macOS arm64 release build (commit 309ca69) | 3,302,899 | `a8854fcaffa38d3b99d83278e620c1c83734f9a38b15ab1cb3d8aa1804b1f5c7` |
+| `lingopack-v0.1.1-x86_64-pc-windows-msvc.zip` | GitHub Actions `windows-latest` release workflow | 3,741,506 | `56e57eacee32fde9911083313cccdca6658eac9f9dff910e54519fbd6b49b4bc` |
+| `lingopack-v0.1.1-x86_64-unknown-linux-gnu.tar.gz` | GitHub Actions `ubuntu-latest` release workflow | 3,713,226 | `22162fe0ebc906a32d7b70172da5947904ab1e3b0443d00aa64eb885609ce89f` |
 
-- **CI run:** [`52357416406`](https://github.com/LingoQL/lingopack/actions/runs/52357416406)
+- **CI (commit 309ca69):** run
+  [`52360532989`](https://github.com/LingoQL/lingopack/actions/runs/52360532989)
   passed both Ubuntu and Windows jobs. Windows ran strict clippy, 92 tests,
-  release build, `install.ps1` syntax validation, and CLI smoke. Ubuntu ran
-  formatting, strict clippy, 92 tests, release build, Bubblewrap adversarial
-  harness and Docker smoke test.
-- **Release workflow run:** [`52358182343`](https://github.com/LingoQL/lingopack/actions/runs/52358182343)
-  completed success on tag `v0.1.1`: both Linux and Windows builds passed,
-  and the publish job uploaded both assets. The publish job initially lost
-  the Linux checksum because both artifacts used the same `SHA256SUMS.txt`
-  filename; the release checksum asset was repaired to contain all three
-  entries, the workflow now uses per-runner checksum files, and the installer
-  was re-tested after the repair.
-- **Installer test:** `sh install.sh --version v0.1.1 --install-dir
-  /tmp/lingopack-v011-install2` downloaded the mac asset, verified SHA-256
-  `46a8d794...`, installed, printed the ASCII banner, and the binary reported
-  version `0.1.1`, build `v0.1.1`, Rust 1.101.0, git commit `6ef9999...`.
-- **Windows installer:** `install.ps1` syntax-validated in Windows CI and
-  packaged inside the Windows release zip; it was not executed on a local
-  Windows machine (none available in this session). Windows build/tests/CLI
-  smoke ran on the GitHub-hosted Windows runner.
+  release build, `install.ps1` syntax validation, CLI smoke, and the real
+  Windows installer end-to-end (downloads published v0.1.1, verifies SHA-256,
+  installs and runs `lingopack.exe`). Ubuntu ran formatting, strict clippy, 92
+  tests, release build, Bubblewrap adversarial harness and Docker smoke test.
+- **Security workflow (commit 309ca69):** run
+  [`52360566615`](https://github.com/LingoQL/lingopack/actions/runs/52360566615)
+  passed. `cargo audit` initially found one vulnerability:
+  `curve25519-dalek` 4.1.4 (RUSTSEC-2026-0620, fixed in >=5.1.0) through
+  `ed25519-dalek` 2.x. We upgraded to `ed25519-dalek` 3.0 with
+  `curve25519-dalek` 5.1.1 and `getrandom` 0.4 for key generation. The rerun
+  passed dependency audit, release build, and the Bubblewrap adversarial
+  harness.
+- **Release workflow:** run
+  [`52361470407`](https://github.com/LingoQL/lingopack/actions/runs/52361470407)
+  completed success on the refreshed tag: Linux and Windows builds passed and
+  the publish job uploaded the refreshed archives and merged checksum file.
+  An earlier publish lost the Linux checksum because both artifacts used the
+  same filename; the workflow now uses per-runner checksum files, and the
+  live `SHA256SUMS.txt` was verified to contain all three matching digests.
+- **Risk:** the published mac/Linux/Windows archives include the
+  `curve25519-dalek` 5.1.1 security fix. The macOS installer was re-tested
+  after refresh: it verified SHA-256 `a8854fca...` and installed a binary
+  reporting version `0.1.1`, build `v0.1.1`, Rust 1.101.0, git commit
+  `309ca69...`.
 - **Not completed:** full 81-language E2E coverage (18 fixtures / 17 records
   passed), package-manager network installs, OCI/rootless Podman execution,
-  and Firecracker execution remain as documented limitations.
+  and Firecracker execution remain documented limitations.

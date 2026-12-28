@@ -74,9 +74,9 @@ Published SHA-256 checksums for v0.1.1:
 
 | Asset | SHA-256 |
 |-------|---------|
-| `lingopack-v0.1.1-aarch64-apple-darwin.tar.gz` | `46a8d794d4bf7cb8e4a803f084386196f9d9ce81b69cf4bbd63636d99b567c88` |
-| `lingopack-v0.1.1-x86_64-unknown-linux-gnu.tar.gz` | `aa072dd8b025d5d6aa5724d9692c044e91850dafd367140ac77f4c752b20e8c3` |
-| `lingopack-v0.1.1-x86_64-pc-windows-msvc.zip` | `82200e79228987d441f88e5533cda6a5e8a7e0d47af43275fa4eb41a11ed2ea9` |
+| `lingopack-v0.1.1-aarch64-apple-darwin.tar.gz` | `a8854fcaffa38d3b99d83278e620c1c83734f9a38b15ab1cb3d8aa1804b1f5c7` |
+| `lingopack-v0.1.1-x86_64-unknown-linux-gnu.tar.gz` | `22162fe0ebc906a32d7b70172da5947904ab1e3b0443d00aa64eb885609ce89f` |
+| `lingopack-v0.1.1-x86_64-pc-windows-msvc.zip` | `56e57eacee32fde9911083313cccdca6658eac9f9dff910e54519fbd6b49b4bc` |
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt

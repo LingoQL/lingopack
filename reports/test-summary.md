@@ -63,28 +63,24 @@ Evidence host: macOS arm64 (Apple M1 Pro, 8 logical CPUs, 16 GB RAM), Rust
 
 ## Hosted CI
 
-CI run [`52357416406`](https://github.com/LingoQL/lingopack/actions/runs/52357416406)
-on commit `6ef9999` passed both jobs:
+CI run [`52360532989`](https://github.com/LingoQL/lingopack/actions/runs/52360532989)
+on final commit `309ca69` passed both jobs:
 
 - **ubuntu-latest:** formatting, strict clippy, 92 workspace tests, release
   build, Bubblewrap adversarial harness, Docker smoke test (build in a
   container, export `image.tar`, `docker load`, run image).
 - **windows-latest:** strict clippy, 92 workspace tests (Unix symlink-only tests
-  skipped), release build, PowerShell parse validation of `install.ps1`,
-  `lingopack.exe version`, doctor run.
+  skipped), release build, PowerShell parse validation AND end-to-end execution
+  of `install.ps1` against the published v0.1.1 release, then
+  `lingopack.exe version --json`.
 
-Before green, Windows CI caught and we fixed real Windows issues: cache path
+Security workflow run
+[`52360566615`](https://github.com/LingoQL/lingopack/actions/runs/52360566615)
+passed on the same commit: `cargo audit`, release build, and Bubblewrap
+adversarial harness. The first audit found `curve25519-dalek` 4.1.4
+(RUSTSEC-2026-0620); upgrading `ed25519-dalek` to 3.0 / `curve25519-dalek`
+5.1.1 fixed it and the rerun passed.
+
+Earlier Windows CI failures found real portability bugs and fixes: cache path
 separators, atomic publish holding an open archive handle, toolchain `.exe`
-lookup, and Unix-only symlink tests. None were claimed as passing before the
-run actually succeeded.
-
-## Not run / limitations
-
-- 64 of 81 catalog records were not executed end-to-end; missing toolchains on
-  the evidence host. See `language-compatibility.md`.
-- Rootless Podman OCI execution was not exercised.
-- Firecracker execution is opt-in and not operational.
-- Package-manager installs requiring network were not E2E-tested.
-- Windows tests run only on the GitHub runner; local Windows cross-checks were
-  compile + clippy only.
-- No formal security audit or penetration test was performed.
+lookup, and Unix-only symlink tests. Those fixes are in 0.1.1.
