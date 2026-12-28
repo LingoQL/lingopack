@@ -4,7 +4,7 @@
 # and installs the binary without sudo/root (default: ~/.local/bin).
 set -eu
 
-VERSION="v0.1.4"
+VERSION="v0.1.5"
 INSTALL_DIR="${HOME:-}/.local/bin"
 PUBLIC_KEY=""
 REPO="LingoQL/lingopack"

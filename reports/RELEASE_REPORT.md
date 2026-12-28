@@ -1,4 +1,4 @@
-# LingoPack v0.1.4 release report
+# LingoPack v0.1.5 release report
 
 ## Focus: zero-flag images, verified Zig/Haskell support, and fair benchmarks
 
@@ -26,6 +26,15 @@
   and common build flags; internal adapter commands remain absent.
 - **Static S3 export** unchanged from 0.1.3 and still verified: uploadable
   `out/artifact/` and `/app` files inside static images.
+
+## v0.1.5 additions
+
+- Node dependency artifacts now include `node_modules` for runnable apps;
+  real Node (`npm ci picocolors`) and Python (`pip install six`) dependency
+  workloads build, verify and run (12/12, runtime checked). Cold/warm medians
+  documented in README.
+- README security table now has evaluated Railpack/Nixpacks cells backed by
+  [competitor-security-evaluation.md](competitor-security-evaluation.md).
 
 ## Verification
 

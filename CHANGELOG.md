@@ -4,6 +4,28 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [0.1.5] - 2026-12-28
+
+### Fixed
+
+- Node dependency artifacts now include `node_modules` for runnable apps, so
+  `require()` of installed packages works at runtime. Verified with a real
+  `npm ci` dependency (`picocolors@1.1.1`); Python dependency artifacts were
+  verified with `pip install six==1.17.0`.
+- Added real dependency workload fixtures and evidence under
+  `tests/deps/` (`node-deps`, `python-deps`): 12/12 builds passed with
+  runtime checks; cold/warm medians are documented in README.
+
+### Changed
+
+- README security comparison now evaluates Railpack/Nixpacks (no "Not
+  evaluated here" cells) with probe evidence in
+  `reports/competitor-security-evaluation.md`: build steps run as root
+  (observed `uid=0`), network enabled during builds, no hardened per-step
+  flags by default, no signed tenant cache, no built-in SBOM/signed
+  provenance, no artifact verify command.
+- Version 0.1.5.
+
 ## [0.1.4] - 2026-12-28
 
 ### Added

@@ -18,8 +18,8 @@ user only and do not use sudo or Administrator.
 ### macOS and Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.4/install.sh -o install.sh
-sh install.sh --version v0.1.4
+curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.5/install.sh -o install.sh
+sh install.sh --version v0.1.5
 ```
 
 The default install directory is `~/.local/bin`. Use `--install-dir` to
@@ -38,8 +38,8 @@ sudo apt-get install bubblewrap
 Open PowerShell and run:
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.4/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.4
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.5/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.5
 ```
 
 This installs `lingopack.exe` under `%LOCALAPPDATA%\Programs\LingoPack` and
@@ -62,28 +62,22 @@ Every release provides:
 
 | Platform | Archive |
 |----------|---------|
-| macOS arm64 | `lingopack-v0.1.4-aarch64-apple-darwin.tar.gz` |
-| Linux x86_64 | `lingopack-v0.1.4-x86_64-unknown-linux-gnu.tar.gz` |
-| Windows x64 | `lingopack-v0.1.4-x86_64-pc-windows-msvc.zip` |
+| macOS arm64 | `lingopack-v0.1.5-aarch64-apple-darwin.tar.gz` |
+| Linux x86_64 | `lingopack-v0.1.5-x86_64-unknown-linux-gnu.tar.gz` |
+| Windows x64 | `lingopack-v0.1.5-x86_64-pc-windows-msvc.zip` |
 
 Download the archive and `SHA256SUMS.txt` from the
 [releases page](https://github.com/LingoQL/lingopack/releases/latest), verify the
 checksum, then extract the binary into a directory on your PATH.
 
-Published SHA-256 checksums for v0.1.4:
-
-| Asset | SHA-256 |
-|-------|---------|
-| `lingopack-v0.1.4-aarch64-apple-darwin.tar.gz` | `a8161f9ca63856db20db77efb1f99ddccd9d5824fc7d136a5c0719957774b72a` |
-| `lingopack-v0.1.4-x86_64-unknown-linux-gnu.tar.gz` | `74e9df35f969e7042a8d27fbf2ec041c0f5087f87031b62270c7f7313e0fac98` |
-| `lingopack-v0.1.4-x86_64-pc-windows-msvc.zip` | `0b0f9384bcdaff1a04d13efdf13d8368feb1d1d79c872affa8af403cff987197` |
+Published SHA-256 checksums are listed in the release's `SHA256SUMS.txt` asset.
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 
 ```powershell
-Get-FileHash .\lingopack-v0.1.4-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Get-FileHash .\lingopack-v0.1.5-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 # Compare the hash with the matching line in SHA256SUMS.txt
 ```
 
@@ -95,12 +89,12 @@ Get-FileHash .\lingopack-v0.1.4-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 updates automatically. To upgrade, run the installer again with the new tag:
 
 ```bash
-sh install.sh --version v0.1.4
+sh install.sh --version v0.1.5
 lingopack version
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.4
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.5
 lingopack version
 ```
 
@@ -377,6 +371,26 @@ What these numbers mean:
 
 ![Node build time, cold/first run](assets/benchmarks/competitor-cold-ms.png)
 
+### Real dependency workloads (3 runs each)
+
+These fixtures install real third-party dependencies over the network using
+`--security-profile networked` (the install stage is network-enabled by the
+provider; the build itself still runs in the sandbox). Each artifact was run
+after building to prove the dependency is actually usable.
+
+| Fixture | Dependency | Cold median | Warm median | Runtime check |
+|---------|------------|------------:|------------:|---------------|
+| node-deps | `npm ci`: `picocolors@1.1.1` | 2,184 ms | 518 ms | `node artifact/index.js` prints green greeting |
+| python-deps | `pip install`: `six@1.17.0` | 4,312 ms | 2,100 ms | `python3 artifact/main.py` imports `six` |
+
+Raw evidence: [`reports/dependency-workload-evidence.json`](reports/dependency-workload-evidence.json).
+LingoPack's Node provider now explicitly includes `node_modules` in the
+artifact for runnable apps (previous generic heavy-directory pruning dropped
+it, which broke `require()` of installed dependencies). Python dependencies
+land in `.lingopack/deps` inside the artifact and `PYTHONPATH` is wired to it.
+Only LingoPack was measured for these dependency workloads; competitor
+head-to-head remains the zero-dependency Node fixture above.
+
 ### LingoPack native fixture results (3 runs each)
 
 | Fixture | Cold median | Warm median | Payload bytes |
@@ -437,16 +451,15 @@ and run container successfully; see `reports/docker-smoke-evidence.json`.
 ### How LingoPack compares on security
 
 | Capability | LingoPack | Railpack 0.46.2 | Nixpacks 1.41.0 |
-|------------|-----------|-----------------|-----------------|
-| Builds run in isolated container/sandbox | Yes: Docker container by default where available, or native sandbox | BuildKit containers | Docker builds |
-| Hardened container flags on build steps (read-only rootfs, cap-drop ALL, no-new-privileges, PID/CPU/memory limits) | Yes (Docker backend) | Not evaluated here | Not evaluated here |
-| Network denied by default unless explicitly enabled | Yes | Not evaluated here | Not evaluated here |
-| App-level signed cache with tenant/project namespaces | Yes | Not evaluated here | Not evaluated here |
-| SBOM (SPDX + CycloneDX) and signed provenance | Yes | Not evaluated here | Not evaluated here |
-| Local artifact verification (`lingopack verify`) | Yes | Not evaluated here | Not evaluated here |
+|---|---|---|---|
+| Builds run in isolated container/sandbox | Yes: Docker container by default where available, or native sandbox | Yes: BuildKit containers | Yes: Docker build |
+| Hardened container flags on build steps (read-only rootfs, cap-drop ALL, no-new-privileges, PID/CPU/memory limits) | Yes (Docker backend) | No default: build step observed as uid=0(root); no CLI controls for these flags | No default: build step observed as uid=0(root); no CLI controls for these flags |
+| Network denied by default unless explicitly enabled | Yes: hardened profile; explicit `--security-profile networked` required | No: BuildKit build steps have network enabled; no deny-by-default switch | No: observed `NIX_NET=200` in build; no deny-by-default switch |
+| App-level signed cache with tenant/project namespaces | Yes: Ed25519-signed, namespace-bound cache; tamper/cross-tenant rejection tested | No: BuildKit cache-key/cache-from only; no signing or tenant binding | No: Docker/Nix cache and `--cache-key`/incremental cache image only; no signing |
+| SBOM (SPDX + CycloneDX) and signed provenance | Yes: generated per build and checked by verify | Not built in: CLI produces images only; no SBOM/signing command | Not built in: CLI produces images only; no SBOM/signing command |
+| Local artifact verification (`lingopack verify`) | Yes: checksums, Ed25519 signature, provenance, SBOM and consistency | No: no verify command | No: no verify command |
 
-Cells marked "Not evaluated here" mean we did not audit that tool's security
-features in this release. They are not claims that those features are absent.
+Competitor cells are evaluated from the official binaries' CLI surfaces and executed build probes on this host (Nixpacks build UID/network, Railpack build UID); see [reports/competitor-security-evaluation.md](reports/competitor-security-evaluation.md). This is not an independent penetration test; "Not built in" means no such feature was found in the evaluated CLI/output.
 See [docs/security/threat-model.md](docs/security/threat-model.md) for LingoPack's
 own limitations: Docker on Linux shares the host kernel, Docker Desktop uses a
 Linux VM, Firecracker is not operational, network allowlists and Sigstore

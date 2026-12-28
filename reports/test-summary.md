@@ -1,4 +1,4 @@
-# Test summary — LingoPack v0.1.4
+# Test summary — LingoPack v0.1.5
 
 Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 1.101.0, Docker Desktop 29.9.2. Raw JSON evidence is in this directory.

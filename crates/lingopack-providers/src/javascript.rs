@@ -815,6 +815,19 @@ impl Provider for NodeProvider {
                 artifact.exclude = vec![ctx.global(root, ".next/cache")];
             } else {
                 artifact.include = vec![global_root.clone()];
+                // Dependency directories are pruned from generic payloads as
+                // "heavy", so explicitly include node_modules for runnable
+                // Node apps; otherwise the artifact cannot require() packages.
+                if install_needed
+                    || detection
+                        .metadata
+                        .get("has_install_output")
+                        .map(String::as_str)
+                        == Some("true")
+                    || ctx.exists_on_disk(root, "node_modules")
+                {
+                    artifact.include.push(ctx.global(root, "node_modules"));
+                }
                 artifact.exclude = std::mem::take(&mut exclude_generic);
             }
         }
