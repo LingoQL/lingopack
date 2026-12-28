@@ -670,13 +670,17 @@ server exists in 0.1.0.
 - **Self-hosted builder**: run LingoPack on a dedicated unprivileged worker;
   pin the platform policy; validate `doctor --security` in the health check;
   isolate tenant identities; keep signing keys and caches on the worker.
-- **GitHub Actions**: `.github/workflows/ci.yml` runs fmt, strict clippy,
-  tests, and the E2E/security harnesses on Ubuntu and macOS. Third-party
-  actions are pinned to full commit SHAs. `.github/workflows/security.yml`
-  runs the adversarial harness and dependency audit; `.github/workflows/release.yml`
-  builds/tests and attaches release artifacts with checksums when triggered by
-  a tag. CI status is only claimed after it actually runs on GitHub; the local
-  evidence in `reports/` comes from the evidence host described here.
+- **GitHub Actions**: `.github/workflows/ci.yml` runs formatting, strict
+  clippy, workspace tests, release build, and the adversarial sandbox harness
+  on Ubuntu Linux. Third-party actions are pinned to full commit SHAs. The
+  macOS-hosted runner was not available to this repository during the 0.1.0
+  session (the job stayed queued), so hosted CI covers Linux and the macOS
+  evidence in `reports/` comes from the local evidence host. Linux CI passed
+  the Rust suite and the Bubblewrap-backed adversarial harness. `.github/workflows/security.yml`
+  runs the adversarial harness and dependency audit on a schedule;
+  `.github/workflows/release.yml` builds/tests and attaches Linux release
+  artifacts with checksums when triggered by a tag (the publish job merges
+  `SHA256SUMS.txt` with existing release entries).
 - **Other CI systems**: use the same commands from [Testing](#28-testing).
 
 ## 27. Building from source

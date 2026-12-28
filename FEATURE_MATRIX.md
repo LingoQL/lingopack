@@ -20,8 +20,8 @@ unit tests exist but execution was not run on the evidence host.
 | Explicit networked profile | Implemented, locally verified | Loopback allow/deny harness check |
 | Trusted bare-metal authorization gate | Implemented, locally tested (rejection only) | Policy unit tests + harness rejection; no bare-metal build executed |
 | macOS Seatbelt sandbox backend | Implemented, locally verified | 12/12 adversarial checks + 15/15 E2E builds |
-| Bubblewrap rootless backend | Implemented, host-unverified | Linux only; compile/tests for capability/preflight; not executed |
-| Rootless Podman OCI backend | Implemented, host-unverified | Linux only + pre-pulled image; compile/config tests; no local execution |
+| Bubblewrap rootless backend | Implemented, **Linux CI verified** (not run on macOS host) | GitHub Actions ubuntu-latest: workspace tests + adversarial harness passed using Bubblewrap; explicit networked profile fails closed (deny-only backend) |
+| Rootless Podman OCI backend | Implemented, execution unverified | Linux only + pre-pulled image; compile/config/unit tests; not executed on CI (no podman image preloaded) |
 | Firecracker microVM backend | **Not operational** | Deterministic config generator + fail-closed preflight/unit tests only; execution Unsupported |
 | Network allowlist enforcement | **Not implemented** | Policy models allowlist; fails closed Unsupported |
 | Stage timeouts + process-group cleanup | Implemented, locally verified | Real CLI timeout (~1.02s) + unit tests |
@@ -49,4 +49,4 @@ unit tests exist but execution was not run on the evidence host.
 | Benchmarks (LingoPack local harness + charts) | Implemented, locally run | 90/90 runs, raw JSON + PNG chart |
 | Competitor benchmarks (Railpack/Nixpacks/Docker) | Attempted with official verified binaries | See benchmark report for exact completed/failed measurements; no unmeasured claims |
 | Unit/integration tests, E2E + adversarial harnesses | Implemented, locally run | 90 Rust tests; 15/15 E2E; 12/12 security |
-| CI workflows, installer, docs, community files | Implemented in repo | CI workflows not yet executed on GitHub in local evidence; release workflows run only when pushed |
+| CI workflows, installer, docs, community files | Implemented and live-tested | GitHub Actions ubuntu-latest CI passed (fmt, strict clippy, tests, release build, Bubblewrap adversarial harness); macOS hosted runner stayed queued. Release workflow built and uploaded x86_64 Linux asset + merged checksums; local macOS arm64 asset built and installer-tested. |

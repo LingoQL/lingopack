@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T09:43:21.379600+00:00",
+  "generated_at": "2026-12-28T10:02:51.541096+00:00",
   "binary": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/target/release/lingopack",
   "platform": "macos-arm64",
   "total": 15,
@@ -11,7 +11,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "243f1371-0b92-4131-9205-6635e9d957ed",
+      "build_id": "0e542c89-a207-4f5c-8f84-50e04153f5a9",
       "artifact_digest": "sha256:e3ab2239ee62361564fb373700c1a7ed47beba46a0b43c7e0a7485d9e0809976",
       "backend": "sandbox-exec",
       "stages": [
@@ -76,7 +76,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "e7588252-0c55-4a7a-b97f-c36e6833f2e1",
+      "build_id": "ef951074-b708-46b3-863c-7c1e832ffc43",
       "artifact_digest": "sha256:abb8b4e172e15508e456e9d7d27e021c032158028a16cd24c08919c9503f7fad",
       "backend": "sandbox-exec",
       "stages": [
@@ -141,7 +141,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "7e50a89d-e601-4cb6-a17c-3eb46940790b",
+      "build_id": "d8d397b0-23e0-4dd3-aed1-c55653a02469",
       "artifact_digest": "sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41",
       "backend": "sandbox-exec",
       "stages": [
@@ -206,7 +206,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "8285de49-83e8-487d-a9a8-69179686bb53",
+      "build_id": "1a219399-bd04-4167-9801-a8e6469ae2d0",
       "artifact_digest": "sha256:0e52dd68f2df7b3daf46f221bdb1a3e5ec51f44d76b110d127a553fa7940d4bb",
       "backend": "sandbox-exec",
       "stages": [
@@ -271,8 +271,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "9ab9f562-0eda-43ab-904c-6217a6ca3010",
-      "artifact_digest": "sha256:ac7541aad4b3222260e7e8ad0f2fd9ec3ff25e8968b1f7331a6d29ffae76b59a",
+      "build_id": "690dd78c-8ac3-41d3-af76-0f968db4786f",
+      "artifact_digest": "sha256:46d3fe90bc4c438d22e073ebdcf8d902609034c276c9a7acff2a0da89d725e3f",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -336,8 +336,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "bf904623-72f1-439a-af0d-85628229b5d0",
-      "artifact_digest": "sha256:3477a298a8b39fe1622dd986787988d21307699c2abb56529aa6af0d0643d60f",
+      "build_id": "9456f229-47f9-4ec6-9188-160d2a79b2e6",
+      "artifact_digest": "sha256:658637ac9c8d5513a0ef800267e8626ea74db1cdf5caa39fc2b570aa2c17a465",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -401,7 +401,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "2764ee7c-a607-4424-8a4e-03657d779573",
+      "build_id": "36579fab-3d4c-4bac-a50b-f3e8dbda66dc",
       "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
       "backend": "sandbox-exec",
       "stages": [
@@ -471,7 +471,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "5e63d615-1295-4670-97c2-f3fb5313dd02",
+      "build_id": "8419fc28-eacf-4753-8ec6-393f4d36e434",
       "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef",
       "backend": "sandbox-exec",
       "stages": [
@@ -536,7 +536,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "cc4f402d-f5c2-4970-9ad1-e62111619efc",
+      "build_id": "23ad57f9-cc13-4b99-a26f-ec2b11326d33",
       "artifact_digest": "sha256:3398d92f2929957609a1acd8c6cb972b6038c561c58fd85861c19e6510b350e3",
       "backend": "sandbox-exec",
       "stages": [
@@ -601,8 +601,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "dd4db9e9-9286-4a25-9444-ee7785203ffa",
-      "artifact_digest": "sha256:c4789e56a9435fed27489faff4133a296c9d3efb3d495740f4cf620440bdb5f6",
+      "build_id": "db0f0e63-ff08-44d4-be3a-504df2edd137",
+      "artifact_digest": "sha256:a543fa470567df64278dd5086425f06c77b0c142f065ad50955235cff7160a0c",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -666,7 +666,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "c20877d1-0d5b-4097-bcdf-478b3389431c",
+      "build_id": "f8e74b01-6100-4ae3-8e77-5058890b2707",
       "artifact_digest": "sha256:df4fd51b679fa0c9a0fc8481f5d81c2596037cf65d9064cc0fe752c5aeeb24ea",
       "backend": "sandbox-exec",
       "stages": [
@@ -731,7 +731,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "79d5729e-5e7b-41af-b7ff-78eeb1505329",
+      "build_id": "4da491cc-5915-4be4-a616-e7bb86c81677",
       "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
       "backend": "sandbox-exec",
       "stages": [
@@ -796,7 +796,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "507b9be7-41c5-45e6-9cb1-d204077cacad",
+      "build_id": "2c337923-4c3a-4258-8de5-5acdc33c1ec8",
       "artifact_digest": "sha256:62ce83792c62ff0b7fe66622337003e36da02f517573d814145e36b0223746ed",
       "backend": "sandbox-exec",
       "stages": [
@@ -861,7 +861,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "b5ddffe9-2be7-4074-b5e0-630534a7fb8a",
+      "build_id": "d8d066a9-e3bd-4630-b821-5fc9e1d8c9a1",
       "artifact_digest": "sha256:0d12ecef1334d7bbb520cbcae494a9fd8ee0a0602bd2d5e400bf2e64f6a0abfc",
       "backend": "sandbox-exec",
       "stages": [
@@ -926,7 +926,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "76e393be-2a34-44a1-85ed-1f90ae93ed55",
+      "build_id": "43656155-443c-40c5-a98a-7fe0dab1e165",
       "artifact_digest": "sha256:c1687a7dfe89a794e3e715d81d7a291067039c759afeed5b0d5a171005160117",
       "backend": "sandbox-exec",
       "stages": [

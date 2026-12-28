@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-28T09:37:35.993519+00:00",
-  "binary": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/target/debug/lingopack",
+  "generated_at": "2026-12-28T10:02:08.602818+00:00",
+  "binary": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/target/release/lingopack",
   "platform": "darwin",
   "total": 12,
   "passed": 12,
