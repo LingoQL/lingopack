@@ -109,17 +109,21 @@ fn parse_package_lock(text: &str, set: &mut BTreeSet<Component>) {
 }
 
 fn parse_cargo_lock(text: &str, set: &mut BTreeSet<Component>) {
-    let Ok(value) = text.parse::<toml::Value>() else {
-        return;
-    };
-    if let Some(packages) = value.get("package").and_then(|p| p.as_array()) {
-        for package in packages {
-            let name = package.get("name").and_then(|v| v.as_str()).unwrap_or("");
-            let version = package
-                .get("version")
-                .and_then(|v| v.as_str())
-                .unwrap_or("unknown");
-            add_component(set, name, version, "cargo");
+    // Parse the stable Cargo.lock subset directly instead of depending on TOML
+    // parser edge cases across versions (e.g. a minimal [[package]] block).
+    for block in text.split("[[package]]").skip(1) {
+        let mut name = String::new();
+        let mut version = String::from("unknown");
+        for line in block.lines() {
+            let line = line.trim();
+            if let Some(value) = line.strip_prefix("name = ") {
+                name = value.trim().trim_matches('"').to_string();
+            } else if let Some(value) = line.strip_prefix("version = ") {
+                version = value.trim().trim_matches('"').to_string();
+            }
+        }
+        if !name.is_empty() {
+            add_component(set, &name, &version, "cargo");
         }
     }
 }
@@ -203,7 +207,7 @@ fn parse_gemfile_lock(text: &str, set: &mut BTreeSet<Component>) {
 }
 
 fn parse_poetry_lock(text: &str, set: &mut BTreeSet<Component>) {
-    let Ok(value) = text.parse::<toml::Value>() else {
+    let Ok(value) = toml::from_str::<toml::Value>(text) else {
         return;
     };
     if let Some(packages) = value.get("package").and_then(|p| p.as_array()) {

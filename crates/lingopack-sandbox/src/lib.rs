@@ -1,6 +1,7 @@
 //! Fail-closed execution backends. A backend never silently downgrades to a
 //! weaker isolation mode; unavailable capabilities produce actionable errors.
 
+pub mod docker;
 pub mod local;
 pub mod microvm;
 pub mod oci;
@@ -64,6 +65,7 @@ pub trait ExecutionBackend: Send + Sync {
 
 pub fn probe_capabilities() -> Vec<BackendCapabilities> {
     vec![
+        docker::capabilities(),
         local::sandbox_exec_capabilities(),
         local::bubblewrap_capabilities(),
         oci::capabilities(),
@@ -102,6 +104,14 @@ pub fn resolve_backend(requested: BackendKind, profile: SecurityProfile) -> Resu
     match profile {
         SecurityProfile::TrustedBareMetal => Err(LingoPackError::Policy("auto backend selection is never used for trusted bare metal; select --backend bare-metal explicitly".into())),
         SecurityProfile::Hardened | SecurityProfile::Networked => {
+            // Default to the Docker container backend whenever a working
+            // Docker daemon is reachable (Docker Desktop on macOS/Windows,
+            // Docker Engine on Linux). Native sandboxes are used only when
+            // Docker is unavailable on macOS/Linux.
+            let docker_caps = docker::capabilities();
+            if docker_caps.available {
+                return Ok(BackendKind::Docker);
+            }
             #[cfg(target_os = "macos")]
             {
                 let caps = local::sandbox_exec_capabilities();
@@ -116,9 +126,16 @@ pub fn resolve_backend(requested: BackendKind, profile: SecurityProfile) -> Resu
                 if oci.available { return Ok(BackendKind::Oci); }
                 Err(LingoPackError::Backend(format!("no secure backend available: bubblewrap: {}; oci: {}", bwrap.reason.unwrap_or_default(), oci.reason.unwrap_or_default())))
             }
-            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            #[cfg(target_os = "windows")]
             {
-                return Err(LingoPackError::Backend("no secure execution backend is implemented for this host platform".into()));
+                Err(LingoPackError::Backend(format!(
+                    "no container backend available on Windows: {}. Install/start Docker Desktop, then run 'lingopack doctor --security'.",
+                    docker_caps.reason.unwrap_or_else(|| "Docker daemon unavailable".into())
+                )))
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+            {
+                return Err(LingoPackError::Backend("no secure execution backend is implemented for this host platform; use --backend docker with a reachable Docker daemon".into()));
             }
         }
     }
@@ -129,6 +146,7 @@ pub fn backend_for(kind: BackendKind) -> Box<dyn ExecutionBackend> {
         BackendKind::SandboxExec => Box::new(local::SandboxExecBackend),
         BackendKind::Bubblewrap => Box::new(local::BubblewrapBackend),
         BackendKind::BareMetal => Box::new(local::BareMetalBackend),
+        BackendKind::Docker => Box::new(docker::DockerBackend),
         BackendKind::Oci => Box::new(oci::OciBackend),
         BackendKind::MicroVm => Box::new(microvm::MicroVmBackend),
         BackendKind::Auto => Box::new(local::SandboxExecBackend),

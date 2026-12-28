@@ -76,7 +76,9 @@ def main():
                     env["BUILDKIT_HOST"] = args.buildkit_host
                     name = "lingopack-bench-%s-%s-%s-%d" % (args.tool, fixture, mode, run)
                     if args.tool == "railpack":
-                        cmd = [binary, "build", str(project), "--name", name, "--output", str(out_dir), "--progress", "plain"]
+                        # Build and load a Docker image directly into the daemon.
+                        # (--output local-directory export stalled on Docker Desktop.)
+                        cmd = [binary, "build", str(project), "--name", name, "--progress", "plain"]
                         if mode == "cold": cmd.append("--no-cache")
                     else:
                         cmd = [binary, "build", str(project), "--name", name]
@@ -92,16 +94,26 @@ def main():
                             timed_out = True
                     wall_ms = int((time.monotonic() - started) * 1000)
                     success = exit_code == 0 and not timed_out
-                    if args.tool == "railpack":
-                        artifact_bytes = size_bytes(out_dir)
-                    else:
-                        # Nixpacks builds a Docker image; record Docker image size if present.
-                        artifact_bytes = 0
-                        if success:
-                            p = subprocess.run(["docker", "image", "inspect", name, "--format", "{{.Size}}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-                            try: artifact_bytes = int(p.stdout.strip() or "0")
-                            except Exception: artifact_bytes = 0
-                    sample = {"tool": args.tool, "tool_version": args.version, "fixture": fixture, "category": category, "mode": mode, "run": run, "wall_ms": wall_ms, "max_rss_kb": None, "user_cpu_ms": None, "success": success, "exit_code": exit_code, "timed_out": timed_out, "artifact_bytes": artifact_bytes, "cache_hit_rate": None, "log_path": str(log_path)}
+                    # Both Railpack and Nixpacks produce Docker images here;
+                    # record the built image size when present.
+                    artifact_bytes = 0
+                    if success:
+                        p = subprocess.run(["docker", "image", "inspect", name, "--format", "{{.Size}}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                        try: artifact_bytes = int(p.stdout.strip() or "0")
+                        except Exception: artifact_bytes = 0
+                    # Privacy: redact local home/scratch paths and store a
+                    # report-relative log path.
+                    try:
+                        text = log_path.read_text(encoding="utf-8", errors="replace")
+                        for key in ["HOME", "USERPROFILE"]:
+                            home = os.environ.get(key)
+                            if home:
+                                text = text.replace(home.rstrip("/"), "$HOME")
+                        text = text.replace(str(scratch), "<scratch>")
+                        log_path.write_text(text, encoding="utf-8")
+                    except Exception:
+                        pass
+                    sample = {"tool": args.tool, "tool_version": args.version, "fixture": fixture, "category": category, "mode": mode, "run": run, "wall_ms": wall_ms, "max_rss_kb": None, "user_cpu_ms": None, "success": success, "exit_code": exit_code, "timed_out": timed_out, "artifact_bytes": artifact_bytes, "cache_hit_rate": None, "log_path": "logs/%s/%s-%s-%s-run-%d.log" % (args.tool, args.tool, fixture, mode, run)}
                     samples.append(sample)
                     print("%s %s %s run %d: %s ms success=%s exit=%s%s" % (args.tool, fixture, mode, run, wall_ms, success, exit_code, " TIMEOUT" if timed_out else ""))
         finally:
@@ -117,7 +129,7 @@ def main():
                 mean = sum(walls) / len(walls)
                 std = (sum((w - mean) ** 2 for w in walls) / len(walls)) ** 0.5
                 summaries.append({"tool": tool, "fixture": fixture, "category": group[0]["category"], "mode": mode, "runs": len(group), "successes": sum(1 for s in group if s["success"]), "median_ms": median_ms, "min_ms": min(walls), "max_ms": max(walls), "mean_ms": mean, "stddev_ms": std, "median_rss_kb": None, "median_user_cpu_ms": None, "median_artifact_bytes": median([s["artifact_bytes"] for s in group]), "median_cache_hit_rate": None, "success_rate": sum(1 for s in group if s["success"]) / len(group)})
-    report = {"schema_version": 1, "generated_at": datetime.now(timezone.utc).isoformat(), "machine": {"model": platform.platform(), "cpu": platform.processor(), "cpu_count": os.cpu_count() or 0, "memory_bytes": None, "os": platform.system(), "kernel": platform.release(), "architecture": platform.machine(), "harness_version": "competitor-harness/1"}, "environment_notes": ["Official release binary %s %s, verified against release checksum/digest before use." % (args.tool, args.version), "Wall time measured around the CLI process; includes daemon/container image work and network image pulls where applicable. RSS/CPU are not measured for these remote-daemon CLIs.", "Cold runs pass --no-cache (fresh build cache); warm runs reuse the daemon's cache. Hosted image pulls are still subject to Docker/BuildKit layer cache outside the builder's build cache for warm runs.", "Failures are retained with success=false and are never converted into timings for comparison claims."], "samples": samples, "summaries": summaries}
+    report = {"schema_version": 1, "generated_at": datetime.now(timezone.utc).isoformat(), "machine": {"model": "redacted", "cpu": "redacted", "cpu_count": os.cpu_count() or 0, "memory_bytes": None, "os": platform.system(), "kernel": "redacted", "architecture": platform.machine(), "harness_version": "competitor-harness/1"}, "environment_notes": ["Official release binary %s %s, verified against release checksum/digest before use." % (args.tool, args.version), "Wall time measured around the CLI process; includes daemon/container image work and network image pulls where applicable. RSS/CPU are not measured for these remote-daemon CLIs.", "Cold runs pass --no-cache (fresh build cache); warm runs reuse the daemon's cache. Hosted image pulls are still subject to Docker/BuildKit layer cache outside the builder's build cache for warm runs.", "Failures are retained with success=false and are never converted into timings for comparison claims."], "samples": samples, "summaries": summaries}
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print("Saved %s (%d samples, %d summaries)" % (out_path, len(samples), len(summaries)))

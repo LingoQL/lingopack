@@ -33,6 +33,9 @@ LANGUAGE_MAP = {
     "swift-cli": ["swift"],
     "perl-cli": ["perl"],
     "shell-cli": ["shell"],
+    "bash-cli": ["bash"],
+    "zsh-cli": ["zsh"],
+    "tcl-cli": ["tcl"],
 }
 
 def smoke(name, artifact, primary, env):
@@ -76,6 +79,15 @@ def smoke(name, artifact, primary, env):
     if name == "shell-cli":
         code, out = run(["sh", str(artifact / primary)])
         return code == 0 and "hello from shell fixture" in out, out
+    if name == "bash-cli":
+        code, out = run(["bash", str(artifact / primary)])
+        return code == 0 and "hello from bash fixture" in out, out
+    if name == "zsh-cli":
+        code, out = run(["zsh", str(artifact / primary)])
+        return code == 0 and "hello from zsh fixture" in out, out
+    if name == "tcl-cli":
+        code, out = run(["tclsh", str(artifact / primary)])
+        return code == 0 and "hello from tcl fixture" in out, out
     if name == "custom-build":
         text = (artifact / "out" / "message.txt").read_text()
         return "hello from custom build fixture" in text, "read artifact/out/message.txt"
@@ -88,7 +100,8 @@ def smoke(name, artifact, primary, env):
 def main():
     work = Path(tempfile.mkdtemp(prefix="lingopack-e2e-"))
     env = {k: os.environ[k] for k in ["PATH", "HOME", "USER", "TMPDIR", "LANG"] if k in os.environ}
-    env.update({"LINGOPACK_CACHE_DIR": str(work / "cache"), "LINGOPACK_STATE_DIR": str(work / "state"), "LINGOPACK_SIGNING_KEY_FILE": str(work / "signing.key")})
+    default_backend = "sandbox-exec" if sys.platform == "darwin" else ("bubblewrap" if sys.platform.startswith("linux") else "docker")
+    env.update({"LINGOPACK_BACKEND": os.environ.get("LINGOPACK_TEST_BACKEND", default_backend), "LINGOPACK_CACHE_DIR": str(work / "cache"), "LINGOPACK_STATE_DIR": str(work / "state"), "LINGOPACK_SIGNING_KEY_FILE": str(work / "signing.key")})
     results = []
     verified = {}
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")

@@ -153,14 +153,6 @@ impl ExecutionBackend for OciBackend {
             return Err(LingoPackError::Backend(format!("OCI image '{image}' is not present locally; pre-pull it explicitly and pin a digest with LINGOPACK_OCI_IMAGE")));
         }
         let name = container_name();
-        let uid = {
-            /* SAFETY: getuid has no preconditions. */
-            unsafe { libc::getuid() }
-        };
-        let gid = {
-            /* SAFETY: getgid has no preconditions. */
-            unsafe { libc::getgid() }
-        };
         let cpus = format!("{:.3}", spec.resources.cpu_millis as f64 / 1000.0);
         let memory = format!("{}m", spec.resources.memory_mib);
         let ulimit_fsize = spec.resources.max_file_size_mib.saturating_mul(1024 * 1024);
@@ -171,9 +163,6 @@ impl ExecutionBackend for OciBackend {
             "--pull=never".into(),
             "--name".into(),
             name.clone(),
-            "--user".into(),
-            format!("{uid}:{gid}"),
-            "--userns=keep-id".into(),
             "--cap-drop".into(),
             "ALL".into(),
             "--security-opt".into(),
@@ -194,6 +183,16 @@ impl ExecutionBackend for OciBackend {
             "--tmpfs".into(),
             format!("/tmp:rw,nosuid,nodev,size={tmpfs_size}m"),
         ];
+        #[cfg(unix)]
+        {
+            let uid = unsafe { libc::getuid() };
+            let gid = unsafe { libc::getgid() };
+            args.extend([
+                "--user".into(),
+                format!("{uid}:{gid}"),
+                "--userns=keep-id".into(),
+            ]);
+        }
         args.extend([
             "--network".into(),
             if spec.network == NetworkPolicy::Deny {

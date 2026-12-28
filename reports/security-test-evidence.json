@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-28T10:02:08.602818+00:00",
-  "binary": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/target/release/lingopack",
+  "generated_at": "2026-12-28T17:59:12.448989+00:00",
+  "binary": "$HOME/Documents/LingoQL/LingoPack/target/release/lingopack",
   "platform": "darwin",
   "total": 12,
   "passed": 12,
@@ -44,7 +44,7 @@
     {
       "name": "stage_timeout_enforced",
       "passed": true,
-      "evidence": "exit=1 code=stage_timeout; elapsed=1.02s"
+      "evidence": "exit=1 code=stage_timeout; elapsed=1.46s"
     },
     {
       "name": "artifact_tamper_detected",

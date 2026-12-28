@@ -100,52 +100,21 @@ pub struct BenchmarkReport {
 }
 
 pub fn machine_info() -> MachineInfo {
-    let model = command_trim("sysctl", &["-n", "hw.model"])
-        .or_else(|| command_trim("uname", &["-m"]))
-        .unwrap_or_else(|| "unknown".into());
-    let cpu = command_trim("sysctl", &["-n", "machdep.cpu.brand_string"])
-        .or_else(|| {
-            command_trim(
-                "sh",
-                &["-c", "grep -m1 'model name' /proc/cpuinfo | cut -d: -f2"],
-            )
-        })
-        .unwrap_or_else(|| "unknown".into());
-    let memory_bytes = command_trim("sysctl", &["-n", "hw.memsize"])
-        .and_then(|s| s.parse().ok())
-        .or_else(|| {
-            fs::read_to_string("/proc/meminfo").ok().and_then(|t| {
-                t.lines()
-                    .find(|l| l.starts_with("MemTotal:"))
-                    .and_then(|l| l.split_whitespace().nth(1))
-                    .and_then(|v| v.parse::<u64>().ok())
-                    .map(|kb| kb * 1024)
-            })
-        });
+    // Privacy: never publish hardware serials, model identifiers, CPU brand
+    // strings, exact RAM size, kernel build or hostname in benchmark reports.
+    // Only generic OS/architecture, logical CPU count and tool version are kept
+    // so timings have enough context to be interpretable.
     MachineInfo {
-        model,
-        cpu,
+        model: "redacted".into(),
+        cpu: "redacted".into(),
         cpu_count: std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(0),
-        memory_bytes,
-        os: command_trim("uname", &["-s"]).unwrap_or_else(|| std::env::consts::OS.into()),
-        kernel: command_trim("uname", &["-r"]).unwrap_or_else(|| "unknown".into()),
+        memory_bytes: None,
+        os: std::env::consts::OS.into(),
+        kernel: "redacted".into(),
         architecture: std::env::consts::ARCH.into(),
         harness_version: VERSION.into(),
-    }
-}
-
-fn command_trim(program: &str, args: &[&str]) -> Option<String> {
-    let output = Command::new(program).args(args).output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if text.is_empty() {
-        None
-    } else {
-        Some(text)
     }
 }
 

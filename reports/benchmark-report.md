@@ -1,84 +1,91 @@
-# Benchmark report — v0.1.0
+# Benchmark report — LingoPack v0.1.1
 
-Evidence host: Apple M1 Pro, 8 logical CPUs, 16 GB RAM, macOS 26.7.3 arm64.
-Harness: `lingopack benchmark run` (release binary) on 15 fixtures, 3 runs
-each, cold and warm. Raw data: [`../benchmarks/results/lingopack-local.json`](../benchmarks/results/lingopack-local.json);
-summary CSV: [`../benchmarks/results/benchmark-summary.csv`](../benchmarks/results/benchmark-summary.csv);
-chart: [`../assets/benchmarks/lingopack-cold-warm-ms.png`](../assets/benchmarks/lingopack-cold-warm-ms.png).
+Measured on 2026-12-28 on an Apple Silicon macOS arm64 host (8 logical CPUs,
+16 GB RAM), Docker Desktop 29.9.2 (linux/arm64 VM). For privacy, reports do
+not include the hardware model, CPU brand, exact memory, kernel release,
+hostname or local user paths.
 
-## Methodology
+Raw data: [`../benchmarks/results/`](../benchmarks/results/) and
+[`../benchmarks/results/benchmark-summary.csv`](../benchmarks/results/benchmark-summary.csv).
 
-- Cold: each run copies the fixture into a fresh scratch directory and uses a
-  fresh cache root, state dir, and signing key. Warm: repeated run in the same
-  scratch directory reusing only that run's cache.
-- Command: `lingopack build <copy> --output <scratch>/lingopack-output --json
-  --progress none --timeout 900`.
-- Wall time measured by the harness around the CLI process. Max RSS/user CPU
-  parsed from `/usr/bin/time` when available. Artifact bytes are payload
-  directory size. Cold includes compiling/copying fixtures; warm reuses cache
-  only for cacheable stages. Host toolchains were preinstalled; network was
-  denied for hardened builds (fixtures are zero-dependency).
-- 90/90 runs succeeded (15 fixtures × 2 modes × 3 runs).
+## Node fixture: LingoPack vs Railpack vs Nixpacks
 
-## LingoPack median wall time (ms)
+Fixture: `node-cli` (zero-dependency Node script, prints one line).
 
-| Fixture | Cold | Warm | Cold RSS (KB) | Artifact bytes |
-|---------|-----:|-----:|--------------:|---------------:|
-| c-cli | 546 | 160 | 14256 | 33424 |
-| cpp-cli | 86 | 79 | 14256 | 36208 |
-| custom-build | 55 | 55 | 11360 | 58 |
-| go-cli | 169 | 161 | 14128 | 1571202 |
-| java-cli | 454 | 339 | 52112 | 761 |
-| make-c | 6682 | 5620 | 36224 | 33424 |
-| multi-service | 7012 | 2996 | 19680 | 106 |
-| node-cli | 338 | 257 | 65808 | 150 |
-| perl-cli | 87 | 91 | 11520 | 81 |
-| python-cli | 4269 | 3371 | 19536 | 424998 |
-| ruby-cli | 302 | 198 | 25664 | 51 |
-| rust-cli | 174 | 142 | 29696 | 342016 |
-| shell-cli | 60 | 85 | 11104 | 50 |
-| static-site | 117 | 125 | 11376 | 393 |
-| swift-cli | 417 | 395 | 35632 | 50640 |
+| Builder | Version | Output | Cold median | Cold runs | Warm median | Warm runs |
+|---------|---------|--------|------------:|----------:|------------:|----------:|
+| LingoPack native macOS sandbox | 0.1.1 | macOS payload (150 B) | 556 ms | 3 | 505 ms | 3 |
+| LingoPack Docker + image export | 0.1.1 | Docker image archive (`image.tar`) | 9,211 ms | 3 | 8,047 ms | 3 |
+| Railpack | 0.46.2 | Docker image loaded into daemon | 40,082 ms | 1 | 3,976 ms | 3 |
+| Nixpacks | 1.41.0 | Docker image (~929 MB incl. base) | 654,000 ms | 1 | 1,875 ms | 3 |
 
-These are small fixtures; fixed CLI/snapshot/signing/artifact costs and host
-toolchain startup dominate. Warm wins are modest or absent for stages that are
-cache-disabled, so LingoPack does not claim universal warm-build speedups.
+How each tool was run:
 
-## Competitor comparison status (measured facts only)
+- Official Railpack and Nixpacks binaries were downloaded from GitHub releases
+  and verified before use. Railpack SHA-256
+  `e7247df2e6dadcf6d9dd67be818158b1241df6d8d1c62c9d13f13e46fcaa5476` matched
+  release `checksums.txt`. Nixpacks SHA-256
+  `0c6799690ad0b7328691fe3e457ec93ddc250ab229b7422fe8d8cb6ecc72a70c` matched
+  the GitHub release asset digest.
+- **Railpack:** privileged `moby/buildkit` container; `BUILDKIT_HOST=docker-container://lingopack-buildkit`.
+  Cold: `railpack build <copy> --name <tag> --progress plain --no-cache`.
+  Warm: same without `--no-cache`. Railpack exports a Docker image and loads
+  it into the Docker daemon. Initial local-directory export (`--output`)
+  stalled and was not used; image export completed and was measured.
+- **Nixpacks:** `nixpacks build <copy> --name <tag>` (cold adds `--no-cache`).
+  Cold number (654 s, measured with 1 s shell resolution) was the first full
+  build on this host and includes Docker base image pulls, nixpkgs/Nix store
+  downloads, npm install, and image export. Warm numbers (3 runs) reuse
+  Docker/Nix build caches. The image includes the base image and toolchain,
+  not just the app.
+- **LingoPack Docker:** `lingopack benchmark run --fixtures <node-cli copy>
+  --backend docker --image node:22-bookworm --format docker --runs 3 --modes cold,warm`.
+  Each run starts from a fresh scratch source tree; cold runs use a fresh
+  cache and warm runs reuse the scratch cache. Build stages run with
+  `docker run`; image export runs `docker build` and `docker save`. There is
+  no external builder cache in LingoPack, so "warm" is still a full container
+  build plus image export, not a cached container layer.
+- **LingoPack native:** `lingopack benchmark run --fixtures benchmarks/fixtures
+  --backend sandbox-exec --runs 3 --modes cold,warm` (macOS Seatbelt).
 
-Competitor tools were obtained as official release binaries from GitHub:
-Railpack `v0.46.2` (`railpack-v0.46.2-arm64-apple-darwin.tar.gz`) with
-SHA-256 `e7247df2e6dadcf6d9dd67be818158b1241df6d8d1c62c9d13f13e46fcaa5476`
-from the release `checksums.txt` verified; Nixpacks `v1.41.0`
-(`nixpacks-v1.41.0-aarch64-apple-darwin.tar.gz`) with SHA-256
-`0c6799690ad0b7328691fe3e457ec93ddc250ab229b7422fe8d8cb6ecc72a70c` verified
-against the GitHub release asset digest. Docker Desktop 29.9.2 (linux/aarch64
-VM) was available. They are external tools with different architectures
-(Nixpacks builds Docker images, Railpack builds BuildKit images via a
-privileged BuildKit container, LingoPack produces a local sandboxed payload),
-so timings are not strictly apples-to-apples.
+Interpretation:
 
-### Measured competitor outcomes (completed runs only)
+- Steady-state warm: Nixpacks (1.9 s) and Railpack (4.0 s) are faster than
+  LingoPack Docker (8.0 s) on this tiny fixture. LingoPack native is fastest
+  (0.5 s) because it does not build or export a container image.
+- Cold/first-run: LingoPack Docker 9.2 s, Railpack 40.1 s, Nixpacks 654 s
+  (first-run downloads included). Cold run counts differ (3 vs 1 vs 1); do not
+  treat this as a statistically strong ranking.
+- Only `node-cli` was compared across tools. Other language comparisons were
+  not completed and are not claimed. Outputs differ: Railpack/Nixpacks produce
+  Docker images loaded into Docker; LingoPack Docker additionally saves a
+  loadable `image.tar`; LingoPack native produces a payload for direct use.
 
-Raw report: [`../benchmarks/results/nixpacks-local.json`](../benchmarks/results/nixpacks-local.json);
-logs under `benchmarks/results/logs/nixpacks/`; chart:
-[`../assets/benchmarks/competitor-cold-ms.png`](../assets/benchmarks/competitor-cold-ms.png).
-Detailed observations: [`benchmark-competitor-notes.md`](benchmark-competitor-notes.md).
+Charts:
 
-| Tool | Fixture | Mode | Runs | Success | Median wall time | Notes |
-|------|---------|------|-----:|---------|-----------------:|-------|
-| LingoPack 0.1.0 | node-cli | cold | 3 | 3/3 | 338 ms | local macOS Seatbelt payload, fresh scratch cache |
-| LingoPack 0.1.0 | node-cli | warm | 3 | 3/3 | 257 ms | same scratch cache |
-| Nixpacks 1.41.0 | node-cli | cold | 1 | 1/1 | 654,000 ms (654 s, 1 s resolution) | full Docker image build via Docker Desktop linux/arm64; includes first-time base image/nixpkgs/nix store downloads, npm install, image export |
-| Nixpacks 1.41.0 | node-cli | warm | 1 | 1/1 | 15,706 ms | reuses Docker/BuildKit/Nix caches; Docker image size 928,805,739 bytes (~929 MB including base image) |
-| Railpack 0.46.2 | node-cli | — | — | not completed | no timing claimed | first attempt exited 1 because BUILDKIT_HOST was unset; after starting a privileged BuildKit container the build reached "exporting to client directory / copying files" and remained there for an extended wait; terminated and excluded from comparison |
+- [`competitor-warm-ms.png`](../assets/benchmarks/competitor-warm-ms.png)
+- [`competitor-cold-ms.png`](../assets/benchmarks/competitor-cold-ms.png)
+- [`lingopack-cold-warm-ms.png`](../assets/benchmarks/lingopack-cold-warm-ms.png)
 
-**Interpretation and caveats.** Nixpacks built a complete Docker image
-(linux/arm64) including a base image and Nix-installed Node toolchain, whereas
-LingoPack built a local macOS payload using the host Node toolchain. The cold
-Nixpacks run includes one-time downloads and is not a steady-state comparison;
-the warm run still performs Docker image work (~15.7 s). Artifact sizes are not
-comparable (929 MB image vs 150-byte node-cli payload). These measurements do
-not show that LingoPack is universally faster; they show one executed workload
-on one host under the documented commands. Railpack produced no completed
-build sample and is not plotted. Chart generator: `benchmarks/generate_charts.py`.
+## LingoPack native fixture benchmark (3 runs each)
+
+90/90 runs succeeded across 15 fixtures; see the README table for medians and
+artifact sizes. Every cold run used a fresh source copy, cache, state dir and
+signing key. Warm runs reused that scratch cache. RSS was ~103–105 MB on this
+run for every fixture (including tiny scripts); we report it as measured
+rather than guessing why.
+
+New v0.1.1 fixtures `bash-cli`, `zsh-cli`, and `tcl-cli` passed the E2E
+harness (18/18) but are not included in the 15-fixture timing table above.
+
+## Reproduce
+
+```bash
+target/release/lingopack benchmark run --fixtures benchmarks/fixtures \
+  --backend sandbox-exec --runs 3 --modes cold,warm \
+  --output benchmarks/results/lingopack-local.json
+python3 benchmarks/run_competitors.py --help
+python3 benchmarks/generate_charts.py   # needs Pillow
+```
+
+The competitor harness is [`../benchmarks/run_competitors.py`](../benchmarks/run_competitors.py).

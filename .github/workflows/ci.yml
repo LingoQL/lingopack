@@ -20,44 +20,59 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
+          - os: windows-latest
     runs-on: ${{ matrix.os }}
-    # macOS validation is documented in reports/ from the local evidence host.
-    # A hosted macOS job can be added back when a macOS runner is available to the repository.
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install stable Rust toolchain (rustup preinstalled on hosted runners)
+      - name: Install pinned Rust 1.101.0 toolchain
         run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
+          rustup toolchain install 1.101.0 --profile minimal --component rustfmt --component clippy --no-self-update
+          rustup default 1.101.0
           rustc --version
           cargo --version
+      - name: Install Linux native build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev bubblewrap curl
       - name: Formatting
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
       - name: Strict clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Workspace tests
         run: cargo test --workspace --all-targets
-      - name: Build release binary
+      - name: Build release binary with embedded evidence
         run: |
           export LINGOPACK_VERIFIED_EVIDENCE="$(cat tests/verified.json)"
-          cargo build --workspace --release
-      - name: Install Linux sandbox prerequisites for harnesses
-        if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap curl
-      - name: Install Go into verified store for macOS fixture (no system Go assumed on hosted runners)
-        if: matrix.os == 'macos-latest'
-        run: target/release/lingopack toolchain install go@latest --json
-      - name: End-to-end fixtures (macOS hosted runner has the fixture toolchains)
-        if: matrix.os == 'macos-latest'
-        run: python3 tests/run_e2e.py target/release/lingopack
-      - name: Adversarial sandbox harness
-        run: python3 tests/security/adversarial.py target/release/lingopack
+          cargo build --workspace --release --locked
+      - name: Validate Windows installer syntax
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+          Write-Host "install.ps1 parsed successfully"
+      - name: Container backend preflight and smoke tests (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          docker info
+          docker pull ubuntu:24.04
+          docker pull node:22-bookworm
+          python3 tests/security/adversarial.py target/release/lingopack
+          python3 tests/docker_smoke.py target/release/lingopack node:22-bookworm reports/docker-smoke-evidence.json
+      - name: Windows CLI smoke
+        if: runner.os == 'Windows'
+        run: |
+          ./target/release/lingopack.exe version --json
+          ./target/release/lingopack.exe doctor --json || true
       - name: Doctor (non-fatal diagnostics)
-        run: target/release/lingopack doctor --verbose || true
-      - name: Upload local toolchain store on failure
-        if: failure() && matrix.os == 'macos-14'
-        run: echo "See job logs for toolchain resolution details."
+        if: runner.os == 'Linux'
+        run: |
+          export LINGOPACK_TEST_BACKEND=bubblewrap
+          target/release/lingopack doctor --verbose || true

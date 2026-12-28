@@ -22,6 +22,15 @@ use serde_json::{json, Value};
 
 use reports::{run_doctor, run_info, DoctorArgs, InfoArgs};
 
+/// ASCII welcome banner printed when the CLI starts without a command.
+pub const BANNER: &str = r#"  _     _                 ____             _    
+ | |   (_)_ __   __ _  __|  _ \ __ _  ___| | __
+ | |   | | '_ \ / _` |/ _ \ |_) / _` |/ __| |/ /
+ | |___| | | | | (_| | (_) |  __/ (_| | (__|   <
+ |_____|_|_| |_|\__, |\___/|_|   \__,_|\___|_|\_\
+                |___/   Build anything. Anywhere.
+"#;
+
 #[derive(Parser, Debug)]
 #[command(
     name = "lingopack",
@@ -79,9 +88,12 @@ struct PlanFlags {
     /// Project directory
     #[arg(default_value = ".")]
     path: PathBuf,
-    /// Execution backend: auto, sandbox-exec, bubblewrap, oci, microvm, bare-metal
+    /// Execution backend: auto, docker, sandbox-exec, bubblewrap, oci, microvm, bare-metal
     #[arg(long)]
     backend: Option<String>,
+    /// Container image for Docker builds and Docker image export (default: per-language official image)
+    #[arg(long)]
+    image: Option<String>,
     /// Security profile: hardened, networked, trusted-bare-metal
     #[arg(long)]
     security_profile: Option<String>,
@@ -171,7 +183,7 @@ struct BuildArgs {
     /// Show per-stage timing and cache statistics
     #[arg(long)]
     stats: bool,
-    /// Additional artifact format (directory, static-directory, tar-gz, oci)
+    /// Additional artifact format (directory, static-directory, bundle, oci, docker)
     #[arg(long = "format")]
     artifact_format: Vec<String>,
     /// Skip artifact signing (not allowed by hardened policy)
@@ -302,6 +314,15 @@ struct BenchmarkRunArgs {
     /// Comma-separated modes: cold,warm
     #[arg(long, default_value = "cold,warm")]
     modes: String,
+    /// Execution backend for benchmarked builds (default: auto)
+    #[arg(long)]
+    backend: Option<String>,
+    /// Container image when benchmarking the docker backend
+    #[arg(long)]
+    image: Option<String>,
+    /// Additional artifact format exported during benchmarked builds (e.g. docker)
+    #[arg(long = "format")]
+    format: Vec<String>,
     #[arg(long)]
     json: bool,
 }
@@ -415,7 +436,12 @@ struct CompletionsArgs {
 
 fn request_from_flags(flags: &PlanFlags) -> Result<BuildRequest> {
     let mut request = BuildRequest::new(&flags.path);
-    if let Some(backend) = &flags.backend {
+    let backend_choice = flags.backend.clone().or_else(|| {
+        std::env::var("LINGOPACK_BACKEND")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+    });
+    if let Some(backend) = backend_choice {
         request.backend = backend.parse()?;
     }
     if let Some(profile) = &flags.security_profile {
@@ -428,6 +454,7 @@ fn request_from_flags(flags: &PlanFlags) -> Result<BuildRequest> {
     request.architecture = flags.architecture.clone();
     request.timeout_secs = flags.timeout;
     request.name = flags.name.clone();
+    request.container_image = flags.image.clone();
     request.cache_enabled = match flags.cache.trim().to_ascii_lowercase().as_str() {
         "enabled" | "true" | "on" => true,
         "disabled" | "false" | "off" => false,
@@ -500,6 +527,21 @@ fn plan_overview(planned: &PlannedBuild) -> String {
         compact(&planned.policy.network),
         planned.policy.backend.as_str()
     ));
+    if planned.policy.network.denies() {
+        let network_stages: Vec<&str> = plan
+            .stages
+            .iter()
+            .filter(|stage| stage.requires_network())
+            .map(|stage| stage.id.as_str())
+            .collect();
+        if !network_stages.is_empty() {
+            out.push_str(&format!(
+                "Network note: stage(s) {} require network access, but the effective policy is deny.\n  This plan is inspectable; building it requires an explicitly approved networked profile:\n    lingopack build {} --security-profile networked\n  or a vendored/offline build. Hardened builds fail closed before running these stages.\n",
+                network_stages.join(", "),
+                planned.plan.application.root
+            ));
+        }
+    }
     out.push_str(&format!(
         "Cache: {} | reuse {}\n",
         if planned.policy.cache_reuse_allowed {
@@ -920,20 +962,21 @@ async fn cmd_security(args: SecurityArgs) -> Result<i32> {
                     "repository must be in owner/name form".into(),
                 ));
             }
-            let agent = ureq::AgentBuilder::new()
-                .timeout(Duration::from_secs(10))
-                .build();
+            let agent = ureq::Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(10)))
+                .build()
+                .new_agent();
             let url = format!(
                 "https://api.github.com/repos/{repository}/security-advisories?per_page=100"
             );
             let response = agent
                 .get(&url)
-                .set("User-Agent", &format!("lingopack/{VERSION}"))
-                .set("Accept", "application/vnd.github+json")
+                .header("User-Agent", &format!("lingopack/{VERSION}"))
+                .header("Accept", "application/vnd.github+json")
                 .call();
             match response {
-                Ok(response) => {
-                    let value: Value = response.into_json().map_err(|e| {
+                Ok(mut response) => {
+                    let value: Value = response.body_mut().read_json().map_err(|e| {
                         LingoPackError::InvalidInput(format!(
                             "cannot parse advisories response: {e}"
                         ))
@@ -964,7 +1007,7 @@ async fn cmd_security(args: SecurityArgs) -> Result<i32> {
                     }
                     Ok(0)
                 }
-                Err(ureq::Error::Status(404, _)) => {
+                Err(ureq::Error::StatusCode(404)) => {
                     if args.json {
                         print_json(
                             &json!({"repository": repository, "status": "not-found-or-unavailable", "advisories": []}),
@@ -1425,7 +1468,7 @@ fn cmd_benchmark(args: BenchmarkArgs) -> Result<i32> {
                     ),
                 ]);
                 let args_for = |mode: &str, run: u32| -> Vec<String> {
-                    let a = vec![
+                    let mut a = vec![
                         "build".into(),
                         project.to_string_lossy().to_string(),
                         "--output".into(),
@@ -1436,6 +1479,15 @@ fn cmd_benchmark(args: BenchmarkArgs) -> Result<i32> {
                         "--timeout".into(),
                         "900".into(),
                     ];
+                    if let Some(backend) = &args.backend {
+                        a.extend(["--backend".into(), backend.clone()]);
+                    }
+                    if let Some(image) = &args.image {
+                        a.extend(["--image".into(), image.clone()]);
+                    }
+                    for format in &args.format {
+                        a.extend(["--format".into(), format.clone()]);
+                    }
                     if mode == "warm" {
                         let _ = run;
                     }
@@ -1472,7 +1524,43 @@ fn cmd_benchmark(args: BenchmarkArgs) -> Result<i32> {
                             log_path: Some(log_path.clone()),
                             cache_hit_rate: None,
                         };
-                        let sample = execute_case(&spec, scratch.path());
+                        let mut sample = execute_case(&spec, scratch.path());
+                        // Privacy: sanitize host paths/usernames in captured logs and
+                        // store only a report-relative log path.
+                        let mut redactions: Vec<(String, String)> = Vec::new();
+                        for key in ["HOME", "USERPROFILE"] {
+                            if let Some(home) = std::env::var_os(key) {
+                                let home = PathBuf::from(home);
+                                redactions
+                                    .push((home.to_string_lossy().to_string(), "$HOME".into()));
+                                if let Ok(canon) = fs::canonicalize(&home) {
+                                    redactions.push((
+                                        canon.to_string_lossy().to_string(),
+                                        "$HOME".into(),
+                                    ));
+                                }
+                            }
+                        }
+                        redactions.push((
+                            scratch.path().to_string_lossy().to_string(),
+                            "<scratch>".into(),
+                        ));
+                        if let Ok(canon) = fs::canonicalize(scratch.path()) {
+                            redactions
+                                .push((canon.to_string_lossy().to_string(), "<scratch>".into()));
+                        }
+                        if let Some(log_path) = &sample.log_path {
+                            if let Ok(text) = fs::read_to_string(log_path) {
+                                let mut clean = text;
+                                for (from, to) in &redactions {
+                                    if !from.is_empty() {
+                                        clean = clean.replace(from, to);
+                                    }
+                                }
+                                let _ = fs::write(log_path, clean);
+                            }
+                        }
+                        sample.log_path = Some(format!("logs/{name}/{mode}-run-{run}.log"));
                         total_runs += 1;
                         if sample.success {
                             succeeded_runs += 1;
@@ -1494,6 +1582,7 @@ fn cmd_benchmark(args: BenchmarkArgs) -> Result<i32> {
                 "LingoPack-only local harness; every cold run gets a fresh source copy, cache, state directory, and signing key. Warm runs reuse only that run's scratch cache.".into(),
                 "Wall time is measured by the harness around the lingopack CLI process; max RSS and user CPU are parsed from /usr/bin/time when available. Artifact size is the payload directory size.".into(),
                 "Competitor measurements are produced separately by benchmarks/run_competitors.py when the tools are installed; only measured numbers belong in comparisons.".into(),
+                "Privacy: host home/scratch paths are redacted from stored logs; machine model, CPU brand, exact RAM and kernel version are not recorded.".into(),
             ]);
             save_report(&report, &args.output)?;
             if args.json {
@@ -2005,18 +2094,19 @@ fn cmd_upgrade(args: UpgradeArgs) -> Result<i32> {
             Ok(0)
         }
         UpgradeCommands::Check(flag) => {
-            let agent = ureq::AgentBuilder::new()
-                .timeout(Duration::from_secs(10))
-                .build();
+            let agent = ureq::Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(10)))
+                .build()
+                .new_agent();
             let endpoint = format!("{}/releases/latest", lingopack_core::REPOSITORY_URL);
             let response = agent
                 .get(&endpoint)
-                .set("User-Agent", &format!("lingopack/{VERSION}"))
-                .set("Accept", "application/vnd.github+json")
+                .header("User-Agent", &format!("lingopack/{VERSION}"))
+                .header("Accept", "application/vnd.github+json")
                 .call();
             match response {
-                Ok(response) => {
-                    let release: Value = response.into_json().map_err(|e| {
+                Ok(mut response) => {
+                    let release: Value = response.body_mut().read_json().map_err(|e| {
                         LingoPackError::InvalidInput(format!("cannot parse release metadata: {e}"))
                     })?;
                     let tag = release
@@ -2073,6 +2163,7 @@ fn cmd_upgrade(args: UpgradeArgs) -> Result<i32> {
 async fn run(cli: Cli) -> Result<i32> {
     match cli.command {
         None => {
+            println!("{BANNER}");
             println!("LingoPack {VERSION} — build any application, from any language, once.\n");
             println!("No command supplied. Common next steps:");
             println!("  lingopack build <path>         detect, plan, build in an isolated sandbox, and verify artifacts");

@@ -283,6 +283,9 @@ pub fn extract_tar<R: Read>(
             {
                 std::os::unix::fs::symlink(link, &target_path)
                     .map_err(|e| security(format!("failed creating symlink '{relative}': {e}")))?;
+                report.entries += 1;
+                report.symlinks += 1;
+                continue;
             }
             #[cfg(not(unix))]
             {
@@ -291,9 +294,6 @@ pub fn extract_tar<R: Read>(
                     "archive symlinks are not supported on this platform".into(),
                 ));
             }
-            report.entries += 1;
-            report.symlinks += 1;
-            continue;
         }
         if entry_type.is_hard_link() {
             return Err(security(format!(

@@ -4,7 +4,7 @@
 # and installs the binary without sudo/root (default: ~/.local/bin).
 set -eu
 
-VERSION="v0.1.0"
+VERSION="v0.1.1"
 INSTALL_DIR="${HOME:-}/.local/bin"
 PUBLIC_KEY=""
 REPO="LingoQL/lingopack"
@@ -113,5 +113,15 @@ STAGE="$INSTALL_DIR/.lingopack-install.$$"
 if command -v install >/dev/null 2>&1; then install -m 0755 "$TMP/extract/lingopack" "$STAGE"; else cp "$TMP/extract/lingopack" "$STAGE" && chmod 0755 "$STAGE"; fi
 mv -f "$STAGE" "$INSTALL_DIR/lingopack"
 echo "Installed LingoPack $VERSION to $INSTALL_DIR/lingopack"
+printf '\n'
+cat <<'BANNER'
+  _     _                 ____             _
+ | |   (_)_ __   __ _  __|  _ \ __ _  ___| | __
+ | |   | | '_ \ / _` |/ _ \ |_) / _` |/ __| |/ /
+ | |___| | | | | (_| | (_) |  __/ (_| | (__|   <
+ |_____|_|_| |_|\__, |\___/|_|   \__,_|\___|_|\_\
+                |___/   Build anything. Anywhere.
+
+BANNER
 "$INSTALL_DIR/lingopack" version || true
 case ":${PATH:-}:" in *":$INSTALL_DIR:"*) ;; *) echo "Note: add $INSTALL_DIR to PATH to run 'lingopack' directly." ;; esac

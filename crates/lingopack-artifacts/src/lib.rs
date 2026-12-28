@@ -7,7 +7,6 @@ pub mod sbom;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use chrono::{SecondsFormat, Utc};
@@ -74,6 +73,8 @@ pub struct ExportOptions {
     pub toolchains: Vec<ToolchainEvidence>,
     pub source_manifest: Option<SourceManifest>,
     pub signing_key_path: Option<PathBuf>,
+    /// Base container image used for a `docker` archive export.
+    pub base_image: Option<String>,
     /// Registered secret values that must never appear in an exported artifact.
     pub secret_redactor: SecretRedactor,
     /// Source inputs detected as modified during the build.
@@ -95,6 +96,7 @@ impl Default for ExportOptions {
             toolchains: Vec::new(),
             source_manifest: None,
             signing_key_path: None,
+            base_image: None,
             secret_redactor: SecretRedactor::new(),
             source_modified: Vec::new(),
         }
@@ -160,6 +162,57 @@ struct FileSignature {
     name: String,
     sha256: Digest,
     signature: String,
+}
+
+/// Cross-platform executable-bit check. On Windows, executables are determined
+/// by common executable extensions; archive headers still record 0755 for them.
+pub(crate) fn metadata_is_executable(meta: &fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        // Windows has no Unix executable bit; callers that need precise
+        // runtime selection resolve the runtime command from plan metadata.
+        meta.is_file()
+    }
+}
+
+fn set_artifact_executable(path: &Path, executable: bool) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(
+            path,
+            fs::Permissions::from_mode(if executable { 0o755 } else { 0o644 }),
+        )?;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (path, executable);
+    }
+    Ok(())
+}
+
+fn create_artifact_symlink(target: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(target, link)
+    }
+    #[cfg(windows)]
+    {
+        std::os::windows::fs::symlink_file(target, link)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (target, link);
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "symbolic links are not supported on this platform",
+        ))
+    }
 }
 
 fn artifact_error(message: impl Into<String>) -> LingoPackError {
@@ -277,7 +330,7 @@ fn add_file_source(ws: &Path, rel: &str, map: &mut BTreeMap<String, ArtifactSour
     let source = ws.join(rel);
     let metadata = fs::symlink_metadata(&source)
         .map_err(|e| artifact_error(format!("cannot inspect artifact source '{rel}': {e}")))?;
-    let executable = metadata.permissions().mode() & 0o111 != 0;
+    let executable = metadata_is_executable(&metadata);
     map.entry(rel.to_string()).or_insert(ArtifactSource {
         source,
         rel: rel.to_string(),
@@ -600,7 +653,7 @@ fn collect_artifact_sources(
                 continue;
             }
             let metadata = fs::symlink_metadata(entry.path())?;
-            if metadata.permissions().mode() & 0o111 == 0 {
+            if !metadata_is_executable(&metadata) {
                 continue;
             }
             add_file_source(&ws, &rel, &mut map)?;
@@ -638,21 +691,19 @@ fn copy_sources_to_artifact(
                     artifact_error(format!("cannot copy artifact file '{}': {e}", source.rel))
                 })?;
                 output.sync_all()?;
-                fs::set_permissions(
-                    &target,
-                    fs::Permissions::from_mode(if source.executable { 0o755 } else { 0o644 }),
-                )?;
+                set_artifact_executable(&target, source.executable)?;
             }
             ArtifactSourceKind::Symlink(target) => {
                 let parent = source.rel.rsplit_once('/').map(|(p, _)| p).unwrap_or(".");
                 let parent_path = ensure_safe_dir(artifact_dir, parent)?;
                 let leaf = source.rel.rsplit('/').next().unwrap_or(&source.rel);
-                std::os::unix::fs::symlink(target, parent_path.join(leaf)).map_err(|e| {
-                    artifact_error(format!(
-                        "cannot create artifact symlink '{}': {e}",
-                        source.rel
-                    ))
-                })?;
+                create_artifact_symlink(Path::new(target.as_str()), &parent_path.join(leaf))
+                    .map_err(|e| {
+                        artifact_error(format!(
+                            "cannot create artifact symlink '{}': {e}",
+                            source.rel
+                        ))
+                    })?;
             }
         }
     }
@@ -765,7 +816,7 @@ fn choose_fallback_primary(
     }
     let executables: Vec<&String> = files
         .iter()
-        .filter(|(_, _, meta)| meta.permissions().mode() & 0o111 != 0)
+        .filter(|(_, _, meta)| metadata_is_executable(meta))
         .map(|(rel, _, _)| rel)
         .filter(|rel| !rel.starts_with("node_modules/"))
         .collect();
@@ -848,7 +899,7 @@ fn select_primary_artifact(
         working_directory_relative: relative,
         size: metadata.len(),
         sha256: sha256_file(&canonical)?,
-        executable: metadata.permissions().mode() & 0o111 != 0,
+        executable: metadata_is_executable(&metadata),
         selected_by,
     }))
 }
@@ -957,8 +1008,11 @@ fn load_or_create_signing_key(path: &Path) -> Result<SigningKey> {
         ));
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
         let mut file = options.open(&tmp)?;
         file.write_all(hex::encode(key.to_bytes()).as_bytes())?;
         file.sync_all()?;
@@ -1045,7 +1099,7 @@ pub fn write_tar_gz_from_dir(source_dir: &Path, destination: &Path, prefix: &str
         } else if meta.is_file() {
             header.set_entry_type(tar::EntryType::Regular);
             header.set_size(meta.len());
-            header.set_mode(if meta.permissions().mode() & 0o111 != 0 {
+            header.set_mode(if metadata_is_executable(&meta) {
                 0o755
             } else {
                 0o644
@@ -1325,6 +1379,45 @@ fn export_into_staging(
             "directory" | "static-directory" | "executable" => {}
             "bundle" => {
                 write_tar_gz_from_dir(&artifact_dir, &staging.join("bundle.tar.gz"), "")?;
+            }
+            "docker" => {
+                let resolved = runtime_contract(&plan.runtime, primary.as_ref());
+                let base = options
+                    .base_image
+                    .clone()
+                    .or_else(|| std::env::var("LINGOPACK_CONTAINER_IMAGE").ok())
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| {
+                        let (language, provider) = plan
+                            .providers
+                            .first()
+                            .map(|p| (p.language.as_str(), p.id.as_str()))
+                            .unwrap_or(("", ""));
+                        lingopack_core::model::default_container_image(language, provider)
+                    });
+                let (archive_digest, image_ref, base_id) = oci::export_docker_image(
+                    &artifact_dir,
+                    staging,
+                    plan,
+                    &resolved,
+                    &base,
+                    &options.finished_at,
+                    &options.build_id,
+                )?;
+                let docker_meta = json!({
+                    "schema_version": 1,
+                    "format": "docker-archive",
+                    "archive": "image.tar",
+                    "image_ref": image_ref,
+                    "base_image": base,
+                    "base_image_id": base_id,
+                    "archive_sha256": archive_digest,
+                    "load_command": format!("docker load -i image.tar  # then: docker run --rm {image_ref}"),
+                });
+                fs::write(
+                    metadata_dir.join("docker-image.json"),
+                    serde_json::to_vec_pretty(&docker_meta)?,
+                )?;
             }
             "oci" => {
                 let resolved = runtime_contract(&plan.runtime, primary.as_ref());
@@ -1694,6 +1787,8 @@ mod tests {
         ProvenanceSpec, ReproducibilitySpec, SecretsSpec, SecuritySpec, SourceSnapshot, Stage,
         StageCacheSpec, TargetSpec,
     };
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
 
     fn plan(
         formats: &[&str],
@@ -1826,6 +1921,7 @@ mod tests {
         fs::create_dir_all(ws.join("dist")).unwrap();
         fs::write(ws.join("dist/index.html"), "<h1>hi</h1>").unwrap();
         fs::write(ws.join("dist/tool"), "#!/bin/sh\necho tool\n").unwrap();
+        #[cfg(unix)]
         fs::set_permissions(ws.join("dist/tool"), fs::Permissions::from_mode(0o755)).unwrap();
         let manifest = scan_source_tree(&ws, &SourceSnapshotOptions::default()).unwrap();
         let out = dir.path().join("output");
@@ -1979,6 +2075,7 @@ mod tests {
         assert!(verify_artifacts(&out, Some(key_hex.trim())).is_ok());
     }
 
+    #[cfg(unix)]
     #[test]
     fn auto_discovery_only_collects_new_executables_and_resolves_artifact_template() {
         let dir = tempfile::tempdir().unwrap();

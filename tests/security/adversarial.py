@@ -62,7 +62,11 @@ def custom_config(command, timeout=None, artifacts="out"):
 def main():
     work = Path(tempfile.mkdtemp(prefix="lingopack-security-"))
     base_env = {k: os.environ[k] for k in ["PATH", "HOME", "USER", "TMPDIR", "LANG"] if k in os.environ}
-    base_env.update({"LINGOPACK_CACHE_DIR": str(work / "cache"), "LINGOPACK_STATE_DIR": str(work / "state"), "LINGOPACK_SIGNING_KEY_FILE": str(work / "signing.key")})
+    # Pin a deterministic native backend; the default Auto prefers Docker when a
+    # daemon is reachable, while this harness exercises host sandboxes.
+    default_backend = "sandbox-exec" if sys.platform == "darwin" else ("bubblewrap" if sys.platform.startswith("linux") else "docker")
+    test_backend = os.environ.get("LINGOPACK_TEST_BACKEND", default_backend)
+    base_env.update({"LINGOPACK_BACKEND": test_backend, "LINGOPACK_CACHE_DIR": str(work / "cache"), "LINGOPACK_STATE_DIR": str(work / "state"), "LINGOPACK_SIGNING_KEY_FILE": str(work / "signing.key")})
     checks = []
     def record(name, passed, evidence):
         checks.append({"name": name, "passed": bool(passed), "evidence": evidence})
@@ -101,9 +105,9 @@ def main():
     # 4. Explicit networked profile allows public network (verified with loopback reachability).
     proc = run(["build", str(p), "--output", str(work / "network-allow-out"), "--json", "--progress", "none", "--security-profile", "networked"], base_env)
     data = parsed(proc) or {}
-    if sys.platform == "darwin":
-        # Seatbelt can enforce both deny and explicit allow.
-        record("networked_profile_allows_network", proc.returncode == 0 and data.get("success") is True and data.get("backend") == "sandbox-exec",
+    if test_backend != "bubblewrap":
+        # Seatbelt and Docker can enforce both deny and explicit allow.
+        record("networked_profile_allows_network", proc.returncode == 0 and data.get("success") is True and data.get("backend") == test_backend,
                "exit=%d success=%s backend=%s" % (proc.returncode, data.get("success"), data.get("backend")))
     else:
         # The default Linux Bubblewrap backend deliberately cannot enforce an

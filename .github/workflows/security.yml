@@ -11,24 +11,31 @@ permissions:
 jobs:
   audit-and-adversarial:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust 1.101.0 toolchain
         run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
-      - name: Install bubblewrap and curl
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap curl
+          rustup toolchain install 1.101.0 --profile minimal --no-self-update
+          rustup default 1.101.0
+      - name: Install native build and sandbox dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev bubblewrap curl
       - name: Dependency audit
         run: |
           cargo install cargo-audit --locked
           cargo audit
-      - name: Build release binary for adversarial checks
-        run: cargo build --workspace --release
-      - name: Adversarial harness
-        run: python3 tests/security/adversarial.py target/release/lingopack
+      - name: Build release binary with embedded evidence
+        run: |
+          export LINGOPACK_VERIFIED_EVIDENCE="$(cat tests/verified.json)"
+          cargo build --workspace --release --locked
+      - name: Adversarial harness on Bubblewrap
+        run: |
+          export LINGOPACK_TEST_BACKEND=bubblewrap
+          python3 tests/security/adversarial.py target/release/lingopack reports/security-test-evidence.json
       - name: Doctor security probe (informational on hosted runner)
         run: target/release/lingopack doctor --security --verbose || true

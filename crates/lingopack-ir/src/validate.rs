@@ -244,12 +244,6 @@ impl BuildPlan {
                     stage.id, stage.timeout_secs, self.resources.timeout_secs
                 )));
             }
-            if stage.requires_network() && self.security.network.denies() {
-                return Err(LingoPackError::Policy(format!(
-                    "stage '{}' requires network access but the effective network policy is deny; use a vendored/offline build or explicitly select the networked security profile where platform policy permits",
-                    stage.id
-                )));
-            }
         }
         if !self
             .stages
@@ -274,7 +268,7 @@ impl BuildPlan {
         for format in &self.artifact.formats {
             if !matches!(
                 format.as_str(),
-                "directory" | "bundle" | "oci" | "executable" | "static-directory"
+                "directory" | "bundle" | "oci" | "docker" | "executable" | "static-directory"
             ) {
                 return Err(LingoPackError::InvalidPlan(format!(
                     "unsupported artifact format '{format}'"
@@ -714,10 +708,13 @@ mod tests {
     }
 
     #[test]
-    fn network_requiring_stage_fails_closed_under_deny() {
+    fn planning_keeps_network_requiring_stages_inspectable_under_deny() {
+        // Planning is allowed to show what the project needs; the executor
+        // fails closed before running a network-requiring stage when the
+        // effective policy denies network.
         let mut plan = sample_plan();
         plan.stages[0].network = lingopack_core::model::StageNetwork::Registries;
-        assert!(matches!(plan.validate(), Err(LingoPackError::Policy(_))));
+        assert!(plan.validate().is_ok());
     }
 
     #[test]

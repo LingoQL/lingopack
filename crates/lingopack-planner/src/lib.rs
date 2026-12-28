@@ -1199,15 +1199,34 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
         }
     } else {
         let primary = &built[0].plan.runtime;
+        let components: Vec<lingopack_ir::RuntimeComponentSpec> = primary
+            .components
+            .iter()
+            .map(|c| lingopack_ir::RuntimeComponentSpec {
+                name: c.name.clone(),
+                kind: c.kind,
+                command: c.command.clone(),
+                working_directory: normalize_relative(&c.working_directory),
+                port: c.port,
+                required_env: c.required_env.clone(),
+                healthcheck: c.healthcheck.clone(),
+            })
+            .collect();
+        let multi_binaries =
+            built[0].plan.runtime_kind == RuntimeKind::MultiService || !components.is_empty();
         runtime = RuntimeSpec {
-            kind: built[0].plan.runtime_kind,
+            kind: if multi_binaries {
+                RuntimeKind::MultiService
+            } else {
+                built[0].plan.runtime_kind
+            },
             command: primary.command.clone(),
             working_directory: normalize_relative(&primary.working_directory),
             port: primary.port,
             required_env: primary.required_env.clone(),
             healthcheck: primary.healthcheck.clone(),
             architectures: Vec::new(),
-            components: Vec::new(),
+            components,
             startup_timeout_secs: 60,
             shutdown_grace_secs: 10,
         };

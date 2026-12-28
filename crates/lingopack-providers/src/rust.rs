@@ -20,7 +20,7 @@ struct CargoCrate {
 }
 
 fn parse_cargo(text: &str) -> CargoCrate {
-    let Ok(value) = text.parse::<toml::Value>() else {
+    let Ok(value) = toml::from_str::<toml::Value>(text) else {
         return CargoCrate::default();
     };
     let mut parsed = CargoCrate::default();

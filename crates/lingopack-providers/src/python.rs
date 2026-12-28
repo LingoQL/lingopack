@@ -37,7 +37,7 @@ fn pyproject_has_dependencies(ctx: &RepoContext, root: &str) -> bool {
     let Some(text) = ctx.read_at(root, "pyproject.toml") else {
         return false;
     };
-    let Ok(value) = text.parse::<toml::Value>() else {
+    let Ok(value) = toml::from_str::<toml::Value>(&text) else {
         return false;
     };
     if value
@@ -62,7 +62,7 @@ fn pyproject_has_dependencies(ctx: &RepoContext, root: &str) -> bool {
 
 fn project_name(ctx: &RepoContext, root: &str, fallback: &str) -> String {
     if let Some(text) = ctx.read_at(root, "pyproject.toml") {
-        if let Ok(value) = text.parse::<toml::Value>() {
+        if let Ok(value) = toml::from_str::<toml::Value>(&text) {
             if let Some(name) = value
                 .get("project")
                 .and_then(|p| p.get("name"))

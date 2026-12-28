@@ -731,30 +731,33 @@ impl ToolchainStore {
 }
 
 fn http_agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(20))
-        .timeout_read(Duration::from_secs(180))
-        .user_agent(&format!("lingopack/{VERSION}"))
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(20)))
+        .timeout_per_read(Some(Duration::from_secs(180)))
+        .user_agent(format!("lingopack/{VERSION}"))
         .build()
+        .new_agent()
 }
 
 fn get_text(agent: &ureq::Agent, url: &str) -> Result<String> {
-    let response = agent
+    let mut response = agent
         .get(url)
         .call()
         .map_err(|e| LingoPackError::Toolchain(format!("request to {url} failed: {e}")))?;
     response
-        .into_string()
+        .body_mut()
+        .read_to_string()
         .map_err(|e| LingoPackError::Toolchain(format!("reading {url} failed: {e}")))
 }
 
 fn get_json(agent: &ureq::Agent, url: &str) -> Result<Value> {
-    let response = agent
+    let mut response = agent
         .get(url)
         .call()
         .map_err(|e| LingoPackError::Toolchain(format!("request to {url} failed: {e}")))?;
     response
-        .into_json::<Value>()
+        .body_mut()
+        .read_json::<Value>()
         .map_err(|e| LingoPackError::Toolchain(format!("parsing JSON from {url} failed: {e}")))
 }
 
@@ -770,11 +773,11 @@ fn download_verified(
             "refusing non-HTTPS download: {url}"
         )));
     }
-    let response = agent
+    let mut response = agent
         .get(url)
         .call()
         .map_err(|e| LingoPackError::Toolchain(format!("download from {url} failed: {e}")))?;
-    let mut reader = response.into_reader();
+    let mut reader = response.body_mut().as_reader();
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -1288,19 +1291,20 @@ mod tests {
     #[test]
     fn resolves_system_toolchains_with_content_fingerprint() {
         let store = ToolchainStore::with_root(tempfile::tempdir().unwrap().path()).unwrap();
+        let executable = if cfg!(windows) { "cmd" } else { "cc" };
         let reqs = vec![ToolchainRef {
             id: "cc".into(),
             version: String::new(),
             kind: ToolchainKind::Builtin,
             digest: None,
-            executables: vec!["cc".into()],
+            executables: vec![executable.into()],
             archive_url: None,
             archive_sha256: None,
             environment: Default::default(),
         }];
         let resolution = resolve_toolchains(&store, &reqs, true).unwrap();
         assert_eq!(resolution.toolchains.len(), 1);
-        assert_eq!(resolution.toolchains[0].executables[0].name, "cc");
+        assert_eq!(resolution.toolchains[0].executables[0].name, executable);
         assert!(resolution.fingerprint.starts_with("sha256:"));
         assert_eq!(resolution.evidence.len(), 1);
     }

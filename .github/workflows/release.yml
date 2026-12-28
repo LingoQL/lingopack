@@ -16,43 +16,55 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
+          - os: windows-latest
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install stable Rust toolchain
+      - name: Install pinned Rust 1.101.0 toolchain
         run: |
-          rustup toolchain install stable --profile minimal --no-self-update
-          rustup default stable
+          rustup toolchain install 1.101.0 --profile minimal --no-self-update
+          rustup default 1.101.0
+          rustc --version
+      - name: Install Linux native build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev
       - name: Test
-        run: cargo test --workspace --all-targets
+        run: cargo test --workspace --all-targets --locked
       - name: Build release with metadata
         env:
           LINGOPACK_BUILD_VERSION: ${{ github.ref_name }}
           LINGOPACK_GIT_COMMIT: ${{ github.sha }}
         run: |
-          RUSTC_VERSION="$(rustc --version)"
-          export LINGOPACK_RUSTC_VERSION="$RUSTC_VERSION"
+          export LINGOPACK_RUSTC_VERSION="$(rustc --version)"
           export LINGOPACK_VERIFIED_EVIDENCE="$(cat tests/verified.json)"
           cargo build --workspace --release --locked
       - name: Package binary and checksums
         run: |
-          VERSION="${GITHUB_REF_NAME:-v0.1.0}"
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            if [ "$(uname -m)" = "arm64" ]; then TARGET="aarch64-apple-darwin"; else TARGET="x86_64-apple-darwin"; fi
+          VERSION="${GITHUB_REF_NAME:-v0.1.1}"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            TARGET="x86_64-pc-windows-msvc"
+            ASSET="lingopack-${VERSION}-${TARGET}.zip"
+            mkdir -p "dist/pkg-${TARGET}"
+            cp target/release/lingopack.exe "dist/pkg-${TARGET}/lingopack.exe"
+            cp README.md LICENSE NOTICE CHANGELOG.md install.ps1 "dist/pkg-${TARGET}/"
+            powershell -NoProfile -Command "Compress-Archive -Path 'dist/pkg-${TARGET}/*' -DestinationPath 'dist/${ASSET}' -Force"
+            rm -rf "dist/pkg-${TARGET}"
           else
             TARGET="x86_64-unknown-linux-gnu"
+            ASSET="lingopack-${VERSION}-${TARGET}.tar.gz"
+            mkdir -p "dist/pkg-${TARGET}"
+            cp target/release/lingopack "dist/pkg-${TARGET}/lingopack"
+            cp README.md LICENSE NOTICE CHANGELOG.md install.sh "dist/pkg-${TARGET}/"
+            tar -czf "dist/${ASSET}" -C "dist/pkg-${TARGET}" lingopack README.md LICENSE NOTICE CHANGELOG.md install.sh
+            rm -rf "dist/pkg-${TARGET}"
           fi
-          echo "Packaging $TARGET"
-          ASSET="lingopack-${VERSION}-${TARGET}.tar.gz"
-          mkdir -p "dist/pkg-${TARGET}"
-          cp target/release/lingopack "dist/pkg-${TARGET}/lingopack"
-          cp README.md LICENSE NOTICE CHANGELOG.md "dist/pkg-${TARGET}/"
-          tar -czf "dist/$ASSET" -C "dist/pkg-${TARGET}" lingopack README.md LICENSE NOTICE CHANGELOG.md
-          rm -rf "dist/pkg-${TARGET}"
-          (cd dist && shasum -a 256 "$ASSET" | awk '{print $1 "  " $2}' >> SHA256SUMS.txt)
+          (cd dist && sha256sum "${ASSET}" | awk '{print $1 "  " $2}' >> SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
       - name: Upload workflow artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -60,6 +72,7 @@ jobs:
           name: release-${{ matrix.os }}
           path: |
             dist/*.tar.gz
+            dist/*.zip
             dist/SHA256SUMS.txt
   publish:
     needs: build
@@ -76,7 +89,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: LingoQL/lingopack
         run: |
-          VERSION="${GITHUB_REF_NAME:-v0.1.0}"
+          VERSION="${GITHUB_REF_NAME:-v0.1.1}"
           ls -l dist
           mkdir -p existing
           if gh release view "$VERSION" >/dev/null 2>&1; then
@@ -85,7 +98,7 @@ jobs:
           { cat existing/SHA256SUMS.txt 2>/dev/null || true; cat dist/SHA256SUMS.txt; } | sort -u > dist/SHA256SUMS.merged.txt
           mv dist/SHA256SUMS.merged.txt dist/SHA256SUMS.txt
           if gh release view "$VERSION" >/dev/null 2>&1; then
-            gh release upload "$VERSION" dist/*.tar.gz dist/SHA256SUMS.txt --clobber
+            gh release upload "$VERSION" dist/*.tar.gz dist/*.zip dist/SHA256SUMS.txt --clobber
           else
-            gh release create "$VERSION" dist/*.tar.gz dist/SHA256SUMS.txt --title "LingoPack $VERSION" --notes-file CHANGELOG.md
+            gh release create "$VERSION" dist/*.tar.gz dist/*.zip dist/SHA256SUMS.txt --title "LingoPack $VERSION" --notes-file CHANGELOG.md
           fi

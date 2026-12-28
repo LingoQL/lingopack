@@ -17,7 +17,9 @@ use lingopack_cache::{
     StageFingerprint,
 };
 use lingopack_core::digest::Digest;
-use lingopack_core::model::{BackendKind, BuildRequest, NetworkPolicy, ResourceLimits};
+use lingopack_core::model::{
+    default_container_image, BackendKind, BuildRequest, NetworkPolicy, ResourceLimits,
+};
 use lingopack_core::{LingoPackError, Result};
 use lingopack_ir::{execution_layers, BuildPlan, Stage};
 use lingopack_logging::BuildLogger;
@@ -208,6 +210,8 @@ struct StageContext {
     secret_vars: BTreeMap<String, String>,
     cache_summary: Arc<Mutex<CacheSummary>>,
     actual_backend: BackendKind,
+    /// Selected image for the Docker backend (None for native backends).
+    container_image: Option<String>,
 }
 
 fn is_secret_like_key(key: &str) -> bool {
@@ -341,6 +345,28 @@ fn update_cache_summary(summary: &Arc<Mutex<CacheSummary>>, f: impl FnOnce(&mut 
     }
 }
 
+/// Stable per-user local tenant identity. On Unix this includes the numeric
+/// UID (not spoofable through USER); on Windows it includes USERNAME and the
+/// user profile path hash. This keeps two OS users from sharing cache entries
+/// even if they point LINGOPACK_CACHE_DIR at the same shared directory.
+pub(crate) fn current_local_tenant() -> String {
+    #[cfg(unix)]
+    {
+        let uid = unsafe { libc::geteuid() };
+        let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
+        format!("local-{uid}-{user}")
+    }
+    #[cfg(not(unix))]
+    {
+        let user = std::env::var("USERNAME")
+            .or_else(|_| std::env::var("USER"))
+            .unwrap_or_else(|_| "user".into());
+        let home = std::env::var("USERPROFILE").unwrap_or_default();
+        let hash = Digest::sha256(format!("{user}|{home}").as_bytes()).to_hex();
+        format!("local-{user}-{}", &hash[..12])
+    }
+}
+
 fn env_with_secrets_and_base(
     ctx: &StageContext,
     stage: &Stage,
@@ -457,6 +483,12 @@ async fn execute_one_stage(
         cache_state = "disabled".into();
     }
 
+    if stage.requires_network() && ctx.plan.security.network.denies() {
+        return Err(LingoPackError::Policy(format!(
+            "stage '{}' requires network access but the effective network policy is deny; use a vendored/offline build or explicitly select the networked security profile where platform policy permits (e.g. lingopack build . --security-profile networked)",
+            stage.id
+        )));
+    }
     let stage_deadline = Duration::from_secs(stage.timeout_secs);
     for (index, command) in stage.commands.iter().enumerate() {
         if ctx.cancel.is_cancelled() {
@@ -488,7 +520,7 @@ async fn execute_one_stage(
             resources: resources.clone(),
             timeout: remaining,
             allowed_read_paths: ctx.allowed_read_paths.clone(),
-            image: None,
+            image: ctx.container_image.clone(),
         };
         let output = {
             let backend_future = lingopack_sandbox::execute_stage(
@@ -622,6 +654,77 @@ fn layer_can_run_concurrently(stages: &[&Stage]) -> bool {
         }
     }
     true
+}
+
+/// Choose the container image for a plan: explicit request/env override wins,
+/// otherwise a per-language official image is selected.
+pub(crate) fn selected_container_image(plan: &BuildPlan, request: &BuildRequest) -> String {
+    if let Some(image) = request
+        .container_image
+        .as_ref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
+        return image.to_string();
+    }
+    if let Some(image) = std::env::var("LINGOPACK_CONTAINER_IMAGE")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        return image;
+    }
+    let (language, provider) = plan
+        .providers
+        .first()
+        .map(|p| (p.language.as_str(), p.id.as_str()))
+        .unwrap_or(("", ""));
+    default_container_image(language, provider)
+}
+
+/// Docker builds use toolchains provided by the container image, so host
+/// toolchain resolution is skipped and the image ID participates in the cache
+/// key and artifact evidence.
+fn docker_toolchains(plan: &BuildPlan, image: &str) -> ToolchainResolution {
+    let image_id = lingopack_sandbox::docker::image_identity(image);
+    let mut required: Vec<String> = plan
+        .toolchains
+        .iter()
+        .map(|t| {
+            if t.version.is_empty() {
+                t.id.clone()
+            } else {
+                format!("{}@{}", t.id, t.version)
+            }
+        })
+        .collect();
+    required.sort();
+    let fingerprint = format!("{image_id}|{}", required.join(","));
+    let short: String = Digest::sha256(fingerprint.as_bytes())
+        .to_hex()
+        .chars()
+        .take(16)
+        .collect();
+    let evidence = plan
+        .toolchains
+        .iter()
+        .map(|t| lingopack_toolchains::ToolchainEvidence {
+            id: t.id.clone(),
+            version: if t.version.is_empty() {
+                "container-image".into()
+            } else {
+                t.version.clone()
+            },
+            fingerprint: short.clone(),
+            executables: t.executables.clone(),
+        })
+        .collect();
+    ToolchainResolution {
+        toolchains: Vec::new(),
+        path_prefix: Vec::new(),
+        fingerprint,
+        evidence,
+    }
 }
 
 fn compute_allowed_read_paths(
@@ -809,12 +912,6 @@ async fn execute_inner(
     );
 
     let store = ToolchainStore::open()?;
-    let toolchain_offline = request.offline || plan.security.network != NetworkPolicy::Allow;
-    let toolchains =
-        resolve_toolchains(&store, &plan.toolchains, toolchain_offline).map_err(|e| {
-            logger.error("toolchain_resolution_failed", None, &format!("{e}"));
-            e
-        })?;
     let actual_backend =
         lingopack_sandbox::resolve_backend(plan.security.backend, plan.security.profile).map_err(
             |e| {
@@ -822,12 +919,27 @@ async fn execute_inner(
                 e
             },
         )?;
+    let docker_image = selected_container_image(&plan, request);
+    let toolchain_offline = request.offline || plan.security.network != NetworkPolicy::Allow;
+    let toolchains = if actual_backend == BackendKind::Docker {
+        docker_toolchains(&plan, &docker_image)
+    } else {
+        resolve_toolchains(&store, &plan.toolchains, toolchain_offline).map_err(|e| {
+            logger.error("toolchain_resolution_failed", None, &format!("{e}"));
+            e
+        })?
+    };
     logger.info(
         "backend_selected",
         None,
         &format!(
-            "execution backend: {actual_backend} (requested {})",
-            plan.security.backend
+            "execution backend: {actual_backend} (requested {}){}",
+            plan.security.backend,
+            if actual_backend == BackendKind::Docker {
+                format!(" image {docker_image}")
+            } else {
+                String::new()
+            }
         ),
     );
 
@@ -851,18 +963,20 @@ async fn execute_inner(
                 .tenant_id
                 .clone()
                 .or_else(|| std::env::var("LINGOPACK_TENANT_ID").ok())
-                .unwrap_or_else(|| {
-                    format!(
-                        "local-{}",
-                        std::env::var("USER")
-                            .or_else(|_| std::env::var("USERNAME"))
-                            .unwrap_or_else(|_| "user".into())
-                    )
-                });
+                .unwrap_or_else(current_local_tenant);
             let service_scope = plan.cache.scope.clone().unwrap_or_else(|| "default".into());
+            // Include the canonical project path in the project identity so two
+            // local projects with the same application name never share a
+            // namespace, even when the same user builds both.
+            let project_key = format!("{}@{}", plan.application.name, source_dir.to_string_lossy());
+            let project_id = Digest::sha256(project_key.as_bytes())
+                .to_hex()
+                .chars()
+                .take(32)
+                .collect::<String>();
             CacheIdentity::standalone(
                 &tenant,
-                &plan.application.name,
+                &project_id,
                 &service_scope,
                 &plan.cache.trust_domain,
                 &plan.target.platform,
@@ -918,6 +1032,11 @@ async fn execute_inner(
         secret_vars,
         cache_summary: cache_summary.clone(),
         actual_backend,
+        container_image: if actual_backend == BackendKind::Docker {
+            Some(docker_image.clone())
+        } else {
+            None
+        },
     });
     let layers = execution_layers(&plan.stages)?;
     let stage_by_id: BTreeMap<&str, &Stage> =
@@ -1097,6 +1216,7 @@ async fn execute_inner(
         toolchains: toolchain_evidence,
         source_manifest: Some(initial_manifest.clone()),
         signing_key_path: None,
+        base_image: Some(selected_container_image(&plan, request)),
         secret_redactor: redactor.clone(),
         source_modified: modified_source.clone(),
     };
@@ -1249,14 +1369,20 @@ mod tests {
         assert!(!layer_can_run_concurrently(&[&a, &c]));
     }
 }
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod end_to_end_tests {
     use super::*;
     use lingopack_planner::plan_build;
     use std::fs;
 
     async fn run(project: &Path, label: &str) -> BuildExecution {
-        let request = BuildRequest::new(project);
+        let mut request = BuildRequest::new(project);
+        // Pin the host OS sandbox; Auto would prefer Docker when a daemon is reachable.
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
         let planned = plan_build(&request).unwrap();
         let scratch = tempfile::tempdir().unwrap();
         let output = scratch.path().join("lingopack-output");
@@ -1312,7 +1438,12 @@ mod end_to_end_tests {
             "print('hello from python')\n",
         )
         .unwrap();
-        let request = BuildRequest::new(project.path());
+        let mut request = BuildRequest::new(project.path());
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
         let planned = plan_build(&request).unwrap();
         let scratch = tempfile::tempdir().unwrap();
         let output = scratch.path().join("out");

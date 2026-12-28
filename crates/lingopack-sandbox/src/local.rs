@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +14,7 @@ use crate::process::run_command;
 use crate::{BackendCapabilities, ExecutionBackend, SandboxSpec, StageOutput};
 
 pub fn which(program: &str) -> Option<PathBuf> {
-    if program.contains('/') {
+    if program.contains('/') || program.contains('\\') {
         let path = PathBuf::from(program);
         return is_executable_file(&path).then_some(path);
     }
@@ -23,19 +24,43 @@ pub fn which(program: &str) -> Option<PathBuf> {
         if is_executable_file(&candidate) {
             return Some(candidate);
         }
+        #[cfg(windows)]
+        if !program.contains('.') {
+            for ext in ["exe", "cmd", "bat", "com"] {
+                let candidate = dir.join(format!("{program}.{ext}"));
+                if is_executable_file(&candidate) {
+                    return Some(candidate);
+                }
+            }
+        }
     }
     None
 }
 
 fn is_executable_file(path: &Path) -> bool {
-    fs::metadata(path)
-        .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
+    #[cfg(unix)]
+    {
+        fs::metadata(path)
+            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        fs::metadata(path).map(|m| m.is_file()).unwrap_or(false)
+    }
 }
 
+#[cfg(unix)]
 fn current_uid() -> u32 {
-    // SAFETY: getuid has no preconditions and cannot fail.
-    unsafe { libc::getuid() }
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    unsafe { libc::geteuid() }
+}
+
+#[cfg(not(unix))]
+fn current_uid() -> u32 {
+    // Windows does not expose POSIX uids; the Docker container backend is the
+    // supported execution path and bare metal is disabled below.
+    1000
 }
 
 pub fn sandbox_exec_capabilities() -> BackendCapabilities {
@@ -77,7 +102,7 @@ pub fn bubblewrap_capabilities() -> BackendCapabilities {
 
 pub fn bare_metal_capabilities() -> BackendCapabilities {
     let uid = current_uid();
-    let available = uid != 0;
+    let available = cfg!(unix) && uid != 0;
     BackendCapabilities {
         kind: BackendKind::BareMetal,
         name: "Trusted bare-metal process (explicit operator authorization only)".into(),
@@ -86,7 +111,13 @@ pub fn bare_metal_capabilities() -> BackendCapabilities {
         rootless: uid != 0,
         separate_kernel: false,
         network_modes: vec!["deny".into()],
-        reason: if uid == 0 { Some("refusing to run builds as root".into()) } else { None },
+        reason: if !cfg!(unix) {
+            Some("bare-metal execution is only available on Unix hosts; on Windows and macOS use the Docker backend or the native sandbox".into())
+        } else if uid == 0 {
+            Some("refusing to run builds as root".into())
+        } else {
+            None
+        },
         residual_risks: vec![
             "Trusted workloads only. A malicious build can read world-readable host files and attempt network connections; network deny is a contract, not a kernel-enforced boundary on this backend".into(),
         ],
@@ -94,6 +125,12 @@ pub fn bare_metal_capabilities() -> BackendCapabilities {
 }
 
 pub fn validate_bare_metal_request(profile: SecurityProfile) -> Result<()> {
+    if !cfg!(unix) {
+        return Err(LingoPackError::Backend(
+            "bare-metal execution is only available on Unix hosts; use --backend docker on Windows"
+                .into(),
+        ));
+    }
     if current_uid() == 0 {
         return Err(LingoPackError::Security(
             "LingoPack will not execute a build as root".into(),
@@ -484,6 +521,7 @@ impl ExecutionBackend for BareMetalBackend {
         for (key, value) in &env {
             command.env(key, value);
         }
+        #[cfg(unix)]
         apply_rlimits(&mut command, spec);
         run_command(
             command,

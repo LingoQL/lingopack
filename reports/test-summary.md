@@ -1,109 +1,79 @@
-# Test summary — 2026-12-28
+# Test summary — LingoPack v0.1.1
 
-Evidence host: Apple M1 Pro, 8 logical CPUs, 16 GB RAM, macOS 26.7.3 arm64
-(`aarch64-apple-darwin`), Rust 1.98.1. Commands were run from the repository
-root with full paths and isolated temporary cache/state/signing directories
-for harness runs.
+Evidence host: macOS arm64 (Apple M1 Pro, 8 logical CPUs, 16 GB RAM), Rust
+1.101.0, Docker Desktop 29.9.2. Raw JSON evidence is in this directory.
 
 ## Rust workspace
 
-`cargo test --workspace --all-targets` — **90 passed, 0 failed** (completed
-after the final code edits preceding documentation generation):
+`cargo test --workspace --all-targets` — **92 passed, 0 failed**.
 
 | Crate | Passed |
 |-------|-------:|
 | lingopack-artifacts | 7 |
 | lingopack-benchmark | 3 |
 | lingopack-cache | 7 |
-| lingopack-cli (unit tests) | 0 (compiled; behavior exercised by harnesses) |
+| lingopack-cli (unit) | 0 (covered by CLI smoke/harnesses) |
 | lingopack-core | 12 |
 | lingopack-detector | 2 |
-| lingopack-executor | 5 (includes real sandbox E2E static, Python, zero-dependency Rust) |
+| lingopack-executor | 5 |
 | lingopack-ir | 6 |
 | lingopack-lingoql | 4 |
-| lingopack-logging | 0 (compiled; event assertions in cache/executor code) |
+| lingopack-logging | 0 |
 | lingopack-planner | 6 |
 | lingopack-policy | 8 |
 | lingopack-providers | 5 |
-| lingopack-sandbox | 7 |
+| lingopack-sandbox | 9 (adds Docker capability/identity tests) |
 | lingopack-security | 15 |
 | lingopack-toolchains | 3 |
-| **Total** | **90** |
+| **Total** | **92** |
 
-Quality gates:
+- `cargo fmt --all -- --check`: pass
+- `cargo clippy --workspace --all-targets --all-features -- -D warnings`: pass
+  on native macOS and for Windows target `x86_64-pc-windows-msvc`
+- `cargo build --workspace --release`: pass
+- Cross-compile check `cargo check --workspace --all-targets --target x86_64-pc-windows-msvc`: pass
 
-- `cargo fmt --all -- --check` — pass.
-- `cargo clippy --workspace --all-targets --all-features -- -D warnings` — pass.
-- `cargo build --workspace --release` — pass (macOS arm64).
+## Harnesses (macOS)
 
-## End-to-end fixtures
+- `python3 tests/run_e2e.py target/release/lingopack`: **18/18 passed**
+  build in Seatbelt + `lingopack verify` + runtime smoke. Rows: c, cpp,
+  custom-build, go, java, make-c, multi-service, node, perl, python, ruby,
+  rust, shell, static, swift, bash, zsh, tcl. Raw: `e2e-evidence.json`.
+- `python3 tests/security/adversarial.py target/release/lingopack`: **12/12
+  passed** with pinned Seatbelt backend. Raw: `security-test-evidence.json`.
+- `python3 tests/docker_smoke.py target/release/lingopack node:22-bookworm`:
+  **5/5 passed** — build in Docker container, `--format docker` image export,
+  artifact verify, `docker load`, run image and check output. Raw:
+  `docker-smoke-evidence.json`.
+- `lingopack doctor --security --json`: resolved default backend `docker`;
+  Docker live probe passed (workspace write allowed, outside sentinel read
+  denied); 0 failures, 4 warnings for optional unavailable backends
+  (Bubblewrap/OCI/microVM/bare-metal on macOS).
+- Benchmark harness: 90/90 native runs succeeded; Docker Node benchmark 6/6
+  succeeded; Railpack/Nixpacks runs described in `benchmark-report.md`.
+- `lingopack plan ./` on the LingoPack workspace now exits 0 and prints the
+  network note for the `install` stage.
 
-`python3 tests/run_e2e.py target/release/lingopack` — **15/15 passed** build in
-macOS Seatbelt + independent verify + runtime smoke check. Raw data:
-[`e2e-evidence.json`](e2e-evidence.json). Details in
-[`language-compatibility.md`](language-compatibility.md).
+## Toolchain downloads
 
-## Adversarial security harness
+- Node 22.24.0 installed via published SHA-256 (archive
+  `3c50870c...`).
+- Go 1.27.5 installed via published SHA-256 (archive `fc3e42ad...`).
+- Go 1.22 request failed cleanly (not present in current go.dev index).
 
-`python3 tests/security/adversarial.py target/debug/lingopack` — **12/12
-passed** on real CLI builds. Raw data:
-[`security-test-evidence.json`](security-test-evidence.json); summary in
-[`security-test-report.md`](security-test-report.md).
+## Hosted CI
 
-## CLI smoke and integration
-
-- `lingopack version`, `--help`, `doctor --json`, `security check --json` ran.
-- Reproducibility: build with `--reproducible`, verify, then
-  `verify-reproducibility <id>` using a fresh cache returned `identical: true`
-  with both payload digests
-  `sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41`.
-- Artifact verification on outputs returned checksum, signature, and
-  provenance verified.
-- LingoQL CLI: `inspect-request`, `features`, and `build-request` (static
-  fixture) returned `success: true`, `status: completed`, job id echoed.
-- Cache status/verify showed entries valid; cache clean/repair covered by Rust
-  tests and CLI smoke.
-- Toolchain live installs: Node 22.24.0 and Go 1.27.5 installed and listed;
-  `go@1.22` failed cleanly as not present in current index.
-
-## Hosted GitHub Actions CI — Linux
-
-Workflow run [`52272257831`](https://github.com/LingoQL/lingopack/actions/runs/52272257831)
-on commit `f419e4b332ba020cef58bd1271beb1e564008808` and rerun
-[`52272833993`](https://github.com/LingoQL/lingopack/actions/runs/52272833993)
-on final tag commit `8ae5780`, job `Test (ubuntu-latest)`: **success**
-(completed 2026-12-28).
-Steps: checkout, stable Rust toolchain, `cargo fmt --all -- --check`,
-`cargo clippy --workspace --all-targets --all-features -- -D warnings`,
-`cargo test --workspace --all-targets`, `cargo build --workspace --release`,
-install bubblewrap/curl, and `python3 tests/security/adversarial.py
-target/release/lingopack` (passed on the Bubblewrap backend; the
-networked-profile check asserts fail-closed behavior on the deny-only
-Bubblewrap backend, so 12/12 checks passed). Doctor ran informationally.
-
-An earlier Linux CI failure revealed two macOS-only assumptions (libc rlimit
-constant types and an unnecessary `return` under Linux cfg); both were fixed
-and the full Linux job now passes. The GitHub-hosted macOS runner stayed
-queued/unavailable for this repository during the session, so CI was limited
-to Ubuntu; the macOS arm64 E2E and adversarial evidence above was produced
-locally on the evidence host.
+See the repository Actions tab for run results on this commit. Workflows now
+run Ubuntu and Windows jobs; Linux runs the Bubblewrap adversarial harness and
+the Docker smoke test after pulling `ubuntu:24.04` and `node:22-bookworm`.
 
 ## Not run / limitations
 
-- Linux Bubblewrap, rootless Podman OCI, bare-metal execution, Firecracker
-  execution, Windows, package-manager installs requiring network, and remote
-  cache were not executed in this evidence.
-- GitHub Actions workflows were written but not executed in the local session.
-- Benchmark competitor attempts are documented in
-  [benchmark-report.md](benchmark-report.md) with whatever actually completed.
-
-## Reproduce
-
-```bash
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo test --workspace --all-targets
-cargo build --workspace --release
-python3 tests/run_e2e.py target/release/lingopack
-python3 tests/security/adversarial.py target/release/lingopack
-```
+- 64 of 81 catalog records were not executed end-to-end; missing toolchains on
+  the evidence host. See `language-compatibility.md`.
+- Rootless Podman OCI execution was not exercised.
+- Firecracker execution is opt-in and not operational.
+- Package-manager installs requiring network were not E2E-tested.
+- Windows tests run only on the GitHub runner; local Windows cross-checks were
+  compile + clippy only.
+- No formal security audit or penetration test was performed.

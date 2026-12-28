@@ -25,6 +25,7 @@ fn default_allowed_profiles() -> Vec<SecurityProfile> {
 fn default_allowed_backends() -> Vec<BackendKind> {
     vec![
         BackendKind::Auto,
+        BackendKind::Docker,
         BackendKind::SandboxExec,
         BackendKind::Bubblewrap,
         BackendKind::Oci,

@@ -4,6 +4,49 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-28
+
+### Added
+
+- Docker container execution backend (`--backend docker`, default Auto when a
+  Docker daemon is reachable; native Seatbelt/Bubblewrap fallback when Docker
+  is unavailable on macOS/Linux). `--image` / `LINGOPACK_CONTAINER_IMAGE`
+  selects the image; per-language official images are chosen by default.
+- Runnable Docker image export: `--format docker` writes `image.tar` (load
+  with `docker load -i image.tar`) plus `metadata/docker-image.json`.
+- Windows x64 support: cross-compiles, native release build, `install.ps1`
+  verified installer, PowerShell/Windows CI and release archive.
+- ASCII welcome banner in CLI and installers.
+- Sanitized benchmark output: host model, CPU brand, exact RAM and kernel are
+  redacted; home/scratch paths are stripped from stored logs.
+- Docker + native LingoPack, Railpack and Nixpacks benchmark comparisons and
+  charts in the README.
+
+### Changed
+
+- Toolchain pinned to Rust `1.101.0` in `rust-toolchain.toml` and
+  `rust-version = "1.101"`.
+- Upgraded direct dependencies: `toml` 1.2, `sha2` 0.11, `base64` 0.23,
+  `walkdir` 3.1, `ureq` 3.6 (native-tls), freshly resolved lockfile.
+- `lingopack plan` no longer fails on projects whose stages need network:
+  the plan is shown with a network note, and execution still fails closed
+  unless `--security-profile networked` is passed.
+- Default local cache identity now includes the OS user ID and a hash of the
+  canonical project path, preventing collisions between users or projects
+  that share a cache directory or application name.
+- Multi-binary Rust workspaces now keep their multi-service runtime plan.
+- README rewritten in plain language with platform-specific installation,
+  upgrade, uninstall, Docker build, and troubleshooting instructions.
+
+### Fixed
+
+- Windows compilation (permissions, symlinks, sandbox cfg, libc usage).
+- Linux Bubblewrap clippy/portability issues.
+- `toml` 1.2 parsing migration (providers and SBOM lockfile parsing).
+- `ureq` 3 migration for toolchain downloads, advisories, upgrade checks.
+- Docker CLI environment handling so Docker Desktop contexts work.
+- C/C++/Swift output directory creation, Java JDK resolution under Seatbelt.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added — first public source release

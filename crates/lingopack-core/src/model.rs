@@ -18,6 +18,7 @@ pub enum BackendKind {
     Auto,
     SandboxExec,
     Bubblewrap,
+    Docker,
     Oci,
     MicroVm,
     BareMetal,
@@ -29,6 +30,7 @@ impl BackendKind {
             Self::Auto => "auto",
             Self::SandboxExec => "sandbox-exec",
             Self::Bubblewrap => "bubblewrap",
+            Self::Docker => "docker",
             Self::Oci => "oci",
             Self::MicroVm => "microvm",
             Self::BareMetal => "bare-metal",
@@ -53,11 +55,12 @@ impl FromStr for BackendKind {
             "auto" => Ok(Self::Auto),
             "sandbox-exec" | "seatbelt" | "macos-sandbox" => Ok(Self::SandboxExec),
             "bubblewrap" | "bwrap" => Ok(Self::Bubblewrap),
-            "oci" | "container" | "rootless-oci" | "rootless-container" => Ok(Self::Oci),
+            "docker" | "container" | "docker-desktop" => Ok(Self::Docker),
+            "oci" | "podman" | "rootless-oci" | "rootless-container" => Ok(Self::Oci),
             "microvm" | "micro-vm" | "firecracker" => Ok(Self::MicroVm),
             "bare-metal" | "baremetal" | "trusted-bare-metal" => Ok(Self::BareMetal),
             other => Err(LingoPackError::InvalidInput(format!(
-                "unknown execution backend '{other}' (expected auto, sandbox-exec, bubblewrap, oci, microvm, or bare-metal)"
+                "unknown execution backend '{other}' (expected auto, docker, sandbox-exec, bubblewrap, oci, microvm, or bare-metal)"
             ))),
         }
     }
@@ -693,6 +696,75 @@ pub struct CacheIdentityInput {
     pub trust_domain: String,
 }
 
+/// Default official container image used by the Docker backend and Docker image
+/// export for a provider language. Users can override it with `--image` or
+/// `LINGOPACK_CONTAINER_IMAGE`.
+pub fn default_container_image(language: &str, provider_id: &str) -> String {
+    let key = format!(
+        "{} {}",
+        language.to_ascii_lowercase(),
+        provider_id.to_ascii_lowercase()
+    );
+    if key.contains("bun") {
+        return "oven/bun:1-debian".into();
+    }
+    if key.contains("deno") {
+        return "denoland/deno:debian".into();
+    }
+    if key.contains("typescript") || key.contains("javascript") || key.contains("node") {
+        return "node:22-bookworm".into();
+    }
+    if key.contains("python") {
+        return "python:3.12-bookworm".into();
+    }
+    if key.contains("rust") {
+        return "rust:1-bookworm".into();
+    }
+    if key.contains("golang") || key.contains("go ") || key.ends_with(" go") {
+        return "golang:1-bookworm".into();
+    }
+    if key.contains("java")
+        || key.contains("kotlin")
+        || key.contains("scala")
+        || key.contains("groovy")
+        || key.contains("jvm")
+    {
+        return "eclipse-temurin:21-jdk".into();
+    }
+    if key.contains("dotnet")
+        || key.contains("csharp")
+        || key.contains("fsharp")
+        || key.contains("vbnet")
+    {
+        return "mcr.microsoft.com/dotnet/sdk:8.0".into();
+    }
+    if key.contains("swift") {
+        return "swift:6.0-bookworm".into();
+    }
+    if key.contains("ruby") {
+        return "ruby:3-bookworm".into();
+    }
+    if key.contains("php") {
+        return "php:8.3-cli-bookworm".into();
+    }
+    if key.contains("elixir") {
+        return "elixir:1.17-bookworm".into();
+    }
+    if key.contains("haskell") {
+        return "haskell:9.8-bookworm".into();
+    }
+    if key.contains("c++")
+        || key.contains(" cpp")
+        || key == "c c"
+        || key.starts_with("c c ")
+        || key.contains("assembly")
+        || key.contains("objective-c")
+    {
+        return "gcc:14-bookworm".into();
+    }
+    "ubuntu:24.04".into()
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BuildRequest {
     pub source_dir: PathBuf,
@@ -751,6 +823,10 @@ pub struct BuildRequest {
     pub keep_workspace: bool,
     #[serde(default)]
     pub no_sign: bool,
+    /// Optional container image for the Docker backend and Docker image export.
+    /// Defaults to a per-language official image when omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_image: Option<String>,
     /// Operator-only authorization for trusted bare-metal builds, normally set
     /// from `LINGOPACK_BARE_METAL_AUTHORIZED=1`. Repository configuration cannot
     /// set this field.
@@ -788,6 +864,7 @@ impl BuildRequest {
             environment: BTreeMap::new(),
             keep_workspace: false,
             no_sign: false,
+            container_image: None,
             operator_bare_metal_authorized: false,
         }
     }
@@ -810,7 +887,7 @@ pub fn validate_build_request(request: &BuildRequest) -> Result<()> {
     }
     for format in &request.artifact_formats {
         match format.as_str() {
-            "directory" | "bundle" | "oci" | "executable" | "static-directory" => {}
+            "directory" | "bundle" | "oci" | "docker" | "executable" | "static-directory" => {}
             other => {
                 return Err(LingoPackError::InvalidInput(format!(
                     "unsupported artifact format '{other}'"

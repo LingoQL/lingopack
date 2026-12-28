@@ -1,4 +1,15 @@
 {
+  "bash": {
+    "fixtures": [
+      "bash-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "c": {
     "fixtures": [
       "c-cli",
@@ -146,6 +157,28 @@
   "swift": {
     "fixtures": [
       "swift-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "tcl": {
+    "fixtures": [
+      "tcl-cli"
+    ],
+    "last_verified": "2026-12-28",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "zsh": {
+    "fixtures": [
+      "zsh-cli"
     ],
     "last_verified": "2026-12-28",
     "maturity": "integration-tested",

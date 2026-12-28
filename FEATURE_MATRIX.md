@@ -1,52 +1,36 @@
-# Feature implementation matrix (v0.1.0)
+# Feature matrix — LingoPack v0.1.1
 
-Statuses reflect implementation **and** executed evidence on the evidence host
-(Apple M1 Pro, macOS 26 arm64). `implemented, host-unverified` means code and
-unit tests exist but execution was not run on the evidence host.
+| Capability | Status | Evidence / notes |
+|------------|--------|------------------|
+| Rust toolchain | 1.101.0 pinned | `rust-toolchain.toml` and workspace `rust-version = "1.101"` |
+| Dependencies | Upgraded | toml 1.2, sha2 0.11, base64 0.23, walkdir 3.1, ureq 3.6; lockfile refreshed |
+| Automatic detection + canonical BuildPlan IR | Implemented | 15 detector/provider/planner/IR tests; self-plan `lingopack plan ./` works |
+| Native/table providers (81 catalog records) | Implemented; 17 records integration-tested | Only `tests/verified.json` records have real E2E evidence; rest not run |
+| Custom builds + verified toolchain bundles | Implemented | custom-build fixture + unit tests |
+| Verified Node.js/Go downloads | Live verified | Node 22.24.0, Go 1.27.5 installed with published SHA-256 |
+| Policy engine (platform > org > project > repo) | Implemented | 8 policy tests; repo weakening rejected by harness |
+| Hardened default + explicit networked profile | Implemented | 12/12 macOS adversarial checks |
+| Docker container backend | Implemented, default Auto where daemon reachable | Docker smoke 5/5 on macOS: build in container, image export, load, run; CI Linux smoke |
+| Docker image export (`--format docker`) | Implemented | `image.tar` loadable with `docker load`, `metadata/docker-image.json`; artifact verify includes it |
+| macOS Seatbelt backend | Implemented | 18/18 E2E + 12/12 adversarial on macOS |
+| Bubblewrap backend | Implemented | Linux CI adversarial harness (deny-only network) |
+| Rootless Podman OCI backend | Implemented, execution unverified | Compile/config tests; not executed |
+| Firecracker microVM | Opt-in only, not operational | Config generator + fail-closed preflight; `--backend microvm`; never blocks default |
+| Bare metal | Trusted-only, Unix only, operator authorization | Rejection tests; not used by default |
+| Plan with network-requiring stages | Fixed | `lingopack plan` succeeds and prints network note; executor fails closed unless `--security-profile networked` |
+| Cache isolation | Implemented | Tenant includes OS user identity; project hash includes canonical path; signed namespaces |
+| Secrets redaction/exclusion | Implemented | Harness + unit tests |
+| Artifact checksums, Ed25519 signature, SBOM (SPDX/CycloneDX), SLSA-aligned provenance | Implemented | Artifact tests + verify on 18 fixtures; provenance not formally certified |
+| Reproducibility check | Implemented | Fresh-cache rebuild identical on custom-build in v0.1.0; unit tests cover comparison |
+| Benchmark harness + charts | Implemented | Native 15-fixture × 3 runs × cold/warm = 90/90; Node cross-tool LingoPack/Railpack/Nixpacks; privacy-redacted reports |
+| LingoQL adapter | Implemented | 4 tests + delegated build; `inspect-request` parses only; no worker server |
+| Windows support | Implemented + CI | Cross-compiles, clippy clean for windows-msvc; `install.ps1`; Windows CI and release zip |
+| Installers | Implemented | `install.sh` (macOS/Linux) + `install.ps1` (Windows x64), SHA-256 verified, ASCII banner |
+| Network allowlists | Not implemented | Fails closed as Unsupported |
+| Sigstore/cosign keyless signing | Not implemented | Local Ed25519 key only |
+| Remote/shared cache, remote execution | Not implemented | Local cache only |
+| BuildKit compatibility backend | Not implemented | Docker backend uses docker CLI; Railpack/Nixpacks use BuildKit/Docker as competitors |
+| Authenticated worker orchestration server | Not implemented | Adapter CLI/library only |
+| Full 81-language E2E coverage | **Not achieved** | 18 fixtures / 17 records passed; 64 catalog records still not run due missing compilers; see language report |
 
-| Capability | Status | Evidence / limitation |
-|------------|--------|-----------------------|
-| Automatic language/framework/package-manager detection | Implemented, locally verified | 15 fixture detections; unit tests in detector/providers |
-| Canonical BuildPlan IR + DAG layers/critical path/validation | Implemented, locally verified | 6 IR tests; plan snapshots in artifacts |
-| Native providers (81 catalog records; 62 with extension/manifest detection) | Implemented; 14 language records integration-tested | Only languages in `tests/verified.json` passed real builds; others not run |
-| Build-system adapters (Make/CMake/Meson/Ninja/Bazel/...) | Implemented; Make C fixture executed | Other adapters not executed; Earthly explicitly Unsupported |
-| Universal custom builds (`[build] command`) | Implemented, locally verified | `custom-build` fixture build+verify+smoke |
-| Custom/verified toolchain bundles | Implemented, unit-tested | Resolver/policy/archive tests; live custom bundle download not exercised |
-| Verified Node.js download | Implemented, **live verified** | Installed Node 22.24.0 from nodejs.org with published SHA-256 |
-| Verified Go download | Implemented, **live verified** | Installed Go 1.27.5 from go.dev with published SHA-256; requested 1.22 failed cleanly (not in current index) |
-| System/verified-store toolchain resolution + fingerprints | Implemented, locally verified | Go fixture built via verified store; Node via system and store |
-| Policy engine (platform/org/project/repo precedence) | Implemented, locally verified | 8 policy tests + repository-weakening harness check |
-| Hardened default (network deny, tenant cache, non-root, no-new-privileges) | Implemented, locally verified | Security report + adversarial harness |
-| Explicit networked profile | Implemented, locally verified | Loopback allow/deny harness check |
-| Trusted bare-metal authorization gate | Implemented, locally tested (rejection only) | Policy unit tests + harness rejection; no bare-metal build executed |
-| macOS Seatbelt sandbox backend | Implemented, locally verified | 12/12 adversarial checks + 15/15 E2E builds |
-| Bubblewrap rootless backend | Implemented, **Linux CI verified** (not run on macOS host) | GitHub Actions ubuntu-latest: workspace tests + adversarial harness passed using Bubblewrap; explicit networked profile fails closed (deny-only backend) |
-| Rootless Podman OCI backend | Implemented, execution unverified | Linux only + pre-pulled image; compile/config/unit tests; not executed on CI (no podman image preloaded) |
-| Firecracker microVM backend | **Not operational** | Deterministic config generator + fail-closed preflight/unit tests only; execution Unsupported |
-| Network allowlist enforcement | **Not implemented** | Policy models allowlist; fails closed Unsupported |
-| Stage timeouts + process-group cleanup | Implemented, locally verified | Real CLI timeout (~1.02s) + unit tests |
-| Parallel disjoint-stage scheduling | Implemented, locally verified | multi-service fixture ran Python API + static web layers |
-| Bounded output + redacted structured logs | Implemented, locally verified | Secret harness + logger/process unit code |
-| Source snapshot + external symlink rejection | Implemented, locally verified | 15 security tests + harness |
-| Post-build source modification detection | Implemented, locally verified | Executor/unit tests; reproducible build fails on modification |
-| Local CAS cache with tenant namespaces | Implemented, locally verified | 7 cache tests + CLI cache status/verify |
-| Signed cache manifests + tamper rejection | Implemented, locally verified | Cache tests include namespace copy and archive mutation |
-| Cache pins, LRU/quota GC, verify/repair/clean | Implemented, locally verified | Unit tests + CLI |
-| Secret scanning before cache put/artifact export | Implemented, locally verified | Harness secret blocked; cache/artifact unit tests |
-| Artifact seal + checksums + Ed25519 signature | Implemented, locally verified | 7 artifact tests + CLI verify on 15 fixtures |
-| Independent artifact verification | Implemented, locally verified | 15 fixtures + tamper harness; key pinning supported |
-| SPDX 2.3 + CycloneDX 1.5 SBOMs | Implemented, locally verified | Artifact unit tests; generated per build |
-| SLSA-aligned in-toto provenance | Implemented, locally verified | Generated/verified in artifacts; **not formally certified** |
-| Deployment contract | Implemented, locally verified | Payload/runtime metadata in every build |
-| tar.gz bundle + OCI image layout export | Implemented, locally tested | Artifact unit tests; no registry push |
-| Reproducibility payload comparison | Implemented, locally verified | CLI fresh-cache rebuild identical on `custom-build`; see report |
-| Signed-key pinning / keyless Sigstore/cosign | Key pinning implemented; **keyless not implemented** | Local Ed25519 key files only |
-| LingoQL RainbowBuild compatibility adapter | Implemented, locally verified | 4 adapter tests + CLI delegated build; no worker server |
-| Authenticated worker/service orchestration protocol | **Not implemented** | Adapter library/CLI only |
-| Remote/shared cache tiers + remote execution | **Not implemented** | Local cache only |
-| BuildKit compatibility backend | **Not implemented** | Docker used only as external competitor runtime |
-| CLI commands + JSON output + doctor/info/security/toolchain/cache/providers/benchmark/upgrade/completions | Implemented, locally exercised | See README CLI reference |
-| Benchmarks (LingoPack local harness + charts) | Implemented, locally run | 90/90 runs, raw JSON + PNG chart |
-| Competitor benchmarks (Railpack/Nixpacks/Docker) | Attempted with official verified binaries | See benchmark report for exact completed/failed measurements; no unmeasured claims |
-| Unit/integration tests, E2E + adversarial harnesses | Implemented, locally run | 90 Rust tests; 15/15 E2E; 12/12 security |
-| CI workflows, installer, docs, community files | Implemented and live-tested | GitHub Actions ubuntu-latest CI passed (fmt, strict clippy, tests, release build, Bubblewrap adversarial harness); macOS hosted runner stayed queued. Release workflow built and uploaded x86_64 Linux asset + merged checksums; local macOS arm64 asset built and installer-tested. |
+See [README](README.md), [reports](reports/), and [ROADMAP](ROADMAP.md).

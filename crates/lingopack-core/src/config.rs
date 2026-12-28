@@ -463,7 +463,12 @@ impl RepoConfig {
                 for format in formats {
                     if !matches!(
                         format.as_str(),
-                        "directory" | "bundle" | "oci" | "executable" | "static-directory"
+                        "directory"
+                            | "bundle"
+                            | "oci"
+                            | "docker"
+                            | "executable"
+                            | "static-directory"
                     ) {
                         return Err(LingoPackError::Config(format!(
                             "unsupported artifacts format '{format}'"

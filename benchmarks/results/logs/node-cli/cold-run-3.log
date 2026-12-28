@@ -1,9 +1,9 @@
-{"timestamp":"2026-12-28T09:43:32.957Z","level":"info","event":"source_snapshotted","build_id":"ca3b0881-78d3-4b29-8e81-cf296e9e8aa8","message":"verified source snapshot 8d78eb38bced2c5f (2 files)"}
-{"timestamp":"2026-12-28T09:43:33.207Z","level":"info","event":"backend_selected","build_id":"ca3b0881-78d3-4b29-8e81-cf296e9e8aa8","message":"execution backend: sandbox-exec (requested auto)"}
-{"timestamp":"2026-12-28T09:43:33.208Z","level":"debug","event":"cache_opened","build_id":"ca3b0881-78d3-4b29-8e81-cf296e9e8aa8","message":"tenant cache namespace ns-29c60f439133b7b12a97f503f5ade838712622485690d9d823b1c39259c300de"}
-{"timestamp":"2026-12-28T09:43:33.244Z","level":"info","event":"stage_finished","build_id":"ca3b0881-78d3-4b29-8e81-cf296e9e8aa8","stage_id":"build","message":"stage 'build' succeeded in 36 ms (cache: disabled)"}
-{"timestamp":"2026-12-28T09:43:33.245Z","level":"info","event":"artifact_export","build_id":"ca3b0881-78d3-4b29-8e81-cf296e9e8aa8","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
-{"timestamp":"2026-12-28T09:43:33.269Z","level":"info","event":"build_succeeded","build_id":"ca3b0881-78d3-4b29-8e81-cf296e9e8aa8","message":"build ca3b0881-78d3-4b29-8e81-cf296e9e8aa8 completed in 312 ms; artifact digest sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef"}
+{"timestamp":"2026-12-28T18:01:33.864Z","level":"info","event":"source_snapshotted","build_id":"00c3b93d-6b1f-44ba-9442-6e1851e522cf","message":"verified source snapshot 8d78eb38bced2c5f (2 files)"}
+{"timestamp":"2026-12-28T18:01:34.324Z","level":"info","event":"backend_selected","build_id":"00c3b93d-6b1f-44ba-9442-6e1851e522cf","message":"execution backend: docker (requested docker) image node:22-bookworm"}
+{"timestamp":"2026-12-28T18:01:34.324Z","level":"debug","event":"cache_opened","build_id":"00c3b93d-6b1f-44ba-9442-6e1851e522cf","message":"tenant cache namespace ns-fb45f25fe179d0a5a46d2c9ba02bc6f2b1ac5b21e5fadbb9dd4474a18aab12fe"}
+{"timestamp":"2026-12-28T18:01:34.980Z","level":"info","event":"stage_finished","build_id":"00c3b93d-6b1f-44ba-9442-6e1851e522cf","stage_id":"build","message":"stage 'build' succeeded in 655 ms (cache: disabled)"}
+{"timestamp":"2026-12-28T18:01:34.980Z","level":"info","event":"artifact_export","build_id":"00c3b93d-6b1f-44ba-9442-6e1851e522cf","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-28T18:01:41.489Z","level":"info","event":"build_succeeded","build_id":"00c3b93d-6b1f-44ba-9442-6e1851e522cf","message":"build 00c3b93d-6b1f-44ba-9442-6e1851e522cf completed in 7625 ms; artifact digest sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef"}
 {
   "application": {
     "framework": null,
@@ -12,8 +12,8 @@
     "plan_application": "project"
   },
   "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef",
-  "backend": "sandbox-exec",
-  "build_id": "ca3b0881-78d3-4b29-8e81-cf296e9e8aa8",
+  "backend": "docker",
+  "build_id": "00c3b93d-6b1f-44ba-9442-6e1851e522cf",
   "cache": {
     "bytes_restored": 0,
     "bytes_stored": 0,
@@ -21,14 +21,14 @@
     "misses": 0,
     "skipped_secret": 0
   },
-  "duration_ms": 312,
+  "duration_ms": 7625,
   "export": {
     "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef",
-    "artifact_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpkdLog1/lingopack-output/artifact",
+    "artifact_dir": "<scratch>/lingopack-output/artifact",
     "dependency_count": 0,
-    "metadata_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpkdLog1/lingopack-output/metadata",
+    "metadata_dir": "<scratch>/lingopack-output/metadata",
     "oci_manifest_digest": null,
-    "output_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpkdLog1/lingopack-output",
+    "output_dir": "<scratch>/lingopack-output",
     "primary_artifact": {
       "executable": false,
       "path": "index.js",
@@ -41,26 +41,26 @@
       "node",
       "index.js"
     ],
-    "signature_key_id": "335bd3ca9aef20e9"
+    "signature_key_id": "f4f5a3881818158f"
   },
-  "output_dir": "/var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/.tmpkdLog1/lingopack-output",
-  "plan_digest": "sha256:563fb458228e56c96d0fab7991d0c396a27821e163fdcd45bf565deebddf5c3f",
+  "output_dir": "<scratch>/lingopack-output",
+  "plan_digest": "sha256:5d5841a785e16cdbcbbeecead5896b2bd24fca8429f89cb901a19c305c74d9db",
   "security": {
-    "actual_backend": "sandbox-exec",
+    "actual_backend": "docker",
     "artifact_verified": true,
     "network": "deny",
-    "policy_version": "sha256:cd2dfe58acbc4f2fda33e6d0245b64673ffb0a92e5ea2cfa802e1a19d2d05390",
+    "policy_version": "sha256:77d19e0e02f23abf8bf1ab079bdd7b17e738318cca648980d7aa530606c660bc",
     "profile": "hardened",
     "reproducible": false,
-    "requested_backend": "auto"
+    "requested_backend": "docker"
   },
   "source_modified": [],
   "stage_results": [
     {
-      "backend": "sandbox-exec",
+      "backend": "docker",
       "cache": "disabled",
-      "cache_key": "sha256:75f6cfc981b521fb7abb739554a1901ad668d5c4f23738264f438b385885d805",
-      "duration_ms": 36,
+      "cache_key": "sha256:87265d052eb0cb80be3749c5d43328bee02ad79b59c32a57fd58bccbbcf1be9e",
+      "duration_ms": 655,
       "exit_code": 0,
       "id": "build",
       "status": "succeeded"
