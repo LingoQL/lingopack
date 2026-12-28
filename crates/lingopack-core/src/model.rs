@@ -832,6 +832,9 @@ pub struct BuildRequest {
     /// `lingopack/<app>:<version>`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub docker_tag: Option<String>,
+    /// Optimize exported Docker images for size/performance (slim runtime base).
+    #[serde(default)]
+    pub optimized: bool,
     /// Operator-only authorization for trusted bare-metal builds, normally set
     /// from `LINGOPACK_BARE_METAL_AUTHORIZED=1`. Repository configuration cannot
     /// set this field.
@@ -871,6 +874,7 @@ impl BuildRequest {
             no_sign: false,
             container_image: None,
             docker_tag: None,
+            optimized: false,
             operator_bare_metal_authorized: false,
         }
     }

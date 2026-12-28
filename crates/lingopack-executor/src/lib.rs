@@ -674,6 +674,35 @@ fn layer_can_run_concurrently(stages: &[&Stage]) -> bool {
 
 /// Choose the container image for a plan: explicit request/env override wins,
 /// otherwise a per-language official image is selected.
+fn explicit_container_image(request: &BuildRequest) -> bool {
+    request
+        .container_image
+        .as_ref()
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false)
+        || std::env::var("LINGOPACK_CONTAINER_IMAGE")
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false)
+}
+
+/// Runtime base image for an exported container. In optimized mode and when
+/// the user has not pinned an explicit base, choose a slim runtime image
+/// instead of the full compiler/toolchain build image.
+pub(crate) fn optimized_runtime_image(plan: &BuildPlan, selected: &str) -> String {
+    if plan.runtime.kind == lingopack_core::model::RuntimeKind::StaticSite {
+        return selected.to_string();
+    }
+    let provider = plan.providers.first().map(|p| p.id.as_str()).unwrap_or("");
+    match provider {
+        "node" => "node:22-bookworm-slim".into(),
+        "python" => "python:3.12-slim-bookworm".into(),
+        "ruby" => "ruby:3-slim-bookworm".into(),
+        "jvm" => "eclipse-temurin:21-jre".into(),
+        "rust" | "go" | "c" | "zig" => "debian:bookworm-slim".into(),
+        _ => selected.to_string(),
+    }
+}
+
 pub(crate) fn selected_container_image(plan: &BuildPlan, request: &BuildRequest) -> String {
     if let Some(image) = request
         .container_image
@@ -1235,8 +1264,13 @@ async fn execute_inner(
         toolchains: toolchain_evidence,
         source_manifest: Some(initial_manifest.clone()),
         signing_key_path: None,
-        base_image: Some(selected_container_image(&plan, request)),
+        base_image: Some(if request.optimized && !explicit_container_image(request) {
+            optimized_runtime_image(&plan, &selected_container_image(&plan, request))
+        } else {
+            selected_container_image(&plan, request)
+        }),
         docker_tag: request.docker_tag.clone(),
+        optimized: request.optimized,
         secret_redactor: redactor.clone(),
         source_modified: modified_source.clone(),
     };

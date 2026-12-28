@@ -18,8 +18,8 @@ user only and do not use sudo or Administrator.
 ### macOS and Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.8/install.sh -o install.sh
-sh install.sh --version v0.1.8
+curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.9/install.sh -o install.sh
+sh install.sh --version v0.1.9
 ```
 
 The default install directory is `~/.local/bin`. Use `--install-dir` to
@@ -38,8 +38,8 @@ sudo apt-get install bubblewrap
 Open PowerShell and run:
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.8/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.8
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.9/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.9
 ```
 
 This installs `lingopack.exe` under `%LOCALAPPDATA%\Programs\LingoPack` and
@@ -62,28 +62,22 @@ Every release provides:
 
 | Platform | Archive |
 |----------|---------|
-| macOS arm64 | `lingopack-v0.1.8-aarch64-apple-darwin.tar.gz` |
-| Linux x86_64 | `lingopack-v0.1.8-x86_64-unknown-linux-gnu.tar.gz` |
-| Windows x64 | `lingopack-v0.1.8-x86_64-pc-windows-msvc.zip` |
+| macOS arm64 | `lingopack-v0.1.9-aarch64-apple-darwin.tar.gz` |
+| Linux x86_64 | `lingopack-v0.1.9-x86_64-unknown-linux-gnu.tar.gz` |
+| Windows x64 | `lingopack-v0.1.9-x86_64-pc-windows-msvc.zip` |
 
 Download the archive and `SHA256SUMS.txt` from the
 [releases page](https://github.com/LingoQL/lingopack/releases/latest), verify the
 checksum, then extract the binary into a directory on your PATH.
 
-Published SHA-256 checksums for v0.1.8:
-
-| Asset | SHA-256 |
-|-------|---------|
-| `lingopack-v0.1.8-aarch64-apple-darwin.tar.gz` | `413e0ca96b0b4edafaf0a7abd8216241b278b770908de62d29ff5fe4b3a516db` |
-| `lingopack-v0.1.8-x86_64-unknown-linux-gnu.tar.gz` | `40af5b2023951ffc61e85275cb86948d5cb70be5c4dd8942a7dcc9a714f99360` |
-| `lingopack-v0.1.8-x86_64-pc-windows-msvc.zip` | `6b8208ddfae879b7fc6060981cf821e1d3df4ca0b4e7c33d68fb6cc905ea8764` |
+Published SHA-256 checksums are listed in the release's `SHA256SUMS.txt` asset.
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 
 ```powershell
-Get-FileHash .\lingopack-v0.1.8-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Get-FileHash .\lingopack-v0.1.9-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 # Compare the hash with the matching line in SHA256SUMS.txt
 ```
 
@@ -95,12 +89,12 @@ Get-FileHash .\lingopack-v0.1.8-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 updates automatically. To upgrade, run the installer again with the new tag:
 
 ```bash
-sh install.sh --version v0.1.8
+sh install.sh --version v0.1.9
 lingopack version
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.8
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.9
 lingopack version
 ```
 
@@ -190,6 +184,7 @@ needs network and you did not opt in.
 | `--backend auto\|docker\|sandbox-exec\|bubblewrap\|oci\|microvm\|bare-metal` | Execution backend. Auto picks Docker when reachable, otherwise native Seatbelt/Bubblewrap. |
 | `--image <ref>` | Optional base-image override; normally auto-detected and pulled on demand. |
 | `--docker-tag <ref>` | Output image reference for Docker export (default `lingopack/<app>:<version>`). |
+| `--optimized` | Optimize the exported Docker image: slimmer runtime base, production env defaults (`NODE_ENV=production` / `PYTHONUNBUFFERED=1`), non-root-owned app files. Optional; `--optimzed` is accepted as an alias. |
 | `--format <list>` | Additional artifact formats: `directory`, `bundle`, `oci`, `docker`, `docker-daemon`, `static-directory`, `executable`. Repeat or comma-separate. |
 | `--security-profile hardened\|networked\|trusted-bare-metal` | Policy profile; hardened is default. |
 | `--network deny\|allow` | Explicit network override for stages. |
@@ -290,6 +285,44 @@ archive. `--docker-tag` sets the output image reference (default
 Static sites get a generated nginx image that serves the artifact on port 3000
 and works with `--read-only --tmpfs /tmp:rw`.
 
+### Optimize built images with `--optimized`
+
+Pass **`--optimized`** with a Docker image export to produce a smaller runtime image without changing how the project builds. Build stages still use the full language toolchain image; the exported runtime image uses a slim runtime base where supported:
+
+| Project | Standard runtime base | Optimized runtime base |
+|---------|------------------------|------------------------|
+| Node / JavaScript / TypeScript | `node:22-bookworm` | `node:22-bookworm-slim` |
+| Python | `python:3.12-bookworm` | `python:3.12-slim-bookworm` |
+| Ruby | `ruby:3-bookworm` | `ruby:3-slim-bookworm` |
+| Java (JVM) | `eclipse-temurin:21-jdk` | `eclipse-temurin:21-jre` |
+| Rust / Go / C / C++ / Zig | compiler/toolchain image | `debian:bookworm-slim` |
+| Static sites | `nginx:1.27-alpine` | `nginx:1.27-alpine` (already minimal) |
+
+It also sets production-oriented runtime defaults (`NODE_ENV=production`,
+`PYTHONUNBUFFERED=1`, `PYTHONDONTWRITEBYTECODE=1`) and copies app files owned by
+the non-root runtime user (`--chown=65532:65532`). Missing slim base images are
+pulled automatically on demand. If you pass an explicit `--image` (or
+`LINGOPACK_CONTAINER_IMAGE`), your image is respected for both build and runtime.
+
+```bash
+lingopack build . --format docker-daemon --optimized --docker-tag my-app:optimized
+# Or portable archive:
+lingopack build . --format docker --optimized --output ./out
+```
+
+Measured on this host (real builds, real container run/HTTP probe, 2/2 checks passed):
+
+| Fixture | Standard image | Optimized image | Size reduction |
+|---|---:|---:|---:|
+| node-http | 1,615,194,727 B | 346,030,612 B | **78.6%** |
+| python-http | 1,465,711,054 B | 210,828,638 B | **85.6%** |
+
+Both optimized images built, loaded, ran and answered HTTP on port 3000. Evidence:
+[`reports/docker-optimization-evidence.json`](reports/docker-optimization-evidence.json);
+harness: [`tests/docker_optimized.py`](tests/docker_optimized.py). Smaller images
+pull/start faster in practice; absolute runtime performance still depends on
+the application and host, so no universal performance guarantee is claimed.
+
 ### Static sites: export built files for S3 or any object store
 
 Static sites do not have to run in nginx. Build the site as a directory payload:
@@ -367,7 +400,7 @@ What these numbers mean:
   and Nixpacks 654 s / 1.88 s. LingoPack Docker warm is ~5.0× faster than
   Railpack and ~2.4× faster than Nixpacks. Cold LingoPack includes a fresh cache; warm
   reuses the local build cache and base image.
-- Benchmark harness (v0.1.8): every cold run gets its own fresh cache, fresh
+- Benchmark harness (v0.1.9): every cold run gets its own fresh cache, fresh
   state and fresh output directory; warm runs use a separately cache-warmed
   cache plus fresh state/output per run, with one untimed warm-up build before
   timed warm runs. This removes the old bug where later "cold" runs were

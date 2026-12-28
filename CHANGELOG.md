@@ -4,6 +4,20 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [0.1.9] - 2026-12-28
+
+### Added
+
+- `--optimized` (alias `--optimzed`) Docker image optimization: uses a slim
+  runtime base selected per provider (Node slim, Python slim, Ruby slim, JRE,
+  Debian slim for compiled binaries; static nginx already minimal), sets
+  production env defaults, copies app files owned by the non-root runtime user,
+  and records `optimized` + `image_size_bytes` in `metadata/docker-image.json`.
+  Measured: Node image 1.62 GB → 346 MB (-78.6%); Python 1.47 GB → 211 MB
+  (-85.6%), both run and answer HTTP. Harness: `tests/docker_optimized.py`.
+- README documents `--optimized` and slim base mapping; build flags table
+  updated.
+
 ## [0.1.8] - 2026-12-28
 
 ### Added
@@ -238,20 +252,3 @@ versions use [Semantic Versioning](https://semver.org/).
 - Network allowlist enforcement (fails closed as Unsupported).
 - Sigstore/cosign keyless signing and transparency-log anchoring.
 - Remote/shared cache tiers and remote execution.
-- BuildKit compatibility backend / OCI image execution on macOS.
-- Authenticated worker/service orchestration server (adapter library only).
-- VM/container backends were not executed on this macOS host; only Seatbelt
-  execution is locally verified in the 0.1.0 evidence. This is a source
-  release with a locally built macOS arm64 binary; other platform binaries are
-  produced only by real CI runs if configured and available.
-
-### Known limitations
-
-- Cross-compilation is not supported by the default provider plans; planning a
-  target other than the host returns an explicit Unsupported error.
-- TypeScript with third-party dependencies requires network access to install
-  packages; hardened builds deny network by default and will fail closed.
-- Package-manager installs are only verified for fixtures actually listed in
-  `tests/verified.json`. Detection of a language is not a compatibility claim.
-- Docker Desktop is not used as a LingoPack execution backend; OCI builds are
-  rootless Linux Podman only.

@@ -104,6 +104,9 @@ struct PlanFlags {
     /// Output image reference for Docker export (default: lingopack/<app>:<version>)
     #[arg(long)]
     docker_tag: Option<String>,
+    /// Optimize the exported Docker image: smaller slim runtime base, production env defaults, non-root-owned app files
+    #[arg(long, alias = "optimzed")]
+    optimized: bool,
     /// Security profile: hardened, networked, trusted-bare-metal
     #[arg(long)]
     security_profile: Option<String>,
@@ -483,6 +486,7 @@ fn request_from_flags(flags: &PlanFlags) -> Result<BuildRequest> {
     request.name = flags.name.clone();
     request.container_image = flags.image.clone();
     request.docker_tag = flags.docker_tag.clone();
+    request.optimized = flags.optimized;
     request.cache_enabled = match flags.cache.trim().to_ascii_lowercase().as_str() {
         "enabled" | "true" | "on" => true,
         "disabled" | "false" | "off" => false,

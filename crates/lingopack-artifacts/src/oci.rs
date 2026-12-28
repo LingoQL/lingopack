@@ -289,9 +289,11 @@ pub fn export_docker_image(
     base_image: &str,
     tag_override: Option<&str>,
     save_archive: bool,
+    optimized: bool,
     created_at: &str,
     build_id: &str,
 ) -> Result<(Option<Digest>, String, String)> {
+    let provider_id = plan.providers.first().map(|p| p.id.as_str()).unwrap_or("");
     let command: Vec<String> = resolved_runtime
         .get("command")
         .and_then(|c| c.as_array())
@@ -355,8 +357,13 @@ http {
         cleanup_extra.push(nginx_conf);
         dockerfile.push_str(&format!("FROM {base_image}\n"));
         dockerfile.push_str("WORKDIR /app\n");
-        dockerfile.push_str("COPY artifact/ /app/\n");
-        dockerfile.push_str("COPY artifact/ /usr/share/nginx/html/\n");
+        if optimized {
+            dockerfile.push_str("COPY --chown=65532:65532 artifact/ /app/\n");
+            dockerfile.push_str("COPY --chown=65532:65532 artifact/ /usr/share/nginx/html/\n");
+        } else {
+            dockerfile.push_str("COPY artifact/ /app/\n");
+            dockerfile.push_str("COPY artifact/ /usr/share/nginx/html/\n");
+        }
         dockerfile.push_str("COPY .lingopack-nginx.conf /etc/nginx/nginx.conf\n");
         dockerfile.push_str("USER 65532:65532\n");
         dockerfile.push_str("EXPOSE 3000\n");
@@ -374,7 +381,23 @@ http {
         };
         dockerfile.push_str(&format!("FROM {base_image}\n"));
         dockerfile.push_str("WORKDIR /app\n");
-        dockerfile.push_str("COPY artifact/ /app/\n");
+        if optimized {
+            dockerfile.push_str("COPY --chown=65532:65532 artifact/ /app/\n");
+        } else {
+            dockerfile.push_str("COPY artifact/ /app/\n");
+        }
+        if optimized {
+            match provider_id {
+                "node" => {
+                    dockerfile.push_str("ENV NODE_ENV=production\n");
+                }
+                "python" => {
+                    dockerfile.push_str("ENV PYTHONUNBUFFERED=1\n");
+                    dockerfile.push_str("ENV PYTHONDONTWRITEBYTECODE=1\n");
+                }
+                _ => {}
+            }
+        }
         if let Some(required) = resolved_runtime
             .get("required_env")
             .and_then(|v| v.as_array())

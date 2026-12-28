@@ -76,6 +76,8 @@ pub struct ExportOptions {
     pub base_image: Option<String>,
     /// Output image reference override (e.g. `rainbow-build-job:latest`).
     pub docker_tag: Option<String>,
+    /// Optimize exported Docker images (slim runtime base, production env).
+    pub optimized: bool,
     /// Registered secret values that must never appear in an exported artifact.
     pub secret_redactor: SecretRedactor,
     /// Source inputs detected as modified during the build.
@@ -99,6 +101,7 @@ impl Default for ExportOptions {
             signing_key_path: None,
             base_image: None,
             docker_tag: None,
+            optimized: false,
             secret_redactor: SecretRedactor::new(),
             source_modified: Vec::new(),
         }
@@ -1422,15 +1425,29 @@ fn export_into_staging(
                     &base,
                     tag_override,
                     save_archive,
+                    options.optimized,
                     &options.finished_at,
                     &options.build_id,
                 )?;
+                let image_size_bytes: Option<u64> = std::process::Command::new("docker")
+                    .args(["image", "inspect", &image_ref, "--format", "{{.Size}}"])
+                    .output()
+                    .ok()
+                    .filter(|o| o.status.success())
+                    .and_then(|o| {
+                        String::from_utf8_lossy(&o.stdout)
+                            .trim()
+                            .parse::<u64>()
+                            .ok()
+                    });
                 let mut docker_meta = json!({
                     "schema_version": 1,
                     "format": if save_archive { "docker-archive" } else { "docker-daemon" },
                     "image_ref": image_ref,
                     "base_image": base,
                     "base_image_id": base_id,
+                    "image_size_bytes": image_size_bytes,
+                    "optimized": options.optimized,
                     "run_command": format!("docker run --rm {image_ref}"),
                 });
                 if save_archive {
