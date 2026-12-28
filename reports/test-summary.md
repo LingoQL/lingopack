@@ -1,4 +1,4 @@
-# Test summary — LingoPack v0.1.5
+# Test summary — LingoPack v0.1.6
 
 Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 1.101.0, Docker Desktop 29.9.2. Raw JSON evidence is in this directory.
@@ -76,6 +76,13 @@ or published product surface).
   `3c50870c...`).
 - Go 1.27.5 installed via published SHA-256 (archive `fc3e42ad...`).
 - Go 1.22 request failed cleanly (not present in current go.dev index).
+
+## HTTPS / upgrade check
+
+- `lingopack upgrade check` and `--json` now succeed against the live GitHub
+  Releases API with NativeTls configured explicitly; previously both the TLS
+  provider and the API URL were wrong. `lingopack security advisories` also
+  succeeds over HTTPS.
 
 ## Hosted CI
 

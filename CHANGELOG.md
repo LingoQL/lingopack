@@ -4,6 +4,20 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [0.1.6] - 2026-12-28
+
+### Fixed
+
+- HTTPS requests now explicitly configure ureq's NativeTls provider. Previously
+  ureq 3.6 defaulted to the Rustls provider but the binary was built with only
+  the `native-tls` feature, so `lingopack upgrade check` (and other HTTPS
+  commands) failed with `uri scheme is https, provider Rustls requires feature:
+  rustls`.
+- `lingopack upgrade check` now queries the GitHub Releases REST API
+  (`https://api.github.com/repos/LingoQL/lingopack/releases/latest`) instead
+  of the HTML releases page, so release metadata parses correctly.
+- Version 0.1.6.
+
 ## [0.1.5] - 2026-12-28
 
 ### Fixed

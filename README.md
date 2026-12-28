@@ -18,8 +18,8 @@ user only and do not use sudo or Administrator.
 ### macOS and Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.5/install.sh -o install.sh
-sh install.sh --version v0.1.5
+curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.6/install.sh -o install.sh
+sh install.sh --version v0.1.6
 ```
 
 The default install directory is `~/.local/bin`. Use `--install-dir` to
@@ -38,8 +38,8 @@ sudo apt-get install bubblewrap
 Open PowerShell and run:
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.5/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.5
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.6/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.6
 ```
 
 This installs `lingopack.exe` under `%LOCALAPPDATA%\Programs\LingoPack` and
@@ -62,28 +62,22 @@ Every release provides:
 
 | Platform | Archive |
 |----------|---------|
-| macOS arm64 | `lingopack-v0.1.5-aarch64-apple-darwin.tar.gz` |
-| Linux x86_64 | `lingopack-v0.1.5-x86_64-unknown-linux-gnu.tar.gz` |
-| Windows x64 | `lingopack-v0.1.5-x86_64-pc-windows-msvc.zip` |
+| macOS arm64 | `lingopack-v0.1.6-aarch64-apple-darwin.tar.gz` |
+| Linux x86_64 | `lingopack-v0.1.6-x86_64-unknown-linux-gnu.tar.gz` |
+| Windows x64 | `lingopack-v0.1.6-x86_64-pc-windows-msvc.zip` |
 
 Download the archive and `SHA256SUMS.txt` from the
 [releases page](https://github.com/LingoQL/lingopack/releases/latest), verify the
 checksum, then extract the binary into a directory on your PATH.
 
-Published SHA-256 checksums for v0.1.5:
-
-| Asset | SHA-256 |
-|-------|---------|
-| `lingopack-v0.1.5-aarch64-apple-darwin.tar.gz` | `5ee9e1634524c16b7bad827afb790d2bc16838d4dd0a0301ee340329c7cf948c` |
-| `lingopack-v0.1.5-x86_64-unknown-linux-gnu.tar.gz` | `1a5a8dd477253a36916a60591726a3eece91f1442e1632369b85638de2276a52` |
-| `lingopack-v0.1.5-x86_64-pc-windows-msvc.zip` | `27a1da681c9fbc8dea09d952bfbb4125164b7e57b71ae50567b2f192221ff45b` |
+Published SHA-256 checksums are listed in the release's `SHA256SUMS.txt` asset.
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 
 ```powershell
-Get-FileHash .\lingopack-v0.1.5-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Get-FileHash .\lingopack-v0.1.6-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 # Compare the hash with the matching line in SHA256SUMS.txt
 ```
 
@@ -95,12 +89,12 @@ Get-FileHash .\lingopack-v0.1.5-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 updates automatically. To upgrade, run the installer again with the new tag:
 
 ```bash
-sh install.sh --version v0.1.5
+sh install.sh --version v0.1.6
 lingopack version
 ```
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.5
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.6
 lingopack version
 ```
 

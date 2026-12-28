@@ -988,6 +988,11 @@ async fn cmd_security(args: SecurityArgs) -> Result<i32> {
             }
             let agent = ureq::Agent::config_builder()
                 .timeout_global(Some(Duration::from_secs(10)))
+                .tls_config(
+                    ureq::tls::TlsConfig::builder()
+                        .provider(ureq::tls::TlsProvider::NativeTls)
+                        .build(),
+                )
                 .build()
                 .new_agent();
             let url = format!(
@@ -2158,9 +2163,17 @@ fn cmd_upgrade(args: UpgradeArgs) -> Result<i32> {
         UpgradeCommands::Check(flag) => {
             let agent = ureq::Agent::config_builder()
                 .timeout_global(Some(Duration::from_secs(10)))
+                .tls_config(
+                    ureq::tls::TlsConfig::builder()
+                        .provider(ureq::tls::TlsProvider::NativeTls)
+                        .build(),
+                )
                 .build()
                 .new_agent();
-            let endpoint = format!("{}/releases/latest", lingopack_core::REPOSITORY_URL);
+            let repo_path = lingopack_core::REPOSITORY_URL
+                .trim_start_matches("https://github.com/")
+                .trim_matches('/');
+            let endpoint = format!("https://api.github.com/repos/{repo_path}/releases/latest");
             let response = agent
                 .get(&endpoint)
                 .header("User-Agent", &format!("lingopack/{VERSION}"))

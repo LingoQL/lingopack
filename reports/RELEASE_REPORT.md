@@ -1,4 +1,4 @@
-# LingoPack v0.1.5 release report
+# LingoPack v0.1.6 release report
 
 ## Focus: zero-flag images, verified Zig/Haskell support, and fair benchmarks
 
@@ -26,6 +26,12 @@
   and common build flags; internal adapter commands remain absent.
 - **Static S3 export** unchanged from 0.1.3 and still verified: uploadable
   `out/artifact/` and `/app` files inside static images.
+
+## v0.1.6 fix
+
+- Fixed HTTPS TLS provider configuration (NativeTls on every ureq agent) and
+  the GitHub Releases API URL used by `lingopack upgrade check`. Live
+  `upgrade check` now returns release metadata and exit code 0.
 
 ## v0.1.5 additions
 
