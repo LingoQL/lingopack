@@ -441,11 +441,11 @@ fn apply_rlimits(command: &mut Command, spec: &SandboxSpec) {
                 }
                 Ok(())
             }
-            lower(libc::RLIMIT_AS, memory_bytes)?;
-            lower(libc::RLIMIT_FSIZE, fsize_bytes)?;
-            lower(libc::RLIMIT_NOFILE, nofile)?;
-            lower(libc::RLIMIT_CPU, cpu_seconds)?;
-            lower(libc::RLIMIT_NPROC, nproc)?;
+            lower(libc::RLIMIT_AS as libc::c_int, memory_bytes)?;
+            lower(libc::RLIMIT_FSIZE as libc::c_int, fsize_bytes)?;
+            lower(libc::RLIMIT_NOFILE as libc::c_int, nofile)?;
+            lower(libc::RLIMIT_CPU as libc::c_int, cpu_seconds)?;
+            lower(libc::RLIMIT_NPROC as libc::c_int, nproc)?;
             Ok(())
         });
     }
