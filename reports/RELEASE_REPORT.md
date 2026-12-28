@@ -1,4 +1,4 @@
-# LingoPack v0.1.9 release report
+# LingoPack v0.1.10 release report
 
 ## Focus: zero-flag images, verified Zig/Haskell support, and fair benchmarks
 
@@ -26,6 +26,13 @@
   and common build flags; internal adapter commands remain absent.
 - **Static S3 export** unchanged from 0.1.3 and still verified: uploadable
   `out/artifact/` and `/app` files inside static images.
+
+## v0.1.10 changes
+
+- Installers accept `--version latest` and `--version @latest` (PowerShell:
+  `-Version latest` / `-Version @latest`); they resolve the latest release tag
+  from the GitHub Releases API and verify SHA-256 as usual. Tested live on
+  macOS for both forms (resolved v0.1.10).
 
 ## v0.1.9 changes
 
