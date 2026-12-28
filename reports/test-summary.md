@@ -79,15 +79,16 @@ or published product surface).
 
 ## Hosted CI
 
-- **CI run [`52385610748`](https://github.com/LingoQL/lingopack/actions/runs/52385610748)**
-  on v0.1.4 commit `85dc95c` passed both jobs: Ubuntu formatting, strict
-  clippy, 92 workspace tests, release build, Bubblewrap adversarial (11/11),
-  Docker smoke (5/5) and public Docker readiness (12/12); Windows strict
-  clippy, 92 tests, release build, installer validation and CLI smoke.
-- **Security workflow run
-  [`52386610224`](https://github.com/LingoQL/lingopack/actions/runs/52386610224)**
-  passed: `cargo audit`, release build and Bubblewrap harness.
+- **CI run [`52389530693`](https://github.com/LingoQL/lingopack/actions/runs/52389530693)**
+  on v0.1.5 commit `22fc5a4` passed both jobs (Ubuntu: format, clippy, 92
+  tests, release build, Bubblewrap adversarial 11/11, Docker smoke 5/5, public
+  Docker readiness 12/12; Windows: clippy, 92 tests, release build, installer
+  validation and CLI smoke).
 - **Release workflow run
-  [`52386544171`](https://github.com/LingoQL/lingopack/actions/runs/52386544171)**
-  passed for Linux and Windows and published v0.1.4 assets with merged checksums.
-- A final docs commit reruns CI with `install.ps1` pointed at published v0.1.4.
+  [`52390262804`](https://github.com/LingoQL/lingopack/actions/runs/52390262804)**
+  passed and published v0.1.5 Linux/Windows assets; macOS asset published
+  locally with verified checksum.
+- Security workflow last passed on v0.1.4 commit
+  [`52386610224`](https://github.com/LingoQL/lingopack/actions/runs/52386610224)
+  (`cargo audit`, release build, Bubblewrap adversarial); v0.1.5 adds no new
+  dependency and passed the same workspace tests/CI.
