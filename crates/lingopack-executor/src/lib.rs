@@ -803,10 +803,38 @@ fn compute_allowed_read_paths(
     for toolchain in &toolchains.toolchains {
         for dir in &toolchain.directories {
             push(dir.clone());
+            // Some toolchains (notably Racket on macOS) install into an
+            // application directory whose `bin` symlink is what appears on
+            // PATH, while the runtime also needs sibling `collects`/`etc`
+            // directories. Include that application root for those layouts.
+            if let Ok(canonical) = fs::canonicalize(dir) {
+                if canonical.file_name().is_some_and(|name| name == "bin") {
+                    if let Some(root) = canonical.parent() {
+                        if root
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .is_some_and(|name| name.starts_with("Racket"))
+                        {
+                            push(root.to_path_buf());
+                        }
+                    }
+                }
+            }
         }
         for executable in &toolchain.executables {
             if let Some(parent) = executable.path.parent() {
                 push(parent.to_path_buf());
+                if parent.file_name().is_some_and(|name| name == "bin") {
+                    if let Some(root) = parent.parent() {
+                        if root
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .is_some_and(|name| name.starts_with("Racket"))
+                        {
+                            push(root.to_path_buf());
+                        }
+                    }
+                }
             }
         }
     }
