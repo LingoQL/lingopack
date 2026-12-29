@@ -981,6 +981,12 @@ impl Provider for NodeProvider {
             build_stage_draft.outputs = build_outputs.clone();
             build_stage_draft.cache.paths = build_outputs.clone();
             build_stage_draft.cache.enabled = true;
+            if framework == Some("Next.js") {
+                // Next's filesystem build cache lives in `.next/cache`.
+                // Preserve only that cache across source edits; the compiled
+                // `.next` output itself remains owned by the full stage cache.
+                build_stage_draft.cache.incremental_paths = vec![ctx.global(root, ".next/cache")];
+            }
             plan.cache_paths.extend(build_outputs.clone());
         } else if no_op_build {
             // Plain JS/TS needs no compilation; cache the successful no-op

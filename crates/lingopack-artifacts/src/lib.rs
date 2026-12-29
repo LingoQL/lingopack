@@ -1495,7 +1495,7 @@ fn container_base_image(plan: &BuildPlan, options: &ExportOptions) -> String {
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| {
             if plan.runtime.kind == RuntimeKind::StaticSite {
-                "nginx:1.27-alpine".to_string()
+                "nginx:stable-alpine".to_string()
             } else {
                 let (language, provider) = plan
                     .providers
@@ -2531,6 +2531,7 @@ mod tests {
             cache: StageCacheSpec {
                 enabled: false,
                 paths: vec![],
+                incremental_paths: vec![],
             },
             network: StageNetwork::None,
             timeout_secs: 300,

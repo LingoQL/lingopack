@@ -1,0 +1,131 @@
+  _     _                 ____             _    
+ | |   (_)_ __   __ _  __|  _ \ __ _  ___| | __
+ | |   | | '_ \ / _` |/ _ \ |_) / _` |/ __| |/ /
+ | |___| | | | | (_| | (_) |  __/ (_| | (__|   <
+ |_____|_|_| |_|\__, |\___/|_|   \__,_|\___|_|\_\
+                |___/   Build anything. Anywhere.
+
++----------------------------------------------------------------+
+| LingoPack v0.0.1                                               |
+| App: project                                                   |
+| Detected app type: server / Next.js                            |
+| Providers: node (TypeScript)                                   |
++----------------------------------------------------------------+
+
+LingoPack 0.0.1
+Application: project (server)
+Framework: Next.js
+Providers: node
+Plan digest: sha256:13031617ed804a0da620fcde501ef1071c38751eb79c48e8a529eab084d25fc4
+Security: profile networked, network allow, backend docker
+Cache: enabled (tenant-isolated) | reuse allowed
+Stages (2):
+  install            corepack pnpm install --frozen-lockfile
+  build              corepack pnpm run build
+Artifact include: .next, next.config.ts, node_modules, package.json, pnpm-lock.yaml
+Executing 2 stage(s):
+  install: corepack pnpm install --frozen-lockfile
+  build: corepack pnpm run build
+
+INFO  verified source snapshot ebd4a35d1028f581 (7 files)
+INFO  execution backend: docker (requested docker) image node:24-bookworm
+INFO  shared L2 cache <scratch>/shared-l2 (tenant namespace ns-0f987676dcbfe311ab7f5a7e4d543bf66ace170d3d20076d482b8a2086724023)
+? Verifying lockfile against supply-chain policies (60 entries)...
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +28
+++++++++++++++++++++++++++++
+Progress: resolved 28, reused 0, downloaded 0, added 0
+Packages are hard linked from the content-addressable store to the virtual store.
+  Content-addressable store is at: /workspace/.lingopack/home/.local/share/pnpm/store/v11
+  Virtual store is at:             node_modules/.pnpm
+Progress: resolved 28, reused 0, downloaded 16, added 12
+Progress: resolved 28, reused 0, downloaded 21, added 20
+Progress: resolved 28, reused 0, downloaded 23, added 22
+Progress: resolved 28, reused 0, downloaded 24, added 24
+✓ Lockfile passes supply-chain policies (60 entries in 5.9s)
+Progress: resolved 28, reused 0, downloaded 25, added 25
+Progress: resolved 28, reused 0, downloaded 26, added 26
+Progress: resolved 28, reused 0, downloaded 27, added 26
+Progress: resolved 28, reused 0, downloaded 28, added 26
+Progress: resolved 28, reused 0, downloaded 28, added 27
+Progress: resolved 28, reused 0, downloaded 28, added 28
+Progress: resolved 28, reused 0, downloaded 28, added 28, done
+
+dependencies:
++ next 16.4.6
++ react 19.3.0
++ react-dom 19.3.0
+
+devDependencies:
++ @types/node 24.10.1
++ @types/react 19.2.7
++ @types/react-dom 19.2.3
++ typescript 5.9.3
+
+Done in 32.6s using pnpm v11.22.0
+INFO  [install] stage 'install' succeeded in 48858 ms (cache: miss)
+$ next build
+▲ Next.js 16.4.6 (Turbopack)
+✓ Running next.config.ts took 108ms
+⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache
+Attention: Next.js now collects completely anonymous telemetry regarding usage.
+This information is used to shape Next.js' roadmap and prioritize features.
+You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+https://nextjs.org/telemetry
+
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 4.7s
+  Running TypeScript ...
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next/types/**/*.ts'
+  	- include was updated to add '.next/dev/types/**/*.ts'
+
+  The following mandatory changes were made to your tsconfig.json:
+
+  	- jsx was set to react-jsx (next.js uses the React automatic runtime)
+
+  Finished TypeScript in 1891ms ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/4) ...
+  Generating static pages using 3 workers (1/4) 
+  Generating static pages using 3 workers (2/4) 
+  Generating static pages using 3 workers (3/4) 
+✓ Generating static pages using 3 workers (4/4) in 103ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ○ /about
+
+
+○  (Static)  prerendered as static content
+
+INFO  [build] stage 'build' succeeded in 11937 ms (cache: miss)
+WARN  build modified 1 source input(s) outside declared outputs: tsconfig.json
+INFO  assembling artifacts, SBOMs, provenance, signatures, and deployment contract
+INFO  build 89734847-4bc1-45d2-8eda-92a344300591 completed in 64672 ms; artifact digest sha256:3f344019dcccc3661608ce215d7867813650c8cea064b5a183f54c0aad68654a
+Build succeeded
+  Build ID:        89734847-4bc1-45d2-8eda-92a344300591
+  Artifact digest: sha256:3f344019dcccc3661608ce215d7867813650c8cea064b5a183f54c0aad68654a
+  Output:          <scratch>/out-cold
+  Artifact root:   <scratch>/out-cold/artifact
+  Primary artifact: .next/BUILD_ID (21 bytes, selected by fallback)
+  Runtime command: corepack pnpm run start
+  Backend:         docker
+  Security:        profile networked, network allow
+  Duration:        64672 ms
+  Stages:          2 completed
+  Cache:           0 hit(s), 2 miss(es), 0 byte(s) restored, 406344306 byte(s) stored
+  Warning: source files modified during build: tsconfig.json
+
+Stage statistics:
+  install              succeeded   48858 ms  cache=miss  exit=0
+  build                succeeded   11937 ms  cache=miss  exit=0
+
+Next: lingopack verify <scratch>/out-cold

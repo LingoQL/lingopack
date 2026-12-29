@@ -205,6 +205,7 @@ mod tests {
             cache: StageCacheSpec {
                 enabled: true,
                 paths: Vec::new(),
+                incremental_paths: Vec::new(),
             },
             network: StageNetwork::None,
             timeout_secs: 60,

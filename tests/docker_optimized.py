@@ -4,7 +4,7 @@ import json, os, pathlib, socket, subprocess, sys, tempfile, time, urllib.reques
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BIN = pathlib.Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "target/release/lingopack"
 REPORT = ROOT / "reports" / "docker-optimization-evidence.json"
-FIXTURES = [("node-http", "tests/services/node-http", "hello from node http", "node:22-bookworm-slim", "node:22-bookworm"), ("python-http", "tests/services/python-http", "hello from python http", "python:3.12-slim-bookworm", "python:3.12-bookworm")]
+FIXTURES = [("node-http", "tests/services/node-http", "hello from node http", "node:24-bookworm-slim", "node:24-bookworm"), ("python-http", "tests/services/python-http", "hello from python http", "python:3.14-slim-bookworm", "python:3.14-bookworm")]
 CHECKS = []
 def run(args, env=None, timeout=240):
     return subprocess.run(args, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout)

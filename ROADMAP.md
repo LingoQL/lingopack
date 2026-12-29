@@ -28,7 +28,8 @@ Limitations are listed in the [changelog](CHANGELOG.md) and
 ## 0.3 — Supply chain and cache evolution
 
 - Sigstore/cosign keyless signing and transparency-log anchoring.
-- Remote/shared cache tiers with trusted replication and namespace isolation.
+- Object-store/HTTP cache replication and trusted multi-writer signing keys
+  beyond the shared-filesystem L2 (`LINGOPACK_SHARED_CACHE_DIR`).
 - Signed, reproducible toolchain manifests for more ecosystems beyond
   Node.js and Go verified downloads.
 - Network allowlist enforcement via host-controlled proxy/DNS policy (and

@@ -445,6 +445,8 @@ pub struct StageCacheDraft {
     pub enabled: bool,
     #[serde(default)]
     pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub incremental_paths: Vec<String>,
 }
 fn default_true() -> bool {
     true
@@ -455,6 +457,7 @@ impl Default for StageCacheDraft {
         Self {
             enabled: true,
             paths: Vec::new(),
+            incremental_paths: Vec::new(),
         }
     }
 }
@@ -566,6 +569,10 @@ impl StageDraft {
     }
     pub fn cache_paths(mut self, paths: &[&str]) -> Self {
         self.cache.paths = paths.iter().map(|s| s.to_string()).collect();
+        self
+    }
+    pub fn incremental_cache_paths(mut self, paths: &[&str]) -> Self {
+        self.cache.incremental_paths = paths.iter().map(|s| s.to_string()).collect();
         self
     }
     pub fn no_cache(mut self) -> Self {
@@ -712,10 +719,12 @@ pub fn default_container_image(language: &str, provider_id: &str) -> String {
         return "denoland/deno:debian".into();
     }
     if key.contains("typescript") || key.contains("javascript") || key.contains("node") {
-        return "node:22-bookworm".into();
+        // Node 26 removed bundled Corepack; Node 24 is the newest LTS whose
+        // official image still provides `corepack` for the pnpm/yarn stages.
+        return "node:24-bookworm".into();
     }
     if key.contains("python") {
-        return "python:3.12-bookworm".into();
+        return "python:3.14-bookworm".into();
     }
     if key.contains("rust") {
         return "rust:1-bookworm".into();
@@ -729,29 +738,29 @@ pub fn default_container_image(language: &str, provider_id: &str) -> String {
         || key.contains("groovy")
         || key.contains("jvm")
     {
-        return "eclipse-temurin:21-jdk".into();
+        return "eclipse-temurin:25-jdk".into();
     }
     if key.contains("dotnet")
         || key.contains("csharp")
         || key.contains("fsharp")
         || key.contains("vbnet")
     {
-        return "mcr.microsoft.com/dotnet/sdk:8.0".into();
+        return "mcr.microsoft.com/dotnet/sdk:10.0".into();
     }
     if key.contains("swift") {
-        return "swift:6.0-bookworm".into();
+        return "swift:6.2-bookworm".into();
     }
     if key.contains("ruby") {
-        return "ruby:3-bookworm".into();
+        return "ruby:4-bookworm".into();
     }
     if key.contains("php") {
-        return "php:8.3-cli-bookworm".into();
+        return "php:8.5-cli-bookworm".into();
     }
     if key.contains("elixir") {
-        return "elixir:1.17-bookworm".into();
+        return "elixir:1.20".into();
     }
     if key.contains("haskell") {
-        return "haskell:9.8-bookworm".into();
+        return "haskell:9.14-bookworm".into();
     }
     if key.contains("c++")
         || key.contains(" cpp")
@@ -760,9 +769,9 @@ pub fn default_container_image(language: &str, provider_id: &str) -> String {
         || key.contains("assembly")
         || key.contains("objective-c")
     {
-        return "gcc:14-bookworm".into();
+        return "gcc:15-bookworm".into();
     }
-    "ubuntu:24.04".into()
+    "ubuntu:26.04".into()
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -844,6 +853,11 @@ pub struct BuildRequest {
     /// Optimize exported Docker images for size/performance (slim runtime base).
     #[serde(default)]
     pub optimized: bool,
+    /// Base image refresh policy for Docker builds: `missing` (default), `always`, or `never`.
+    /// `always` refreshes the selected tag before computing the cache key so
+    /// security updates invalidate stale cached stages. CLI `--pull` sets this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_pull_policy: Option<String>,
     /// Dependency advisory policy at build time: off (default), warn, or fail.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub advisory_policy: Option<String>,
@@ -891,6 +905,7 @@ impl BuildRequest {
             container_image: None,
             docker_tag: None,
             optimized: false,
+            image_pull_policy: None,
             advisory_policy: None,
             operator_bare_metal_authorized: false,
         }
@@ -923,6 +938,17 @@ pub fn validate_build_request(request: &BuildRequest) -> Result<()> {
     }
     for key in request.environment.keys() {
         validate_env_key(key)?;
+    }
+    if let Some(policy) = &request.image_pull_policy {
+        let normalized = policy.trim().to_ascii_lowercase();
+        if !matches!(
+            normalized.as_str(),
+            "missing" | "always" | "never" | "if-not-present"
+        ) {
+            return Err(LingoPackError::InvalidInput(format!(
+                "invalid image pull policy '{policy}' (expected missing, always, or never)"
+            )));
+        }
     }
     if let Some(cpu) = request.resource_cpu {
         let millis = (cpu * 1000.0).round();

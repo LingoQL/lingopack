@@ -101,7 +101,97 @@ fn image_name(spec: &SandboxSpec) -> String {
         .clone()
         .or_else(|| std::env::var("LINGOPACK_CONTAINER_IMAGE").ok())
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "ubuntu:24.04".into())
+        .unwrap_or_else(|| "ubuntu:26.04".into())
+}
+
+/// How `ensure_image` treats a locally cached mutable tag. Mutable tags such
+/// as `node:26-bookworm` move when security patches are published; `always`
+/// refreshes them before the cache key is computed, while `missing` keeps
+/// offline builds working with an already present image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImagePullPolicy {
+    Always,
+    Missing,
+    Never,
+}
+
+impl ImagePullPolicy {
+    pub fn parse(value: &str) -> Result<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "always" => Ok(Self::Always),
+            "missing" | "if-not-present" => Ok(Self::Missing),
+            "never" => Ok(Self::Never),
+            other => Err(LingoPackError::InvalidInput(format!(
+                "invalid image pull policy '{other}' (expected missing, always, or never)"
+            ))),
+        }
+    }
+
+    pub fn from_env_or_request(request: Option<&str>) -> Result<Self> {
+        if let Some(policy) = request.filter(|value| !value.trim().is_empty()) {
+            return Self::parse(policy);
+        }
+        let from_env = std::env::var("LINGOPACK_IMAGE_PULL").unwrap_or_default();
+        if from_env.trim().is_empty() {
+            Ok(Self::Missing)
+        } else {
+            Self::parse(&from_env)
+        }
+    }
+}
+
+/// Ensure the selected image is available locally according to `policy` and
+/// verify that it is visible to the Docker daemon.
+pub fn ensure_image(image: &str, policy: ImagePullPolicy) -> Result<()> {
+    let docker = docker_program()
+        .ok_or_else(|| LingoPackError::Backend("Docker CLI disappeared during preflight".into()))?;
+    let present = || {
+        probe_output(&docker, &["image", "inspect", image, "--format", "{{.Id}}"])
+            .is_some_and(|id| !id.trim().is_empty())
+    };
+    if present() && policy != ImagePullPolicy::Always {
+        return Ok(());
+    }
+    if policy == ImagePullPolicy::Never {
+        if present() {
+            return Ok(());
+        }
+        return Err(LingoPackError::Backend(format!(
+            "container image '{image}' is not present locally and image pull policy is 'never'; pre-pull it or use --image with a local image"
+        )));
+    }
+    let pull = StdCommand::new(&docker)
+        .args(["pull", image])
+        .output()
+        .map_err(|e| {
+            LingoPackError::Backend(format!("cannot pull container image '{image}': {e}"))
+        })?;
+    if !pull.status.success() {
+        let stderr = String::from_utf8_lossy(&pull.stderr);
+        let tail: String = stderr
+            .chars()
+            .rev()
+            .take(600)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
+        let policy_hint = if policy == ImagePullPolicy::Always {
+            "use --image-pull missing or omit --pull to allow an already present local image"
+        } else {
+            "check registry access or pass --image with a pre-pulled image"
+        };
+        return Err(LingoPackError::Backend(format!(
+            "container image '{image}' could not be pulled ({policy_hint}): {}",
+            tail.trim()
+        )));
+    }
+    if !present() {
+        return Err(LingoPackError::Backend(format!(
+            "container image '{image}' was pulled but is still not visible to docker"
+        )));
+    }
+    Ok(())
 }
 
 #[async_trait]
@@ -133,45 +223,9 @@ impl ExecutionBackend for DockerBackend {
         let workspace = lingopack_security::canonical_root(&spec.workspace)?;
         lingopack_core::path::validate_relative_path(&spec.working_directory, true)?;
         let image = image_name(spec);
-        let inspect = StdCommand::new(&docker)
-            .args(["image", "inspect", &image, "--format", "{{.Id}}"])
-            .output()
-            .map_err(|e| LingoPackError::Backend(format!("cannot run docker: {e}")))?;
-        if !inspect.status.success() {
-            // Base images are an implementation detail for normal users: fetch
-            // the selected official image on demand instead of failing the
-            // first build on a fresh machine.
-            let pull = StdCommand::new(&docker)
-                .args(["pull", &image])
-                .output()
-                .map_err(|e| {
-                    LingoPackError::Backend(format!("cannot pull container image '{image}': {e}"))
-                })?;
-            if !pull.status.success() {
-                let stderr = String::from_utf8_lossy(&pull.stderr);
-                let tail: String = stderr
-                    .chars()
-                    .rev()
-                    .take(600)
-                    .collect::<String>()
-                    .chars()
-                    .rev()
-                    .collect();
-                return Err(LingoPackError::Backend(format!(
-                    "container image '{image}' is not present locally and automatic pull failed ({}); check registry access or pass --image with a pre-pulled image",
-                    tail.trim()
-                )));
-            }
-            let recheck = StdCommand::new(&docker)
-                .args(["image", "inspect", &image, "--format", "{{.Id}}"])
-                .output()
-                .map_err(|e| LingoPackError::Backend(format!("cannot run docker: {e}")))?;
-            if !recheck.status.success() {
-                return Err(LingoPackError::Backend(format!(
-                    "container image '{image}' was pulled but is still not visible to docker"
-                )));
-            }
-        }
+        // Executor preflights with the configured policy before computing the
+        // cache identity; this fallback handles direct backend callers.
+        ensure_image(&image, ImagePullPolicy::Missing)?;
         let _ = fs::create_dir_all(workspace.join(".lingopack/home"));
         let _ = fs::create_dir_all(workspace.join(".lingopack/tmp"));
         let name = container_name();
@@ -364,5 +418,22 @@ mod tests {
         let b = image_identity("lingopack-does-not-exist:0.0.1");
         assert_eq!(a, b);
         assert!(a.starts_with("docker-image:lingopack-does-not-exist:0.0.1:"));
+    }
+
+    #[test]
+    fn image_pull_policy_parses_expected_values() {
+        assert_eq!(
+            ImagePullPolicy::parse("always").unwrap(),
+            ImagePullPolicy::Always
+        );
+        assert_eq!(
+            ImagePullPolicy::parse("if-not-present").unwrap(),
+            ImagePullPolicy::Missing
+        );
+        assert_eq!(
+            ImagePullPolicy::parse("never").unwrap(),
+            ImagePullPolicy::Never
+        );
+        assert!(ImagePullPolicy::parse("sometimes").is_err());
     }
 }

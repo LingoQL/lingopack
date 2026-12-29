@@ -1,0 +1,56 @@
+  _     _                 ____             _    
+ | |   (_)_ __   __ _  __|  _ \ __ _  ___| | __
+ | |   | | '_ \ / _` |/ _ \ |_) / _` |/ __| |/ /
+ | |___| | | | | (_| | (_) |  __/ (_| | (__|   <
+ |_____|_|_| |_|\__, |\___/|_|   \__,_|\___|_|\_\
+                |___/   Build anything. Anywhere.
+
++----------------------------------------------------------------+
+| LingoPack v0.0.1                                               |
+| App: project                                                   |
+| Detected app type: server / Next.js                            |
+| Providers: node (TypeScript)                                   |
++----------------------------------------------------------------+
+
+LingoPack 0.0.1
+Application: project (server)
+Framework: Next.js
+Providers: node
+Plan digest: sha256:13031617ed804a0da620fcde501ef1071c38751eb79c48e8a529eab084d25fc4
+Security: profile networked, network allow, backend docker
+Cache: enabled (tenant-isolated) | reuse allowed
+Stages (2):
+  install            corepack pnpm install --frozen-lockfile
+  build              corepack pnpm run build
+Artifact include: .next, next.config.ts, node_modules, package.json, pnpm-lock.yaml
+Executing 2 stage(s):
+  install: corepack pnpm install --frozen-lockfile
+  build: corepack pnpm run build
+
+INFO  verified source snapshot ebd4a35d1028f581 (7 files)
+INFO  execution backend: docker (requested docker) image node:24-bookworm
+INFO  shared L2 cache <scratch>/shared-l2 (tenant namespace ns-0f987676dcbfe311ab7f5a7e4d543bf66ace170d3d20076d482b8a2086724023)
+INFO  [install] cache hit (l1) restored 2 cached path(s) (402842082 archive bytes) {"layer":"l1"}
+INFO  [install] stage 'install' succeeded in 2657 ms (cache: hit)
+INFO  [build] cache hit (l1) restored 4 cached path(s) (19753148 archive bytes) {"layer":"l1"}
+INFO  [build] stage 'build' succeeded in 152 ms (cache: hit)
+INFO  assembling artifacts, SBOMs, provenance, signatures, and deployment contract
+INFO  build d65794bd-3ff3-43bf-8522-4dee4a5f587f completed in 6102 ms; artifact digest sha256:3f344019dcccc3661608ce215d7867813650c8cea064b5a183f54c0aad68654a
+Build succeeded
+  Build ID:        d65794bd-3ff3-43bf-8522-4dee4a5f587f
+  Artifact digest: sha256:3f344019dcccc3661608ce215d7867813650c8cea064b5a183f54c0aad68654a
+  Output:          <scratch>/out-warm
+  Artifact root:   <scratch>/out-warm/artifact
+  Primary artifact: .next/BUILD_ID (21 bytes, selected by fallback)
+  Runtime command: corepack pnpm run start
+  Backend:         docker
+  Security:        profile networked, network allow
+  Duration:        6102 ms
+  Stages:          2 completed
+  Cache:           2 hit(s), 0 miss(es), 422595230 byte(s) restored, 0 byte(s) stored
+
+Stage statistics:
+  install              succeeded    2657 ms  cache=hit  exit=0
+  build                succeeded     152 ms  cache=hit  exit=0
+
+Next: lingopack verify <scratch>/out-warm

@@ -5,7 +5,7 @@ Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 
 ## Rust workspace
 
-`cargo test --workspace --all-targets` — **122 passed, 0 failed** (this includes
+`cargo test --workspace --all-targets` — **125 passed, 0 failed** (this includes
 the optional internal adapter crate, which is not part of the standalone CLI
 or published product surface).
 
@@ -17,17 +17,17 @@ or published product surface).
 | lingopack-cli (unit) | 0 (covered by CLI smoke/harnesses) |
 | lingopack-core | 15 |
 | lingopack-detector | 2 |
-| lingopack-executor | 5 |
+| lingopack-executor | 7 |
 | lingopack-ir | 8 |
 | optional internal adapter (outside standalone CLI) | 4 |
 | lingopack-logging | 0 |
 | lingopack-planner | 15 |
 | lingopack-policy | 8 |
 | lingopack-providers | 6 |
-| lingopack-sandbox | 11 |
+| lingopack-sandbox | 12 |
 | lingopack-security | 18 |
 | lingopack-toolchains | 3 |
-| **Total** | **122** |
+| **Total** | **125** |
 
 - `cargo fmt --all -- --check`: pass
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: pass
@@ -44,7 +44,7 @@ or published product surface).
   `e2e-evidence.json`.
 - `python3 tests/security/adversarial.py target/release/lingopack`: **11/11
   passed** with pinned Seatbelt backend. Raw: `security-test-evidence.json`.
-- `python3 tests/docker_smoke.py target/release/lingopack node:22-bookworm`:
+- `python3 tests/docker_smoke.py target/release/lingopack node:24-bookworm`:
   **5/5 passed** — build in Docker container, `--format docker` image export,
   artifact verify, `docker load`, run image and check output. Raw:
   `docker-smoke-evidence.json`.
@@ -53,6 +53,9 @@ or published product surface).
   and HTTP-probed; static nginx image read-only run and probed; static files
   extracted from `/app`; static directory artifact payload checked. Raw:
   `docker-readiness-evidence.json`.
+  Re-run 2026-12-30 on the updated defaults: **12/12 passed** with
+  `node:24-bookworm`, `python:3.14-bookworm`, and `nginx:stable-alpine`
+  (fresh `reports/docker-readiness-evidence.json`).
 - `lingopack doctor --security --json`: resolved default backend `docker`;
   Docker live probe passed (workspace write allowed, outside sentinel read
   denied); 0 failures, 4 warnings for optional unavailable backends
@@ -82,6 +85,10 @@ or published product surface).
   node-http standard 1,615,194,727 B → optimized 346,030,612 B (-78.6%),
   python-http 1,465,711,054 B → 210,828,638 B (-85.6%); both run and return
   HTTP 200 on port 3000. Raw: `docker-optimization-evidence.json`.
+  Re-run 2026-12-30 with `node:24-bookworm-slim` / `python:3.14-slim-bookworm`:
+  **2/2 passed**; node-http 1,621,365,113 B → 349,615,258 B (-78.4%),
+  python-http 1,479,908,708 B → 209,174,858 B (-85.9%); both returned
+  `hello from node http` / `hello from python http`.
 
 ## Cold/warm benchmark verification
 
@@ -121,6 +128,38 @@ or published product surface).
   transfer 1.9 s / build 54.5 s. `COPY --link` variant measured 51.5 s.
 - Docker image `lingopack/lp-stage-mini:latest` now exposes `3000/tcp` in
   `Config.ExposedPorts`.
+
+## Environment keys, incremental Next.js cache, shared L2, and image refresh (2026-12-30)
+
+- `--env MY_API_TOKEN=one` on the Node CLI fixture: build stage miss; the same
+  value repeated: hit; changing it to `two`: miss. A variable name containing
+  `TOKEN` is now a normal cache input. Explicit
+  `LINGOPACK_SECRET_MY_API_TOKEN=secretA` then `secretB`: first miss, second
+  hit, confirming the explicit secret channel is excluded from the key.
+- Next.js 16.4.6 fixture (`benchmarks/fixtures/next-mini`, pnpm 11.22.0,
+  Docker backend, Node 24): cold build 83.4 s total (install 60.4 s, build
+  19.6 s; compile 4.1 s). After editing `app/page.tsx` with the same L1 cache:
+  install hit, build stage miss with `.next/cache` restored from L1; build
+  13.7 s (compile 1.6 s), and the compiled output was regenerated.
+- Fresh local L1 with the populated shared L2 (`LINGOPACK_SHARED_CACHE_DIR`):
+  install cache hit (L2), build stage miss with `.next/cache` restored from L2;
+  build succeeded and promoted L2 entries into L1. Tamper/namespace/signature
+  validation uses the existing cache tests.
+- Benchmark harness (`benchmarks/run_incremental.py`, single sample per
+  scenario, release binary, Docker backend): cold 67,678 ms; warm 7,057 ms
+  (install hit, build hit); source-edit L1 21,748 ms (install hit, build miss,
+  incremental layer L1); source-edit fresh-L1 shared-L2 15,637 ms (install L2
+  hit, build miss, incremental layer L2). Raw: `benchmarks/results/next-mini-incremental.json` and
+  `benchmarks/results/logs/next-mini/`.
+- Base image policy: default Node build selected `node:24-bookworm`; Docker
+  preflight runs before stage-key computation. `--image-pull never` fails
+  closed with an actionable message for a missing image; `lingopack prewarm
+  --image node:24-bookworm` pulls and reports ready. Current default tags were
+  checked against the registries; Node 26 was rejected as the default because
+  the official image has no Corepack (`NO_COREPACK`) while Node 24 does.
+- `cargo test --workspace --all-targets`: 125 passed; `cargo fmt --all --
+  --check` and `cargo clippy --workspace --all-targets --all-features -- -D
+  warnings`: pass.
 
 ## Cache verification (Docker backend, Node dependency workload)
 

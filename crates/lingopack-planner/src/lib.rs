@@ -457,6 +457,7 @@ fn to_ir_stage(
         cache: StageCacheSpec {
             enabled: stage.cache.enabled,
             paths: stage.cache.paths.clone(),
+            incremental_paths: stage.cache.incremental_paths.clone(),
         },
         network: stage.network,
         timeout_secs: stage

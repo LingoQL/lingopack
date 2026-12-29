@@ -4,6 +4,50 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Shared/remote-mounted L2 build cache via `LINGOPACK_SHARED_CACHE_DIR`. L1 is
+  the local cache root; an L1 miss verifies the shared entry with the same
+  tenant namespace, Ed25519 manifest signature, archive digest, trust domain,
+  toolchain, and policy checks, restores it, and promotes it to L1. Cold
+  builds write both tiers; shared-cache failures warn rather than fail a build.
+- Incremental compiler cache preservation. `Stage.cache.incremental_paths` is
+  restored before a cache-missed build stage and refreshed after success. The
+  Node/Next.js provider declares `.next/cache`; verified on a Next.js 16.4.6
+  fixture: source-edit build restored the cache and reduced compile time from
+  4.1 s to 1.6 s (build stage 19.6 s to 13.7 s), while the full stage remained
+  a miss and `.next` was rebuilt. The shared-L2 path was also verified with a
+  fresh local L1 (install cache hit and incremental cache restored from L2).
+- Current LTS/stable default base images (Node 24, Python 3.14, Java 25, .NET
+  10, Ruby 4, PHP 8.5, Swift 6.2, Elixir 1.20, Haskell 9.14, GCC 15, Ubuntu
+  26.04, nginx stable-alpine), including fixes for previously nonexistent
+  Elixir and Haskell tags. Node stays on 24 LTS because Node 26 removed
+  bundled Corepack used by pnpm/yarn stages. Added `--image-pull
+  missing|always|never` / `LINGOPACK_IMAGE_PULL`; Docker image preparation now
+  happens before cache identity computation, so refreshed image IDs invalidate
+  stale stages and cold first builds no longer hash a "not-pulled" placeholder.
+- `lingopack prewarm` to pre-pull the selected builder image or `--all`
+  built-in default images.
+- Read/write-set-aware DAG concurrency: stages in the same layer may run
+  concurrently when their declared write sets (`outputs`, `cache.paths`,
+  `cache.incremental_paths`) are disjoint and do not overlap another stage's
+  explicit read paths. Undeclared writes keep the conservative working-
+  directory rule.
+- Realistic Next.js incremental benchmark fixture and harness:
+  `benchmarks/fixtures/next-mini`, `benchmarks/run_incremental.py`.
+
+### Changed
+
+- Stage cache fingerprints now hash **every ordinary build environment
+  value** (plan, toolchain, stage, and command env) instead of filtering names
+  containing hardcoded secret-like substrings. Only explicit
+  `LINGOPACK_SECRET_*` values stay out of the plan and cache key; they are
+  delivered at command spawn and remain redacted/scanned. Changing a variable
+  such as `NPM_TOKEN` or `database_password` now correctly invalidates cached
+  stages; changing a `LINGOPACK_SECRET_*` value does not.
+
 ## [0.0.1] - 2026-12-29
 
 Initial public v0.0.1 release.
