@@ -71,6 +71,21 @@ Initial public v0.0.1 release.
   survive auto-networked policy re-evaluation.
 - Artifact export uses macOS APFS `clonefile` (independent copy-on-write inodes)
   with safe byte-copy fallback; source snapshot copies use the same fast path.
+- Fixed warm image-only builds rerunning `docker build`: a cold build now
+  records the daemon image cache entry instead of only recording after an
+  all-stage cache hit. Reuse still requires every stage to be cache hit and the
+  recorded image/base IDs to match. Docker build context is staged in a stable
+  per-project cache directory so Docker Desktop file sync reuses unchanged
+  files (isolated 781 MB payload: context transfer 24.6 s to 1.9 s; cold
+  build 74.9 s to 54.5 s).
+- Stage cache fingerprints now hash each stage's declared inputs instead of the
+  whole source tree. Node install stages declare manifests/lockfiles and
+  workspace package manifests, so application source edits hit the install
+  cache and only rerun the build stage (pnpm fixture 10.9 s cold to 3.36 s
+  after a source edit: install 254 ms hit, build miss).
+- Node server/API/WebSocket runtime contracts and generated images expose the
+  default TCP port 3000 (overridable with `[start] port`), fixing Docker
+  Desktop's "No ports exposed in this image" for Next.js and Node servers.
 - Container formats are image-only by default: `--format docker` and
   `--format docker-daemon` build/tag the image in the local Docker daemon
   without creating `lingopack-output` (no artifact-tree copy, SBOM, checksum,

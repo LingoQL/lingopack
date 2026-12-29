@@ -25,7 +25,7 @@ use lingopack_core::{LingoPackError, Result};
 use lingopack_ir::{execution_layers, BuildPlan, Stage};
 use lingopack_logging::BuildLogger;
 use lingopack_security::snapshot::{
-    snapshot_source_tree, SnapshotEntryKind, SourceManifest, SourceSnapshotOptions,
+    snapshot_source_tree, SnapshotEntry, SnapshotEntryKind, SourceManifest, SourceSnapshotOptions,
 };
 use lingopack_security::SecretRedactor;
 use lingopack_toolchains::{resolve_toolchains, ToolchainResolution, ToolchainStore};
@@ -290,6 +290,7 @@ fn make_stage_key(
     stage: &Stage,
     dependency_keys: &BTreeMap<String, Digest>,
     toolchain_fingerprint: &str,
+    manifest: &SourceManifest,
 ) -> Result<Digest> {
     let stage_bytes = serde_json::to_vec(stage)?;
     let stage_digest = Digest::tagged("lingopack-stage-ir-v1", &[&stage_bytes]);
@@ -307,10 +308,11 @@ fn make_stage_key(
                 })
         })
         .collect::<Result<Vec<_>>>()?;
+    let stage_inputs_digest = stage_inputs_digest(manifest, stage)?;
     let inputs_bytes = stage.inputs.join("\0");
     let relevant_inputs_digest = Digest::tagged(
-        "lingopack-stage-relevant-inputs-v1",
-        &[inputs_bytes.as_bytes(), plan.source.tree_digest.as_bytes()],
+        "lingopack-stage-relevant-inputs-v2",
+        &[inputs_bytes.as_bytes(), stage_inputs_digest.as_bytes()],
     );
     let mut provider_versions: Vec<(String, String)> = plan
         .providers
@@ -320,7 +322,7 @@ fn make_stage_key(
     provider_versions.sort();
     provider_versions.dedup();
     let fingerprint = StageFingerprint {
-        source_tree_digest: plan.source.tree_digest,
+        source_tree_digest: stage_inputs_digest,
         plan_digest: *plan_digest,
         stage_id: stage.id.clone(),
         stage_digest,
@@ -343,11 +345,59 @@ fn make_stage_key(
 /// of rebuilding everything from scratch.
 fn stage_cache_plan_digest(plan: &BuildPlan) -> Result<Digest> {
     let mut cache_plan = plan.clone();
-    // Normalise artifact formats to the historical default so stage cache
-    // entries created by plain builds remain valid and are shared with
-    // `--format docker` / `--format docker-daemon` / `--format bundle`.
+    // Stage outputs do not depend on the requested artifact format. Normalise
+    // it so plain / docker / docker-daemon / bundle share stage cache entries.
     cache_plan.artifact.formats = vec!["directory".into()];
+    // The whole-tree digest is *content* identity, not a stage input. Each
+    // stage fingerprints its own declared inputs below, so changing src/app.ts
+    // does not invalidate the dependency-install stage. Normalise the
+    // source-dependent fields out of this plan-level digest; provenance still
+    // uses the full BuildPlan digest elsewhere.
+    cache_plan.source.tree_digest = Digest::sha256(b"lingopack-stage-cache-source-normalized");
+    cache_plan.source.revision = None;
+    cache_plan.source.file_count = 0;
+    cache_plan.source.total_bytes = 0;
     cache_plan.plan_digest()
+}
+
+/// Digest the manifest entries a stage actually declares as inputs. An empty
+/// input list, `.`, or a glob pattern stays conservative and uses the full
+/// source tree digest. Explicit file/directory inputs only include matching
+/// files, so dependency-install stages can survive application source edits.
+fn stage_inputs_digest(manifest: &SourceManifest, stage: &Stage) -> Result<Digest> {
+    let patterns: Vec<String> = stage
+        .inputs
+        .iter()
+        .map(|input| {
+            input
+                .trim_start_matches("./")
+                .trim_end_matches('/')
+                .to_string()
+        })
+        .filter(|input| !input.is_empty())
+        .collect();
+    if patterns.is_empty()
+        || patterns.iter().any(|input| {
+            input == "." || input.contains('*') || input.contains('?') || input.contains('[')
+        })
+    {
+        return Ok(manifest.tree_digest);
+    }
+    let mut entries: Vec<&SnapshotEntry> = manifest
+        .entries
+        .iter()
+        .filter(|entry| {
+            matches!(
+                entry.kind,
+                SnapshotEntryKind::File | SnapshotEntryKind::Symlink
+            ) && patterns.iter().any(|pattern| {
+                entry.path == *pattern || entry.path.starts_with(&format!("{pattern}/"))
+            })
+        })
+        .collect();
+    entries.sort_by(|a, b| a.path.cmp(&b.path));
+    let bytes = serde_json::to_vec(&entries)?;
+    Ok(Digest::tagged("lingopack-stage-inputs-v1", &[&bytes]))
 }
 
 fn directory_size(path: &Path) -> u64 {
@@ -1180,6 +1230,7 @@ async fn execute_inner(
                     stage,
                     &completed_keys,
                     &toolchains.fingerprint,
+                    &initial_manifest,
                 )?,
             );
         }
@@ -1339,13 +1390,19 @@ async fn execute_inner(
             .unwrap_or_else(|| "off".into())
             .trim()
             .to_ascii_lowercase(),
-        reuse_image_key: if !all_results.is_empty()
-            && all_results.iter().all(|result| result.cache == "hit")
-        {
-            Some(stage_plan_digest.to_hex())
-        } else {
-            None
-        },
+        // Always record the key so a cold build populates the daemon-image
+        // cache; only an all-stage cache hit is allowed to reuse it.
+        reuse_image_key: Some(stage_plan_digest.to_hex()),
+        allow_image_reuse: !all_results.is_empty()
+            && all_results.iter().all(|result| result.cache == "hit"),
+        container_context_key: Some({
+            let seed = format!("{}@{}", plan.application.name, source_dir.to_string_lossy());
+            Digest::sha256(seed.as_bytes())
+                .to_hex()
+                .chars()
+                .take(32)
+                .collect()
+        }),
     };
     let image_only = !options.output_requested
         && plan.runtime.kind != RuntimeKind::StaticSite

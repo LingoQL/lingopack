@@ -518,6 +518,46 @@ impl Provider for NodeProvider {
             )
             .outputs(&[node_modules.as_str()])
             .cache_paths(&[node_modules.as_str()]);
+            // Dependency installation only depends on manifests/lockfiles and
+            // local package-manager config, not on application source files.
+            // Give the executor an explicit input set so editing src/ does not
+            // invalidate the dependency stage cache.
+            let mut install_inputs = vec![ctx.global(root, "package.json")];
+            for manifest in [
+                "pnpm-lock.yaml",
+                "pnpm-workspace.yaml",
+                "package-lock.json",
+                "npm-shrinkwrap.json",
+                "yarn.lock",
+                ".npmrc",
+                ".yarnrc.yml",
+            ] {
+                if ctx.has(root, manifest) {
+                    install_inputs.push(ctx.global(root, manifest));
+                }
+            }
+            let root_prefix = if root == "." {
+                String::new()
+            } else {
+                format!("{root}/")
+            };
+            for file in ctx.files.iter() {
+                if file.starts_with(&root_prefix)
+                    && (file.ends_with("/package.json") || file == "package.json")
+                {
+                    install_inputs.push(file.clone());
+                }
+            }
+            if ctx
+                .files
+                .iter()
+                .any(|file| file.starts_with(&format!("{root_prefix}patches/")))
+            {
+                install_inputs.push(ctx.global(root, "patches"));
+            }
+            install_inputs.sort();
+            install_inputs.dedup();
+            stage.inputs = install_inputs;
             // Keep the Corepack package-manager download in the cacheable
             // install output. Runtime container images copy this directory so
             // `corepack pnpm run start` works as non-root and offline; without
@@ -824,6 +864,9 @@ impl Provider for NodeProvider {
                 final_kind,
                 RuntimeKind::Server | RuntimeKind::Api | RuntimeKind::WebSocket
             ) {
+                // Advertise the default TCP port in the runtime contract and
+                // Dockerfile EXPOSE; a lingopack.toml [start] port overrides it.
+                plan.runtime.port = Some(3000);
                 plan.runtime.required_env.push(env_optional(
                     "PORT",
                     Some("3000"),

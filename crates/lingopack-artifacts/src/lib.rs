@@ -196,6 +196,13 @@ pub struct ExportOptions {
     /// already-built Docker image that matches this exact stage graph instead
     /// of copying the artifact tree and re-running `docker build`.
     pub reuse_image_key: Option<String>,
+    /// True only when every build stage was a cache hit. The key above is still
+    /// recorded on cold/miss builds so the next warm build can reuse the image.
+    pub allow_image_reuse: bool,
+    /// Stable per-project key for the Docker build context directory. Reusing
+    /// the same path lets Docker Desktop's file sync reuse unchanged files
+    /// (for example node_modules) instead of re-transferring the whole tree.
+    pub container_context_key: Option<String>,
 }
 
 impl Default for ExportOptions {
@@ -221,6 +228,8 @@ impl Default for ExportOptions {
             source_modified: Vec::new(),
             advisory_policy: "off".into(),
             reuse_image_key: None,
+            allow_image_reuse: false,
+            container_context_key: None,
         }
     }
 }
@@ -1619,24 +1628,53 @@ pub fn export_container_image(
     let base = container_base_image(plan, options);
     let image_ref = container_image_ref(plan, options);
     let cache_path = container_image_cache_path(plan, options, &base, &image_ref);
-    if let Some(path) = &cache_path {
-        if let Ok(text) = fs::read_to_string(path) {
-            if let Ok(cached) = serde_json::from_str::<ExportResult>(&text) {
-                if let Some(image) = &cached.image {
-                    let image_present =
-                        docker_image_id(&image_ref).as_deref() == Some(image.image_id.as_str());
-                    let base_present =
-                        docker_image_id(&base).as_deref() == Some(image.base_image_id.as_str());
-                    if image_present && base_present {
-                        return Ok(cached);
+    if options.allow_image_reuse {
+        if let Some(path) = &cache_path {
+            if let Ok(text) = fs::read_to_string(path) {
+                if let Ok(cached) = serde_json::from_str::<ExportResult>(&text) {
+                    if let Some(image) = &cached.image {
+                        let image_present =
+                            docker_image_id(&image_ref).as_deref() == Some(image.image_id.as_str());
+                        let base_present =
+                            docker_image_id(&base).as_deref() == Some(image.base_image_id.as_str());
+                        if image_present && base_present {
+                            return Ok(cached);
+                        }
                     }
                 }
             }
         }
     }
-    let scratch =
-        std::env::temp_dir().join(format!("lingopack-image-{}", uuid::Uuid::new_v4().simple()));
-    fs::create_dir_all(&scratch)?;
+    let stable_context = options.container_context_key.as_ref().and_then(|key| {
+        oci::docker_cache_root().map(|root| root.join("container-context").join(key))
+    });
+    let mut _context_lock: Option<File> = None;
+    let (scratch, temporary_context) = if let Some(dir) = stable_context {
+        if let Some(parent) = dir.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::create_dir_all(&dir)?;
+        let lock_path = dir.with_extension("lock");
+        let lock = OpenOptions::new()
+            .create(true)
+            .read(true)
+            .write(true)
+            .truncate(false)
+            .open(&lock_path)?;
+        lock.lock_exclusive()?;
+        _context_lock = Some(lock);
+        // Refresh only the artifact payload and runtime home; keep the context
+        // root path stable so Docker Desktop can reuse unchanged files.
+        let _ = fs::remove_dir_all(dir.join("artifact"));
+        let _ = fs::remove_dir_all(dir.join(".lingopack-runtime"));
+        let _ = fs::remove_file(dir.join(".lingopack.Dockerfile"));
+        (dir, false)
+    } else {
+        let dir =
+            std::env::temp_dir().join(format!("lingopack-image-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(&dir)?;
+        (dir, true)
+    };
     let result = (|| -> Result<ExportResult> {
         let artifact_dir = scratch.join("artifact");
         fs::create_dir_all(&artifact_dir)?;
@@ -1702,7 +1740,9 @@ pub fn export_container_image(
             }),
         })
     })();
-    let _ = fs::remove_dir_all(&scratch);
+    if temporary_context {
+        let _ = fs::remove_dir_all(&scratch);
+    }
     if let (Ok(result), Some(path)) = (&result, &cache_path) {
         if result.image.is_some() {
             write_container_image_cache(path, result);
