@@ -38,10 +38,10 @@ or published product surface).
 
 ## Public harnesses (macOS)
 
-- `python3 tests/run_e2e.py target/release/lingopack`: **20/20 passed**
+- `python3 tests/run_e2e.py target/release/lingopack`: **22/22 passed**
   build in Seatbelt + `lingopack verify` + runtime smoke. Rows: c, cpp,
   custom-build, go, java, make-c, multi-service, node, perl, python, ruby,
-  rust, shell, static, swift, bash, zsh, tcl, zig, haskell. Raw:
+  rust, shell, static, swift, bash, zsh, tcl, zig, haskell, assembly, objective-c. Raw:
   `e2e-evidence.json`.
 - `python3 tests/security/adversarial.py target/release/lingopack`: **11/11
   passed** with pinned Seatbelt backend. Raw: `security-test-evidence.json`.

@@ -327,7 +327,12 @@ impl Provider for CProvider {
                 return Ok(plan);
             }
             let mut argv: Vec<String> = vec![compiler.into(), "-O2".into()];
-            if compiler == "cc" {
+            if compiler == "cc" && language == "Assembly" {
+                // Use the clang integrated assembler so plain .s files build
+                // inside sandboxes without invoking the Xcode toolchain driver.
+                argv.push("-integrated-as".into());
+            }
+            if compiler == "cc" && language != "Assembly" {
                 argv.push("-std=c11".into());
             }
             if compiler == "c++" {
