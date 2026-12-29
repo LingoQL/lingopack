@@ -102,12 +102,23 @@ jobs:
           ls -l dist
           mkdir -p existing
           if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release download "$VERSION" --pattern "lingopack-$VERSION-aarch64-apple-darwin.tar.gz" --dir existing --clobber || true
             gh release download "$VERSION" --pattern SHA256SUMS.txt --dir existing --clobber || true
           fi
-          { cat existing/SHA256SUMS.txt 2>/dev/null || true; cat dist/SHA256SUMS-*.txt; } | sort -u > dist/SHA256SUMS.merged.txt
-          mv dist/SHA256SUMS.merged.txt dist/SHA256SUMS.txt
+          { cat existing/SHA256SUMS.txt 2>/dev/null || true; cat dist/SHA256SUMS-*.txt; } | sort -u > dist/SHA256SUMS.txt
+          rm -f dist/SHA256SUMS-*.txt
+          # Recreate the release instead of only clobber-uploading assets.
+          # GitHub keeps published_at unchanged on edit/upload, so the release
+          # page would otherwise still show the original publication age even
+          # after a forced tag update publishes fresh binaries. Deleting the
+          # release (not the tag) and recreating it makes "released X ago"
+          # reflect this update. The macOS archive is built locally and
+          # republished with the final checksum file after this workflow.
           if gh release view "$VERSION" >/dev/null 2>&1; then
-            gh release upload "$VERSION" dist/*.tar.gz dist/*.zip dist/SHA256SUMS.txt --clobber
-          else
-            gh release create "$VERSION" dist/*.tar.gz dist/*.zip dist/SHA256SUMS.txt --title "LingoPack $VERSION" --notes-file CHANGELOG.md
+            gh release delete "$VERSION" --yes
           fi
+          assets=(dist/*.tar.gz dist/*.zip dist/SHA256SUMS.txt)
+          if compgen -G "existing/*.tar.gz" >/dev/null; then
+            assets+=(existing/*.tar.gz)
+          fi
+          gh release create "$VERSION" "${assets[@]}" --title "LingoPack $VERSION" --notes-file CHANGELOG.md --verify-tag
