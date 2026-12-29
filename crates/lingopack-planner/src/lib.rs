@@ -1742,6 +1742,44 @@ mod tests {
     }
 
     #[test]
+    fn next_telemetry_is_left_to_project_or_user_environment() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            "{\"name\":\"next-telemetry-test\",\"dependencies\":{\"next\":\"16.4.6\"},\"scripts\":{\"build\":\"next build\"}}\n",
+        );
+        write(
+            dir.path(),
+            "app/page.tsx",
+            "export default function Page() { return null; }\n",
+        );
+        let mut request = BuildRequest::new(dir.path());
+        request
+            .environment
+            .insert("NEXT_TELEMETRY_ENABLED".into(), "1".into());
+        let planned = plan_build(&request).unwrap();
+        assert_eq!(
+            planned.plan.application.framework.as_deref(),
+            Some("Next.js")
+        );
+        let build = planned
+            .plan
+            .stages
+            .iter()
+            .find(|stage| stage.id == "build")
+            .expect("build stage must be planned");
+        assert!(!build.environment.contains_key("NEXT_TELEMETRY_DISABLED"));
+        assert_eq!(
+            build
+                .environment
+                .get("NEXT_TELEMETRY_ENABLED")
+                .map(String::as_str),
+            Some("1")
+        );
+    }
+
+    #[test]
     fn custom_toolchain_is_typed_into_verified_bundle() {
         let dir = tempfile::tempdir().unwrap();
         write(dir.path(), "main.example", "example");

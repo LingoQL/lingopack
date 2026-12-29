@@ -229,13 +229,12 @@ Build stages can receive environment variables in two ways:
 
 ```bash
 # Per invocation (repeatable; non-secret values)
-lingopack build . --env NEXT_TELEMETRY_DISABLED=1 --env NODE_OPTIONS=--max-old-space-size=3072
+lingopack build . --env NODE_OPTIONS=--max-old-space-size=3072
 ```
 
 ```toml
 # Persisted in lingopack.toml; applies to provider and custom-build stages
 [build.environment]
-NEXT_TELEMETRY_DISABLED = "1"
 NODE_OPTIONS = "--max-old-space-size=3072"
 
 [resources]
@@ -295,7 +294,6 @@ pids_limit = 2048
 
 [build.environment]
 NODE_OPTIONS = "--max-old-space-size=3072"
-NEXT_TELEMETRY_DISABLED = "1"
 # Optional for pnpm workspaces that fan out many child processes:
 npm_config_child_concurrency = "1"
 ```
@@ -307,6 +305,11 @@ environment defaults. Remember that the default limits exist because modern
 frameworks such as Next.js can exceed 2 GiB; setting a lower memory cap without
 a matching heap limit is the usual cause of exit code 137 during install or
 build.
+
+LingoPack does not force `NEXT_TELEMETRY_DISABLED=1`; Next.js telemetry follows
+Next.js defaults and your environment. Set `NEXT_TELEMETRY_DISABLED=1` yourself
+(in the project environment, `[build.environment]`, or `--env`) to opt out;
+user-supplied `NEXT_TELEMETRY_ENABLED=1` is passed through unchanged.
 
 Stage output is streamed live line-by-line to stderr (with secret redaction) in
 non-JSON builds so long installs and builds do not look hung; the end-of-stage
