@@ -44,7 +44,7 @@ surfaces expose.
 
 ## Comparison
 
-| Capability | LingoPack 0.1.4 | Railpack 0.46.2 | Nixpacks 1.41.0 |
+| Capability | LingoPack 0.0.1 | Railpack 0.46.2 | Nixpacks 1.41.0 |
 |---|---|---|---|
 | Builds in isolated container/sandbox | Yes — Docker default where available, native Seatbelt/Bubblewrap fallback | Yes — BuildKit containers | Yes — Docker build |
 | Hardened build-step flags (read-only rootfs, cap-drop ALL, no-new-privileges, pids/memory/CPU/file limits) | Yes (Docker backend) | No default — observed build step as `uid=0(root)`; no CLI controls for these flags | No default — observed build step as `uid=0(root)`; no CLI controls for these flags |

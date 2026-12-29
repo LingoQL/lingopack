@@ -151,6 +151,8 @@ pub struct BuildRecord {
     pub backend: BackendKind,
     pub cache: CacheSummary,
     pub stages: Vec<StageResult>,
+    #[serde(default)]
+    pub toolchain_fingerprint: String,
 }
 
 pub fn state_dir() -> PathBuf {
@@ -1301,6 +1303,13 @@ async fn execute_inner(
         optimized: request.optimized,
         secret_redactor: redactor.clone(),
         source_modified: modified_source.clone(),
+        advisory_policy: request
+            .advisory_policy
+            .clone()
+            .or_else(|| std::env::var("LINGOPACK_ADVISORY_POLICY").ok())
+            .unwrap_or_else(|| "off".into())
+            .trim()
+            .to_ascii_lowercase(),
     };
     logger.info(
         "artifact_export",
@@ -1325,6 +1334,7 @@ async fn execute_inner(
         backend: actual_backend,
         cache: cache_summary_snapshot.clone(),
         stages: all_results.clone(),
+        toolchain_fingerprint: toolchains.fingerprint.clone(),
     };
     if let Err(error) = save_build_record(&record, options.state_dir.as_deref()) {
         logger.warn(

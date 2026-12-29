@@ -1,4 +1,4 @@
-# Reproducibility report — v0.1.0
+# Reproducibility report — v0.0.1
 
 Evidence host: macOS 26 arm64, release CLI (debug CLI also used in smoke
 checks).

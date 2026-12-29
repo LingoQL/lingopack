@@ -1,0 +1,1 @@
+; LingoPack Common Lisp fixture

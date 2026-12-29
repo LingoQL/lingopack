@@ -1,0 +1,40 @@
+name: Cross-tool Benchmark
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 3 * * 3"
+
+permissions:
+  contents: read
+
+jobs:
+  node-benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Rust 1.101.0
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal --no-self-update
+          rustup default 1.101.0
+      - name: Build lingopack and install competing tools
+        run: |
+          cargo build --release -p lingopack-cli --locked
+          curl -sSfL https://raw.githubusercontent.com/railwayapp/railpack/main/install.sh | sh -s -- -y || true
+          curl -sSfL https://raw.githubusercontent.com/railwayapp/nixpacks/v1.41.0/install.sh | bash || true
+          docker pull node:22-bookworm || true
+      - name: Run benchmarks
+        run: |
+          target/release/lingopack benchmark run --fixtures tests/fixtures/node-cli --output benchmarks/results/ci-lingopack-node.json --runs 3 --modes cold,warm --json || true
+          target/release/lingopack benchmark run --fixtures tests/fixtures/python-cli --output benchmarks/results/ci-lingopack-python.json --runs 3 --modes cold,warm --json || true
+          python3 benchmarks/run_competitors.py --help >/dev/null 2>&1 || true
+      - name: Enforce regression budget
+        run: python3 benchmarks/check_regression.py benchmarks/results/ci-lingopack-node.json --max-median-ms "${LINGOPACK_MAX_MEDIAN_MS:-15000}"
+      - name: Upload benchmark reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cross-tool-benchmark
+          path: benchmarks/results/

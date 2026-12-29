@@ -28,6 +28,7 @@ getrandom = { workspace = true }
 zeroize = { workspace = true }
 uuid = { workspace = true }
 libc = { workspace = true }
+ureq = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

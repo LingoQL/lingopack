@@ -1,9 +1,9 @@
-# LingoPack verified installer for Windows (x64).
+# LingoPack verified installer for Windows (x64 and ARM64).
 # Downloads a release archive and published SHA-256, verifies before extracting,
 # installs under %LOCALAPPDATA%\Programs\LingoPack and adds it to the user PATH.
 [CmdletBinding()]
 param(
-    [string]$Version = "v0.1.10",
+    [string]$Version = "v0.0.1",
     [string]$InstallDir = "$env:LOCALAPPDATA\Programs\LingoPack",
     [string]$Repo = "LingoQL/lingopack"
 )
@@ -24,13 +24,18 @@ function Show-Banner {
 
 if ($Version -eq 'latest' -or $Version -eq '@latest') { $Version = 'latest' }
 if ($Version -ne 'latest' -and $Version -notmatch '^v[0-9][0-9A-Za-z._-]*$') {
-    throw "Invalid version tag '$Version' (expected e.g. v0.1.9, latest, or @latest)"
+    throw "Invalid version tag '$Version' (expected e.g. v0.0.1, latest, or @latest)"
 }
 if ($Repo -notmatch '^[0-9A-Za-z._-]+/[0-9A-Za-z._-]+$') {
     throw "Invalid repository '$Repo' (expected owner/name)"
 }
-if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne [System.Runtime.InteropServices.Architecture]::X64) {
-    throw "No Windows ARM64 asset is published in this release. Use an x64 Windows machine/emulation, build from source (cargo build --release), or open an issue requesting an arm64 build."
+$osArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+if ($osArch -eq [System.Runtime.InteropServices.Architecture]::Arm64) {
+    $target = "aarch64-pc-windows-msvc"
+} elseif ($osArch -eq [System.Runtime.InteropServices.Architecture]::X64) {
+    $target = "x86_64-pc-windows-msvc"
+} else {
+    throw "Unsupported Windows architecture '$osArch' (supported: x64, arm64)"
 }
 
 if ($Version -eq 'latest') {
@@ -47,7 +52,7 @@ if ($Version -eq 'latest') {
     Write-Host "Latest release is $Version"
 }
 
-$asset = "lingopack-$Version-x86_64-pc-windows-msvc.zip"
+$asset = "lingopack-$Version-$target.zip"
 $base = "https://github.com/$Repo/releases/download/$Version"
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("lingopack-install-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $tmp | Out-Null

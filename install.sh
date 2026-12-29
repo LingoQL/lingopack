@@ -4,7 +4,7 @@
 # and installs the binary without sudo/root (default: ~/.local/bin).
 set -eu
 
-VERSION="v0.1.10"
+VERSION="v0.0.1"
 INSTALL_DIR="${HOME:-}/.local/bin"
 PUBLIC_KEY=""
 REPO="LingoQL/lingopack"
@@ -12,7 +12,7 @@ REPO="LingoQL/lingopack"
 usage() {
   cat <<EOF
 Usage: sh install.sh [options]
-  --version VERSION        Release tag to install (default: v0.1.0)
+  --version VERSION        Release tag to install (default: v0.0.1)
   --install-dir DIR        Installation directory (default: ~/.local/bin)
   --public-key FILE        Optional Ed25519 public key for verifying SHA256SUMS signature
   --repo OWNER/NAME        GitHub repository (default: LingoQL/lingopack)
@@ -40,7 +40,7 @@ esac
 if [ "$VERSION" != "latest" ]; then
   case "$VERSION" in
     v[0-9]*) ;;
-    *) echo "invalid version tag: $VERSION (expected e.g. v0.1.9, latest, or @latest)" >&2; exit 2 ;;
+    *) echo "invalid version tag: $VERSION (expected e.g. v0.0.1, latest, or @latest)" >&2; exit 2 ;;
   esac
   case "$VERSION" in *[!A-Za-z0-9._-]*) echo "invalid version tag: $VERSION" >&2; exit 2 ;; esac
 fi

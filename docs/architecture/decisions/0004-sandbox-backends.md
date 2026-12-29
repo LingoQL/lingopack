@@ -4,7 +4,7 @@
 - Context: isolation primitives differ per host; Docker Desktop is not accepted
   as the OCI backend; microVM is not ready.
 - Decision: define an ExecutionBackend abstraction and backend capability
-  probe. Use macOS Seatbelt in 0.1.0; implement Linux Bubblewrap and rootless
+  probe. Use macOS Seatbelt in 0.0.1; implement Linux Bubblewrap and rootless
   Podman OCI with fail-closed preflight; keep Firecracker as fail-closed config
   model; bare metal only trusted. Report availability and residual risks via
   `info --backends` and `doctor`.

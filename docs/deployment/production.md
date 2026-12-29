@@ -1,6 +1,6 @@
 # Production deployment guidance
 
-LingoPack 0.1.0 is a pre-1.0 source release. A prudent production rollout:
+LingoPack 0.0.1 is a pre-1.0 source release. A prudent production rollout:
 
 1. **Pin a reviewed commit and build from source** or verify release checksums
    before installing (`install.sh` verifies published SHA-256 and refuses
@@ -17,7 +17,7 @@ LingoPack 0.1.0 is a pre-1.0 source release. A prudent production rollout:
    profile when platform policy permits; to force fully network-free builds,
    pin the hardened profile in platform policy, set `profile = "hardened"`
    in repository config, or pass `--offline`. Network allowlists are not
-   implemented in 0.1.0.
+   implemented in 0.0.1.
 5. **Secrets**: pass only through `LINGOPACK_SECRET_*` (delivered to stages as
    the suffix name, e.g. `LINGOPACK_SECRET_TOKEN` → `TOKEN`). Use ephemeral
    secrets, never bake them into artifacts; exports scan and block registered

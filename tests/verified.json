@@ -10,6 +10,17 @@
       "macos-arm64"
     ]
   },
+  "agda": {
+    "fixtures": [
+      "agda-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "assembly": {
     "fixtures": [
       "assembly-cli"
@@ -55,6 +66,17 @@
       "macos-arm64"
     ]
   },
+  "cairo": {
+    "fixtures": [
+      "cairo-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "clojure": {
     "fixtures": [
       "clojure-cli"
@@ -69,6 +91,17 @@
   "cobol": {
     "fixtures": [
       "cobol-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "common-lisp": {
+    "fixtures": [
+      "common-lisp-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -165,9 +198,31 @@
       "macos-arm64"
     ]
   },
+  "elm": {
+    "fixtures": [
+      "elm-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "fish": {
     "fixtures": [
       "fish-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "flutter": {
+    "fixtures": [
+      "flutter-site"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -190,6 +245,17 @@
   "fsharp": {
     "fixtures": [
       "fsharp-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "gdscript": {
+    "fixtures": [
+      "godot-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -242,6 +308,17 @@
       "macos-arm64"
     ]
   },
+  "haxe": {
+    "fixtures": [
+      "haxe-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "html": {
     "fixtures": [
       "static-site"
@@ -256,6 +333,17 @@
   "hugo": {
     "fixtures": [
       "hugo-site"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "idris": {
+    "fixtures": [
+      "idris2-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -374,6 +462,17 @@
       "macos-arm64"
     ]
   },
+  "opencl": {
+    "fixtures": [
+      "opencl-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "pascal": {
     "fixtures": [
       "pascal-cli"
@@ -454,6 +553,28 @@
   "racket": {
     "fixtures": [
       "racket-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "reasonml": {
+    "fixtures": [
+      "reasonml-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "rescript": {
+    "fixtures": [
+      "rescript-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -575,6 +696,28 @@
   "verilog": {
     "fixtures": [
       "verilog-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "wasi": {
+    "fixtures": [
+      "wasm-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "wasm": {
+    "fixtures": [
+      "wasm-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",

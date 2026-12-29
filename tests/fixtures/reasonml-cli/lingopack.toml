@@ -1,0 +1,10 @@
+[application]
+name = "reasonml-fixture"
+[build]
+install_command = "dune build --root . && mkdir -p out && cp _build/default/bin/main.exe out/app"
+command = "true"
+[artifacts]
+directory = "out"
+[start]
+command = "./out/app"
+kind = "cli"

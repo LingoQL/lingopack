@@ -88,6 +88,39 @@ enum Commands {
     Upgrade(UpgradeArgs),
     /// Generate shell completion scripts
     Completions(CompletionsArgs),
+    /// Create a lingopack.toml project configuration (interactive wizard)
+    Init(InitArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct InitArgs {
+    /// Project directory
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Application name (skips the prompt when provided)
+    #[arg(long)]
+    name: Option<String>,
+    /// Start command
+    #[arg(long)]
+    start_command: Option<String>,
+    /// Runtime kind: cli, server, api, static-site, library
+    #[arg(long)]
+    kind: Option<String>,
+    /// Artifact formats (comma-separated: directory,bundle,oci,docker)
+    #[arg(long)]
+    formats: Option<String>,
+    /// Build command (optional, custom builds)
+    #[arg(long)]
+    build_command: Option<String>,
+    /// Disable cache reuse in the generated config
+    #[arg(long)]
+    no_cache: bool,
+    /// Accept defaults without prompting
+    #[arg(long)]
+    yes: bool,
+    /// Overwrite an existing lingopack.toml
+    #[arg(long)]
+    force: bool,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -140,6 +173,9 @@ struct PlanFlags {
     /// Disable network for toolchains and stages
     #[arg(long)]
     offline: bool,
+    /// Dependency advisory policy at build time (off, warn, fail), checked via OSV against SBOM components
+    #[arg(long)]
+    advisory_policy: Option<String>,
     /// Platform policy file
     #[arg(long)]
     platform_policy: Option<PathBuf>,
@@ -202,6 +238,12 @@ struct BuildArgs {
     /// Skip artifact signing (not allowed by hardened policy)
     #[arg(long)]
     no_sign: bool,
+    /// Rebuild whenever project files change (local iteration; Ctrl-C to stop)
+    #[arg(long)]
+    watch: bool,
+    /// Also sign metadata/checksums.txt with cosign keyless signing (Sigstore)
+    #[arg(long)]
+    cosign: bool,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -278,6 +320,20 @@ enum CacheCommands {
     Verify(JsonFlag),
     /// Remove corrupt cache entries
     Repair(JsonFlag),
+    /// Evict least-recently-used entries to enforce cache quotas
+    Gc(GcArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct GcArgs {
+    /// Total cache quota in MiB (defaults to LINGOPACK_CACHE_MAX_MB or 10240)
+    #[arg(long)]
+    max_size_mb: Option<u64>,
+    /// Per-tenant/project namespace quota in MiB (defaults to LINGOPACK_CACHE_NAMESPACE_MAX_MB or unlimited)
+    #[arg(long)]
+    per_namespace_mb: Option<u64>,
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -487,6 +543,15 @@ fn request_from_flags(flags: &PlanFlags) -> Result<BuildRequest> {
     request.container_image = flags.image.clone();
     request.docker_tag = flags.docker_tag.clone();
     request.optimized = flags.optimized;
+    if let Some(policy) = &flags.advisory_policy {
+        let normalized = policy.trim().to_ascii_lowercase();
+        if !matches!(normalized.as_str(), "off" | "warn" | "fail") {
+            return Err(LingoPackError::InvalidInput(format!(
+                "invalid --advisory-policy '{policy}' (expected off, warn, or fail)"
+            )));
+        }
+        request.advisory_policy = Some(normalized);
+    }
     request.cache_enabled = match flags.cache.trim().to_ascii_lowercase().as_str() {
         "enabled" | "true" | "on" => true,
         "disabled" | "false" | "off" => false,
@@ -628,6 +693,9 @@ fn json_error(error: &LingoPackError) -> Value {
 }
 
 async fn cmd_build(args: BuildArgs) -> Result<i32> {
+    if args.watch {
+        return run_watch(&args).await;
+    }
     let json_mode = args.plan.json;
     let mut request = match request_from_flags(&args.plan) {
         Ok(request) => request,
@@ -701,6 +769,16 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
     signal.abort();
     match result {
         Ok(execution) => {
+            let cosign_enabled = args.cosign
+                || matches!(
+                    std::env::var("LINGOPACK_COSIGN").as_deref(),
+                    Ok("1") | Ok("true") | Ok("yes")
+                );
+            let cosign_status = if cosign_enabled {
+                Some(run_cosign_keyless(&execution.output_dir)?)
+            } else {
+                None
+            };
             if json_mode {
                 let mut value = serde_json::to_value(&execution)?;
                 if let Value::Object(map) = &mut value {
@@ -708,6 +786,10 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
                     map.insert("success".into(), Value::Bool(true));
                     map.insert("application".into(), json!({"name": execution.export.output_dir.file_name().map(|n| n.to_string_lossy().to_string()), "plan_application": planned.plan.application.name, "kind": planned.plan.application.kind, "framework": planned.plan.application.framework}));
                     map.insert("security".into(), json!({"profile": planned.policy.profile, "network": planned.policy.network, "requested_backend": planned.policy.backend, "actual_backend": execution.backend, "policy_version": planned.policy.policy_version, "reproducible": request.reproducible, "artifact_verified": true}));
+                    map.insert(
+                        "cosign".into(),
+                        cosign_status.clone().unwrap_or(Value::Null),
+                    );
                 }
                 print_json(&value)?;
             } else {
@@ -752,6 +834,15 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
                 if let Some(workspace) = &execution.workspace_path {
                     println!("  Workspace kept:  {}", workspace.display());
                 }
+                if let Some(cosign) = &cosign_status {
+                    println!(
+                        "  Cosign:          keyless signature bundle at {} (tool: {})",
+                        cosign["bundle"]
+                            .as_str()
+                            .unwrap_or("metadata/cosign.bundle"),
+                        cosign["tool"].as_str().unwrap_or("cosign")
+                    );
+                }
                 if args.stats {
                     println!("\nStage statistics:");
                     for stage in &execution.stage_results {
@@ -780,6 +871,7 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
                 print_json(&json_error(&error))?;
             } else {
                 eprintln!("error: {error}");
+                print_failure_guidance(&error, &request.source_dir, &args.output);
             }
             Ok(error.exit_code())
         }
@@ -1194,9 +1286,28 @@ fn cmd_cache(args: CacheArgs) -> Result<i32> {
             };
             let entries: u64 = namespaces.iter().map(|n| n.entry_count).sum();
             let bytes: u64 = namespaces.iter().map(|n| n.total_bytes).sum();
+            let env_mb = |name: &str, default: u64| -> u64 {
+                std::env::var(name)
+                    .ok()
+                    .and_then(|value| value.trim().parse::<u64>().ok())
+                    .filter(|value| *value > 0)
+                    .unwrap_or(default)
+            };
+            let max_size_mb = env_mb("LINGOPACK_CACHE_MAX_MB", 10240);
+            let per_namespace_mb = std::env::var("LINGOPACK_CACHE_NAMESPACE_MAX_MB")
+                .ok()
+                .and_then(|value| value.trim().parse::<u64>().ok())
+                .filter(|value| *value > 0);
+            let quota_bytes = max_size_mb.saturating_mul(1024 * 1024);
+            let usage_percent = if quota_bytes == 0 {
+                0.0
+            } else {
+                (bytes as f64 / quota_bytes as f64) * 100.0
+            };
+            let locked: u64 = namespaces.iter().map(|n| n.locked_entries).sum();
             if flag.json {
                 print_json(
-                    &json!({"root": root, "status": "enabled", "isolation": "tenant", "namespace_count": namespaces.len(), "entry_count": entries, "total_bytes": bytes, "namespaces": namespaces.iter().map(|n| json!({"namespace": n.namespace, "entries": n.entry_count, "bytes": n.total_bytes})).collect::<Vec<_>>()}),
+                    &json!({"root": root, "status": "enabled", "isolation": "tenant", "namespace_count": namespaces.len(), "entry_count": entries, "total_bytes": bytes, "max_size_mb": max_size_mb, "quota_bytes": quota_bytes, "usage_percent": usage_percent, "locked_entries": locked, "per_namespace_max_mb": per_namespace_mb, "namespaces": namespaces.iter().map(|n| json!({"namespace": n.namespace, "entries": n.entry_count, "bytes": n.total_bytes, "locked_entries": n.locked_entries, "oldest_last_access_unix": n.oldest_last_access_unix, "newest_last_access_unix": n.newest_last_access_unix})).collect::<Vec<_>>()}),
                 )?;
             } else {
                 println!("Cache root: {}", root.display());
@@ -1213,6 +1324,38 @@ fn cmd_cache(args: CacheArgs) -> Result<i32> {
                         n.namespace, n.entry_count, n.total_bytes
                     );
                 }
+            }
+            Ok(0)
+        }
+        CacheCommands::Gc(args) => {
+            let max_size_mb = args.max_size_mb.or_else(|| {
+                std::env::var("LINGOPACK_CACHE_MAX_MB")
+                    .ok()
+                    .and_then(|value| value.trim().parse::<u64>().ok())
+            });
+            let per_namespace_mb = args.per_namespace_mb.or_else(|| {
+                std::env::var("LINGOPACK_CACHE_NAMESPACE_MAX_MB")
+                    .ok()
+                    .and_then(|value| value.trim().parse::<u64>().ok())
+            });
+            let report = if root.is_dir() {
+                lingopack_cache::gc_all(
+                    &root,
+                    max_size_mb.map(|mb| mb.saturating_mul(1024 * 1024)),
+                    per_namespace_mb.map(|mb| mb.saturating_mul(1024 * 1024)),
+                )?
+            } else {
+                Default::default()
+            };
+            if args.json {
+                print_json(
+                    &json!({"success": true, "action": "gc", "root": root, "removed_entries": report.removed_entries, "removed_bytes": report.removed_bytes, "skipped_active": report.skipped_active, "max_size_mb": max_size_mb, "per_namespace_mb": per_namespace_mb}),
+                )?;
+            } else {
+                println!(
+                    "Cache gc: removed {} entries ({} bytes), {} active/pinned skipped (max_size_mb={:?}, per_namespace_mb={:?})",
+                    report.removed_entries, report.removed_bytes, report.skipped_active, max_size_mb, per_namespace_mb
+                );
             }
             Ok(0)
         }
@@ -2106,9 +2249,11 @@ async fn cmd_verify_reproducibility(args: ReproducibilityArgs) -> Result<i32> {
     let execution = execute_build(&planned.plan, &rebuilt, &options).await?;
     let report =
         lingopack_artifacts::verify_reproducibility(Path::new(&record.output_dir), &new_output)?;
+    let reproducible_pass = report.identical && report.toolchains_match && report.sboms_match;
     if args.json {
         let mut value = serde_json::to_value(&report)?;
         if let Value::Object(map) = &mut value {
+            map.insert("reproducible".into(), Value::Bool(reproducible_pass));
             map.insert("build_id".into(), json!(record.build_id));
             map.insert("cache_used_for_rebuild".into(), Value::Bool(false));
             map.insert("source_digest_verified".into(), Value::Bool(true));
@@ -2122,7 +2267,11 @@ async fn cmd_verify_reproducibility(args: ReproducibilityArgs) -> Result<i32> {
     } else {
         println!(
             "Reproducibility check {}",
-            if report.identical { "PASSED" } else { "FAILED" }
+            if reproducible_pass {
+                "PASSED"
+            } else {
+                "FAILED"
+            }
         );
         println!("  Build ID:             {}", record.build_id);
         println!(
@@ -2138,6 +2287,32 @@ async fn cmd_verify_reproducibility(args: ReproducibilityArgs) -> Result<i32> {
             "  Rebuilt artifact:     {} (fresh cache, no cache reuse)",
             report.digest_b
         );
+        println!(
+            "  Toolchain fingerprint: {} (recorded {}, rebuilt {})",
+            if report.toolchains_match {
+                "match"
+            } else {
+                "MISMATCH"
+            },
+            if report.toolchain_fingerprint_a.is_empty() {
+                "<none>"
+            } else {
+                &report.toolchain_fingerprint_a
+            },
+            if report.toolchain_fingerprint_b.is_empty() {
+                "<none>"
+            } else {
+                &report.toolchain_fingerprint_b
+            }
+        );
+        println!(
+            "  SBOM hashes:          {}",
+            if report.sboms_match {
+                "match"
+            } else {
+                "MISMATCH"
+            }
+        );
         if !report.differing_files.is_empty() {
             println!("  Differing files ({}):", report.differing_files.len());
             for f in &report.differing_files {
@@ -2148,7 +2323,7 @@ async fn cmd_verify_reproducibility(args: ReproducibilityArgs) -> Result<i32> {
             println!("  Note: the original build did not set --reproducible; source modifications are allowed unless --reproducible was requested.");
         }
     }
-    Ok(if report.identical { 0 } else { 1 })
+    Ok(if reproducible_pass { 0 } else { 1 })
 }
 
 fn print_version_banner() {
@@ -2340,6 +2515,307 @@ fn cmd_upgrade(args: UpgradeArgs) -> Result<i32> {
     }
 }
 
+fn run_cosign_keyless(output_dir: &Path) -> Result<Value> {
+    let metadata = output_dir.join("metadata");
+    let blob = metadata.join("checksums.txt");
+    if !blob.is_file() {
+        return Err(LingoPackError::InvalidInput(format!(
+            "cannot run cosign: {} is missing",
+            blob.display()
+        )));
+    }
+    let bundle = metadata.join("cosign.bundle");
+    let cosign = std::env::var("LINGOPACK_COSIGN_BIN").unwrap_or_else(|_| "cosign".into());
+    let output = std::process::Command::new(&cosign)
+        .arg("sign-blob")
+        .arg("--yes")
+        .arg("--bundle")
+        .arg(&bundle)
+        .arg(&blob)
+        .output()
+        .map_err(|error| {
+            LingoPackError::InvalidInput(format!(
+                "cannot run '{cosign}' for keyless signing: {error}; install cosign (https://docs.sigstore.dev/cosign/system_config/installation/) or omit --cosign"
+            ))
+        })?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let tail: String = stderr
+            .chars()
+            .rev()
+            .take(800)
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
+        return Err(LingoPackError::InvalidInput(format!(
+            "cosign keyless signing failed (ensure an OIDC identity is available, e.g. GitHub Actions id-token or a browser login): {}",
+            tail.trim()
+        )));
+    }
+    let status = json!({
+        "tool": cosign,
+        "mode": "keyless",
+        "signature_type": "sigstore-cosign",
+        "blob": "metadata/checksums.txt",
+        "bundle": "metadata/cosign.bundle",
+        "signed_at": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        "stderr": String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        "verify_hint": "cosign verify-blob --bundle metadata/cosign.bundle --certificate-identity <expected-identity> --certificate-oidc-issuer <issuer> metadata/checksums.txt"
+    });
+    fs::write(
+        metadata.join("cosign.json"),
+        serde_json::to_vec_pretty(&status)?,
+    )?;
+    Ok(status)
+}
+
+fn print_failure_guidance(error: &LingoPackError, source_dir: &Path, output: &Path) {
+    eprintln!("\nSuggested next steps ({}):", error.code());
+    match error.code() {
+        "stage_failed" | "stage_timeout" => {
+            eprintln!("  - Re-run with diagnostics and keep the workspace:\n      lingopack build {} --verbose --keep-workspace --output {}", source_dir.display(), output.display());
+            eprintln!(
+                "  - Inspect the plan and required inputs:\n      lingopack plan {} --json",
+                source_dir.display()
+            );
+            eprintln!("  - Review the failing stage command and output above; fix it, then rebuild (cache hits skip completed stages).");
+        }
+        "policy" | "security" => {
+            eprintln!("  - Inspect the effective policy and backend preflight:\n      lingopack security check {}", source_dir.display());
+            eprintln!("  - Dependency-install stages auto-select the networked profile when policy allows; explicit hardened/offline/deny overrides fail closed.");
+        }
+        "toolchain_error" => {
+            eprintln!(
+                "  - List available and installed toolchains:\n      lingopack toolchain list"
+            );
+            eprintln!("  - Install a toolchain (for example node@22 or go@1.22) or ensure the compiler is on PATH.");
+        }
+        "backend_error" | "sandbox_error" => {
+            eprintln!("  - Diagnose and apply safe fixes:\n      lingopack doctor --fix --verbose");
+        }
+        "unsupported" | "invalid_input" | "config" => {
+            eprintln!("  - Validate the project and plan:\n      lingopack validate {}\n      lingopack plan {} --json", source_dir.display(), source_dir.display());
+        }
+        _ => {
+            eprintln!("  - Run 'lingopack doctor --fix' or 'lingopack build {} --verbose --keep-workspace'.", source_dir.display());
+        }
+    }
+}
+
+fn watch_tree_fingerprint(root: &Path) -> u64 {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    fn visit(dir: &Path, root: &Path, hasher: &mut DefaultHasher) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        let mut items: Vec<_> = entries.flatten().collect();
+        items.sort_by_key(|entry| entry.file_name());
+        for entry in items {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if matches!(
+                name.as_ref(),
+                ".git" | ".lingopack" | "target" | "node_modules" | "lingopack-output"
+            ) {
+                continue;
+            }
+            let path = entry.path();
+            let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy();
+            rel.hash(hasher);
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.is_dir() {
+                visit(&path, root, hasher);
+            } else {
+                meta.len().hash(hasher);
+                if let Ok(modified) = meta.modified() {
+                    if let Ok(duration) = modified.duration_since(std::time::UNIX_EPOCH) {
+                        duration.as_nanos().hash(hasher);
+                    }
+                }
+            }
+        }
+    }
+    let mut hasher = DefaultHasher::new();
+    visit(root, root, &mut hasher);
+    hasher.finish()
+}
+
+async fn run_watch(args: &BuildArgs) -> Result<i32> {
+    let source = fs::canonicalize(&args.plan.path)?;
+    let exe = std::env::current_exe()?;
+    let argv: Vec<std::ffi::OsString> = std::env::args_os()
+        .skip(1)
+        .filter(|arg| arg != "--watch")
+        .collect();
+    let run_once = |exe: &Path, argv: &[std::ffi::OsString]| match std::process::Command::new(exe)
+        .args(argv)
+        .status()
+    {
+        Ok(status) => status.success(),
+        Err(error) => {
+            eprintln!("watch: failed to spawn build: {error}");
+            false
+        }
+    };
+    eprintln!(
+        "Watching {} for changes (Ctrl-C to stop)...",
+        source.display()
+    );
+    run_once(&exe, &argv);
+    let mut last = watch_tree_fingerprint(&source);
+    loop {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        let current = watch_tree_fingerprint(&source);
+        if current != last {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            eprintln!("Change detected; rebuilding...");
+            run_once(&exe, &argv);
+            last = watch_tree_fingerprint(&source);
+        }
+    }
+}
+
+fn cmd_init(args: InitArgs) -> Result<i32> {
+    use std::io::{BufRead, IsTerminal, Write};
+    let dir = &args.path;
+    fs::create_dir_all(dir)?;
+    let canonical = fs::canonicalize(dir)?;
+    let existing = canonical.join("lingopack.toml");
+    if existing.exists() && !args.force {
+        return Err(LingoPackError::InvalidInput(format!(
+            "{} already exists; pass --force to overwrite",
+            existing.display()
+        )));
+    }
+    let default_name = canonical
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| {
+            name.chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '-'
+                    }
+                })
+                .collect::<String>()
+                .trim_matches('-')
+                .to_string()
+        })
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "app".into());
+    let interactive = !args.yes && std::io::stdin().is_terminal();
+    let mut stdin = std::io::stdin().lock();
+    let mut ask = |label: &str, default: &str, provided: Option<String>| -> Result<String> {
+        if let Some(value) = provided {
+            return Ok(value);
+        }
+        if !interactive {
+            return Ok(default.to_string());
+        }
+        if default.is_empty() {
+            print!("{label}: ");
+        } else {
+            print!("{label} [{default}]: ");
+        }
+        std::io::stdout().flush()?;
+        let mut line = String::new();
+        stdin.read_line(&mut line)?;
+        let value = line.trim();
+        Ok(if value.is_empty() {
+            default.to_string()
+        } else {
+            value.to_string()
+        })
+    };
+    let name = ask("Application name", &default_name, args.name.clone())?;
+    let build_command = ask(
+        "Build command (empty = automatic detection)",
+        "",
+        args.build_command.clone(),
+    )?;
+    let start_command = ask("Start command", "", args.start_command.clone())?;
+    let kind = ask(
+        "Runtime kind (cli|server|api|static-site|library)",
+        "cli",
+        args.kind.clone(),
+    )?;
+    let formats = ask(
+        "Artifact formats (comma-separated)",
+        "directory",
+        args.formats.clone(),
+    )?;
+    let cache_default = if args.no_cache { "no" } else { "yes" };
+    let cache = ask("Enable build cache? (yes/no)", cache_default, None)?;
+    let network = ask("Default network policy (deny|allow)", "deny", None)?;
+    let mut toml = String::new();
+    toml.push_str(&format!(
+        "[application]\nname = \"{}\"\n",
+        name.replace('"', "")
+    ));
+    if !build_command.trim().is_empty() {
+        toml.push_str("\n[build]\n");
+        toml.push_str(&format!(
+            "command = \"{}\"\n",
+            build_command.replace('\\', "\\\\").replace('"', "\\\"")
+        ));
+    }
+    if !start_command.trim().is_empty() || !kind.trim().is_empty() {
+        toml.push_str("\n[start]\n");
+        if !start_command.trim().is_empty() {
+            toml.push_str(&format!(
+                "command = \"{}\"\n",
+                start_command.replace('\\', "\\\\").replace('"', "\\\"")
+            ));
+        }
+        toml.push_str(&format!("kind = \"{}\"\n", kind.trim()));
+    }
+    let formats: Vec<String> = formats
+        .split(',')
+        .map(|item| item.trim().to_string())
+        .filter(|item| !item.is_empty())
+        .collect();
+    if !formats.is_empty() {
+        toml.push_str("\n[artifacts]\nformats = [");
+        toml.push_str(
+            &formats
+                .iter()
+                .map(|f| format!("\"{}\"", f.replace('"', "")))
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
+        toml.push_str("]\n");
+    }
+    toml.push_str(&format!(
+        "\n[cache]\nenabled = {}\n",
+        !matches!(
+            cache.trim().to_ascii_lowercase().as_str(),
+            "no" | "false" | "off" | "0"
+        )
+    ));
+    let network = network.trim().to_ascii_lowercase();
+    if network == "allow" {
+        toml.push_str("\n[security]\nnetwork = \"allow\"\nprofile = \"networked\"\n");
+    }
+    let parsed: lingopack_core::config::RepoConfig = toml::from_str(&toml).map_err(|e| {
+        LingoPackError::InvalidInput(format!("generated configuration is invalid: {e}"))
+    })?;
+    let _ = parsed;
+    fs::write(&existing, &toml)?;
+    println!("Wrote {}", existing.display());
+    println!(
+        "Next: lingopack plan {} && lingopack build {}",
+        canonical.display(),
+        canonical.display()
+    );
+    Ok(0)
+}
+
 async fn run(cli: Cli) -> Result<i32> {
     if cli.version {
         print_version_banner();
@@ -2388,6 +2864,7 @@ async fn run(cli: Cli) -> Result<i32> {
             );
             Ok(0)
         }
+        Some(Commands::Init(args)) => cmd_init(args),
     }
 }
 

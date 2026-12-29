@@ -37,7 +37,7 @@ adversary may tamper with cache or artifact files at rest.
 
 1. **Process sandbox, not a VM.** macOS Seatbelt shares the host kernel. A
    Seatbelt or kernel escape, side-channel, or bug in the profile is possible.
-   Hardware-isolated Firecracker execution is **not operational** in 0.1.3.
+   Hardware-isolated Firecracker execution is **not operational** in 0.0.1.
 2. **Linux backends coverage differs.** Bubblewrap passed the Rust suite and
    the adversarial harness on GitHub Actions `ubuntu-latest` (Linux CI run
    `52272257831`), with explicit networked builds failing closed because
@@ -45,7 +45,7 @@ adversary may tamper with cache or artifact files at rest.
    for fail-closed/availability and configuration, but its execution was not
    exercised in local or CI evidence; validate it on your Linux runtime with a
    pre-pulled image before relying on it.
-3. **OCI cancellation cleanup** is best-effort in 0.1.3: container cleanup may
+3. **OCI cancellation cleanup** is best-effort in 0.0.1: container cleanup may
    not run if the async task is dropped on cancellation; operators should
    check for leftover containers or avoid cancelling OCI builds until fixed.
 4. **Bare metal has no isolation.** `trusted-bare-metal` only limits resources
@@ -64,7 +64,7 @@ adversary may tamper with cache or artifact files at rest.
    not a formal SLSA level attestation.
 8. **Package supply chain.** Dependency downloads (npm/pip/etc.) and custom
    toolchain bundles execute third-party code; only Node.js and Go built-in
-   downloads have live verified SHA-256 resolution in 0.1.0. Other ecosystems
+   downloads have live verified SHA-256 resolution in 0.0.1. Other ecosystems
    rely on system toolchains or explicitly configured verified bundles.
 9. **Host kernel/driver bugs, Rowhammer, speculative execution, physical
    access** are outside scope.

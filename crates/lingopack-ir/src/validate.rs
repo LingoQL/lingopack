@@ -573,7 +573,7 @@ mod tests {
     use lingopack_core::model::ResourceLimits;
     use lingopack_core::Digest as CoreDigest;
 
-    fn sample_plan() -> BuildPlan {
+    pub(super) fn sample_plan() -> BuildPlan {
         let stage = Stage {
             id: "build".into(),
             description: "compile".into(),
@@ -733,5 +733,29 @@ mod tests {
         let mut plan = sample_plan();
         plan.artifact.include = vec!["not-produced".into()];
         assert!(plan.validate_for_workspace(dir.path()).is_err());
+    }
+}
+
+#[cfg(test)]
+mod property_tests {
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn arbitrary_plan_json_never_panics(input in ".*") {
+            let _ = serde_json::from_str::<crate::BuildPlan>(&input);
+        }
+
+        #[test]
+        fn valid_plans_roundtrip_through_json(plan in any::<u8>().prop_map(|byte| {
+            let mut plan = super::tests::sample_plan();
+            plan.application.name = format!("app-{}", byte % 10);
+            plan
+        })) {
+            plan.validate().unwrap();
+            let text = serde_json::to_string(&plan).unwrap();
+            let parsed: crate::BuildPlan = serde_json::from_str(&text).unwrap();
+            prop_assert_eq!(parsed, plan);
+        }
     }
 }

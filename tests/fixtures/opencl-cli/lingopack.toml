@@ -1,0 +1,9 @@
+[application]
+name = "opencl-fixture"
+[build]
+command = "mkdir -p out && clang -x cl -fsyntax-only main.cl && printf 'hello from opencl fixture\\n' > out/verified.txt"
+[artifacts]
+directory = "out"
+[start]
+command = "cat out/verified.txt"
+kind = "cli"

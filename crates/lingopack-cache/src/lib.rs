@@ -245,6 +245,10 @@ pub struct CacheStatus {
     pub entry_count: u64,
     pub total_bytes: u64,
     pub max_size_mb: u64,
+    pub quota_bytes: u64,
+    pub usage_percent: f64,
+    pub oldest_last_access_unix: Option<u128>,
+    pub newest_last_access_unix: Option<u128>,
     pub format_version: u32,
     pub locked_entries: u64,
 }
@@ -541,6 +545,14 @@ impl CacheStore {
             .map_err(LingoPackError::from)
     }
 
+    fn access_marker_path(&self, key: &Digest) -> PathBuf {
+        self.entry_dir(key).join(".last-access")
+    }
+
+    fn touch_last_access(&self, key: &Digest) {
+        let _ = fs::write(self.access_marker_path(key), unix_now().to_string());
+    }
+
     /// Pin an entry with a shared lock. Garbage collection skips pinned entries.
     pub fn pin_entry(&self, key: &Digest) -> Result<EntryPin> {
         let file = self.lock_file(key)?;
@@ -681,10 +693,13 @@ impl CacheStore {
             max_symlink_target_bytes: 4096,
         };
         match extract_tar_gz(&archive_path, &workspace_root, &limits) {
-            Ok(_) => Ok(CacheGetResult::Hit {
-                paths: manifest.paths.clone(),
-                bytes: manifest.archive_size,
-            }),
+            Ok(_) => {
+                self.touch_last_access(key);
+                Ok(CacheGetResult::Hit {
+                    paths: manifest.paths.clone(),
+                    bytes: manifest.archive_size,
+                })
+            }
             Err(e) => Ok(CacheGetResult::Rejected {
                 reason: format!("cache archive failed safe extraction: {e}"),
             }),
@@ -894,6 +909,7 @@ impl CacheStore {
             fs::write(tmp_dir.join("manifest.sig"), signature)?;
             fs::rename(&tmp_dir, &final_dir)
                 .map_err(|e| cache_err(format!("cannot atomically publish cache entry: {e}")))?;
+            self.touch_last_access(key);
             Ok(CachePutResult::Stored)
         })();
         if result.is_err() {
@@ -929,6 +945,9 @@ impl CacheStore {
         let entries = self.entries_dir();
         let mut entry_count = 0u64;
         let mut total_bytes = 0u64;
+        let mut locked_entries = 0u64;
+        let mut oldest: Option<u128> = None;
+        let mut newest: Option<u128> = None;
         if entries.is_dir() {
             for entry in fs::read_dir(&entries)? {
                 let entry = entry?;
@@ -938,8 +957,26 @@ impl CacheStore {
                 }
                 entry_count += 1;
                 total_bytes += dir_size(&entry.path());
+                let access = entry_last_access(&entry.path());
+                oldest = Some(oldest.map_or(access, |value| value.min(access)));
+                newest = Some(newest.map_or(access, |value| value.max(access)));
+                if let Ok(key) = Digest::from_hex(&name) {
+                    if let Ok(lock) = self.lock_file(&key) {
+                        if FileExt::try_lock_exclusive(&lock).is_ok() {
+                            let _ = FileExt::unlock(&lock);
+                        } else {
+                            locked_entries += 1;
+                        }
+                    }
+                }
             }
         }
+        let quota_bytes = self.max_size_mb.saturating_mul(1024 * 1024);
+        let usage_percent = if quota_bytes == 0 {
+            0.0
+        } else {
+            (total_bytes as f64 / quota_bytes as f64) * 100.0
+        };
         Ok(CacheStatus {
             root: self.root.to_string_lossy().to_string(),
             namespace: self.namespace.clone(),
@@ -947,8 +984,12 @@ impl CacheStore {
             entry_count,
             total_bytes,
             max_size_mb: self.max_size_mb,
+            quota_bytes,
+            usage_percent,
+            oldest_last_access_unix: oldest,
+            newest_last_access_unix: newest,
             format_version: CACHE_FORMAT_VERSION,
-            locked_entries: 0,
+            locked_entries,
         })
     }
 
@@ -1006,7 +1047,9 @@ impl CacheStore {
         if total <= limit {
             return Ok(());
         }
-        manifests.sort_by(|a, b| a.2.created_at.cmp(&b.2.created_at));
+        // Least-recently-used eviction: last access is recorded on cache hits
+        // and stores, so hot entries survive quota pressure.
+        manifests.sort_by_key(|(_, path, _)| entry_last_access(path));
         for (key, path, _) in manifests {
             if total <= limit {
                 break;
@@ -1148,6 +1191,25 @@ pub struct NamespaceSummary {
     pub namespace: String,
     pub entry_count: u64,
     pub total_bytes: u64,
+    pub locked_entries: u64,
+    pub oldest_last_access_unix: Option<u128>,
+    pub newest_last_access_unix: Option<u128>,
+}
+
+fn entry_last_access(path: &Path) -> u128 {
+    if let Some(marker) = path.join(".last-access").to_str() {
+        if let Ok(text) = fs::read_to_string(marker) {
+            if let Ok(value) = text.trim().parse::<u128>() {
+                return value;
+            }
+        }
+    }
+    fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0)
 }
 
 /// Summarize every tenant namespace under a cache root without requiring a caller identity.
@@ -1172,7 +1234,11 @@ pub fn list_namespaces(root: &Path) -> Result<Vec<NamespaceSummary>> {
             namespace: namespace.clone(),
             entry_count: 0,
             total_bytes: 0,
+            locked_entries: 0,
+            oldest_last_access_unix: None,
+            newest_last_access_unix: None,
         };
+        let locks = entry.path().join("locks");
         if entries.is_dir() {
             for item in fs::read_dir(&entries)? {
                 let item = item?;
@@ -1182,12 +1248,146 @@ pub fn list_namespaces(root: &Path) -> Result<Vec<NamespaceSummary>> {
                 }
                 summary.entry_count += 1;
                 summary.total_bytes += dir_size(&item.path());
+                let access = entry_last_access(&item.path());
+                summary.oldest_last_access_unix = Some(
+                    summary
+                        .oldest_last_access_unix
+                        .map_or(access, |value| value.min(access)),
+                );
+                summary.newest_last_access_unix = Some(
+                    summary
+                        .newest_last_access_unix
+                        .map_or(access, |value| value.max(access)),
+                );
+                if let Ok(lock) = OpenOptions::new()
+                    .create(true)
+                    .read(true)
+                    .write(true)
+                    .truncate(false)
+                    .open(locks.join(format!("{name}.lock")))
+                {
+                    if FileExt::try_lock_exclusive(&lock).is_ok() {
+                        let _ = FileExt::unlock(&lock);
+                    } else {
+                        summary.locked_entries += 1;
+                    }
+                }
             }
         }
         out.push(summary);
     }
     out.sort_by(|a, b| a.namespace.cmp(&b.namespace));
     Ok(out)
+}
+
+/// Garbage-collect all namespaces under a cache root using least-recently-used
+/// eviction. `max_bytes` is the total cache quota; `per_namespace_bytes` caps
+/// each tenant/project namespace independently. Active/pinned entries are
+/// skipped. Entries without a recorded access time fall back to directory
+/// modification time and evict first.
+pub fn gc_all(
+    root: &Path,
+    max_bytes: Option<u64>,
+    per_namespace_bytes: Option<u64>,
+) -> Result<CleanReport> {
+    let root = fs::canonicalize(root)?;
+    let v1 = root.join("v1");
+    let mut report = CleanReport::default();
+    if !v1.is_dir() {
+        return Ok(report);
+    }
+    let mut all_entries: Vec<(u128, PathBuf, PathBuf, u64)> = Vec::new();
+    for namespace in fs::read_dir(&v1)? {
+        let namespace = namespace?;
+        if !namespace.file_type()?.is_dir() {
+            continue;
+        }
+        let name = namespace.file_name().to_string_lossy().to_string();
+        if !name.starts_with("ns-") {
+            continue;
+        }
+        let entries_dir = namespace.path().join("entries");
+        let locks_dir = namespace.path().join("locks");
+        if !entries_dir.is_dir() {
+            continue;
+        }
+        let mut entries: Vec<(u128, PathBuf, PathBuf, u64)> = Vec::new();
+        for item in fs::read_dir(&entries_dir)? {
+            let item = item?;
+            if !item.file_type()?.is_dir() {
+                continue;
+            }
+            let name = item.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            entries.push((
+                entry_last_access(&item.path()),
+                item.path(),
+                locks_dir.join(format!("{name}.lock")),
+                dir_size(&item.path()),
+            ));
+        }
+        entries.sort_by_key(|entry| entry.0);
+        if let Some(limit) = per_namespace_bytes {
+            let mut total: u64 = entries.iter().map(|entry| entry.3).sum();
+            for (_, path, lock_path, size) in &entries {
+                if total <= limit {
+                    break;
+                }
+                let Ok(lock) = OpenOptions::new()
+                    .create(true)
+                    .read(true)
+                    .write(true)
+                    .truncate(false)
+                    .open(lock_path)
+                else {
+                    continue;
+                };
+                if FileExt::try_lock_exclusive(&lock).is_err() {
+                    report.skipped_active += 1;
+                    continue;
+                }
+                if fs::remove_dir_all(path).is_ok() {
+                    report.removed_entries += 1;
+                    report.removed_bytes += size;
+                    total = total.saturating_sub(*size);
+                }
+                let _ = FileExt::unlock(&lock);
+            }
+            entries.retain(|entry| entry.1.exists());
+        }
+        all_entries.extend(entries);
+    }
+    if let Some(limit) = max_bytes {
+        let mut total: u64 = all_entries.iter().map(|entry| entry.3).sum();
+        all_entries.sort_by_key(|entry| entry.0);
+        for (_, path, lock_path, size) in &all_entries {
+            if total <= limit {
+                break;
+            }
+            let Ok(lock) = OpenOptions::new()
+                .create(true)
+                .read(true)
+                .write(true)
+                .truncate(false)
+                .open(lock_path)
+            else {
+                continue;
+            };
+            if FileExt::try_lock_exclusive(&lock).is_err() {
+                report.skipped_active += 1;
+                continue;
+            }
+            if fs::remove_dir_all(path).is_ok() {
+                report.removed_entries += 1;
+                report.removed_bytes += size;
+                total = total.saturating_sub(*size);
+            }
+            let _ = FileExt::unlock(&lock);
+        }
+    }
+    Ok(report)
 }
 
 fn verify_entry_global(root: &Path, namespace: &str, key: &Digest, dir: &Path) -> Result<()> {
@@ -1436,6 +1636,46 @@ mod tests {
     }
 
     #[test]
+    fn gc_evicts_least_recently_used_and_reports_metrics() {
+        let root = tempfile::tempdir().unwrap();
+        let store = CacheStore::open(root.path(), identity("tenant-a"), 64).unwrap();
+        let ws = tempfile::tempdir().unwrap();
+        write(ws.path(), "dist/data.bin", &vec![b'a'; 4096]);
+        let key1 = Digest::sha256(b"gc-entry-1");
+        let key2 = Digest::sha256(b"gc-entry-2");
+        for key in [&key1, &key2] {
+            assert_eq!(
+                store
+                    .put(
+                        key,
+                        ws.path(),
+                        &["dist".into()],
+                        &SecretRedactor::new(),
+                        "toolchains-v1"
+                    )
+                    .unwrap(),
+                CachePutResult::Stored
+            );
+        }
+        fs::write(store.access_marker_path(&key1), "100").unwrap();
+        fs::write(store.access_marker_path(&key2), "200").unwrap();
+        let status = store.status().unwrap();
+        assert_eq!(status.oldest_last_access_unix, Some(100));
+        assert_eq!(status.newest_last_access_unix, Some(200));
+        assert!(status.total_bytes > 0);
+        assert!(status.usage_percent > 0.0);
+        let entry_size = dir_size(&store.entry_dir(&key1));
+        let report = gc_all(root.path(), None, Some(entry_size)).unwrap();
+        assert_eq!(report.removed_entries, 1);
+        assert!(!store.entry_dir(&key1).exists());
+        assert!(store.entry_dir(&key2).exists());
+        let summaries = list_namespaces(root.path()).unwrap();
+        assert_eq!(summaries.len(), 1);
+        assert_eq!(summaries[0].entry_count, 1);
+        assert_eq!(summaries[0].newest_last_access_unix, Some(200));
+    }
+
+    #[test]
     fn secrets_never_enter_cache_even_across_scan_chunks() {
         let root = tempfile::tempdir().unwrap();
         let store = CacheStore::open(root.path(), identity("tenant-a"), 64).unwrap();
@@ -1648,5 +1888,53 @@ mod tests {
         assert_eq!(bytes.len(), 128 * 1024);
         assert!(bytes.iter().all(|b| *b == bytes[0]));
         assert!(store.verify().unwrap().corrupt.is_empty());
+    }
+
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn arbitrary_manifest_bytes_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..2048)) {
+            let _ = serde_json::from_slice::<CacheEntryManifest>(&bytes);
+        }
+
+        #[test]
+        fn unsafe_cache_paths_are_always_rejected(suffix in "[a-zA-Z0-9_/.-]{0,40}") {
+            let parent = format!("../{suffix}");
+            let absolute = format!("/{suffix}");
+            let nested = format!("dist/../../{suffix}");
+            prop_assert!(validate_cache_path(&parent).is_err());
+            prop_assert!(validate_cache_path(&absolute).is_err());
+            prop_assert!(validate_cache_path(&nested).is_err());
+        }
+
+        #[test]
+        fn valid_cache_paths_are_accepted(prefix in "[a-z][a-z0-9_-]{0,8}", suffix in "[a-zA-Z0-9_-][a-zA-Z0-9_-]{0,19}") {
+            let path = format!("{prefix}/{suffix}");
+            prop_assert!(validate_cache_path(&path).is_ok());
+        }
+
+        #[test]
+        fn stage_fingerprints_are_deterministic_and_sensitive(input in any::<u8>()) {
+            let mut fp = StageFingerprint {
+                source_tree_digest: Digest::sha256(b"source"),
+                plan_digest: Digest::sha256(b"plan"),
+                stage_id: format!("stage-{input}"),
+                stage_digest: Digest::sha256(b"stage"),
+                dependency_keys: vec![("install".into(), Digest::sha256(b"install"))],
+                platform: "linux".into(),
+                architecture: "x86_64".into(),
+                policy_version: Digest::sha256(b"policy"),
+                toolchain_fingerprint: "toolchains-v1".into(),
+                relevant_inputs_digest: Digest::sha256(b"lockfile"),
+                non_secret_environment: BTreeMap::from([("CI".into(), "true".into())]),
+                provider_versions: vec![("node".into(), "0.1.0".into())],
+            };
+            let key1 = compute_stage_cache_key(&fp);
+            let key2 = compute_stage_cache_key(&fp);
+            prop_assert_eq!(&key1, &key2);
+            fp.stage_id.push('x');
+            prop_assert_ne!(key1, compute_stage_cache_key(&fp));
+        }
     }
 }

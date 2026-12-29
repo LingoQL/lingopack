@@ -1,4 +1,4 @@
-# Security test report — v0.1.3
+# Security test report — v0.0.1
 
 This is regression evidence for the checks actually executed, not an
 independent audit. Raw adversarial evidence:

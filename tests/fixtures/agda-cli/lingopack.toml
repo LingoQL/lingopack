@@ -1,0 +1,9 @@
+[application]
+name = "agda-fixture"
+[build]
+command = "agda --compile Main.agda && mkdir -p out && cp Main out/app"
+[artifacts]
+directory = "out"
+[start]
+command = "./out/app"
+kind = "cli"
