@@ -192,6 +192,10 @@ pub struct ExportOptions {
     pub source_modified: Vec<String>,
     /// Dependency advisory policy at build time: off, warn, or fail.
     pub advisory_policy: String,
+    /// Set when every build stage was restored from cache; permits reusing an
+    /// already-built Docker image that matches this exact stage graph instead
+    /// of copying the artifact tree and re-running `docker build`.
+    pub reuse_image_key: Option<String>,
 }
 
 impl Default for ExportOptions {
@@ -216,6 +220,7 @@ impl Default for ExportOptions {
             secret_redactor: SecretRedactor::new(),
             source_modified: Vec::new(),
             advisory_policy: "off".into(),
+            reuse_image_key: None,
         }
     }
 }
@@ -234,15 +239,37 @@ pub struct PrimaryArtifact {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ExportResult {
-    pub output_dir: PathBuf,
-    pub artifact_dir: PathBuf,
-    pub metadata_dir: PathBuf,
-    pub artifact_digest: Digest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_dir: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_dir: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata_dir: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_digest: Option<Digest>,
     pub primary_artifact: Option<PrimaryArtifact>,
     pub resolved_runtime_command: Vec<String>,
     pub oci_manifest_digest: Option<Digest>,
     pub dependency_count: usize,
     pub signature_key_id: String,
+    /// Present when a Docker image was built into the local daemon
+    /// (including the default image-only mode for container formats).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<ContainerImageResult>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ContainerImageResult {
+    pub format: String,
+    pub image_ref: String,
+    pub image_id: String,
+    pub base_image: String,
+    pub base_image_id: String,
+    pub size_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive_digest: Option<Digest>,
+    pub run_command: String,
+    pub optimized: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1451,6 +1478,241 @@ fn publish_output(staging: &Path, output: &Path) -> Result<()> {
 
 /// Assemble artifacts, metadata, SBOMs, provenance, signatures, optional bundles,
 /// OCI layout, and the deployment contract into a fresh output directory.
+fn container_base_image(plan: &BuildPlan, options: &ExportOptions) -> String {
+    options
+        .base_image
+        .clone()
+        .or_else(|| std::env::var("LINGOPACK_CONTAINER_IMAGE").ok())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            if plan.runtime.kind == RuntimeKind::StaticSite {
+                "nginx:1.27-alpine".to_string()
+            } else {
+                let (language, provider) = plan
+                    .providers
+                    .first()
+                    .map(|p| (p.language.as_str(), p.id.as_str()))
+                    .unwrap_or(("", ""));
+                lingopack_core::model::default_container_image(language, provider)
+            }
+        })
+}
+
+fn copy_runtime_tree(source: &Path, target: &Path) -> Result<()> {
+    fs::create_dir_all(target)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        let destination = target.join(entry.file_name());
+        if file_type.is_dir() {
+            copy_runtime_tree(&entry.path(), &destination)?;
+        } else if file_type.is_file() {
+            fs::copy(entry.path(), &destination)?;
+        } else if file_type.is_symlink() {
+            #[cfg(unix)]
+            {
+                std::os::unix::fs::symlink(fs::read_link(entry.path())?, &destination)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Stage a writable HOME for the container runtime user and carry over the
+/// Corepack package-manager cache downloaded during the build. This keeps
+/// non-root container starts offline-safe and avoids writes to `/.cache`.
+fn prepare_container_runtime_home(workspace: &Path, staging: &Path) -> Result<()> {
+    let home = staging.join(".lingopack-runtime/home");
+    let cache = home.join(".cache/node/corepack");
+    fs::create_dir_all(&cache)?;
+    fs::write(home.join(".keep"), b"")?;
+    let source = workspace.join(".lingopack/home/.cache/node/corepack");
+    if source.is_dir() {
+        copy_runtime_tree(&source, &cache)?;
+    }
+    Ok(())
+}
+
+fn container_image_ref(plan: &BuildPlan, options: &ExportOptions) -> String {
+    let env_tag = std::env::var("LINGOPACK_DOCKER_TAG").ok();
+    let tag_override = options
+        .docker_tag
+        .as_deref()
+        .or(env_tag.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(tag) = tag_override {
+        return tag.to_string();
+    }
+    let version = plan
+        .application
+        .version
+        .as_deref()
+        .map(oci::sanitize_tag)
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "latest".into());
+    let app = lingopack_core::ids::sanitize_app_name(&plan.application.name);
+    format!("lingopack/{app}:{version}")
+}
+
+fn docker_image_id(image: &str) -> Option<String> {
+    std::process::Command::new("docker")
+        .args(["image", "inspect", image, "--format", "{{.Id}}"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|id| !id.is_empty())
+}
+
+fn container_image_cache_path(
+    plan: &BuildPlan,
+    options: &ExportOptions,
+    base: &str,
+    image_ref: &str,
+) -> Option<PathBuf> {
+    let seed = options.reuse_image_key.as_ref()?;
+    let mut hasher = Sha256::new();
+    hasher.update(b"lingopack-container-image-v3");
+    hasher.update(seed.as_bytes());
+    hasher.update(base.as_bytes());
+    hasher.update(image_ref.as_bytes());
+    hasher.update(if options.optimized {
+        &b"optimized"[..]
+    } else {
+        &b"standard"[..]
+    });
+    hasher.update(serde_json::to_vec(&plan.runtime).ok()?);
+    let key: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    oci::docker_cache_root().map(|root| root.join("docker-images").join(format!("{key}.json")))
+}
+
+fn write_container_image_cache(path: &Path, result: &ExportResult) {
+    let Some(parent) = path.parent() else {
+        return;
+    };
+    if fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    let Ok(bytes) = serde_json::to_vec_pretty(result) else {
+        return;
+    };
+    let tmp = path.with_extension(format!("json.tmp.{}", std::process::id()));
+    if fs::write(&tmp, bytes).is_ok() {
+        let _ = fs::rename(&tmp, path);
+    }
+}
+
+/// fast path for container-only builds: build/tag the Docker image without
+/// creating a `lingopack-output` directory, artifact tarball, SBOM bundle or
+/// checksum/signature pass. `--output DIR` opts back into the full file export.
+pub fn export_container_image(
+    plan: &BuildPlan,
+    workspace: &Path,
+    options: &ExportOptions,
+) -> Result<ExportResult> {
+    let workspace = canonical_root(workspace)?;
+    let base = container_base_image(plan, options);
+    let image_ref = container_image_ref(plan, options);
+    let cache_path = container_image_cache_path(plan, options, &base, &image_ref);
+    if let Some(path) = &cache_path {
+        if let Ok(text) = fs::read_to_string(path) {
+            if let Ok(cached) = serde_json::from_str::<ExportResult>(&text) {
+                if let Some(image) = &cached.image {
+                    let image_present =
+                        docker_image_id(&image_ref).as_deref() == Some(image.image_id.as_str());
+                    let base_present =
+                        docker_image_id(&base).as_deref() == Some(image.base_image_id.as_str());
+                    if image_present && base_present {
+                        return Ok(cached);
+                    }
+                }
+            }
+        }
+    }
+    let scratch =
+        std::env::temp_dir().join(format!("lingopack-image-{}", uuid::Uuid::new_v4().simple()));
+    fs::create_dir_all(&scratch)?;
+    let result = (|| -> Result<ExportResult> {
+        let artifact_dir = scratch.join("artifact");
+        fs::create_dir_all(&artifact_dir)?;
+        let sources = collect_artifact_sources(&workspace, plan, None)?;
+        copy_sources_to_artifact(&sources, &artifact_dir, options.allow_clone)?;
+        scan_artifact_for_secrets(&artifact_dir, &options.secret_redactor)?;
+        let primary = select_primary_artifact(&artifact_dir, &plan.runtime)?;
+        let resolved_runtime_command = resolve_command(
+            &plan.runtime.command,
+            primary
+                .as_ref()
+                .map(|p| p.working_directory_relative.as_str()),
+        );
+        let resolved = runtime_contract(&plan.runtime, primary.as_ref());
+        if plan.runtime.kind != RuntimeKind::StaticSite {
+            prepare_container_runtime_home(&workspace, &scratch)?;
+        }
+        let (_, image_ref, ids) = oci::export_docker_image(
+            &artifact_dir,
+            &scratch,
+            plan,
+            &resolved,
+            &base,
+            Some(image_ref.as_str()),
+            false,
+            options.optimized,
+            None,
+            &options.finished_at,
+            &options.build_id,
+        )?;
+        let (image_id, base_id) = ids.split_once('|').unwrap_or((ids.as_str(), "unknown"));
+        let size_bytes = std::process::Command::new("docker")
+            .args(["image", "inspect", &image_ref, "--format", "{{.Size}}"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .trim()
+                    .parse::<u64>()
+                    .ok()
+            });
+        Ok(ExportResult {
+            output_dir: None,
+            artifact_dir: None,
+            metadata_dir: None,
+            artifact_digest: None,
+            primary_artifact: primary,
+            resolved_runtime_command,
+            oci_manifest_digest: None,
+            dependency_count: 0,
+            signature_key_id: String::new(),
+            image: Some(ContainerImageResult {
+                format: "docker-daemon".into(),
+                image_ref: image_ref.clone(),
+                image_id: image_id.to_string(),
+                base_image: base,
+                base_image_id: base_id.to_string(),
+                size_bytes,
+                archive_digest: None,
+                run_command: format!("docker run --rm {image_ref}"),
+                optimized: options.optimized,
+            }),
+        })
+    })();
+    let _ = fs::remove_dir_all(&scratch);
+    if let (Ok(result), Some(path)) = (&result, &cache_path) {
+        if result.image.is_some() {
+            write_container_image_cache(path, result);
+        }
+    }
+    result
+}
+
+/// Assemble artifacts, metadata, SBOMs, provenance, signatures, optional bundles,
+/// OCI layout, and the deployment contract into a fresh output directory.
 pub fn export_artifacts(
     plan: &BuildPlan,
     workspace: &Path,
@@ -1485,10 +1747,16 @@ pub fn export_artifacts(
                 return Err(e);
             }
             Ok(ExportResult {
-                output_dir: output.clone(),
-                artifact_dir: output.join("artifact"),
-                metadata_dir: output.join("metadata"),
-                ..export
+                output_dir: Some(output.clone()),
+                artifact_dir: Some(output.join("artifact")),
+                metadata_dir: Some(output.join("metadata")),
+                artifact_digest: export.artifact_digest,
+                primary_artifact: export.primary_artifact,
+                resolved_runtime_command: export.resolved_runtime_command,
+                oci_manifest_digest: export.oci_manifest_digest,
+                dependency_count: export.dependency_count,
+                signature_key_id: export.signature_key_id,
+                image: export.image,
             })
         }
         Err(e) => {
@@ -1682,23 +1950,7 @@ fn export_into_staging(
             "docker" | "docker-daemon" => {
                 let save_archive = format == "docker";
                 let resolved = runtime_contract(&plan.runtime, primary.as_ref());
-                let base = options
-                    .base_image
-                    .clone()
-                    .or_else(|| std::env::var("LINGOPACK_CONTAINER_IMAGE").ok())
-                    .filter(|s| !s.trim().is_empty())
-                    .unwrap_or_else(|| {
-                        if plan.runtime.kind == lingopack_core::model::RuntimeKind::StaticSite {
-                            "nginx:1.27-alpine".to_string()
-                        } else {
-                            let (language, provider) = plan
-                                .providers
-                                .first()
-                                .map(|p| (p.language.as_str(), p.id.as_str()))
-                                .unwrap_or(("", ""));
-                            lingopack_core::model::default_container_image(language, provider)
-                        }
-                    });
+                let base = container_base_image(plan, options);
                 let env_tag = std::env::var("LINGOPACK_DOCKER_TAG").ok();
                 let tag_override = options
                     .docker_tag
@@ -1706,6 +1958,9 @@ fn export_into_staging(
                     .or(env_tag.as_deref())
                     .map(str::trim)
                     .filter(|s| !s.is_empty());
+                if plan.runtime.kind != RuntimeKind::StaticSite {
+                    prepare_container_runtime_home(workspace, staging)?;
+                }
                 let (archive_digest, image_ref, base_id) = oci::export_docker_image(
                     &artifact_dir,
                     staging,
@@ -1715,6 +1970,7 @@ fn export_into_staging(
                     tag_override,
                     save_archive,
                     options.optimized,
+                    Some(&artifact_digest),
                     &options.finished_at,
                     &options.build_id,
                 )?;
@@ -1831,15 +2087,16 @@ fn export_into_staging(
         serde_json::to_vec_pretty(&marker)?,
     )?;
     Ok(ExportResult {
-        output_dir: final_output.to_path_buf(),
-        artifact_dir,
-        metadata_dir,
-        artifact_digest,
+        output_dir: Some(final_output.to_path_buf()),
+        artifact_dir: Some(artifact_dir),
+        metadata_dir: Some(metadata_dir),
+        artifact_digest: Some(artifact_digest),
         primary_artifact: primary,
         resolved_runtime_command,
         oci_manifest_digest,
         dependency_count,
         signature_key_id: key_id,
+        image: None,
     })
 }
 
@@ -2380,29 +2637,30 @@ mod tests {
             &options,
         )
         .unwrap();
-        assert!(exported.metadata_dir.join("build.json").is_file());
-        assert!(exported.metadata_dir.join("sbom.spdx.json").is_file());
-        assert!(exported.metadata_dir.join("sbom.cyclonedx.json").is_file());
-        assert!(exported.metadata_dir.join("provenance.json").is_file());
-        assert!(exported.metadata_dir.join("signature.bundle").is_file());
+        let metadata_dir = exported.metadata_dir.as_ref().unwrap();
+        assert!(metadata_dir.join("build.json").is_file());
+        assert!(metadata_dir.join("sbom.spdx.json").is_file());
+        assert!(metadata_dir.join("sbom.cyclonedx.json").is_file());
+        assert!(metadata_dir.join("provenance.json").is_file());
+        assert!(metadata_dir.join("signature.bundle").is_file());
         assert_eq!(
             exported.primary_artifact.as_ref().unwrap().path,
             "dist/tool"
         );
         let contract: Value = serde_json::from_slice(
-            &fs::read(exported.metadata_dir.join("deployment-contract.json")).unwrap(),
+            &fs::read(metadata_dir.join("deployment-contract.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(contract["runtime"]["command"][0], "./dist/tool");
         assert_eq!(contract["runtime"]["exposed_ports"], json!([]));
-        let key_hex = fs::read_to_string(exported.metadata_dir.join("public-key.hex")).unwrap();
+        let key_hex = fs::read_to_string(metadata_dir.join("public-key.hex")).unwrap();
         let verified = verify_artifacts(&out, Some(key_hex.trim())).unwrap();
         assert!(
             verified.signature_verified
                 && verified.checksums_verified
                 && verified.provenance_verified
         );
-        assert_eq!(verified.artifact_digest, exported.artifact_digest);
+        assert_eq!(verified.artifact_digest, exported.artifact_digest.unwrap());
         // Tamper with an artifact file -> checksum/artifact verification fails.
         fs::write(out.join("artifact/dist/index.html"), "evil").unwrap();
         assert!(verify_artifacts(&out, None).is_err());
@@ -2411,7 +2669,7 @@ mod tests {
         // Wrong trusted key fails.
         assert!(verify_artifacts(&out, Some(&"00".repeat(32))).is_err());
         // Tamper with checksums -> signature fails.
-        let checksums_path = exported.metadata_dir.join("checksums.txt");
+        let checksums_path = metadata_dir.join("checksums.txt");
         let mut text = fs::read_to_string(&checksums_path).unwrap();
         text.push_str("# tamper\n");
         fs::write(&checksums_path, text).unwrap();
@@ -2492,7 +2750,14 @@ mod tests {
             format!("sha256:{}", hex::encode(hasher.finalize())),
             diff_id
         );
-        let key_hex = fs::read_to_string(exported.metadata_dir.join("public-key.hex")).unwrap();
+        let key_hex = fs::read_to_string(
+            exported
+                .metadata_dir
+                .as_ref()
+                .unwrap()
+                .join("public-key.hex"),
+        )
+        .unwrap();
         assert!(verify_artifacts(&out, Some(key_hex.trim())).is_ok());
     }
 

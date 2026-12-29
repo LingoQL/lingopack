@@ -1,0 +1,7 @@
+# The `genrule` rule is provided by the prelude bundled with buck2.
+genrule(
+    name = "app",
+    srcs = ["app.sh"],
+    out = "out/run.sh",
+    cmd = "cp $SRCS $OUT && chmod +x $OUT",
+)

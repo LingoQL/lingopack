@@ -71,11 +71,44 @@ Initial public v0.0.1 release.
   survive auto-networked policy re-evaluation.
 - Artifact export uses macOS APFS `clonefile` (independent copy-on-write inodes)
   with safe byte-copy fallback; source snapshot copies use the same fast path.
+- Container formats are image-only by default: `--format docker` and
+  `--format docker-daemon` build/tag the image in the local Docker daemon
+  without creating `lingopack-output` (no artifact-tree copy, SBOM, checksum,
+  signature, archive cache key re-read or `docker save`). Pass `--output DIR`
+  to opt back into the artifact tree, metadata and (for `docker`) `image.tar`.
+  Giving `--format` replaces the default `directory` format, static sites keep
+  writing their output, stage cache keys are shared across output formats, and
+  a daemon image is reused without `docker build` when every stage was a cache
+  hit and the recorded image/base are still present. Explicit `--format docker`
+  archive cache keys use the artifact digest instead of re-reading the tree.
+- Generated runtime images run as UID 65532 with writable HOME and
+  COREPACK_HOME, the Corepack package-manager cache carried from the build,
+  pnpm `verifyDepsBeforeRun` disabled (dependencies are already installed), and
+  app files owned by the runtime user. Standard and optimized pnpm images both
+  run offline with `docker run --network none`; previously corepack failed with
+  EACCES trying to mkdir `/.cache/node/corepack/v1` and pnpm tried to reinstall
+  into root-owned /app.
+- Low-memory Node scheduling caps Next.js workers at 2 GiB (`CIRCLE_NODE_TOTAL=2`,
+  RAYON/Turbopack parallelism 1) to reduce memory blow-up from host-core
+  worker counts; a fresh rainbow-ui Next.js 16.4.6 Turbopack build still
+  OOM-kills in a 2 GiB container even with these caps or experimental split
+  compile/generate phases. 4 GiB with the 25% heap (1024 MiB) remains the
+  smallest verified budget; 1 GiB is not sufficient for that app.
+- Buck2, Pants and Rush adapters are now E2E-tested on macOS arm64
+  (`buck2-build-system`, `pants-build-system`, `rush-build-system`), bringing
+  build-system coverage to 18 adapters. Rush's adapter uses `rush lingobuild`
+  only when the repository declares that lock-free bulk command (safe
+  `safeForSimultaneousRushProcesses` opt-out); otherwise it keeps `rush build`.
+  Nix (no root-installable Nix store on this host) and Earthly (plan-time
+  fail-closed rejection for requiring a container-runtime socket) remain
+  blocked and are checked by `tests/adapter_blockers.py`, not by the passing
+  fixture harness. Full E2E is now 97 fixtures / 80 catalog records.
+
 - Added dedicated TypeScript and Delphi fixtures (now 80/81 catalog records have
   passing integration evidence; only CUDA lacks a GPU host). Added explicit
   planning tests for Buck2/Pants/Nix/Rush and a fail-closed rejection test for
   Earthly, plus artifact symlink escape regression tests.
-- E2E coverage includes 94 fixtures / 80 catalog records on macOS arm64:
+- E2E coverage includes 97 fixtures / 80 catalog records on macOS arm64:
   Ada (GNAT), VHDL (GHDL LLVM JIT), Vyper, Lean 4, Move (Sui Move VM test),
   Lunatic, PureScript, Zig CC, Staticfile and SystemVerilog, plus build-system
   adapters CMake, Meson, Autotools, Ninja, Make, Bazel, Please, SCons, Task,
@@ -114,10 +147,11 @@ Initial public v0.0.1 release.
 - Firecracker microVM execution remains fail-closed/preflight and is not
   operational on this host/CI (requires a KVM-capable Linux runner plus a full
   VM lifecycle implementation).
-- CUDA requires an NVIDIA GPU; build-system adapters Buck2, Pants, Nix, Rush
-  and Earthly remain untested/unsupported (Earthly is rejected by design because
-  it needs a container-runtime socket; Rush fails on sandboxed process
-  introspection); language aliases TypeScript and Delphi are covered by their
-  Node and Free Pascal providers but have no dedicated fixture; live LingoQL
-  deploy requires credentials/server; universal benchmark dominance is not
-  claimed.
+- CUDA requires an NVIDIA GPU; Nix cannot be installed without root on the
+  evidence host, and Earthly is rejected at plan time by design because it
+  needs a container-runtime socket (see `tests/adapter_blockers.py`); those two
+  adapters are not E2E-tested. Buck2, Pants and Rush have passing E2E fixtures
+  (Rush needs a repository-declared lock-free `lingobuild` bulk command on
+  macOS Seatbelt). A fresh Next.js 16.4.6 (Turbopack) rainbow-ui build still
+  OOMs at 2 GiB; 4 GiB is the smallest verified budget. Live LingoQL deploy
+  requires credentials/server; universal benchmark dominance is not claimed.

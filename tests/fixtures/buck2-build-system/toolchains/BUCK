@@ -1,0 +1,4 @@
+load("@prelude//toolchains:demo.bzl", "system_demo_toolchains")
+
+# Default host toolchains for a small standalone project.
+system_demo_toolchains()

@@ -1,0 +1,14 @@
+[application]
+name = "buck2-build-system-fixture"
+
+[build.environment]
+# Buck2 loads trusted roots via rustls-native-certs; point it at the read-only system bundle.
+SSL_CERT_FILE = "/etc/ssl/cert.pem"
+
+[artifacts]
+include = ["buck-out/**/run.sh"]
+auto_discover = false
+
+[start]
+command = "sh run.sh"
+kind = "cli"

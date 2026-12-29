@@ -383,7 +383,7 @@ fn node_heap_limit_mib(memory_mib: u64) -> u64 {
     (memory_mib / 4).max(128)
 }
 
-fn apply_node_heap_default(stage: &mut Stage, memory_mib: u64) {
+fn apply_node_heap_default(stage: &mut Stage, memory_mib: u64, cpu_millis: u32) {
     let heap = node_heap_limit_mib(memory_mib);
     let flag = format!("--max-old-space-size={heap}");
     match stage.environment.get("NODE_OPTIONS") {
@@ -396,6 +396,32 @@ fn apply_node_heap_default(stage: &mut Stage, memory_mib: u64) {
         }
         _ => {
             stage.environment.insert("NODE_OPTIONS".into(), flag);
+        }
+    }
+    // Next.js derives its static-generation worker count from
+    // CIRCLE_NODE_TOTAL - 1, falling back to the host CPU count. Inside a
+    // CPU-limited container that sees every host core this spawns N workers
+    // (e.g. 8 on an 8-core host even with --cpu 2), multiplying memory use.
+    // Align the worker count with the effective build CPU budget unless the
+    // user already set CIRCLE_NODE_TOTAL explicitly.
+    if !stage.environment.contains_key("CIRCLE_NODE_TOTAL") {
+        // Under a tight <=2 GiB budget force a single Next.js static/export
+        // worker; otherwise follow the effective CPU budget.
+        let cpus = if memory_mib <= 2048 {
+            2
+        } else {
+            cpu_millis.div_ceil(1000).max(1)
+        };
+        stage
+            .environment
+            .insert("CIRCLE_NODE_TOTAL".into(), cpus.to_string());
+    }
+    if memory_mib <= 2048 {
+        for key in ["RAYON_NUM_THREADS", "TURBO_TASKS_AVAILABLE_PARALLELISM"] {
+            stage
+                .environment
+                .entry(key.into())
+                .or_insert_with(|| "1".into());
         }
     }
 }
@@ -1122,7 +1148,11 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
                 effective.resources.timeout_secs,
             );
             if item.provider_id == "node" {
-                apply_node_heap_default(&mut stage, effective.resources.memory_mib);
+                apply_node_heap_default(
+                    &mut stage,
+                    effective.resources.memory_mib,
+                    effective.resources.cpu_millis,
+                );
             }
             stages.push(stage);
         }
@@ -1787,6 +1817,7 @@ mod tests {
             "app/page.tsx",
             "export default function Page() { return null; }\n",
         );
+        write(dir.path(), "tsconfig.json", "{}\n");
         let mut request = BuildRequest::new(dir.path());
         request
             .environment
@@ -1827,6 +1858,7 @@ mod tests {
         );
         let mut request = BuildRequest::new(dir.path());
         request.resource_memory = Some("2GiB".into());
+        request.resource_cpu = Some(2.0);
         let planned = plan_build(&request).unwrap();
         for stage_id in ["install", "build"] {
             let stage = planned
@@ -1840,8 +1872,15 @@ mod tests {
                 Some("--max-old-space-size=512"),
                 "stage {stage_id}"
             );
+            assert_eq!(
+                stage
+                    .environment
+                    .get("CIRCLE_NODE_TOTAL")
+                    .map(String::as_str),
+                Some("2"),
+                "Next.js worker count must follow the effective CPU budget for stage {stage_id}"
+            );
         }
-
         write(
             dir.path(),
             "lingopack.toml",
@@ -1859,7 +1898,6 @@ mod tests {
             build.environment.get("NODE_OPTIONS").map(String::as_str),
             Some("--trace-warnings --max-old-space-size=1024")
         );
-
         write(
             dir.path(),
             "lingopack.toml",
@@ -1890,6 +1928,24 @@ mod tests {
         assert_eq!(
             build.environment.get("NODE_OPTIONS").map(String::as_str),
             Some("--max-old-space-size=2048")
+        );
+        request
+            .environment
+            .insert("CIRCLE_NODE_TOTAL".into(), "8".into());
+        let planned = plan_build(&request).unwrap();
+        let build = planned
+            .plan
+            .stages
+            .iter()
+            .find(|stage| stage.id == "build")
+            .unwrap();
+        assert_eq!(
+            build
+                .environment
+                .get("CIRCLE_NODE_TOTAL")
+                .map(String::as_str),
+            Some("8"),
+            "explicit CIRCLE_NODE_TOTAL overrides the derived worker cap"
         );
     }
 

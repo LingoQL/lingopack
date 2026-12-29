@@ -282,13 +282,14 @@ pub fn export_oci_layout(
 /// Docker-archive tar loadable with `docker load -i image.tar`. Requires a
 /// reachable Docker daemon and a pre-pulled base image.
 fn docker_archive_cache_key(
-    artifact_dir: &Path,
+    artifact_digest: &Digest,
     resolved_runtime: &Value,
     base_image: &str,
     optimized: bool,
-) -> Result<String> {
+) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(b"dockerfile-layers-v2");
+    hasher.update(b"dockerfile-layers-v3");
+    hasher.update(artifact_digest.to_string().as_bytes());
     hasher.update(base_image.as_bytes());
     hasher.update(if optimized {
         &b"optimized"[..]
@@ -296,36 +297,14 @@ fn docker_archive_cache_key(
         &b"standard"[..]
     });
     hasher.update(resolved_runtime.to_string().as_bytes());
-    let mut files: Vec<String> = WalkDir::new(artifact_dir)
-        .follow_links(false)
-        .into_iter()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().is_file())
-        .map(|e| e.path().to_string_lossy().to_string())
-        .collect();
-    files.sort();
-    for path in &files {
-        let rel = std::path::Path::new(path)
-            .strip_prefix(artifact_dir)
-            .map(|r| r.to_string_lossy().into_owned())
-            .unwrap_or_else(|_| path.clone());
-        hasher.update(rel.as_bytes());
-        let bytes = fs::read(path).map_err(|e| {
-            artifact_error(format!(
-                "cannot read artifact file {path} for archive cache key: {e}"
-            ))
-        })?;
-        hasher.update(&bytes);
-    }
-    let key: String = hasher
+    hasher
         .finalize()
         .iter()
         .map(|b| format!("{b:02x}"))
-        .collect();
-    Ok(key)
+        .collect()
 }
 
-fn docker_archive_cache_root() -> Option<PathBuf> {
+pub(crate) fn docker_cache_root() -> Option<PathBuf> {
     if let Some(root) = std::env::var_os("LINGOPACK_CACHE_DIR") {
         return Some(PathBuf::from(root));
     }
@@ -341,7 +320,7 @@ fn docker_archive_cache_root() -> Option<PathBuf> {
 #[allow(clippy::too_many_arguments)]
 fn docker_layer_copies(
     artifact_dir: &Path,
-    optimized: bool,
+    _optimized: bool,
     dest_root: &str,
 ) -> Result<Vec<String>> {
     let mut names: Vec<String> = fs::read_dir(artifact_dir)?
@@ -362,18 +341,13 @@ fn docker_layer_copies(
         let source = format!("artifact/{name}");
         let destination = format!("{dest_root}/{name}");
         let copy = serde_json::to_string(&vec![source, destination])?;
-        if optimized {
-            lines.push(format!("COPY --chown=65532:65532 {copy}\n"));
-        } else {
-            lines.push(format!("COPY {copy}\n"));
-        }
+        // Keep application files owned by the non-root runtime user in both
+        // standard and optimized images so Next.js caches and pnpm's script
+        // runner can write inside the app directory.
+        lines.push(format!("COPY --chown=65532:65532 {copy}\n"));
     }
     if lines.is_empty() {
-        if optimized {
-            lines.push(format!("COPY --chown=65532:65532 artifact/ {dest_root}/\n"));
-        } else {
-            lines.push(format!("COPY artifact/ {dest_root}/\n"));
-        }
+        lines.push(format!("COPY --chown=65532:65532 artifact/ {dest_root}/\n"));
     }
     Ok(lines)
 }
@@ -388,6 +362,7 @@ pub fn export_docker_image(
     tag_override: Option<&str>,
     save_archive: bool,
     optimized: bool,
+    artifact_digest: Option<&Digest>,
     created_at: &str,
     build_id: &str,
 ) -> Result<(Option<Digest>, String, String)> {
@@ -422,11 +397,9 @@ pub fn export_docker_image(
         .map(str::to_string)
         .unwrap_or_else(|| format!("lingopack/{app}:{version}"));
     let archive_cache_entry: Option<PathBuf> = if save_archive {
-        docker_archive_cache_key(artifact_dir, resolved_runtime, base_image, optimized)
-            .ok()
-            .and_then(|key| {
-                docker_archive_cache_root().map(|root| root.join("docker-archives").join(key))
-            })
+        artifact_digest
+            .map(|digest| docker_archive_cache_key(digest, resolved_runtime, base_image, optimized))
+            .and_then(|key| docker_cache_root().map(|root| root.join("docker-archives").join(key)))
     } else {
         None
     };
@@ -513,6 +486,17 @@ http {
         };
         dockerfile.push_str(&format!("FROM {base_image}\n"));
         dockerfile.push_str("WORKDIR /app\n");
+        // The generated image runs as UID 65532. Give it a writable HOME and
+        // the Corepack cache prepared during the build so runtime commands such
+        // as `corepack pnpm run start` never try to write to `/.cache` or
+        // download a package manager on first container start.
+        dockerfile.push_str("ENV HOME=/home/lingopack\n");
+        dockerfile.push_str("ENV COREPACK_HOME=/home/lingopack/.cache/node/corepack\n");
+        // pnpm 11 defaults verifyDepsBeforeRun to "install", which tries to
+        // rewrite the virtual store because paths differ between /workspace
+        // and /app. The image already contains the installed dependencies.
+        dockerfile.push_str("ENV pnpm_config_verify_deps_before_run=false\n");
+        dockerfile.push_str("COPY --chown=65532:65532 .lingopack-runtime/home /home/lingopack\n");
         for line in docker_layer_copies(artifact_dir, optimized, "/app")? {
             dockerfile.push_str(&line);
         }
@@ -727,7 +711,7 @@ http {
     Ok((digest, image_ref, format!("{image_id}|{base_id}")))
 }
 
-fn sanitize_tag(value: &str) -> String {
+pub(crate) fn sanitize_tag(value: &str) -> String {
     let mut out: String = value
         .chars()
         .map(|c| {
@@ -768,21 +752,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("app"), b"hello").unwrap();
         let runtime = json!({"command": ["node", "index.js"]});
-        let standard =
-            docker_archive_cache_key(dir.path(), &runtime, "node:22-bookworm", false).unwrap();
-        let standard_again =
-            docker_archive_cache_key(dir.path(), &runtime, "node:22-bookworm", false).unwrap();
+        let digest = Digest::sha256(b"hello");
+        let standard = docker_archive_cache_key(&digest, &runtime, "node:22-bookworm", false);
+        let standard_again = docker_archive_cache_key(&digest, &runtime, "node:22-bookworm", false);
         assert_eq!(standard, standard_again);
         // Toggling --optimized must never reuse the other mode's archive.
-        let toggled =
-            docker_archive_cache_key(dir.path(), &runtime, "node:22-bookworm", true).unwrap();
+        let toggled = docker_archive_cache_key(&digest, &runtime, "node:22-bookworm", true);
         assert_ne!(standard, toggled);
-        let slim =
-            docker_archive_cache_key(dir.path(), &runtime, "node:22-bookworm-slim", true).unwrap();
+        let slim = docker_archive_cache_key(&digest, &runtime, "node:22-bookworm-slim", true);
         assert_ne!(toggled, slim);
-        fs::write(dir.path().join("app"), b"changed").unwrap();
+        let changed_digest = Digest::sha256(b"changed");
         let changed =
-            docker_archive_cache_key(dir.path(), &runtime, "node:22-bookworm", false).unwrap();
+            docker_archive_cache_key(&changed_digest, &runtime, "node:22-bookworm", false);
         assert_ne!(standard, changed);
+        drop(dir);
     }
 }

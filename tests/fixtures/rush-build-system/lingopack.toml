@@ -1,0 +1,10 @@
+[application]
+name = "rush-build-system-fixture"
+
+[artifacts]
+include = ["apps/app/out/run"]
+auto_discover = false
+
+[start]
+command = "sh run"
+kind = "cli"

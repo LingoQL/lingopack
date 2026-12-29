@@ -5,7 +5,7 @@ Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 
 ## Rust workspace
 
-`cargo test --workspace --all-targets` — **121 passed, 0 failed** (this includes
+`cargo test --workspace --all-targets` — **122 passed, 0 failed** (this includes
 the optional internal adapter crate, which is not part of the standalone CLI
 or published product surface).
 
@@ -23,11 +23,11 @@ or published product surface).
 | lingopack-logging | 0 |
 | lingopack-planner | 15 |
 | lingopack-policy | 8 |
-| lingopack-providers | 5 |
+| lingopack-providers | 6 |
 | lingopack-sandbox | 11 |
 | lingopack-security | 18 |
 | lingopack-toolchains | 3 |
-| **Total** | **121** |
+| **Total** | **122** |
 
 - `cargo fmt --all -- --check`: pass
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: pass
@@ -38,7 +38,7 @@ or published product surface).
 
 ## Public harnesses (macOS)
 
-- `python3 tests/run_e2e.py target/release/lingopack`: **94/94 passed**
+- `python3 tests/run_e2e.py target/release/lingopack`: **97/97 passed**
   build in Seatbelt + `lingopack verify` + runtime smoke (see
   `language-compatibility.md` for the full fixture table). Raw:
   `e2e-evidence.json`.
@@ -89,6 +89,26 @@ or published product surface).
   than cold on 19/20; cacheless `make-c` equal within noise. Docker Node daemon
   image: cold 1711 ms, warm 794 ms. ASCII banners verified on `--version`,
   `version`, and build start.
+
+## Container image-only and runtime verification
+
+- `--format docker` / `--format docker-daemon` on non-static projects are
+  image-only by default (no `lingopack-output` tree). Explicit `--output`
+  keeps the artifact tree/metadata and, for `docker`, `image.tar`.
+- Standard and `--optimized` pnpm images both run offline as UID 65532 with
+  `docker run --network none`: `pnpm-mini runtime ok true`. Corepack cache is
+  carried from the cached install stage, `HOME`/`COREPACK_HOME` are writable,
+  app files are owned by 65532, and pnpm's verify-before-run install check is
+  disabled.
+- Re-running a warm image-only build reuses the Docker daemon image cache when
+  every stage was a cache hit and the recorded image/base remain present; a
+  changed/removed tag forces a rebuild.
+- Next.js 16.4.6 (Turbopack) rainbow-ui memory probes: 4 GiB with 25% heap
+  (1024 MiB) succeeds; 2 GiB fails even with Next worker caps
+  (`CIRCLE_NODE_TOTAL=2`), Rayon/Turbopack parallelism 1, heap 384/512 MiB,
+  and experimental split compile/generate (standalone `tsc --noEmit` with
+  1024 MiB passes in 2 GiB, but the fresh compile phase is OOM-killed). 1 GiB
+  is insufficient for this app; 4 GiB is the smallest verified budget.
 
 ## Cache verification (Docker backend, Node dependency workload)
 

@@ -518,6 +518,15 @@ impl Provider for NodeProvider {
             )
             .outputs(&[node_modules.as_str()])
             .cache_paths(&[node_modules.as_str()]);
+            // Keep the Corepack package-manager download in the cacheable
+            // install output. Runtime container images copy this directory so
+            // `corepack pnpm run start` works as non-root and offline; without
+            // it a warm cache-hit build has no Corepack cache in the workspace.
+            if matches!(pm, "pnpm" | "yarn") {
+                let corepack_cache = ".lingopack/home/.cache/node/corepack";
+                stage = stage.cache_paths(&[node_modules.as_str(), corepack_cache]);
+                plan.cache_paths.push(corepack_cache.into());
+            }
             apply_node_network_defaults(&mut stage, pm);
             plan.stages.push(stage);
             plan.cache_paths.push(node_modules);
