@@ -917,11 +917,6 @@ impl Provider for NodeProvider {
             // Corepack may need to fetch the package manager on first use.
             build_stage_draft = build_stage_draft.with_network(StageNetwork::Registries);
         }
-        if framework == Some("Next.js") {
-            build_stage_draft
-                .environment
-                .insert("NEXT_TELEMETRY_DISABLED".into(), "1".into());
-        }
         if framework == Some("Nuxt") {
             build_stage_draft
                 .environment
