@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use chrono::{SecondsFormat, Utc};
 use lingopack_artifacts::{
-    export_artifacts, CacheSummary, ExportOptions, ExportResult, StageSummary,
+    export_artifacts, export_container_image, CacheSummary, ExportOptions, ExportResult,
+    StageSummary,
 };
 use lingopack_cache::{
     compute_stage_cache_key, CacheGetResult, CacheIdentity, CachePutResult, CacheStore,
@@ -18,7 +19,7 @@ use lingopack_cache::{
 };
 use lingopack_core::digest::Digest;
 use lingopack_core::model::{
-    default_container_image, BackendKind, BuildRequest, NetworkPolicy, ResourceLimits,
+    default_container_image, BackendKind, BuildRequest, NetworkPolicy, ResourceLimits, RuntimeKind,
 };
 use lingopack_core::{LingoPackError, Result};
 use lingopack_ir::{execution_layers, BuildPlan, Stage};
@@ -91,6 +92,9 @@ impl std::fmt::Debug for CancelToken {
 pub struct ExecuteOptions {
     pub build_id: String,
     pub output_dir: PathBuf,
+    /// True when the caller explicitly asked for a file output directory.
+    /// Container-only builds skip the output tree when this is false.
+    pub output_requested: bool,
     pub cache_root: Option<PathBuf>,
     pub state_dir: Option<PathBuf>,
     pub keep_workspace: bool,
@@ -102,6 +106,7 @@ impl ExecuteOptions {
         Self {
             build_id: uuid::Uuid::new_v4().to_string(),
             output_dir: output_dir.into(),
+            output_requested: true,
             cache_root: None,
             state_dir: None,
             keep_workspace: false,
@@ -125,8 +130,10 @@ pub struct StageResult {
 pub struct BuildExecution {
     pub build_id: String,
     pub plan_digest: Digest,
-    pub artifact_digest: Digest,
-    pub output_dir: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_digest: Option<Digest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_dir: Option<PathBuf>,
     pub export: ExportResult,
     pub stage_results: Vec<StageResult>,
     pub cache: CacheSummary,
@@ -143,9 +150,11 @@ pub struct BuildRecord {
     pub build_id: String,
     pub created_at: String,
     pub request: BuildRequest,
-    pub output_dir: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_dir: Option<PathBuf>,
     pub plan_digest: Digest,
-    pub artifact_digest: Digest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_digest: Option<Digest>,
     pub source_digest: Digest,
     pub duration_ms: u64,
     pub backend: BackendKind,
@@ -325,6 +334,20 @@ fn make_stage_key(
         provider_versions,
     };
     Ok(compute_stage_cache_key(&fingerprint))
+}
+
+/// Stage outputs depend on the source, stages, policy and toolchains, not on
+/// which artifact format the caller requests at export time. Excluding
+/// `artifact.formats` lets switching between plain, `--format docker` and
+/// `--format docker-daemon` reuse the same install/build cache entries instead
+/// of rebuilding everything from scratch.
+fn stage_cache_plan_digest(plan: &BuildPlan) -> Result<Digest> {
+    let mut cache_plan = plan.clone();
+    // Normalise artifact formats to the historical default so stage cache
+    // entries created by plain builds remain valid and are shared with
+    // `--format docker` / `--format docker-daemon` / `--format bundle`.
+    cache_plan.artifact.formats = vec!["directory".into()];
+    cache_plan.plan_digest()
 }
 
 fn directory_size(path: &Path) -> u64 {
@@ -1026,6 +1049,7 @@ async fn execute_inner(
     );
 
     let plan_digest = plan.plan_digest()?;
+    let stage_plan_digest = stage_cache_plan_digest(&plan)?;
     let cache_summary = Arc::new(Mutex::new(CacheSummary::default()));
     let cache_store = if plan.cache.enabled && plan.cache.reuse_allowed {
         let identity = if let Some(claims) = &request.cache_identity {
@@ -1152,7 +1176,7 @@ async fn execute_inner(
                 stage.id.clone(),
                 make_stage_key(
                     &plan,
-                    &plan_digest,
+                    &stage_plan_digest,
                     stage,
                     &completed_keys,
                     &toolchains.fingerprint,
@@ -1315,23 +1339,47 @@ async fn execute_inner(
             .unwrap_or_else(|| "off".into())
             .trim()
             .to_ascii_lowercase(),
+        reuse_image_key: if !all_results.is_empty()
+            && all_results.iter().all(|result| result.cache == "hit")
+        {
+            Some(stage_plan_digest.to_hex())
+        } else {
+            None
+        },
     };
-    logger.info(
-        "artifact_export",
-        None,
-        "assembling artifacts, SBOMs, provenance, signatures, and deployment contract",
-    );
-    let export = export_artifacts(&plan, &workspace, &export_options)?;
+    let image_only = !options.output_requested
+        && plan.runtime.kind != RuntimeKind::StaticSite
+        && !plan.artifact.formats.is_empty()
+        && plan
+            .artifact
+            .formats
+            .iter()
+            .all(|format| matches!(format.as_str(), "docker" | "docker-daemon"));
+    let export = if image_only {
+        logger.info(
+            "image_export",
+            None,
+            "building container image in the local Docker daemon (no output directory)",
+        );
+        export_container_image(&plan, &workspace, &export_options)?
+    } else {
+        logger.info(
+            "artifact_export",
+            None,
+            "assembling artifacts, SBOMs, provenance, signatures, and deployment contract",
+        );
+        export_artifacts(&plan, &workspace, &export_options)?
+    };
 
     let mut record_request = request.clone();
     record_request.source_dir = source_dir.clone();
-    record_request.output_dir = Some(options.output_dir.clone());
+    record_request.output_dir = export.output_dir.clone();
     let record = BuildRecord {
         schema_version: 1,
         build_id: options.build_id.clone(),
         created_at: finished_at.to_rfc3339_opts(SecondsFormat::Secs, true),
         request: record_request,
-        output_dir: options.output_dir.clone(),
+        output_dir: export.output_dir.clone(),
         plan_digest,
         artifact_digest: export.artifact_digest,
         source_digest: plan.source.tree_digest,
@@ -1361,19 +1409,30 @@ async fn execute_inner(
         None
     };
     let duration_ms = start_instant.elapsed().as_millis() as u64;
+    let summary = if let Some(image) = &export.image {
+        format!("container image {} ({})", image.image_ref, image.image_id)
+    } else {
+        format!(
+            "artifact digest {}",
+            export
+                .artifact_digest
+                .map(|d| d.to_string())
+                .unwrap_or_else(|| "unknown".into())
+        )
+    };
     logger.info(
         "build_succeeded",
         None,
         &format!(
-            "build {} completed in {} ms; artifact digest {}",
-            options.build_id, duration_ms, export.artifact_digest
+            "build {} completed in {} ms; {}",
+            options.build_id, duration_ms, summary
         ),
     );
     Ok(BuildExecution {
         build_id: options.build_id.clone(),
         plan_digest,
         artifact_digest: export.artifact_digest,
-        output_dir: options.output_dir.clone(),
+        output_dir: export.output_dir.clone(),
         export,
         stage_results: all_results,
         cache: cache_summary_snapshot,
@@ -1490,12 +1549,23 @@ mod end_to_end_tests {
         let execution = execute_build(&planned.plan, &request, &options)
             .await
             .unwrap_or_else(|e| panic!("{label} build failed: {e}"));
-        assert!(execution.output_dir.join("metadata/build.json").is_file());
         assert!(execution
             .output_dir
+            .as_deref()
+            .unwrap()
+            .join("metadata/build.json")
+            .is_file());
+        assert!(execution
+            .output_dir
+            .as_deref()
+            .unwrap()
             .join("metadata/deployment-contract.json")
             .is_file());
-        assert!(lingopack_artifacts::verify_artifacts(&execution.output_dir, None).is_ok());
+        assert!(lingopack_artifacts::verify_artifacts(
+            execution.output_dir.as_deref().unwrap(),
+            None
+        )
+        .is_ok());
         // Keep the output directory alive for the assertions below.
         std::mem::forget(scratch);
         execution
@@ -1511,20 +1581,29 @@ mod end_to_end_tests {
         .unwrap();
         let execution = run(project.path(), "static").await;
         assert_eq!(
-            fs::read_to_string(execution.output_dir.join("artifact/index.html")).unwrap(),
+            fs::read_to_string(
+                execution
+                    .output_dir
+                    .as_deref()
+                    .unwrap()
+                    .join("artifact/index.html")
+            )
+            .unwrap(),
             "<h1>Hello LingoPack</h1>"
         );
         let contract: serde_json::Value = serde_json::from_slice(
             &fs::read(
                 execution
                     .output_dir
+                    .as_deref()
+                    .unwrap()
                     .join("metadata/deployment-contract.json"),
             )
             .unwrap(),
         )
         .unwrap();
         assert_eq!(contract["runtime"]["kind"], "static-site");
-        let _ = fs::remove_dir_all(execution.output_dir.parent().unwrap());
+        let _ = fs::remove_dir_all(execution.output_dir.as_deref().unwrap().parent().unwrap());
     }
 
     #[tokio::test]
@@ -1551,11 +1630,18 @@ mod end_to_end_tests {
         let execution = execute_build(&planned.plan, &request, &options)
             .await
             .unwrap_or_else(|e| panic!("python build failed: {e}"));
-        assert!(execution.output_dir.join("artifact/main.py").is_file());
+        assert!(execution
+            .output_dir
+            .as_deref()
+            .unwrap()
+            .join("artifact/main.py")
+            .is_file());
         let contract: serde_json::Value = serde_json::from_slice(
             &fs::read(
                 execution
                     .output_dir
+                    .as_deref()
+                    .unwrap()
                     .join("metadata/deployment-contract.json"),
             )
             .unwrap(),
@@ -1584,12 +1670,16 @@ mod end_to_end_tests {
         let execution = run(project.path(), "rust").await;
         assert!(execution
             .output_dir
+            .as_deref()
+            .unwrap()
             .join("artifact/.lingopack/target/release/rusty")
             .is_file());
         let contract: serde_json::Value = serde_json::from_slice(
             &fs::read(
                 execution
                     .output_dir
+                    .as_deref()
+                    .unwrap()
                     .join("metadata/deployment-contract.json"),
             )
             .unwrap(),
@@ -1599,6 +1689,6 @@ mod end_to_end_tests {
             contract["runtime"]["command"],
             serde_json::json!(["./.lingopack/target/release/rusty"])
         );
-        let _ = fs::remove_dir_all(execution.output_dir.parent().unwrap());
+        let _ = fs::remove_dir_all(execution.output_dir.as_deref().unwrap().parent().unwrap());
     }
 }

@@ -1,0 +1,32 @@
+[cells]
+  root = .
+  prelude = prelude
+  toolchains = toolchains
+  none = none
+
+[cell_aliases]
+  config = prelude
+  ovr_config = prelude
+  fbcode = none
+  fbsource = none
+  fbcode_macros = none
+  buck = none
+
+# Use the prelude bundled with the buck2 binary.
+[external_cells]
+  prelude = bundled
+
+[parser]
+  target_platform_detector_spec = target:root//...->prelude//platforms:default \
+    target:prelude//...->prelude//platforms:default \
+    target:toolchains//...->prelude//platforms:default
+
+[build]
+  execution_platforms = prelude//platforms:default
+
+[buck2]
+  # Seatbelt blocks the FSEvents stream used by the default notify watcher;
+  # the hash crawler only reads the project tree and needs no host services.
+  file_watcher = fs_hash_crawler
+  # Do not leave a four-day daemon behind after the one-shot build exits.
+  daemon_idle_timeout_s = 5

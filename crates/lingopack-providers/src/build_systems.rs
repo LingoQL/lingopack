@@ -40,6 +40,34 @@ const ADAPTERS: &[(&str, &str, &[&str])] = &[
     ("shell-build", "Custom shell build", &["build.sh"]),
 ];
 
+/// True when the Rush repo declares the lock-free `lingobuild` bulk command that
+/// the Rush fixture uses (see the `rush` arm in `plan`). Rush always takes a
+/// repository lock whose owner probe runs the setuid `/bin/ps`, which Seatbelt
+/// refuses to execute. `safeForSimultaneousRushProcesses` is Rush's documented
+/// opt-out for custom commands (the built-in `build`/`rebuild` reject it), so
+/// only use `rush lingobuild` when the repo actually defines that command.
+fn rush_has_lock_free_build_command(ctx: &RepoContext, root: &str) -> bool {
+    let Some(config) = ctx.read_json(root, "common/config/rush/command-line.json") else {
+        return false;
+    };
+    config
+        .get("commands")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|commands| {
+            commands.iter().any(|command| {
+                command.get("name").and_then(serde_json::Value::as_str) == Some("lingobuild")
+                    && command
+                        .get("commandKind")
+                        .and_then(serde_json::Value::as_str)
+                        == Some("bulk")
+                    && command
+                        .get("safeForSimultaneousRushProcesses")
+                        .and_then(serde_json::Value::as_bool)
+                        == Some(true)
+            })
+        })
+}
+
 pub struct BuildSystemProvider;
 
 /// Orchestrator markers that should take precedence over the default language
@@ -228,7 +256,24 @@ impl Provider for BuildSystemProvider {
             "turborepo" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "turbo", "run", "build"])]).with_desc("Build with Turborepo").with_network(StageNetwork::Registries), ctx, root)] }
             "nx" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "nx", "run-many", "-t", "build"])]).with_desc("Build with Nx").with_network(StageNetwork::Registries), ctx, root)] }
             "lerna" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "lerna", "run", "build"])]).with_desc("Build with Lerna").with_network(StageNetwork::Registries), ctx, root)] }
-            "rush" => { plan.toolchains = vec![toolchain("rush", &["rush"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["rush", "build"])]).with_desc("Build with Rush").with_network(StageNetwork::Registries), ctx, root)] }
+            "rush" => {
+                // `rush build` (and every BaseRushAction) takes a repository lock whose
+                // owner check runs `ps -p <pid> -o lstart`. macOS `/bin/ps` is setuid root
+                // and Seatbelt refuses to execute setuid binaries, so the probe fails with
+                // `Unexpected output from "ps" command`. Rush exposes a documented opt-out
+                // (`safeForSimultaneousRushProcesses`) for custom commands only, so a repo
+                // that defines a lock-free `lingobuild` bulk command is built with that;
+                // every other Rush repo keeps the normal `rush build` command.
+                plan.toolchains = vec![toolchain("rush", &["rush"], None)];
+                let lock_free = rush_has_lock_free_build_command(ctx, root);
+                let argv = ["rush", if lock_free { "lingobuild" } else { "build" }];
+                let description = if lock_free {
+                    "Build with Rush (lock-free sandboxed bulk command)"
+                } else {
+                    "Build with Rush"
+                };
+                vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(argv)]).with_desc(description).with_network(StageNetwork::Registries), ctx, root)]
+            }
             "lage" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "lage", "build"])]).with_desc("Build with Lage").with_network(StageNetwork::Registries), ctx, root)] }
             "shell-build" => { vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["sh", "build.sh"])]).with_desc("Run custom build.sh"), ctx, root)] }
             other => return Err(LingoPackError::Unsupported(format!("unknown build-system adapter '{other}'"))),
@@ -246,5 +291,36 @@ impl Provider for BuildSystemProvider {
         plan.cache_paths.sort();
         plan.cache_paths.dedup();
         Ok(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rush_build_command_is_kept_unless_lock_free_bulk_command_is_declared() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &[],
+        };
+        assert!(!rush_has_lock_free_build_command(&ctx, "."));
+
+        let rush_config = dir.path().join("common/config/rush");
+        std::fs::create_dir_all(&rush_config).unwrap();
+        std::fs::write(
+            rush_config.join("command-line.json"),
+            r#"{ "commands": [ { "commandKind": "bulk", "name": "lingobuild", "safeForSimultaneousRushProcesses": false } ] }"#,
+        )
+        .unwrap();
+        assert!(!rush_has_lock_free_build_command(&ctx, "."));
+
+        std::fs::write(
+            rush_config.join("command-line.json"),
+            r#"{ "commands": [ { "commandKind": "bulk", "name": "lingobuild", "safeForSimultaneousRushProcesses": true } ] }"#,
+        )
+        .unwrap();
+        assert!(rush_has_lock_free_build_command(&ctx, "."));
     }
 }

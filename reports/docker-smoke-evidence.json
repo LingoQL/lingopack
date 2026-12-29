@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-28T21:03:30.943437+00:00",
-  "binary": "$REPO/target/release/lingopack",
+  "generated_at": "2026-12-29T21:12:31.563559+00:00",
+  "binary": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/target/release/lingopack",
   "image": "node:22-bookworm",
   "total": 5,
   "passed": 5,
@@ -13,7 +13,7 @@
     {
       "name": "docker_image_archive_exported",
       "passed": true,
-      "evidence": "archive=True image_ref=lingopack/node-cli:latest size=399955968"
+      "evidence": "archive=True image_ref=lingopack/node-cli:latest size=399925248"
     },
     {
       "name": "artifact_verify_includes_docker_archive",

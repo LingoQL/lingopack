@@ -1,0 +1,16 @@
+[application]
+name = "pants-build-system-fixture"
+
+[build.environment]
+SSL_CERT_FILE = "/etc/ssl/cert.pem"
+# The Seatbelt profile clears the environment; Pants resolves the current user for its run tracker.
+USER = "lingopack"
+LOGNAME = "lingopack"
+
+[artifacts]
+include = ["dist/**/run"]
+auto_discover = false
+
+[start]
+command = "sh run"
+kind = "cli"

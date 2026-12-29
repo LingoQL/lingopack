@@ -363,9 +363,12 @@ def smoke(name, artifact, primary, env):
         "nx-build-system": "hello from nx build-system fixture",
         "lerna-build-system": "hello from lerna build-system fixture",
         "lage-build-system": "hello from lage build-system fixture",
+        "buck2-build-system": "hello from buck2 build-system fixture",
+        "pants-build-system": "hello from pants build-system fixture",
+        "rush-build-system": "hello from rush build-system fixture",
     }
     if name in build_system_fixtures:
-        if name in ("bazel-build-system", "please-build-system"):
+        if name in ("bazel-build-system", "please-build-system", "buck2-build-system", "pants-build-system", "rush-build-system"):
             script = next(artifact.rglob("run*"))
         else:
             script = artifact / "out/run"

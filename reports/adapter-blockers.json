@@ -1,0 +1,48 @@
+{
+  "generated_at": "2026-12-29T21:10:04.017037+00:00",
+  "platform": "macos-arm64",
+  "binary": "lingopack",
+  "all_passed": true,
+  "checks": [
+    {
+      "name": "earthly_rejected_at_plan_time",
+      "passed": true,
+      "evidence": {
+        "project": "<work>/earthly-build-system",
+        "cli_exit_code": 2,
+        "error_code": "invalid_plan",
+        "error_message": "invalid build plan: provider 'build-system' failed to plan: unsupported: Earthly requires access to a container runtime socket, which LingoPack deliberately does not expose to untrusted builds; migrate the targets to a native provider or a direct build command",
+        "output_dir_created": false,
+        "stage_results": null,
+        "earthly_binary": "/opt/homebrew/bin/earthly"
+      }
+    },
+    {
+      "name": "nix_host_blocker_confirmed",
+      "passed": true,
+      "evidence": {
+        "nix_on_path": null,
+        "nix_store_dir_exists": false,
+        "root_read_only": true,
+        "mkdir_nix_result": "failed: Read-only file system",
+        "sudo_noninteractive": {
+          "exit_code": 1,
+          "stderr": "sudo: a password is required"
+        },
+        "notes": "The official Nix 2.36.1 aarch64-darwin installer (nixos.org/nix/install) rejects `--no-daemon` with 'Error: --no-daemon installs are no-longer supported on Darwin/macOS!' and the only supported multi-user install needs sudo (diskutil /nix volume, LaunchDaemon, dscl build users). Without root there is no /nix store to write."
+      }
+    },
+    {
+      "name": "nix_build_fails_closed_without_toolchain",
+      "passed": true,
+      "evidence": {
+        "project": "<work>/nix-build-system",
+        "cli_exit_code": 5,
+        "error_code": "toolchain_error",
+        "error_message": "toolchain error: required executable 'nix' for toolchain 'nix' was not found in the verified store or PATH",
+        "output_dir_created": false,
+        "stage_results": null
+      }
+    }
+  ]
+}

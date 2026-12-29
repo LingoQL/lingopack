@@ -10,7 +10,7 @@ use std::time::Duration;
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 use lingopack_benchmark::{execute_case, load_report, report_from_samples, save_report, RunSpec};
-use lingopack_core::model::{BuildRequest, SecurityProfile};
+use lingopack_core::model::{BuildRequest, RuntimeKind, SecurityProfile};
 use lingopack_core::{LingoPackError, Result, VERSION};
 #[cfg(feature = "internal-adapters")]
 use lingopack_executor::execute_build_logged;
@@ -279,9 +279,11 @@ struct PlanArgs {
 struct BuildArgs {
     #[command(flatten)]
     plan: PlanFlags,
-    /// Output directory for the sealed build artifact and metadata
-    #[arg(long, default_value = "lingopack-output")]
-    output: PathBuf,
+    /// Output directory for the sealed build artifact and metadata. Defaults
+    /// to `lingopack-output` for file exports (and static sites); container
+    /// formats such as `--format docker` only write files when this is given.
+    #[arg(long)]
+    output: Option<PathBuf>,
     /// Keep the temporary build workspace for inspection
     #[arg(long)]
     keep_workspace: bool,
@@ -771,6 +773,11 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
         return run_watch(&args).await;
     }
     let json_mode = args.plan.json;
+    let explicit_output = args.output.is_some();
+    let output_path = args
+        .output
+        .clone()
+        .unwrap_or_else(|| PathBuf::from("lingopack-output"));
     let mut request = match request_from_flags(&args.plan) {
         Ok(request) => request,
         Err(error) => {
@@ -800,10 +807,14 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
     request.stats = args.stats;
     request.keep_workspace = args.keep_workspace;
     request.no_sign = args.no_sign;
-    for format in &args.artifact_format {
-        if !request.artifact_formats.contains(format) {
-            request.artifact_formats.push(format.clone());
-        }
+    if !args.artifact_format.is_empty() {
+        // An explicit --format selects the requested output formats instead of
+        // silently adding the default directory export. This is what makes
+        // `--format docker` / `--format docker-daemon` image-only unless the
+        // user also asks for a directory (or passes --output DIR).
+        request.artifact_formats = args.artifact_format.clone();
+        request.artifact_formats.sort();
+        request.artifact_formats.dedup();
     }
     let planned = match plan_build(&request) {
         Ok(planned) => planned,
@@ -831,7 +842,32 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
         }
         println!();
     }
-    let mut options = ExecuteOptions::new(&args.output);
+    let container_only = planned.plan.runtime.kind != RuntimeKind::StaticSite
+        && !planned.plan.artifact.formats.is_empty()
+        && planned
+            .plan
+            .artifact
+            .formats
+            .iter()
+            .all(|format| matches!(format.as_str(), "docker" | "docker-daemon"));
+    let cosign_requested = args.cosign
+        || matches!(
+            std::env::var("LINGOPACK_COSIGN").as_deref(),
+            Ok("1") | Ok("true") | Ok("yes")
+        );
+    if cosign_requested && container_only && !explicit_output {
+        let error = LingoPackError::InvalidInput(
+            "--cosign requires a file artifact output; pass --output DIR with --format docker/docker-daemon".into(),
+        );
+        if json_mode {
+            print_json(&json_error(&error))?;
+        } else {
+            eprintln!("error: {error}");
+        }
+        return Ok(error.exit_code());
+    }
+    let mut options = ExecuteOptions::new(&output_path);
+    options.output_requested = explicit_output;
     options.keep_workspace = args.keep_workspace;
     if !json_mode && request.show_progress {
         // Stage output is streamed line-by-line to stderr (with secret redaction)
@@ -852,13 +888,13 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
     match result {
         Ok(execution) => {
             record_optin_telemetry(&planned, &execution);
-            let cosign_enabled = args.cosign
-                || matches!(
-                    std::env::var("LINGOPACK_COSIGN").as_deref(),
-                    Ok("1") | Ok("true") | Ok("yes")
-                );
-            let cosign_status = if cosign_enabled {
-                Some(run_cosign_keyless(&execution.output_dir)?)
+            let cosign_status = if cosign_requested {
+                let output_dir = execution.output_dir.as_deref().ok_or_else(|| {
+                    LingoPackError::InvalidInput(
+                        "--cosign requires a file artifact output; pass --output DIR".into(),
+                    )
+                })?;
+                Some(run_cosign_keyless(output_dir)?)
             } else {
                 None
             };
@@ -867,7 +903,14 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
                 if let Value::Object(map) = &mut value {
                     map.remove("events");
                     map.insert("success".into(), Value::Bool(true));
-                    map.insert("application".into(), json!({"name": execution.export.output_dir.file_name().map(|n| n.to_string_lossy().to_string()), "plan_application": planned.plan.application.name, "kind": planned.plan.application.kind, "framework": planned.plan.application.framework}));
+                    let app_name = execution
+                        .export
+                        .output_dir
+                        .as_ref()
+                        .and_then(|p| p.file_name())
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| planned.plan.application.name.clone());
+                    map.insert("application".into(), json!({"name": app_name, "plan_application": planned.plan.application.name, "kind": planned.plan.application.kind, "framework": planned.plan.application.framework}));
                     map.insert("security".into(), json!({"profile": planned.policy.profile, "network": planned.policy.network, "requested_backend": planned.policy.backend, "actual_backend": execution.backend, "policy_version": planned.policy.policy_version, "reproducible": request.reproducible, "artifact_verified": true}));
                     map.insert(
                         "cosign".into(),
@@ -878,12 +921,24 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
             } else {
                 println!("Build succeeded");
                 println!("  Build ID:        {}", execution.build_id);
-                println!("  Artifact digest: {}", execution.artifact_digest);
-                println!("  Output:          {}", execution.output_dir.display());
-                println!(
-                    "  Artifact root:   {}",
-                    execution.export.artifact_dir.display()
-                );
+                if let Some(image) = &execution.export.image {
+                    println!("  Image:           {}", image.image_ref);
+                    println!("  Image ID:        {}", image.image_id);
+                    println!("  Base image:      {}", image.base_image);
+                    if let Some(size) = image.size_bytes {
+                        println!("  Image size:      {size} bytes");
+                    }
+                    println!("  Optimized:       {}", image.optimized);
+                }
+                if let Some(digest) = execution.artifact_digest {
+                    println!("  Artifact digest: {digest}");
+                }
+                if let Some(output_dir) = &execution.output_dir {
+                    println!("  Output:          {}", output_dir.display());
+                }
+                if let Some(artifact_dir) = &execution.export.artifact_dir {
+                    println!("  Artifact root:   {}", artifact_dir.display());
+                }
                 if let Some(primary) = &execution.export.primary_artifact {
                     println!(
                         "  Primary artifact: {} ({} bytes, selected by {})",
@@ -942,10 +997,11 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
                         );
                     }
                 }
-                println!(
-                    "\nNext: lingopack verify {}",
-                    execution.output_dir.display()
-                );
+                if let Some(image) = &execution.export.image {
+                    println!("\nRun: {}", image.run_command);
+                } else if let Some(output_dir) = &execution.output_dir {
+                    println!("\nNext: lingopack verify {}", output_dir.display());
+                }
             }
             Ok(0)
         }
@@ -954,7 +1010,7 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
                 print_json(&json_error(&error))?;
             } else {
                 eprintln!("error: {error}");
-                print_failure_guidance(&error, &request.source_dir, &args.output);
+                print_failure_guidance(&error, &request.source_dir, &output_path);
             }
             Ok(error.exit_code())
         }
@@ -2301,6 +2357,11 @@ fn cmd_verify(args: VerifyArgs) -> Result<i32> {
 
 async fn cmd_verify_reproducibility(args: ReproducibilityArgs) -> Result<i32> {
     let record = load_build_record(&args.build_id, None)?;
+    let recorded_output = record.output_dir.clone().ok_or_else(|| {
+        LingoPackError::InvalidInput(
+            "build record has no file artifact output; reproducibility checks require a directory artifact (pass --output DIR)".into(),
+        )
+    })?;
     let scratch = tempfile::tempdir()?;
     let new_output = scratch.path().join("output");
     let mut rebuilt = record.request.clone();
@@ -2330,8 +2391,7 @@ async fn cmd_verify_reproducibility(args: ReproducibilityArgs) -> Result<i32> {
     options.cache_root = Some(scratch.path().join("fresh-cache"));
     options.state_dir = Some(scratch.path().join("state"));
     let execution = execute_build(&planned.plan, &rebuilt, &options).await?;
-    let report =
-        lingopack_artifacts::verify_reproducibility(Path::new(&record.output_dir), &new_output)?;
+    let report = lingopack_artifacts::verify_reproducibility(&recorded_output, &new_output)?;
     let reproducible_pass = report.identical && report.toolchains_match && report.sboms_match;
     if args.json {
         let mut value = serde_json::to_value(&report)?;
@@ -2364,7 +2424,7 @@ async fn cmd_verify_reproducibility(args: ReproducibilityArgs) -> Result<i32> {
         println!(
             "  Recorded artifact:    {} ({})",
             report.digest_a,
-            record.output_dir.display()
+            recorded_output.display()
         );
         println!(
             "  Rebuilt artifact:     {} (fresh cache, no cache reuse)",

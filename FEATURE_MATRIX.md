@@ -5,17 +5,17 @@
 | Rust toolchain | 1.101.0 pinned | `rust-toolchain.toml` and workspace `rust-version = "1.101"` |
 | Dependencies | Upgraded | toml 1.2, sha2 0.11, base64 0.23, walkdir 3.1, ureq 3.6; lockfile refreshed |
 | Automatic detection + canonical BuildPlan IR | Implemented | 15 detector/provider/planner/IR tests; self-plan `lingopack plan ./` works |
-| Native/table/generic providers (81 catalog records) | Implemented; 80 verified records (94 fixtures) | Only `tests/verified.json` records have real E2E evidence; remaining: CUDA (no GPU) |
+| Native/table/generic providers (81 catalog records) | Implemented; 80 verified records (97 fixtures) | Only `tests/verified.json` records have real E2E evidence; remaining: CUDA (no GPU) |
 | Custom builds + verified toolchain bundles | Implemented | custom-build fixture + unit tests |
 | Verified Node.js/Go downloads | Live verified | Node 22.24.0, Go 1.27.5 installed with published SHA-256 |
 | Policy engine (platform > org > project > repo) | Implemented | 8 policy tests; repo weakening rejected by harness |
 | Hardened default + explicit networked profile | Implemented | 12/12 macOS adversarial checks |
 | Docker container backend | Implemented, default Auto where daemon reachable | Docker smoke 5/5 on macOS: build in container, image export, load, run; CI Linux smoke |
-| Docker image export (`--format docker`) | Implemented | `image.tar` loadable with `docker load`, `metadata/docker-image.json`; artifact verify includes it |
-| Daemon-only tagged image (`--format docker-daemon --docker-tag`) | Implemented | Readiness harness: Node/Python HTTP images run and respond on port 3000; static nginx image runs read-only; static files extractable from `/app` for object-storage upload |
+| Docker image export (`--format docker`) | Implemented | Image-only by default (no output tree); `--output DIR` writes `image.tar` loadable with `docker load` plus metadata; archive cache keyed by artifact digest; runtime image non-root offline Corepack/pnpm tested |
+| Daemon-only tagged image (`--format docker-daemon --docker-tag`) | Implemented | Image-only default with cached image reuse on all-stage cache hits; `--output DIR` writes artifact tree/metadata; Node/Python HTTP images run and respond on port 3000; static nginx runs read-only; standard and optimized pnpm images run offline as non-root with Corepack cache and writable HOME |
 | Static site directory payload for S3/object storage | Implemented | `--format static-directory` leaves publishable payload under `out/artifact/`; `out/metadata/` stays local |
-| macOS Seatbelt backend | Implemented | 94/94 E2E + 11/11 adversarial on macOS arm64 |
-| Build-system adapters | Implemented and E2E-tested for 15 adapters | CMake, Meson, Autotools, Ninja, Make, Bazel, Please, SCons, Task, Just, Turborepo, Nx, Lerna, Lage, custom `build.sh`; Buck2/Pants/Nix/Rush/Earthly not verified (Earthly rejected by design) |
+| macOS Seatbelt backend | Implemented | 97/97 E2E + 11/11 adversarial on macOS arm64 |
+| Build-system adapters | Implemented and E2E-tested for 18 adapters | CMake, Meson, Autotools, Ninja, Make, Bazel, Please, SCons, Task, Just, Turborepo, Nx, Lerna, Lage, custom `build.sh`, plus Buck2, Pants and Rush (Rush uses `lingobuild` only when a repo declares that lock-free bulk command); Nix and Earthly remain blocked (no root-installable Nix on this host; Earthly rejected at plan time because it requires a container-runtime socket) — see `tests/adapter_blockers.py` |
 | Bubblewrap backend | Implemented | Linux CI adversarial harness (deny-only network) |
 | Rootless Podman OCI backend | Implemented, execution unverified | Compile/config tests; not executed |
 | Firecracker microVM | Opt-in only, not operational | Config generator + fail-closed preflight; `--backend microvm`; never blocks default |
@@ -23,8 +23,8 @@
 | Plan with network-requiring stages | Fixed | `lingopack plan` succeeds and prints network note; executor fails closed unless `--security-profile networked` |
 | Cache isolation | Implemented | Tenant includes OS user identity; project hash includes canonical path; signed namespaces |
 | Secrets redaction/exclusion | Implemented | Harness + unit tests |
-| Build-time environment and resource controls | Implemented | Repeatable `--env KEY=VALUE`; `--cpu`/`--memory`/`--pids-limit`/`--disk` overrides clamped to policy caps (and preserved through auto-networked policy re-evaluation); `[build.environment]` applied to provider stages; Node stages derive `NODE_OPTIONS=--max-old-space-size=<25% of memory budget>` while preserving custom heap flags and `--env` overrides; deploy `--env` maps to `custom_envs`; unit tests + sandbox/Docker CLI smoke |
-| Fast isolated build assembly | Implemented | Host `node_modules`/`.next` excluded from source snapshot and reinstalled explicitly; parallel copy/hash; cached directory creation; no per-file fsync; artifact checksums reuse snapshot hashes; SBOM reads lockfiles only; large cache entries use stored gzip blocks; pnpm long symlinks supported; fast npm/pnpm retry defaults (1–5s, concurrency 32); temp staging dirs excluded from source scans; macOS APFS `clonefile` copy-on-write fast path for artifact export and snapshot copies (safe byte-copy fallback), with artifact symlink escape regression test |
+| Build-time environment and resource controls | Implemented | Repeatable `--env KEY=VALUE`; `--cpu`/`--memory`/`--pids-limit`/`--disk` overrides clamped to policy caps (and preserved through auto-networked policy re-evaluation); `[build.environment]` applied to provider stages; Node stages derive `NODE_OPTIONS=--max-old-space-size=<25% of memory budget>` while preserving custom heap flags and `--env` overrides; under <=2 GiB, Next.js workers are capped via `CIRCLE_NODE_TOTAL=2` and Rayon/Turbopack parallelism via `RAYON_NUM_THREADS=1`/`TURBO_TASKS_AVAILABLE_PARALLELISM=1` (fresh rainbow-ui Next 16.4.6 still OOMs at 2 GiB; 4 GiB with 1024 MiB heap is the smallest verified budget, 1 GiB insufficient); deploy `--env` maps to `custom_envs`; unit tests + sandbox/Docker CLI smoke |
+| Fast isolated build assembly | Implemented | Host `node_modules`/`.next` excluded from source snapshot and reinstalled explicitly; parallel copy/hash; cached directory creation; no per-file fsync; artifact checksums reuse snapshot hashes; SBOM reads lockfiles only; large cache entries use stored gzip blocks; pnpm long symlinks supported; fast npm/pnpm retry defaults (1–5s, concurrency 32); temp staging dirs excluded from source scans; macOS APFS `clonefile` copy-on-write fast path for artifact export and snapshot copies (safe byte-copy fallback), with artifact symlink escape regression test; image-only default for container formats with `--output` opt-in; stage cache keys independent of artifact format; cached Docker daemon image reuse when all stages hit; artifact archive cache keyed by tree digest |
 | Artifact checksums, Ed25519 signature, SBOM (SPDX/CycloneDX), SLSA-aligned provenance | Implemented | Artifact tests + verify on 18 fixtures; provenance not formally certified |
 | Reproducibility check | Implemented | Fresh-cache rebuild identical on custom-build in v0.0.1; unit tests cover comparison |
 | Benchmark harness + charts | Implemented | Native 15-fixture × 3 runs × cold/warm = 90/90; Node cross-tool LingoPack/Railpack/Nixpacks; privacy-redacted reports |
@@ -40,6 +40,6 @@
 | Remote/shared cache, remote execution | Not implemented | Local cache only |
 | BuildKit compatibility backend | Not implemented | Docker backend uses docker CLI; Railpack/Nixpacks use BuildKit/Docker as competitors |
 | Authenticated worker orchestration server | Not implemented | Adapter CLI/library only |
-| Full 81-language E2E coverage | **80/81 records verified** | 94 fixtures / 80 records verified on macOS arm64; remaining: CUDA (GPU unavailable); see language report |
+| Full 81-language E2E coverage | **80/81 records verified** | 97 fixtures / 80 records verified on macOS arm64; remaining: CUDA (GPU unavailable); see language report |
 
 See [README](README.md), [reports](reports/), and [ROADMAP](ROADMAP.md).

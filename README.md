@@ -169,7 +169,7 @@ a stage runs.
 
 | Command | What it does |
 |---------|--------------|
-| `lingopack build [PATH] [OPTIONS]` | Detect, plan, sandbox-execute, cache, sign and export an application. Defaults to the current directory and `./lingopack-output`. |
+| `lingopack build [PATH] [OPTIONS]` | Detect, plan, sandbox-execute, cache, sign and export an application. Defaults to the current directory; file exports default to `./lingopack-output`, while Docker image formats are image-only unless `--output` is given. |
 | `lingopack init [PATH]` | Interactive project wizard writing `lingopack.toml` (app name, build/start command, kind, formats, cache/network settings; `--yes` for non-interactive defaults). |
 | `lingopack deploy [PATH]` | Deploy the project to LingoQL via the MCP API: zips the project, prompts for workspace/region/API key interactively (or takes flags/env), uploads via `upload_zip`/`create_zip_upload`, calls `deploy_from_zip`, streams `watch_deployment` status and prints the final public URL. |
 | `lingopack plan [PATH]` | Print the canonical JSON build plan without building. Lists stages, commands, required network, toolchains, runtime and artifact contract. |
@@ -205,12 +205,12 @@ a stage runs.
 | `--backend auto\|docker\|sandbox-exec\|bubblewrap\|oci\|microvm\|bare-metal` | Execution backend. Auto picks Docker when reachable, otherwise native Seatbelt/Bubblewrap. |
 | `--image <ref>` | Optional base-image override; normally auto-detected and pulled on demand. |
 | `--docker-tag <ref>` | Output image reference for Docker export (default `lingopack/<app>:<version>`). |
-| `--optimized` | Optimize the exported Docker image: slimmer runtime base, production env defaults (`NODE_ENV=production` / `PYTHONUNBUFFERED=1`), non-root-owned app files. Optional; `--optimzed` is accepted as an alias. |
-| `--format <list>` | Additional artifact formats: `directory`, `bundle`, `oci`, `docker`, `docker-daemon`, `static-directory`, `executable`. Repeat or comma-separate. |
+| `--optimized` | Optimize the exported Docker image: slimmer runtime base, production env defaults (`NODE_ENV=production` / `PYTHONUNBUFFERED=1`), non-root-owned app files. App files are always owned by UID 65532 in both modes. Optional; `--optimzed` is accepted as an alias. |
+| `--format <list>` | Artifact formats: `directory`, `bundle`, `oci`, `docker`, `docker-daemon`, `static-directory`, `executable`. Repeat or comma-separate. Giving `--format` replaces the default `directory` format; `docker`/`docker-daemon` are image-only by default (no output tree) unless `--output` is passed. |
 | `--security-profile hardened\|networked\|trusted-bare-metal` | Policy profile. Defaults to hardened; plans with registry-access stages (dependency installs, pnpm/yarn through Corepack, custom `install_command`) automatically select networked when policy permits. |
 | `--network deny\|allow` | Explicit network override for stages. |
 | `--cache enabled\|disabled`, `--no-cache`, `--cache-key <key>` | Cache controls. |
-| `--output <dir>`, `--progress auto\|plain\|none`, `--stats`, `--json`, `--verbose` | Output, progress, timing and diagnostics. |
+| `--output <dir>`, `--progress auto\|plain\|none`, `--stats`, `--json`, `--verbose` | Output directory (explicitly opts container builds back into writing artifact tree/metadata/image.tar), progress, timing and diagnostics. |
 | `--timeout <secs>` | Build timeout. |
 | `--env KEY=VALUE` | Repeatable environment variable for every build stage (merged with `[build.environment]`). Values are visible in plan JSON; supply secrets through `LINGOPACK_SECRET_*` instead. |
 | `--cpu <cores>`, `--memory <size>`, `--pids-limit <n>`, `--disk <size>` | Per-build resource overrides (for example `--cpu 2 --memory 4GiB`). They override `[resources]`, are clamped to platform/org policy caps, and accept suffixes such as `GiB`/`MiB`. |
@@ -292,7 +292,13 @@ that inherit NODE_OPTIONS). For example `lingopack build . --memory 2GiB` sets a
 appended; an explicit `--max-old-space-size` in `[build.environment]` or
 `NODE_OPTIONS` from `--env` overrides the automatic value. `--memory`/`--cpu`
 overrides are retained even when a Node install stage auto-selects the
-networked profile.
+networked profile. Under a <=2 GiB budget LingoPack also caps Next.js workers
+(`CIRCLE_NODE_TOTAL=2`) and Rust/Turbopack task parallelism
+(`RAYON_NUM_THREADS=1`, `TURBO_TASKS_AVAILABLE_PARALLELISM=1`). Even with these
+caps, a fresh `rainbow-ui` Next.js 16.4.6 Turbopack build is still OOM-killed
+in a 2 GiB container during compile or TypeScript checking; 4 GiB with 1024 MiB
+heap is the smallest verified budget for that app, and 1 GiB is not sufficient
+for it.
 
 Custom tuning remains available when needed:
 
@@ -432,37 +438,59 @@ authenticate Docker first; an unsatisfied pull fails with an actionable error.
 ### Build and run a Docker image
 
 ```bash
-# Write a portable image archive
+# Fast default: build/tag the image in the local Docker daemon; no output tree
+lingopack build . --image node:22-bookworm --format docker
+docker run --rm lingopack/my-app:1.0.0
+
+# Custom tag, still image-only
+lingopack build . --backend docker --format docker-daemon \
+  --docker-tag my-app:latest
+docker run --rm my-app:latest
+
+# Opt in to a portable archive plus artifact tree and metadata
 lingopack build . --image node:22-bookworm --format docker --output ./out
 docker load -i ./out/image.tar
 docker run --rm lingopack/my-app:1.0.0
 
-# Or load the image straight into the Docker daemon with a custom tag
-lingopack build . --backend docker --image node:22-bookworm \
-  --format docker-daemon --docker-tag my-app:latest --output ./out
-docker run --rm my-app:latest
-
-# Static sites become a runnable nginx:1.27-alpine image on port 3000
+# Static sites still write their artifact output and become a runnable nginx image
 lingopack build ./static-site --format docker-daemon \
   --docker-tag my-static-site:latest
 ```
 
-`--format docker` writes `image.tar` and `metadata/docker-image.json`.
-The archive is content-addressed: unchanged images reuse a cached archive under
-`LINGOPACK_CACHE_DIR/docker-archives`. The cache is consulted before Docker is
-invoked, so a repeat build with unchanged content and the same
-`--optimized`/base-image mode skips Dockerfile generation, base-image
-inspect/pull, `docker build`, `docker save` and re-hashing entirely (Node
-fixture measured 9.34 s cold → 0.34–0.54 s on a cache hit). Optimized and
-standard builds use separate cache entries and can be switched freely.
-Runtime images are built with BuildKit (`DOCKER_BUILDKIT=1`) and split into
-per-top-level-entry `COPY` layers, with dependency directories (`node_modules`,
-`.venv`, `vendor`) copied in an earlier layer, so multi-stage framework builds
-reuse cached dependency layers when only application code changes.
-`--format docker-daemon` builds and loads the image without writing the
-archive. `--docker-tag` sets the output image reference (default
-`lingopack/<app>:<version>`). `--format oci` writes an OCI image layout under
-`oci/`, and `--format bundle` writes `bundle.tar.gz`.
+For non-static projects, `--format docker` and `--format docker-daemon` are
+image-only by default: LingoPack builds and tags the image in the Docker daemon
+and does **not** create `lingopack-output` (no artifact tree copy, SBOM,
+checksum, signature or archive pass). Pass `--output DIR` when you want the
+artifact tree, metadata and (for `--format docker`) `image.tar` as well. Static
+sites keep creating the output directory by default because their files are a
+deployable artifact.
+
+Build stages are shared across output formats: switching between plain,
+`--format docker` and `--format docker-daemon` reuses the same install/build
+cache entries. When every stage is a cache hit and the image and base image are
+still present in the daemon, the previous image result is reused without
+rerunning `docker build`; if the image was removed or retagged, it is rebuilt.
+
+For explicit `--format docker --output DIR` exports, `image.tar` and
+`metadata/docker-image.json` are written. The archive cache under
+`LINGOPACK_CACHE_DIR/docker-archives` is keyed by the artifact tree digest plus
+runtime, base image and optimized mode, so lookup never re-reads the artifact
+tree. Optimized and standard builds use separate cache entries and can be
+switched freely. Runtime images are built with BuildKit
+(`DOCKER_BUILDKIT=1`) and split into per-top-level-entry `COPY` layers, with
+dependency directories (`node_modules`, `.venv`, `vendor`) copied in an earlier
+layer, so multi-stage framework builds reuse cached dependency layers when only
+application code changes. `--docker-tag` sets the output image reference
+(default `lingopack/<app>:<version>`). `--format oci` writes an OCI image
+layout under `oci/`, and `--format bundle` writes `bundle.tar.gz`.
+
+Generated images run as non-root UID 65532 with a writable
+`HOME=/home/lingopack`, the Corepack package-manager cache copied from the
+build, `COREPACK_HOME` set, and pnpm's `verifyDepsBeforeRun` install check
+disabled (the image already contains installed dependencies). App files are
+owned by the runtime user, so `corepack pnpm run start` works offline without
+writes to `/.cache/node/corepack`. Standard and `--optimized` images were both
+built and run with `docker run --network none` on a pnpm fixture.
 
 Static sites get a generated nginx image that serves the artifact on port 3000
 and works with `--read-only --tmpfs /tmp:rw`.
@@ -481,8 +509,9 @@ Pass **`--optimized`** with a Docker image export to produce a smaller runtime i
 | Static sites | `nginx:1.27-alpine` | `nginx:1.27-alpine` (already minimal) |
 
 It also sets production-oriented runtime defaults (`NODE_ENV=production`,
-`PYTHONUNBUFFERED=1`, `PYTHONDONTWRITEBYTECODE=1`) and copies app files owned by
-the non-root runtime user (`--chown=65532:65532`). Missing slim base images are
+`PYTHONUNBUFFERED=1`, `PYTHONDONTWRITEBYTECODE=1`). App files are owned by
+the non-root runtime user (`--chown=65532:65532`) in both standard and
+optimized images. Missing slim base images are
 pulled automatically on demand. If you pass an explicit `--image` (or
 `LINGOPACK_CONTAINER_IMAGE`), your image is respected for both build and runtime.
 
@@ -782,7 +811,7 @@ bound to the namespace; copying an entry into another namespace is rejected.
 LingoPack ships **42 built-in providers** covering 81 language/framework labels
 plus universal custom builds. A provider being listed means detection and
 planning are built in; it is only claimed as integration-tested when a fixture
-has passed build + `lingopack verify` + runtime smoke (94 fixtures currently
+has passed build + `lingopack verify` + runtime smoke (97 fixtures currently
 pass; see the results table below). Unlisted providers are **not yet run E2E**
 and should be validated by you before relying on them.
 
@@ -891,16 +920,34 @@ Everything else in the language catalog has a passing fixture in
 (`delphi-cli`), Ada (GNAT), VHDL (GHDL), Vyper, Lean 4, Move, Lunatic,
 PureScript, Zig CC, Staticfile, and SystemVerilog.
 
-### Build-system adapters not run end-to-end
+### Build-system adapters: additional E2E coverage and blockers
 
-Buck2, Pants, Nix, Rush, and Earthly are not claimed as E2E-tested. Their
-detection and planning paths are covered by unit tests
-(`remaining_build_system_adapters_plan_or_fail_closed`): Buck2/Pants/Nix/Rush
-plan the expected commands, and Earthly is detected and deliberately rejected
-because it requires a container-runtime socket. Runtime execution was not
-verified because the toolchains were unavailable or incompatible with the
-sandboxed evidence host (Rush's lockfile process probe is blocked by the
-Seatbelt process-information boundary; we do not weaken that boundary).
+Buck2, Pants, and Rush now have passing end-to-end fixtures on macOS arm64
+(`buck2-build-system`, `pants-build-system`, `rush-build-system`: Seatbelt
+build + `lingopack verify` + runtime smoke). That brings E2E-tested
+build-system adapters to 18. Buck2 uses the bundled prelude with the
+`fs_hash_crawler` file watcher (Seatbelt blocks FSEvents) and a short daemon
+idle timeout; Pants runs `package_shell_command` with `pantsd=false`; the
+fixtures set `SSL_CERT_FILE` and Pants identity variables locally in
+`[build.environment]`.
+
+Rush normally takes a repository lock whose owner probe runs `/bin/ps`. On
+macOS `/bin/ps` is setuid root and Seatbelt refuses to execute setuid
+binaries, so `rush build` fails with `Unexpected output from "ps" command`.
+Rush's documented `safeForSimultaneousRushProcesses` opt-out is accepted only
+for custom bulk commands, so the adapter uses `rush lingobuild` only when the
+repository declares that lock-free bulk command in
+`common/config/rush/command-line.json`; all other repos keep `rush build`.
+The sandbox was not weakened.
+
+Nix and Earthly remain blocked and are not part of the passing fixture set:
+Nix is not installed and cannot be installed without root on this host (/nix
+is missing, the root filesystem is read-only, `sudo -n` requires a password,
+and the official Nix 2.36.1 installer rejects `--no-daemon` on macOS);
+Earthly is rejected at plan time by design because it requires a
+container-runtime socket, which LingoPack deliberately does not expose to
+untrusted builds. Run `python3 tests/adapter_blockers.py` to reproduce the
+fail-closed Earthly rejection and the Nix host-blocker facts.
 
 ## Configuration example
 
