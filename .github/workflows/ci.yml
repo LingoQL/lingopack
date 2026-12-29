@@ -74,12 +74,17 @@ jobs:
         run: |
           ./target/release/lingopack.exe version --json
           ./target/release/lingopack.exe doctor --json || true
-      - name: Windows installer end-to-end (downloads and verifies published v0.1.10)
+      - name: Windows installer end-to-end (downloads and verifies published v0.0.1)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $url = "https://github.com/LingoQL/lingopack/releases/download/v0.0.1/lingopack-v0.0.1-x86_64-pc-windows-msvc.zip"
+          try { Invoke-WebRequest -UseBasicParsing -Uri $url -Method Head | Out-Null } catch {
+            Write-Host "v0.0.1 release asset is not published yet; skipping published-installer test"
+            exit 0
+          }
           $dest = Join-Path $env:RUNNER_TEMP "lingopack-install"
-          powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.10 -InstallDir $dest
+          powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.0.1 -InstallDir $dest
           & (Join-Path $dest "lingopack.exe") version --json
       - name: Doctor (non-fatal diagnostics)
         if: runner.os == 'Linux'

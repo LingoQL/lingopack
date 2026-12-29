@@ -248,6 +248,11 @@ fn sandbox_exec_profile(spec: &SandboxSpec, workspace: &Path) -> String {
         }
     }
     allowed_read.push(workspace.to_path_buf());
+    // Flutter's tool wrapper and snapshot maintain lock/version stamps in the
+    // SDK's `bin/cache`. Grant write access to that cache directory only when
+    // a Flutter toolchain directory is present in the allowlist; the rest of
+    // the host filesystem remains read-only.
+    let mut allowed_write: Vec<PathBuf> = vec![workspace.to_path_buf()];
     for path in &spec.allowed_read_paths {
         if is_sensitive_or_redundant_allowed_path(path) {
             continue;
@@ -256,6 +261,16 @@ fn sandbox_exec_profile(spec: &SandboxSpec, workspace: &Path) -> String {
             // Keep the canonical target; symlinked toolchain locations on macOS are common.
             if (canonical.is_dir() || canonical.is_file()) && !allowed_read.contains(&canonical) {
                 allowed_read.push(canonical);
+            }
+        }
+        if let Ok(canonical) = fs::canonicalize(path) {
+            if canonical.file_name().is_some_and(|name| name == "bin")
+                && canonical.to_string_lossy().contains("flutter")
+            {
+                let cache = canonical.join("cache");
+                if cache.is_dir() && !allowed_write.contains(&cache) {
+                    allowed_write.push(cache);
+                }
             }
         }
     }
@@ -270,11 +285,13 @@ fn sandbox_exec_profile(spec: &SandboxSpec, workspace: &Path) -> String {
         }
     }
     profile.push_str(")\n");
-    profile.push_str("(allow file-write* (subpath \"");
-    if let Some(escaped) = sanitize_profile_path(workspace) {
-        profile.push_str(&escaped);
+    profile.push_str("(allow file-write*");
+    for path in &allowed_write {
+        if let Some(escaped) = sanitize_profile_path(path) {
+            profile.push_str(&format!(" (subpath \"{escaped}\")"));
+        }
     }
-    profile.push_str("\") (literal \"/dev/null\"))\n");
+    profile.push_str(" (literal \"/dev/null\"))\n");
     profile.push_str("(allow file-read* (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/random\") (literal \"/dev/urandom\") (literal \"/dev/tty\"))\n");
     // Language runtimes (Crystal's shards, for example) allocate named POSIX
     // semaphores. Permit operations only on semaphores owned by the sandboxed

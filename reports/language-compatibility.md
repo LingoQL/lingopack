@@ -1,4 +1,4 @@
-# Language compatibility — v0.1.1
+# Language compatibility — v0.0.1
 
 Evidence host: macOS arm64, real `sandbox-exec` backend. Harness:
 `tests/run_e2e.py` using the release CLI; raw results:

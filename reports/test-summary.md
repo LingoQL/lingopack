@@ -1,4 +1,4 @@
-# Test summary — LingoPack v0.1.9
+# Test summary — LingoPack v0.0.1
 
 Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 1.101.0, Docker Desktop 29.9.2. Raw JSON evidence is in this directory.
@@ -107,10 +107,10 @@ or published product surface).
 ## Hosted CI
 
 - **CI run [`52392033209`](https://github.com/LingoQL/lingopack/actions/runs/52392033209)**
-  on v0.1.6 commit `1f0dfaa` passed Ubuntu and Windows.
+  on v0.0.1 commit `1f0dfaa` passed Ubuntu and Windows.
 - **Release workflow run
   [`52392618720`](https://github.com/LingoQL/lingopack/actions/runs/52392618720)**
-  passed and published v0.1.6 Linux/Windows assets; macOS asset published with
+  passed and published v0.0.1 Linux/Windows assets; macOS asset published with
   verified checksum.
 - HTTPS bugfix verified live: `lingopack upgrade check` exit 0 and release JSON
   parsed; `lingopack security advisories --repository LingoQL/lingopack` exit 0;

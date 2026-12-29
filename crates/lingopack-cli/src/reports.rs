@@ -60,6 +60,9 @@ pub struct DoctorArgs {
     pub json: bool,
     #[arg(long)]
     pub security: bool,
+    /// Apply safe automatic fixes (cache directory/repair, stale probe cleanup, toolchain store dir)
+    #[arg(long)]
+    pub fix: bool,
 }
 
 fn memory_bytes() -> Option<u64> {
@@ -481,6 +484,7 @@ async fn sandbox_live_probe() -> std::result::Result<(), String> {
 
 pub async fn run_doctor(args: &DoctorArgs) -> Result<i32> {
     let mut checks: Vec<DoctorCheck> = Vec::new();
+    let mut fixes: Vec<String> = Vec::new();
     let supported = cfg!(target_os = "macos") || cfg!(target_os = "linux");
     checks.push(check(
         "platform",
@@ -517,12 +521,41 @@ pub async fn run_doctor(args: &DoctorArgs) -> Result<i32> {
             "cache root is writable",
             None,
         )),
-        Err(error) => checks.push(check(
-            "cache_filesystem",
-            "fail",
-            error,
-            Some("Set LINGOPACK_CACHE_DIR to a user-writable directory and retry."),
-        )),
+        Err(error) => {
+            if args.fix {
+                let root = lingopack_cache::cache_root();
+                match fs::create_dir_all(&root)
+                    .map_err(|e| format!("cannot create cache directory: {e}"))
+                    .and_then(|_| probe_cache_writable())
+                {
+                    Ok(()) => {
+                        fixes.push(format!(
+                            "created and verified writable cache directory {}",
+                            root.display()
+                        ));
+                        checks.push(check(
+                            "cache_filesystem",
+                            "pass",
+                            "cache root is writable (fixed by --fix)",
+                            None,
+                        ));
+                    }
+                    Err(fix_error) => checks.push(check(
+                        "cache_filesystem",
+                        "fail",
+                        format!("{error}; --fix failed: {fix_error}"),
+                        Some("Set LINGOPACK_CACHE_DIR to a user-writable directory and retry."),
+                    )),
+                }
+            } else {
+                checks.push(check(
+                    "cache_filesystem",
+                    "fail",
+                    error,
+                    Some("Run 'lingopack doctor --fix' or set LINGOPACK_CACHE_DIR to a user-writable directory and retry."),
+                ));
+            }
+        }
     }
     let cache_root = lingopack_cache::cache_root();
     if cache_root.is_dir() {
@@ -537,22 +570,51 @@ pub async fn run_doctor(args: &DoctorArgs) -> Result<i32> {
                 ),
                 None,
             )),
-            Ok(report) => checks.push(check(
-                "cache_integrity",
-                "fail",
-                format!(
-                    "{} corrupt cache entr{} detected",
-                    report.corrupt.len(),
-                    if report.corrupt.len() == 1 {
-                        "y"
-                    } else {
-                        "ies"
+            Ok(report) => {
+                if args.fix {
+                    match lingopack_cache::repair_all(&cache_root) {
+                        Ok(fixed) => {
+                            fixes.push(format!(
+                                "repaired cache: removed {} corrupt entries ({} bytes)",
+                                fixed.removed_entries, fixed.removed_bytes
+                            ));
+                            checks.push(check(
+                                "cache_integrity",
+                                "pass",
+                                format!(
+                                    "cache repaired by --fix: {} corrupt entr{} removed",
+                                    fixed.removed_entries,
+                                    if fixed.removed_entries == 1 { "y" } else { "ies" }
+                                ),
+                                None,
+                            ));
+                        }
+                        Err(fix_error) => checks.push(check(
+                            "cache_integrity",
+                            "fail",
+                            format!("{} corrupt cache entries; --fix repair failed: {fix_error}", report.corrupt.len()),
+                            Some("Run 'lingopack cache repair' or 'lingopack cache clean' after investigating."),
+                        )),
                     }
-                ),
-                Some(
-                    "Run 'lingopack cache repair' or 'lingopack cache clean' after investigating.",
-                ),
-            )),
+                } else {
+                    checks.push(check(
+                        "cache_integrity",
+                        "fail",
+                        format!(
+                            "{} corrupt cache entr{} detected",
+                            report.corrupt.len(),
+                            if report.corrupt.len() == 1 {
+                                "y"
+                            } else {
+                                "ies"
+                            }
+                        ),
+                        Some(
+                            "Run 'lingopack doctor --fix' (or 'lingopack cache repair') after investigating.",
+                        ),
+                    ));
+                }
+            }
             Err(error) => checks.push(check(
                 "cache_integrity",
                 "fail",
@@ -636,12 +698,41 @@ pub async fn run_doctor(args: &DoctorArgs) -> Result<i32> {
             ),
             None,
         )),
-        Err(error) => checks.push(check(
-            "toolchains",
-            "fail",
-            format!("cannot inspect toolchain store: {error}"),
-            Some("Check permissions on the toolchain store or set LINGOPACK_TOOLCHAIN_DIR."),
-        )),
+        Err(error) => {
+            if args.fix {
+                let dir = std::env::var_os("LINGOPACK_TOOLCHAIN_DIR")
+                    .map(std::path::PathBuf::from)
+                    .or_else(|| {
+                        std::env::var_os("HOME").map(|home| {
+                            std::path::PathBuf::from(home).join(".local/share/lingopack/toolchains")
+                        })
+                    });
+                let created = dir.as_deref().map(fs::create_dir_all);
+                if matches!(created, Some(Ok(()))) {
+                    fixes.push(format!(
+                        "created toolchain store directory {}",
+                        dir.as_deref()
+                            .unwrap_or(std::path::Path::new("."))
+                            .display()
+                    ));
+                    checks.push(check(
+                        "toolchains",
+                        "pass",
+                        "toolchain store directory created by --fix",
+                        None,
+                    ));
+                } else {
+                    checks.push(check("toolchains", "fail", format!("cannot inspect toolchain store: {error}"), Some("Check permissions on the toolchain store or set LINGOPACK_TOOLCHAIN_DIR.")));
+                }
+            } else {
+                checks.push(check(
+                    "toolchains",
+                    "fail",
+                    format!("cannot inspect toolchain store: {error}"),
+                    Some("Run 'lingopack doctor --fix' or check permissions on the toolchain store / set LINGOPACK_TOOLCHAIN_DIR."),
+                ));
+            }
+        }
     }
     checks.push(check("security_configuration", "pass", "default standalone policy: hardened, network deny, tenant cache isolation, non-root execution, no-new-privileges, signed provenance", None));
     if args.security {
@@ -673,13 +764,16 @@ pub async fn run_doctor(args: &DoctorArgs) -> Result<i32> {
     let failures = checks.iter().filter(|c| c.status == "fail").count();
     let warnings = checks.iter().filter(|c| c.status == "warn").count();
     if args.json {
-        let value = json!({"status": if failures == 0 { if warnings == 0 { "healthy" } else { "healthy_with_warnings" } } else { "unhealthy" }, "failures": failures, "warnings": warnings, "checks": checks.iter().map(|c| json!({"id": c.id, "status": c.status, "summary": c.summary, "remediation": c.remediation})).collect::<Vec<_>>()});
+        let value = json!({"status": if failures == 0 { if warnings == 0 { "healthy" } else { "healthy_with_warnings" } } else { "unhealthy" }, "failures": failures, "warnings": warnings, "fixes_applied": fixes, "checks": checks.iter().map(|c| json!({"id": c.id, "status": c.status, "summary": c.summary, "remediation": c.remediation})).collect::<Vec<_>>()});
         println!("{}", serde_json::to_string_pretty(&value)?);
     } else {
         println!(
             "LingoPack doctor — {} failure(s), {} warning(s)\n",
             failures, warnings
         );
+        for fix in &fixes {
+            println!("  fixed: {fix}");
+        }
         for item in &checks {
             let mark = match item.status {
                 "pass" => "✓",

@@ -1,0 +1,9 @@
+PackageIdentifier: LingoQL.LingoPack
+PackageVersion: 0.0.1
+PackageLocale: en-US
+Publisher: LingoQL
+PackageName: LingoPack
+License: Apache-2.0
+ShortDescription: Language-agnostic build engine with isolated execution and verifiable artifacts
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

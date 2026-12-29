@@ -828,6 +828,12 @@ impl Provider for ZigProvider {
     }
 }
 
+fn flutter_tool_script(args: &str) -> String {
+    format!(
+        "set -eu\nFLUTTER_BIN=\"$(command -v flutter)\" || {{ echo 'flutter not found on PATH' >&2; exit 127; }}\nwhile [ -L \"$FLUTTER_BIN\" ]; do\n  link=\"$(readlink \"$FLUTTER_BIN\")\"\n  case \"$link\" in /*) FLUTTER_BIN=\"$link\" ;; *) FLUTTER_BIN=\"$(dirname \"$FLUTTER_BIN\")/$link\" ;; esac\ndone\nFLUTTER_ROOT=\"$(cd -P \"$(dirname \"$FLUTTER_BIN\")/..\" && pwd)\"\nDART=\"$FLUTTER_ROOT/bin/cache/dart-sdk/bin/dart\"\nSNAPSHOT=\"$FLUTTER_ROOT/bin/cache/flutter_tools.snapshot\"\nif [ ! -x \"$DART\" ] || [ ! -f \"$SNAPSHOT\" ]; then\n  echo \"Flutter SDK at $FLUTTER_ROOT is missing cached Dart/engine artifacts (run 'flutter precache --web' once on the worker)\" >&2\n  exit 1\nfi\nexport FLUTTER_ROOT\nexec \"$DART\" \"$SNAPSHOT\" {args}\n"
+    )
+}
+
 pub struct DartProvider;
 
 impl Provider for DartProvider {
@@ -943,17 +949,19 @@ impl Provider for DartProvider {
         if has_deps {
             let pub_cmd = if flutter { "flutter" } else { "dart" };
             let argv = [pub_cmd, "pub", "get"];
-            let mut stage = StageDraft::new(
-                "install",
-                StageKind::Install,
-                vec![CommandDraft::argv(argv)],
-            )
-            .with_desc("Resolve Dart/Flutter packages")
-            .in_dir(root)
-            .with_network(StageNetwork::Registries)
-            .outputs(&[pub_cache.as_str(), ctx.global(root, ".dart_tool").as_str()])
-            .cache_paths(&[pub_cache.as_str(), ctx.global(root, ".dart_tool").as_str()])
-            .env("PUB_CACHE", &format!("${{WORKSPACE}}/{pub_cache}"));
+            let install_command = if flutter {
+                CommandDraft::shell(flutter_tool_script("pub get"))
+            } else {
+                CommandDraft::argv(argv)
+            };
+            let mut stage = StageDraft::new("install", StageKind::Install, vec![install_command])
+                .with_desc("Resolve Dart/Flutter packages")
+                .in_dir(root)
+                .with_network(StageNetwork::Registries)
+                .outputs(&[pub_cache.as_str(), ctx.global(root, ".dart_tool").as_str()])
+                .cache_paths(&[pub_cache.as_str(), ctx.global(root, ".dart_tool").as_str()])
+                .env("PUB_CACHE", &format!("${{WORKSPACE}}/{pub_cache}"))
+                .env("FLUTTER_SUPPRESS_ANALYTICS", "true");
             stage.inputs = vec![global_root.clone()];
             plan.stages.push(stage);
             deps.push("install".into());
@@ -964,12 +972,26 @@ impl Provider for DartProvider {
             let build = StageDraft::new(
                 "build",
                 StageKind::Build,
-                vec![CommandDraft::argv(["flutter", "build", "web", "--release"])],
+                vec![CommandDraft::shell(flutter_tool_script(
+                    "build web --release",
+                ))],
             )
             .with_desc("Build the Flutter web application")
             .in_dir(root)
             .outputs(&[ctx.global(root, "build/web").as_str()])
-            .cache_paths(&[ctx.global(root, "build/web").as_str()]);
+            .cache_paths(&[ctx.global(root, "build/web").as_str()])
+            // Flutter may fetch the matching web SDK artifacts on first use,
+            // so the build stage declares registry access (auto-networked when
+            // policy permits) and shares the tenant-isolated pub cache.
+            .with_network(StageNetwork::Registries)
+            .env(
+                "PUB_CACHE",
+                &format!(
+                    "${{WORKSPACE}}/{}",
+                    ctx.global(root, ".lingopack/pub-cache")
+                ),
+            )
+            .env("FLUTTER_SUPPRESS_ANALYTICS", "true");
             let mut build = attach_inputs(build, ctx, root);
             build.depends_on = deps;
             plan.stages.push(build);

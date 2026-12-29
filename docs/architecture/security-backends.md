@@ -1,6 +1,6 @@
 # Execution backends and isolation
 
-| Backend | Host | Isolation | Network | Verified in 0.1.1 |
+| Backend | Host | Isolation | Network | Verified in 0.0.1 |
 |---------|------|-----------|---------|-------------------|
 | Docker (`docker`) | Any host with Docker CLI + daemon (Docker Desktop on macOS/Windows, Engine on Linux) | Read-only rootfs, cap-drop ALL, no-new-privileges, PID/memory/CPU/file limits, only workspace bind-mounted rw, no Docker socket in container. Docker Desktop uses a Linux VM; Linux Engine shares the host kernel. | Deny (`--network none`) or explicit Allow (`bridge`) | Yes: Docker smoke test on macOS arm64 (build, image export, `docker load`, run container). CI smoke test on Ubuntu. |
 | macOS Seatbelt | macOS | OS process sandbox, workspace-only writes, read allowlist | Deny or explicit Allow | Yes: 12/12 adversarial + 18/18 E2E on macOS (used explicitly with `--backend sandbox-exec`) |
@@ -36,6 +36,6 @@ official image is chosen (`node:22-bookworm`, `python:3.12-bookworm`,
 - Seatbelt shares the host kernel and is not a VM. It remains available with
   `--backend sandbox-exec` and as a fallback when Docker is unavailable.
 - Bubblewrap is deny-only; rootless Podman OCI execution was not exercised in
-  0.1.1 evidence. OCI cancellation cleanup is best-effort.
-- Firecracker is opt-in only and not operational in 0.1.1.
+  0.0.1 evidence. OCI cancellation cleanup is best-effort.
+- Firecracker is opt-in only and not operational in 0.0.1.
 - Bare metal is not isolated and is not used by the default path.

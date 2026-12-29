@@ -1,0 +1,9 @@
+[application]
+name = "idris2-fixture"
+[build]
+command = "mkdir -p out && idris2 -o app src/Main.idr && cp -R build/exec/. out/"
+[artifacts]
+directory = "out"
+[start]
+command = "./out/app"
+kind = "cli"

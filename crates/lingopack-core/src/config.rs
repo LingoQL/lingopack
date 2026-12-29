@@ -623,3 +623,37 @@ arguments = ["-O", "release"]
         assert!(config.validate().is_err());
     }
 }
+
+#[cfg(test)]
+mod property_tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn arbitrary_toml_text_never_panics(input in ".*") {
+            let _ = toml::from_str::<RepoConfig>(&input);
+        }
+
+        #[test]
+        fn valid_application_config_roundtrips(name in "[a-z][a-z0-9-]{0,30}") {
+            let config = RepoConfig {
+                application: ApplicationConfig {
+                    name: Some(name.clone()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let text = toml::to_string(&config).unwrap();
+            let parsed: RepoConfig = toml::from_str(&text).unwrap();
+            prop_assert_eq!(parsed.application.name.as_deref(), Some(name.as_str()));
+        }
+
+        #[test]
+        fn unknown_config_keys_are_always_rejected(key in "[a-z][a-z0-9_]{1,20}") {
+            let text = format!("[{key}]\nvalue = 1\n");
+            let parsed = toml::from_str::<RepoConfig>(&text);
+            prop_assert!(parsed.is_err(), "unknown top-level table {key} was accepted");
+        }
+    }
+}

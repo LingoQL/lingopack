@@ -835,6 +835,9 @@ pub struct BuildRequest {
     /// Optimize exported Docker images for size/performance (slim runtime base).
     #[serde(default)]
     pub optimized: bool,
+    /// Dependency advisory policy at build time: off (default), warn, or fail.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisory_policy: Option<String>,
     /// Operator-only authorization for trusted bare-metal builds, normally set
     /// from `LINGOPACK_BARE_METAL_AUTHORIZED=1`. Repository configuration cannot
     /// set this field.
@@ -875,6 +878,7 @@ impl BuildRequest {
             container_image: None,
             docker_tag: None,
             optimized: false,
+            advisory_policy: None,
             operator_bare_metal_authorized: false,
         }
     }

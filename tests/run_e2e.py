@@ -7,6 +7,7 @@ artifacts. Writes reports/e2e-evidence.json and tests/verified.json.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "target" / "release" / "lingopack"
+SELECTED = set(sys.argv[2:])
 EVIDENCE = ROOT / "reports" / "e2e-evidence.json"
 VERIFIED = ROOT / "tests" / "verified.json"
 
@@ -73,6 +75,18 @@ LANGUAGE_MAP = {
     "fsharp-cli": ["fsharp"],
     "vbnet-cli": ["vbnet"],
     "jekyll-site": ["jekyll"],
+    "haxe-cli": ["haxe"],
+    "godot-cli": ["gdscript"],
+    "elm-cli": ["elm"],
+    "idris2-cli": ["idris"],
+    "common-lisp-cli": ["common-lisp"],
+    "cairo-cli": ["cairo"],
+    "opencl-cli": ["opencl"],
+    "wasm-cli": ["wasm", "wasi"],
+    "flutter-site": ["flutter"],
+    "agda-cli": ["agda"],
+    "reasonml-cli": ["reasonml"],
+    "rescript-cli": ["rescript"],
 }
 
 def smoke(name, artifact, primary, env):
@@ -199,7 +213,10 @@ def smoke(name, artifact, primary, env):
         }[name]
         return code == 0 and expected in out, out
     if name == "scheme-cli":
-        code, out = run(["guile", "-s", str(artifact / primary)])
+        scheme_env = dict(env)
+        scheme_env["GUILE_AUTO_COMPILE"] = "0"
+        proc = subprocess.run(["guile", "-s", str(artifact / primary)], env=scheme_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30)
+        code, out = proc.returncode, (proc.stdout + proc.stderr).strip()[:300]
         return code == 0 and "hello from scheme fixture" in out, out
     if name == "verilog-cli":
         code, out = run(["vvp", str(artifact / primary)])
@@ -239,6 +256,45 @@ def smoke(name, artifact, primary, env):
     if name == "jekyll-site":
         text = (artifact / ".lingopack" / "out" / "index.html").read_text()
         return "hello from jekyll fixture" in text.lower(), "read artifact/.lingopack/out/index.html"
+    if name == "haxe-cli":
+        code, out = run(["node", str(artifact / "out" / "app.js")])
+        return code == 0 and "hello from haxe fixture" in out, out
+    if name == "godot-cli":
+        text = (artifact / "out" / "marker.txt").read_text()
+        return "hello from gdscript fixture" in text, text.strip()
+    if name == "elm-cli":
+        script = artifact / "out" / "elm.js"
+        code, out = run(["node", str(script)], timeout=20)
+        return script.exists() and script.stat().st_size > 1000 and code == 0, "elm.js compiled (%d bytes)" % script.stat().st_size
+    if name == "idris2-cli":
+        code, out = run([str(artifact / "out" / "app")])
+        return code == 0 and "hello from idris2 fixture" in out, out
+    if name == "common-lisp-cli":
+        code, out = run([str(artifact / "out" / "app")])
+        return code == 0 and "hello from common-lisp fixture" in out, out
+    if name == "cairo-cli":
+        text = (artifact / "out" / "app.sierra.json").read_text()
+        return "type_declarations" in text and len(text) > 100, "cairo Sierra output (%d bytes)" % len(text)
+    if name == "opencl-cli":
+        text = (artifact / "out" / "verified.txt").read_text()
+        return "hello from opencl fixture" in text, text.strip()
+    if name == "wasm-cli":
+        code, out = run(["wasmtime", str(artifact / "out" / "app.wasm")])
+        return code == 0 and "hello from wasm fixture" in out, out
+    if name == "flutter-site":
+        index = artifact / "build" / "web" / "index.html"
+        script = artifact / "build" / "web" / "main.dart.js"
+        ok = index.is_file() and script.is_file() and "hello from flutter fixture" in script.read_text(errors="ignore")
+        return ok, "checked build/web/index.html and main.dart.js"
+    if name == "agda-cli":
+        code, out = run([str(artifact / "out" / "app")])
+        return code == 0 and "hello from agda fixture" in out, out
+    if name == "reasonml-cli":
+        code, out = run([str(artifact / "out" / "app")])
+        return code == 0 and "hello from reasonml fixture" in out, out
+    if name == "rescript-cli":
+        code, out = run(["node", str(artifact / "out" / "app.js")])
+        return code == 0 and "hello from rescript fixture" in out, out
     if name == "custom-build":
         text = (artifact / "out" / "message.txt").read_text()
         return "hello from custom build fixture" in text, "read artifact/out/message.txt"
@@ -259,6 +315,8 @@ def main():
     platform_id = "%s-%s" % ("macos" if sys.platform == "darwin" else sys.platform, os.uname().machine)
     for fixture in sorted((ROOT / "tests" / "fixtures").iterdir()):
         if not fixture.is_dir():
+            continue
+        if SELECTED and fixture.name not in SELECTED:
             continue
         name = fixture.name
         out = work / (name + "-out")
@@ -286,6 +344,8 @@ def main():
                 entry["smoke_ok"], entry["smoke_evidence"] = smoke(name, artifact, primary, env)
             except Exception as exc:
                 entry["smoke_ok"], entry["smoke_evidence"] = False, "smoke check error: %s" % exc
+            if isinstance(entry.get("smoke_evidence"), str):
+                entry["smoke_evidence"] = re.sub(r"/Users/[^/\\s\"']+", "~", entry["smoke_evidence"]).replace(str(work), "<work>")
             entry["security_report_config"] = {}
             report_path = out / "metadata" / "security-report.json"
             if report_path.exists():
@@ -300,6 +360,8 @@ def main():
                     record["last_verified"] = today
         else:
             entry["error"] = (data or {}).get("error") or proc.stderr[-800:] or proc.stdout[-800:]
+            if isinstance(entry.get("error"), str):
+                entry["error"] = re.sub(r"/Users/[^/\\s\"']+", "~", entry["error"]).replace(str(work), "<work>")
         results.append(entry)
         print(("PASS" if entry.get("build_success") and entry.get("verify_ok", False) and entry.get("smoke_ok") is not False else "FAIL") + " " + name + " " + json.dumps({k: entry.get(k) for k in ["exit_code", "artifact_digest", "verify_ok", "smoke_ok"]}))
     # Re-read any previous verified evidence to preserve other platforms/dates.

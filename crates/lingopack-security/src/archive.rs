@@ -311,6 +311,7 @@ pub fn extract_tar<R: Read>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     fn archive_bytes(build: impl FnOnce(&mut tar::Builder<Vec<u8>>)) -> Vec<u8> {
         let mut builder = tar::Builder::new(Vec::new());
@@ -471,5 +472,60 @@ mod tests {
             fs::read_to_string(dir.path().join("bin/file")).unwrap(),
             "ok"
         );
+    }
+
+    proptest! {
+        #[test]
+        fn arbitrary_relative_files_roundtrip_through_tar(
+            files in prop::collection::vec(("[a-z][a-z0-9_]{0,6}", prop::collection::vec(any::<u8>(), 0..64)), 1..6)
+        ) {
+            let dir = tempfile::tempdir().unwrap();
+            let bytes = archive_bytes(|builder| {
+                for (index, (name, data)) in files.iter().enumerate() {
+                    let unique = format!("dir{index}/{name}");
+                    let mut h = header(data.len() as u64, 0o644, tar::EntryType::Regular);
+                    builder.append_data(&mut h, unique, data.as_slice()).unwrap();
+                }
+            });
+            let report = extract_tar(&bytes[..], dir.path(), &ExtractionLimits::default()).unwrap();
+            prop_assert_eq!(report.regular_files, files.len());
+            for (index, (name, data)) in files.iter().enumerate() {
+                prop_assert_eq!(
+                    fs::read(dir.path().join(format!("dir{index}/{name}"))).unwrap(),
+                    data.clone()
+                );
+            }
+        }
+
+        #[test]
+        fn arbitrary_entry_paths_never_write_outside_destination(
+            names in prop::collection::vec("[.a-zA-Z0-9_/-]{1,48}", 1..10)
+        ) {
+            let outer = tempfile::tempdir().unwrap();
+            let dir = outer.path().join("dest");
+            fs::create_dir(&dir).unwrap();
+            let parent = outer.path().to_path_buf();
+            let mut before: Vec<_> = fs::read_dir(&parent)
+                .unwrap()
+                .flatten()
+                .map(|entry| entry.file_name())
+                .collect();
+            before.sort();
+            let bytes = archive_bytes(|builder| {
+                for (index, name) in names.iter().enumerate() {
+                    let data = format!("payload-{index}");
+                    let mut h = header(data.len() as u64, 0o644, tar::EntryType::Regular);
+                    let _ = builder.append_data(&mut h, name.as_str(), data.as_bytes());
+                }
+            });
+            let _ = extract_tar(&bytes[..], &dir, &ExtractionLimits::default());
+            let mut after: Vec<_> = fs::read_dir(&parent)
+                .unwrap()
+                .flatten()
+                .map(|entry| entry.file_name())
+                .collect();
+            after.sort();
+            prop_assert_eq!(before, after);
+        }
     }
 }

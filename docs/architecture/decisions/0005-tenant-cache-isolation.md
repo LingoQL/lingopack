@@ -9,5 +9,5 @@
   Ed25519-signed, verified against namespace binding, atomically published
   under locks, pinned during reads, secret-scanned before put.
 - Consequences: strong isolation and tamper detection; no remote sharing in
-  0.1.0; local keys protect against at-rest modification but not a compromised
+  0.0.1; local keys protect against at-rest modification but not a compromised
   same-user host.

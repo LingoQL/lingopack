@@ -59,6 +59,112 @@ pub struct ToolchainEvidence {
     pub executables: Vec<String>,
 }
 
+fn run_dependency_advisories(workspace: &Path, policy: &str) -> Result<Value> {
+    let policy = policy.trim().to_ascii_lowercase();
+    if policy.is_empty() || policy == "off" {
+        return Ok(
+            json!({"schema_version": 1, "policy": "off", "checked": false, "vulnerabilities": [], "queries": 0}),
+        );
+    }
+    if !matches!(policy.as_str(), "warn" | "fail") {
+        return Err(artifact_error(format!(
+            "unsupported advisory policy '{policy}' (expected off, warn, or fail)"
+        )));
+    }
+    let components = sbom::collect_components(workspace)?;
+    let agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(15)))
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .provider(ureq::tls::TlsProvider::NativeTls)
+                .build(),
+        )
+        .build()
+        .new_agent();
+    let mut queries = 0u64;
+    let mut vulnerabilities: Vec<Value> = Vec::new();
+    let mut errors: Vec<Value> = Vec::new();
+    for component in &components {
+        let ecosystem = match component.source.as_str() {
+            "npm" | "pnpm" | "yarn" | "bun" => "npm",
+            "cargo" => "crates.io",
+            "pypi" | "poetry" => "PyPI",
+            "go" => "Go",
+            "composer" => "Packagist",
+            "gem" => "RubyGems",
+            _ => continue,
+        };
+        queries += 1;
+        let body = json!({
+            "package": {"ecosystem": ecosystem, "name": component.name},
+            "version": component.version
+        });
+        match agent
+            .post("https://api.osv.dev/v1/query")
+            .header("User-Agent", &format!("lingopack/{VERSION}"))
+            .send_json(&body)
+        {
+            Ok(mut response) => {
+                let value: Value = response
+                    .body_mut()
+                    .read_json()
+                    .unwrap_or_else(|_| json!({}));
+                if let Some(items) = value.get("vulns").and_then(|value| value.as_array()) {
+                    for item in items {
+                        vulnerabilities.push(json!({
+                            "id": item.get("id"),
+                            "summary": item.get("summary"),
+                            "aliases": item.get("aliases").cloned().unwrap_or_else(|| json!([])),
+                            "modified": item.get("modified"),
+                            "package": component.name,
+                            "version": component.version,
+                            "ecosystem": ecosystem
+                        }));
+                    }
+                }
+            }
+            Err(error) => errors.push(json!({
+                "package": component.name,
+                "version": component.version,
+                "error": error.to_string()
+            })),
+        }
+    }
+    let report = json!({
+        "schema_version": 1,
+        "policy": policy,
+        "checked": true,
+        "source": "https://api.osv.dev/v1/query",
+        "components": components.len(),
+        "queries": queries,
+        "vulnerabilities": vulnerabilities,
+        "errors": errors
+    });
+    if policy == "fail" && !vulnerabilities.is_empty() {
+        let ids: Vec<String> = vulnerabilities
+            .iter()
+            .filter_map(|item| item["id"].as_str().map(str::to_string))
+            .collect();
+        return Err(LingoPackError::Security(format!(
+            "dependency advisory policy 'fail' found {} known vulnerabilit{}: {}",
+            vulnerabilities.len(),
+            if vulnerabilities.len() == 1 {
+                "y"
+            } else {
+                "ies"
+            },
+            ids.join(", ")
+        )));
+    }
+    if policy == "warn" && !vulnerabilities.is_empty() {
+        eprintln!(
+            "warning: dependency advisory policy 'warn' found {} known vulnerabilities (see metadata/advisory-report.json)",
+            vulnerabilities.len()
+        );
+    }
+    Ok(report)
+}
+
 #[derive(Clone, Debug)]
 pub struct ExportOptions {
     pub build_id: String,
@@ -82,6 +188,8 @@ pub struct ExportOptions {
     pub secret_redactor: SecretRedactor,
     /// Source inputs detected as modified during the build.
     pub source_modified: Vec<String>,
+    /// Dependency advisory policy at build time: off, warn, or fail.
+    pub advisory_policy: String,
 }
 
 impl Default for ExportOptions {
@@ -104,6 +212,7 @@ impl Default for ExportOptions {
             optimized: false,
             secret_redactor: SecretRedactor::new(),
             source_modified: Vec::new(),
+            advisory_policy: "off".into(),
         }
     }
 }
@@ -151,6 +260,12 @@ pub struct ReproducibilityReport {
     pub digest_a: Digest,
     pub digest_b: Digest,
     pub differing_files: Vec<String>,
+    pub toolchains_match: bool,
+    pub toolchain_fingerprint_a: String,
+    pub toolchain_fingerprint_b: String,
+    pub sboms_match: bool,
+    pub sbom_digest_a: Option<String>,
+    pub sbom_digest_b: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1251,6 +1366,8 @@ fn export_into_staging(
         &options.finished_at,
         &options.build_id,
     )?;
+    let advisory_report = run_dependency_advisories(workspace, &options.advisory_policy)?;
+    let toolchain_fingerprint = sha256_bytes(&serde_json::to_vec(&options.toolchains)?);
 
     let key_path = options
         .signing_key_path
@@ -1278,7 +1395,7 @@ fn export_into_staging(
             "non_root_required": plan.security.non_root_required, "no_new_privileges": plan.security.no_new_privileges,
             "artifact_verification_required": plan.security.artifact_verification_required,
         },
-        "provenance": {"builder": "lingopack", "builder_version": VERSION, "build_id": options.build_id, "plan_digest": plan_digest, "source_digest": plan.source.tree_digest, "source_revision": plan.source.revision},
+        "provenance": {"builder": "lingopack", "builder_version": VERSION, "build_id": options.build_id, "plan_digest": plan_digest, "source_digest": plan.source.tree_digest, "source_revision": plan.source.revision, "toolchain_fingerprint": toolchain_fingerprint},
     });
 
     let build_json = json!({
@@ -1296,6 +1413,7 @@ fn export_into_staging(
         "execution": {"backend": options.backend, "profile": plan.security.profile, "network": plan.security.network, "policy_version": plan.security.policy_version, "stages": options.stages},
         "cache": {"enabled": plan.cache.enabled, "isolation": plan.cache.isolation, "strategy": plan.cache.strategy, "trust_domain": plan.cache.trust_domain, "reuse_allowed": plan.cache.reuse_allowed, "summary": options.cache},
         "dependency_count": dependency_count,
+        "toolchain_fingerprint": toolchain_fingerprint,
         "toolchains": options.toolchains,
         "providers": plan.providers,
     });
@@ -1337,7 +1455,7 @@ fn export_into_staging(
         "predicate": {
             "buildDefinition": {
                 "buildType": "https://github.com/LingoQL/lingopack/build/v1",
-                "externalParameters": {"source": {"tree_digest": plan.source.tree_digest, "revision": plan.source.revision}, "plan_digest": plan_digest, "target": plan.target, "artifact_formats": plan.artifact.formats},
+                "externalParameters": {"source": {"tree_digest": plan.source.tree_digest, "revision": plan.source.revision}, "plan_digest": plan_digest, "target": plan.target, "artifact_formats": plan.artifact.formats, "toolchain_fingerprint": toolchain_fingerprint},
                 "internalParameters": {"profile": plan.security.profile, "network": plan.security.network, "backend": options.backend, "policy_version": plan.security.policy_version, "cache_isolation": plan.cache.isolation},
                 "resolvedDependencies": [
                     {"uri": format!("git+{}", plan.source.revision.as_deref().unwrap_or("directory")), "digest": {"sha256": plan.source.tree_digest.to_hex()}},
@@ -1369,6 +1487,10 @@ fn export_into_staging(
     )?;
     fs::write(metadata_dir.join("sbom.spdx.json"), &spdx_bytes)?;
     fs::write(metadata_dir.join("sbom.cyclonedx.json"), &cdx_bytes)?;
+    fs::write(
+        metadata_dir.join("advisory-report.json"),
+        serde_json::to_vec_pretty(&advisory_report)?,
+    )?;
     fs::write(
         metadata_dir.join("security-report.json"),
         serde_json::to_vec_pretty(&security_report)?,
@@ -1710,6 +1832,8 @@ pub fn verify_artifacts(
         if entry.file_type().is_file() {
             if rel == "metadata/checksums.txt"
                 || rel == "metadata/signature.bundle"
+                || rel == "metadata/cosign.bundle"
+                || rel == "metadata/cosign.json"
                 || rel == OUTPUT_MARKER
             {
                 continue;
@@ -1766,6 +1890,26 @@ pub fn verify_artifacts(
             "provenance plan digest does not match build.json".into(),
         ));
     }
+    // SBOM integrity: the provenance byproducts commit to the exact SBOM bytes.
+    for name in ["sbom.spdx.json", "sbom.cyclonedx.json"] {
+        let path = metadata.join(name);
+        let bytes = fs::read(&path)?;
+        let actual = sha256_bytes(&bytes);
+        let expected = provenance["predicate"]["runDetails"]["byproducts"]
+            .as_array()
+            .and_then(|items| items.iter().find(|item| item["uri"].as_str() == Some(name)))
+            .and_then(|item| item["digest"]["sha256"].as_str())
+            .ok_or_else(|| {
+                LingoPackError::Verification(format!(
+                    "provenance is missing the {name} byproduct digest"
+                ))
+            })?;
+        if expected != actual.to_hex() {
+            return Err(LingoPackError::Verification(format!(
+                "SBOM digest does not match provenance byproduct for {name}"
+            )));
+        }
+    }
     let marker: Value = serde_json::from_slice(&fs::read(output.join(OUTPUT_MARKER))?)?;
     let marker_digest = marker["artifact_digest"].as_str().unwrap_or("");
     if marker_digest != actual_artifact_digest.to_string() {
@@ -1810,11 +1954,36 @@ pub fn verify_reproducibility(output_a: &Path, output_b: &Path) -> Result<Reprod
             differing.insert(path.clone());
         }
     }
+    let build_a: Value = serde_json::from_slice(&fs::read(output_a.join("metadata/build.json"))?)?;
+    let build_b: Value = serde_json::from_slice(&fs::read(output_b.join("metadata/build.json"))?)?;
+    let toolchain_fingerprint_a = build_a["toolchain_fingerprint"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    let toolchain_fingerprint_b = build_b["toolchain_fingerprint"]
+        .as_str()
+        .unwrap_or("")
+        .to_string();
+    let toolchains_match = build_a["toolchains"] == build_b["toolchains"]
+        && toolchain_fingerprint_a == toolchain_fingerprint_b;
+    let sbom_digest_a = fs::read(output_a.join("metadata/sbom.spdx.json"))
+        .ok()
+        .map(|bytes| sha256_bytes(&bytes).to_hex());
+    let sbom_digest_b = fs::read(output_b.join("metadata/sbom.spdx.json"))
+        .ok()
+        .map(|bytes| sha256_bytes(&bytes).to_hex());
+    let sboms_match = sbom_digest_a.is_some() && sbom_digest_a == sbom_digest_b;
     Ok(ReproducibilityReport {
         identical: ma.tree_digest == mb.tree_digest,
         digest_a: ma.tree_digest,
         digest_b: mb.tree_digest,
         differing_files: differing.into_iter().collect(),
+        toolchains_match,
+        toolchain_fingerprint_a,
+        toolchain_fingerprint_b,
+        sboms_match,
+        sbom_digest_a,
+        sbom_digest_b,
     })
 }
 

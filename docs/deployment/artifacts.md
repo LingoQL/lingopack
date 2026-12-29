@@ -34,7 +34,7 @@ LingoPack does not silently assume a port for arbitrary binaries.
 - `tar-gz`: portable payload bundle `bundle.tar.gz` alongside metadata.
 - `oci`: OCI image layout under `oci/` (manifest, config, layer blobs, index)
   containing the artifact payload. It is an image layout, not a pushed image;
-  pushing to a registry is outside 0.1.0.
+  pushing to a registry is outside 0.0.1.
 
 Request additional formats with `--format tar-gz --format oci` (or config
 artifact formats where supported).

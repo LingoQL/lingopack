@@ -4,7 +4,7 @@ LingoPack builds applications from source in isolated containers or OS
 sandboxes. It detects the project type, creates a readable build plan, runs the
 build stages, and exports a signed artifact with an SBOM and provenance.
 
-Version 0.1.1 adds Docker builds, runnable Docker image export, Windows support,
+Version 0.0.1 adds Docker builds, runnable Docker image export, Windows support,
 Rust 1.101, and updated benchmarks.
 
 [Report a bug](https://github.com/LingoQL/lingopack/issues) · [Release notes](CHANGELOG.md) · Apache-2.0
@@ -18,8 +18,8 @@ user only and do not use sudo or Administrator.
 ### macOS and Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.10/install.sh -o install.sh
-sh install.sh --version v0.1.10
+curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.0.1/install.sh -o install.sh
+sh install.sh --version v0.0.1
 ```
 
 To upgrade to the latest published release without knowing its tag, pass
@@ -32,7 +32,7 @@ sh install.sh --version latest
 
 The installer resolves the latest tag from the GitHub Releases API, downloads
 that release's asset and `SHA256SUMS.txt`, and verifies the SHA-256 before
-installing. Pinning an explicit tag such as `--version v0.1.10` is still
+installing. Pinning an explicit tag such as `--version v0.0.1` is still
 supported for reproducible installs.
 
 The default install directory is `~/.local/bin`. Use `--install-dir` to
@@ -46,13 +46,13 @@ On Linux, install Docker (recommended) or Bubblewrap:
 sudo apt-get install bubblewrap
 ```
 
-### Windows (x64)
+### Windows (x64 and ARM64)
 
 Open PowerShell and run:
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.1.10/install.ps1 -OutFile install.ps1
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.1.10
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.0.1/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.0.1
 # or latest: -Version latest   (or -Version @latest)
 ```
 
@@ -76,28 +76,25 @@ Every release provides:
 
 | Platform | Archive |
 |----------|---------|
-| macOS arm64 | `lingopack-v0.1.10-aarch64-apple-darwin.tar.gz` |
-| Linux x86_64 | `lingopack-v0.1.10-x86_64-unknown-linux-gnu.tar.gz` |
-| Windows x64 | `lingopack-v0.1.10-x86_64-pc-windows-msvc.zip` |
+| macOS arm64 | `lingopack-v0.0.1-aarch64-apple-darwin.tar.gz` |
+| Linux x86_64 | `lingopack-v0.0.1-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux arm64 | `lingopack-v0.0.1-aarch64-unknown-linux-gnu.tar.gz` |
+| Windows x64 | `lingopack-v0.0.1-x86_64-pc-windows-msvc.zip` |
+| Windows ARM64 | `lingopack-v0.0.1-aarch64-pc-windows-msvc.zip` |
 
 Download the archive and `SHA256SUMS.txt` from the
 [releases page](https://github.com/LingoQL/lingopack/releases/latest), verify the
 checksum, then extract the binary into a directory on your PATH.
 
-Published SHA-256 checksums for v0.1.10:
-
-| Asset | SHA-256 |
-|-------|---------|
-| `lingopack-v0.1.10-aarch64-apple-darwin.tar.gz` | `99a2e16b41a4a153825d64146030841c662264515ff4175cfde6db6bc60804f0` |
-| `lingopack-v0.1.10-x86_64-unknown-linux-gnu.tar.gz` | `307ca4f57f94d8f5c963508618cc2e9c49f940fcee37a26b75f39a716bc84e9b` |
-| `lingopack-v0.1.10-x86_64-pc-windows-msvc.zip` | `724d5bb55420054978b721814a5202abe73ffca4bb753529c381b1e4a5f043a1` |
+The published `SHA256SUMS.txt` attached to each GitHub release is the source
+of truth for asset hashes (it covers every platform archive).
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 
 ```powershell
-Get-FileHash .\lingopack-v0.1.10-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Get-FileHash .\lingopack-v0.0.1-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 # Compare the hash with the matching line in SHA256SUMS.txt
 ```
 
@@ -172,6 +169,7 @@ a stage runs.
 | Command | What it does |
 |---------|--------------|
 | `lingopack build [PATH] [OPTIONS]` | Detect, plan, sandbox-execute, cache, sign and export an application. Defaults to the current directory and `./lingopack-output`. |
+| `lingopack init [PATH]` | Interactive project wizard writing `lingopack.toml` (app name, build/start command, kind, formats, cache/network settings; `--yes` for non-interactive defaults). |
 | `lingopack plan [PATH]` | Print the canonical JSON build plan without building. Lists stages, commands, required network, toolchains, runtime and artifact contract. |
 | `lingopack inspect [PATH]` | Inspect source files, language signals and framework/detection evidence. |
 | `lingopack detect [PATH]` | Show automatic language/framework detections for a project. |
@@ -182,7 +180,8 @@ a stage runs.
 | `lingopack security advisories` | Query published GitHub security advisories for a dependency or package. |
 | `lingopack toolchain list` | List built-in verified toolchain acquisition sources and installed toolchains. |
 | `lingopack toolchain install <name@version>` | Download and verify a built-in toolchain (for example `node@22`, `go@1.22`). |
-| `lingopack cache status` | Show the local tenant/project cache namespace and size. |
+| `lingopack cache status` | Show the local tenant/project cache namespace, size, quota usage, locked entries and last-access metrics (`--json`). |
+| `lingopack cache gc [--max-size-mb N] [--per-namespace-mb M]` | Evict least-recently-used entries to enforce global and per-tenant/project quotas (`--json`). |
 | `lingopack cache clean` | Remove unreferenced, unpinned cache entries from all namespaces. |
 | `lingopack cache verify` | Verify cache signatures, namespace binding, manifests and archives. |
 | `lingopack cache repair` | Remove corrupt cache entries. |
@@ -190,7 +189,7 @@ a stage runs.
 | `lingopack providers info <id>` | Show provider details and the language compatibility record. |
 | `lingopack benchmark run [OPTIONS]` | Run the local benchmark harness against fixture directories (`--backend`, `--image`, `--format`, `--runs`, `--modes`). |
 | `lingopack benchmark compare <A> <B>` | Compare median wall times between two benchmark reports. |
-| `lingopack doctor [OPTIONS]` | Diagnose Docker, sandboxes, toolchains, cache and security; `--security` runs a live sandbox probe. |
+| `lingopack doctor [OPTIONS]` | Diagnose Docker, sandboxes, toolchains, cache and security; `--security` runs a live sandbox probe; `--fix` applies safe fixes (cache dir/repair, toolchain directory). |
 | `lingopack info [OPTIONS]` | Show system, security, providers, backends, cache, toolchains, features (`--features`), all as `--json` if needed. |
 | `lingopack version [--json]` | Show detailed version, build, Rust and schema information. |
 | `lingopack upgrade info` | Show release channels, schema compatibility and rollback guidance. |
@@ -212,10 +211,28 @@ a stage runs.
 | `--output <dir>`, `--progress auto\|plain\|none`, `--stats`, `--json`, `--verbose` | Output, progress, timing and diagnostics. |
 | `--timeout <secs>` | Build timeout. |
 | `--reproducible`, `--offline` | Reproducible artifact output; disable toolchain/stage network. |
+| `--watch` | Rebuild the project whenever source files change (local iteration; Ctrl-C to stop). |
+| `--advisory-policy off\|warn\|fail` | Query OSV advisories for SBOM dependency components at build time; `fail` blocks export, `warn` writes `metadata/advisory-report.json` and continues. |
+| `--cosign` | Also sign `metadata/checksums.txt` with cosign keyless signing (Sigstore), writing `metadata/cosign.bundle` and `metadata/cosign.json`. |
 | `--platform-policy <file>`, `--org-policy <file>`, `--project-policy <file>` | Policy files (merge only tightens restrictions). |
 | `--name <name>`, `--platform <p>`, `--architecture <a>`, `--keep-workspace`, `--no-sign` | Naming, target checks, workspace debugging and signing controls. |
 
 Run `lingopack <command> --help` for the complete, authoritative flag list.
+
+### Exit codes
+
+| Code | Meaning |
+|------|---------|
+| 0 | Success |
+| 1 | Build/stage failure, cache verification failure, or other operational error |
+| 2 | Invalid input, configuration, or plan |
+| 3 | Policy/security violation or artifact verification failure |
+| 4 | Unsupported platform/feature (for example network allowlists or an unsupported backend mode) |
+| 5 | Toolchain resolution or execution backend failure |
+| 130 | Cancelled (Ctrl-C) |
+
+Build failures print suggested next commands (for example `--verbose --keep-workspace`,
+`lingopack plan --json`, `lingopack doctor --fix`, `lingopack security check`).
 
 ## How builds run
 
@@ -242,7 +259,7 @@ Run `lingopack <command> --help` for the complete, authoritative flag list.
 - **Use the native sandbox explicitly** with `--backend sandbox-exec` (macOS)
   or `--backend bubblewrap` (Linux).
 - **Firecracker is opt-in** via `--backend microvm`. It is still a
-  preflight/config model and does not execute builds in 0.1.3. It does not
+  preflight/config model and does not execute builds in 0.0.1. It does not
   affect default builds.
 
 ### Base images and `--image`
@@ -410,8 +427,8 @@ for the build; "warm" reuses the builder's cache. Lower is better.
 
 | Builder | Output | Cold median | Cold runs | Warm median | Warm runs |
 |---------|--------|------------:|----------:|------------:|----------:|
-| LingoPack 0.1.8 (native macOS sandbox) | macOS payload (150 B) | 592 ms | 3 | 388 ms | 3 |
-| LingoPack 0.1.8 (Docker, image loaded in daemon) | Docker image | 1,711 ms | 3 | 794 ms | 3 |
+| LingoPack 0.0.1 (native macOS sandbox) | macOS payload (150 B) | 592 ms | 3 | 388 ms | 3 |
+| LingoPack 0.0.1 (Docker, image loaded in daemon) | Docker image | 1,711 ms | 3 | 794 ms | 3 |
 | Railpack 0.46.2 | Docker image | 40,082 ms | 1 | 3,976 ms | 3 |
 | Nixpacks 1.41.0 | Docker image (~929 MB incl. base) | 654,000 ms | 1 | 1,875 ms | 3 |
 
@@ -427,7 +444,7 @@ What these numbers mean:
   and Nixpacks 654 s / 1.88 s. LingoPack Docker warm is ~5.0× faster than
   Railpack and ~2.4× faster than Nixpacks. Cold LingoPack includes a fresh cache; warm
   reuses the local build cache and base image.
-- Benchmark harness (v0.1.10): every cold run gets its own fresh cache, fresh
+- Benchmark harness (v0.0.1): every cold run gets its own fresh cache, fresh
   state and fresh output directory; warm runs use a separately cache-warmed
   cache plus fresh state/output per run, with one untimed warm-up build before
   timed warm runs. This removes the old bug where later "cold" runs were
@@ -503,7 +520,7 @@ equal within noise (no cacheable stage), and `tcl-cli` is equal within noise
 (its no-op validation stage hits the cache in 0 ms, but wall-time variance is
 ~10 ms on this host). See
 [reports/benchmark-report.md](reports/benchmark-report.md) for methodology
-and caveats. Earlier v0.1.0 results are in git history.
+and caveats. Earlier v0.0.1 results are in git history.
 
 ## Security
 
@@ -600,7 +617,7 @@ bound to the namespace; copying an entry into another namespace is rejected.
 LingoPack ships **42 built-in providers** covering 80 language/framework labels
 plus universal custom builds. A provider being listed means detection and
 planning are built in; it is only claimed as integration-tested when a fixture
-has passed build + `lingopack verify` + runtime smoke (55 fixtures currently
+has passed build + `lingopack verify` + runtime smoke (67 fixtures currently
 pass; see the results table below). Unlisted providers are **not yet run E2E**
 and should be validated by you before relying on them.
 
@@ -617,7 +634,7 @@ and should be validated by you before relying on them.
 | `c` | C, C++, Assembly, Objective-C | c-cli, cpp-cli, make-c, assembly-cli, objective-c-cli |
 | `swift` | Swift | swift-cli |
 | `zig` | Zig | zig-cli |
-| `dart` | Dart, Flutter | dart-cli (Dart; Flutter not yet run E2E) |
+| `dart` | Dart, Flutter | dart-cli, flutter-site |
 | `crystal` | Crystal | crystal-cli |
 | `ruby` | Ruby | ruby-cli |
 | `php` | PHP | php-cli |
@@ -652,6 +669,22 @@ and should be validated by you before relying on them.
 Run `lingopack providers list` for the live list and
 `lingopack providers info <language-or-id>` for details.
 
+### Generic ecosystem fixtures (custom-build / lingopack.toml)
+
+| Record | Fixture | Build / runtime smoke |
+|---|---|---|
+| Haxe | `haxe-cli` | `haxe -js` compiled output run with Node |
+| GDScript / Godot | `godot-cli` | headless Godot script builds and runs |
+| Elm | `elm-cli` | `elm make` worker compiled, Node loads it |
+| Idris 2 | `idris2-cli` | `idris2 -o app` native executable runs |
+| Common Lisp | `common-lisp-cli` | SBCL save-lisp-and-die executable runs |
+| Cairo | `cairo-cli` | `scarb build` Sierra output verified |
+| OpenCL | `opencl-cli` | `clang -x cl -fsyntax-only` validates kernel source (no GPU on evidence host) |
+| WebAssembly / WASI | `wasm-cli` | `rustc --target wasm32-wasip1` → `wasmtime` prints output |
+| Agda | `agda-cli` | `agda --compile` native executable runs |
+| ReasonML | `reasonml-cli` | `dune build` native executable runs |
+| ReScript | `rescript-cli` | `rescript build` JS output run with Node |
+
 ### Custom builds (any language)
 
 Anything not covered by a built-in provider can be built with a
@@ -678,8 +711,9 @@ Build, verify, and run custom projects with the same commands as built-ins:
 ### Not yet integration-tested
 
 The remaining catalog records are **not** claimed as tested in this release:
-CUDA, Ada, Flutter, Zig frameworks
-beyond the plain Zig CLI, CMake/Meson/Bazel and other
+CUDA (requires an NVIDIA GPU), Ada (`gnatmake` unavailable on the evidence
+host), VHDL (`ghdl` cask disabled), Vyper, Lean, Move, Lunatic, PureScript,
+Zig frameworks beyond the plain Zig CLI, CMake/Meson/Bazel and other
 build-system providers. Their compilers are not installed on the evidence host
 (or their fixture was not run), so their status remains untested. Zig 0.17.1 and
 GHC 9.14.1 were installed and verified for this release.

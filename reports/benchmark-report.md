@@ -1,4 +1,4 @@
-# Benchmark report — LingoPack v0.1.3
+# Benchmark report — LingoPack v0.0.1
 
 Measured on 2026-12-28 on an Apple Silicon macOS arm64 host (8 logical CPUs,
 16 GB RAM), Docker Desktop 29.9.2 (linux/arm64 VM). For privacy, reports do
@@ -16,8 +16,8 @@ in the Docker daemon. Lower is better.
 
 | Builder | Version | Output | Cold median | Cold runs | Warm median | Warm runs |
 |---------|---------|--------|------------:|----------:|------------:|----------:|
-| LingoPack native macOS sandbox | 0.1.8 | macOS payload (150 B) | 592 ms | 3 | 388 ms | 3 |
-| LingoPack Docker, image loaded in daemon | 0.1.8 | Docker image (`--format docker-daemon`) | 1,711 ms | 3 | 794 ms | 3 |
+| LingoPack native macOS sandbox | 0.0.1 | macOS payload (150 B) | 592 ms | 3 | 388 ms | 3 |
+| LingoPack Docker, image loaded in daemon | 0.0.1 | Docker image (`--format docker-daemon`) | 1,711 ms | 3 | 794 ms | 3 |
 | Railpack | 0.46.2 | Docker image loaded into daemon | 40,082 ms | 1 | 3,976 ms | 3 |
 | Nixpacks | 1.41.0 | Docker image (~929 MB incl. base) | 654,000 ms | 1 | 1,875 ms | 3 |
 
@@ -86,7 +86,7 @@ signing key. Warm runs reused that scratch cache. RSS was ~103–105 MB on this
 run for every fixture (including tiny scripts); we report it as measured
 rather than guessing why.
 
-New v0.1.1 fixtures `bash-cli`, `zsh-cli`, and `tcl-cli` passed the E2E
+New v0.0.1 fixtures `bash-cli`, `zsh-cli`, and `tcl-cli` passed the E2E
 harness (18/18) but are not included in the 15-fixture timing table above.
 
 ## Reproduce

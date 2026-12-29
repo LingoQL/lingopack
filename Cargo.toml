@@ -20,7 +20,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.10"
+version = "0.0.1"
 edition = "2021"
 rust-version = "1.101"
 license = "Apache-2.0"
@@ -53,6 +53,7 @@ libc = "0.2"
 async-trait = "0.1"
 zeroize = "1"
 tempfile = "3"
+proptest = "1"
 
 lingopack-core = { path = "crates/lingopack-core" }
 lingopack-ir = { path = "crates/lingopack-ir" }
