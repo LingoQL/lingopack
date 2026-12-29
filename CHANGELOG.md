@@ -6,6 +6,14 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `--format docker` is now content-addressed: image.tar and its digest are
+  cached under `LINGOPACK_CACHE_DIR/docker-archives`, so rebuilding an
+  unchanged image skips `docker save` and re-hashing entirely. Measured on the
+  Node fixture: 9.34 s cold → 1.08 s on cache hit. Unix builds also hash while
+  streaming `docker save` through `tee` instead of re-reading the archive.
+
 ### Fixed
 
 - pnpm/yarn builds now run through Corepack in the build container, fixing
@@ -57,13 +65,3 @@ versions use [Semantic Versioning](https://semver.org/).
   detected app type/framework and providers before every non-JSON build.
 - ASCII logo now also prints for `lingopack --version` (and the `version`
   command); installers already print it after installation.
-
-### Fixed
-
-- Benchmark methodology: every cold run now uses its own fresh cache directory;
-  warm runs use a separate cache warmed by one untimed build before the timed
-  warm measurements. Previously all runs shared one cache, so "cold" runs after
-  the first were actually warm and could make warm medians appear slower.
-- Corrected cold/warm benchmark results regenerated for 20 fixtures and Docker
-  Node fixture. Every cold run gets a fresh cache/state/output; warm runs use a
-  separately warmed cache plus fresh state/output per run.

@@ -27,6 +27,7 @@ use serde_json::{json, Value};
 use walkdir::WalkDir;
 
 use crate::{artifact_error, sha256_file};
+use sha2::{Digest as _, Sha256};
 
 fn write_layer_tar(artifact_dir: &Path, destination: &Path) -> Result<()> {
     let root = canonical_root(artifact_dir)?;
@@ -280,9 +281,52 @@ pub fn export_oci_layout(
 /// Build a runnable Docker image on top of a real base image and save a
 /// Docker-archive tar loadable with `docker load -i image.tar`. Requires a
 /// reachable Docker daemon and a pre-pulled base image.
+fn docker_archive_cache_key(
+    artifact_dir: &Path,
+    resolved_runtime: &Value,
+    base_image: &str,
+    optimized: bool,
+) -> Result<String> {
+    let mut hasher = Sha256::new();
+    hasher.update(base_image.as_bytes());
+    hasher.update(if optimized {
+        &b"optimized"[..]
+    } else {
+        &b"standard"[..]
+    });
+    hasher.update(resolved_runtime.to_string().as_bytes());
+    let mut files: Vec<String> = WalkDir::new(artifact_dir)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_file())
+        .map(|e| e.path().to_string_lossy().to_string())
+        .collect();
+    files.sort();
+    for path in &files {
+        let rel = std::path::Path::new(path)
+            .strip_prefix(artifact_dir)
+            .map(|r| r.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| path.clone());
+        hasher.update(rel.as_bytes());
+        let bytes = fs::read(path).map_err(|e| {
+            artifact_error(format!(
+                "cannot read artifact file {path} for archive cache key: {e}"
+            ))
+        })?;
+        hasher.update(&bytes);
+    }
+    let key: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Ok(key)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn export_docker_image(
-    _artifact_dir: &Path,
+    artifact_dir: &Path,
     staging: &Path,
     plan: &BuildPlan,
     resolved_runtime: &Value,
@@ -491,19 +535,106 @@ http {
         .unwrap_or_else(|| "unknown".into());
     let digest = if save_archive {
         let archive = staging.join("image.tar");
-        let save = Command::new("docker")
-            .args(["save", "-o"])
-            .arg(&archive)
-            .arg(&image_ref)
-            .output()
-            .map_err(|e| artifact_error(format!("cannot run docker save: {e}")))?;
-        if !save.status.success() {
-            return Err(artifact_error(format!(
-                "docker save failed for {image_ref}: {}",
-                String::from_utf8_lossy(&save.stderr).trim()
-            )));
+        // Docker image archives are content-addressed by image ID. Cache the
+        // archive (and its digest) under the tenant cache directory so a
+        // rebuild of an unchanged image skips the slow docker save + hash.
+        let cache_entry =
+            docker_archive_cache_key(artifact_dir, resolved_runtime, base_image, optimized)
+                .ok()
+                .and_then(|key| {
+                    std::env::var("LINGOPACK_CACHE_DIR")
+                        .ok()
+                        .map(|root| PathBuf::from(root).join("docker-archives").join(key))
+                })
+                .filter(|dir| !dir.as_os_str().is_empty());
+        let cached_digest: Option<Digest> = {
+            let mut hit = None;
+            if let Some(entry) = &cache_entry {
+                let archive_hit = entry.with_extension("tar");
+                let digest_hit = entry.with_extension("sha256");
+                if archive_hit.is_file() && digest_hit.is_file() {
+                    let hex = fs::read_to_string(&digest_hit)
+                        .unwrap_or_default()
+                        .trim()
+                        .to_string();
+                    if hex.len() == 64
+                        && hex.chars().all(|c| c.is_ascii_hexdigit())
+                        && fs::copy(&archive_hit, &archive).is_ok()
+                    {
+                        hit = Digest::from_hex(&hex).ok();
+                    }
+                }
+            }
+            hit
+        };
+        if let Some(digest) = cached_digest {
+            Some(digest)
+        } else {
+            // On Unix, stream the docker save through tee so SHA-256 is
+            // computed while the archive is being written, avoiding a second
+            // full read of image.tar afterwards.
+            #[cfg(unix)]
+            let pipelined: Option<Digest> = {
+                let hash_cmd = if cfg!(target_os = "macos") {
+                    "shasum -a 256"
+                } else {
+                    "sha256sum"
+                };
+                let script = format!(
+                    "set -o pipefail; docker save \"$LP_IMAGE\" | tee \"$LP_ARCHIVE\" | {hash_cmd} | cut -d ' ' -f1"
+                );
+                let output = Command::new("/bin/sh")
+                    .args(["-c", &script])
+                    .env("LP_IMAGE", &image_ref)
+                    .env("LP_ARCHIVE", &archive)
+                    .output()
+                    .ok();
+                match output {
+                    Some(out) if out.status.success() => {
+                        let hex = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        let valid = hex.len() == 64
+                            && hex.chars().all(|c| c.is_ascii_hexdigit())
+                            && archive.metadata().map(|m| m.len() > 0).unwrap_or(false);
+                        if valid {
+                            Digest::from_hex(&hex).ok()
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                }
+            };
+            #[cfg(not(unix))]
+            let pipelined: Option<Digest> = None;
+            let digest = if let Some(digest) = pipelined {
+                digest
+            } else {
+                let save = Command::new("docker")
+                    .args(["save", "-o"])
+                    .arg(&archive)
+                    .arg(&image_ref)
+                    .output()
+                    .map_err(|e| artifact_error(format!("cannot run docker save: {e}")))?;
+                if !save.status.success() {
+                    return Err(artifact_error(format!(
+                        "docker save failed for {image_ref}: {}",
+                        String::from_utf8_lossy(&save.stderr).trim()
+                    )));
+                }
+                sha256_file(&archive)?
+            };
+            // Populate the archive cache for the next build (best effort).
+            if let Some(entry) = &cache_entry {
+                if let Some(parent) = entry.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let archive_dest = entry.with_extension("tar");
+                let digest_dest = entry.with_extension("sha256");
+                let _ = fs::copy(&archive, &archive_dest);
+                let _ = fs::write(digest_dest, digest.to_hex());
+            }
+            Some(digest)
         }
-        Some(sha256_file(&archive)?)
     } else {
         None
     };

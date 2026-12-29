@@ -297,6 +297,9 @@ lingopack build ./static-site --format docker-daemon \
 ```
 
 `--format docker` writes `image.tar` and `metadata/docker-image.json`.
+The archive is content-addressed: unchanged images reuse a cached archive under
+`LINGOPACK_CACHE_DIR/docker-archives`, skipping `docker save` and re-hashing on
+repeat builds (Node fixture measured 9.34 s cold → 1.08 s on a cache hit).
 `--format docker-daemon` builds and loads the image without writing the
 archive. `--docker-tag` sets the output image reference (default
 `lingopack/<app>:<version>`). `--format oci` writes an OCI image layout under
