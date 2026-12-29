@@ -195,6 +195,12 @@ pub struct StageCacheSpec {
     pub enabled: bool,
     #[serde(default)]
     pub paths: Vec<String>,
+    /// Paths that hold an incremental compiler cache (for example Next.js
+    /// `.next/cache`). They are restored before a cache-missed build stage and
+    /// refreshed after a successful build, but are never treated as stage
+    /// outputs or as a full stage cache hit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub incremental_paths: Vec<String>,
 }
 
 pub(crate) fn default_true() -> bool {
@@ -206,6 +212,7 @@ impl Default for StageCacheSpec {
         Self {
             enabled: true,
             paths: Vec::new(),
+            incremental_paths: Vec::new(),
         }
     }
 }
@@ -440,6 +447,8 @@ impl BuildPlan {
             stage.outputs.dedup();
             stage.cache.paths.sort();
             stage.cache.paths.dedup();
+            stage.cache.incremental_paths.sort();
+            stage.cache.incremental_paths.dedup();
         }
         self.artifact.include.sort();
         self.artifact.include.dedup();

@@ -238,6 +238,15 @@ impl BuildPlan {
                     )));
                 }
             }
+            for path in &stage.cache.incremental_paths {
+                validate_relative_path(path, true)?;
+                if path == ".git" || path.starts_with(".git/") {
+                    return Err(LingoPackError::InvalidPlan(format!(
+                        "stage '{}' may not cache VCS metadata",
+                        stage.id
+                    )));
+                }
+            }
             if stage.timeout_secs == 0 || stage.timeout_secs > self.resources.timeout_secs {
                 return Err(LingoPackError::InvalidPlan(format!(
                     "stage '{}' timeout {}s is outside the build timeout budget of {}s",
@@ -591,6 +600,7 @@ mod tests {
             cache: StageCacheSpec {
                 enabled: true,
                 paths: vec!["dist".into()],
+                incremental_paths: vec![],
             },
             network: Default::default(),
             timeout_secs: 300,

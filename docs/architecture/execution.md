@@ -4,8 +4,9 @@
 
 1. Resolve toolchains (verified store preferred when version pinned or system
    missing; built-in policy may forbid network).
-2. Compute content-addressed stage key. Secret-like environment names are
-   excluded from fingerprints.
+2. Compute content-addressed stage key. Every ordinary build environment
+   value is hashed into the fingerprint; explicit `LINGOPACK_SECRET_*` values
+   are delivered only at command spawn and never enter the plan or key.
 3. If cache reuse is allowed, try the tenant-scoped store: verify signature,
    namespace binding, manifest, and archive digest; extract via the safe
    extractor into the workspace. A rejected entry is never used.
@@ -35,7 +36,17 @@
 - Put operations scan payloads for registered secrets and skip storage on a
   hit. GC respects pins (active readers) and quota (LRU); clean/verify/repair
   are available from the CLI.
-- Cache tiers are local only. Remote/shared cache tiers are not implemented.
+- Stage cache spec may declare `incremental_paths` (Next.js `.next/cache`). On
+  a full stage miss these verified paths are restored before the commands run
+  and refreshed after success; they are never a stage hit or exported artifact.
+- Optional shared L2: set `LINGOPACK_SHARED_CACHE_DIR`. L1 is the local cache
+  root; L2 uses the same tenant namespace and signed-manifest verification,
+  is read on L1 miss, promoted to L1, and written on cold builds. The shared
+  root owns its signing key, so treat it as trusted shared infrastructure and
+  limit write access. Remote object-store replication is not implemented.
+- Independent stages in one execution layer use declared write sets
+  (`outputs`, `cache.paths`, `cache.incremental_paths`) to decide concurrency;
+  undeclared writes keep the conservative working-directory rule.
 
 ## Artifact directory
 

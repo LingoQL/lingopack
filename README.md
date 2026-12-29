@@ -191,6 +191,7 @@ a stage runs.
 | `lingopack providers info <id>` | Show provider details and the language compatibility record. |
 | `lingopack benchmark run [OPTIONS]` | Run the local benchmark harness against fixture directories (`--backend`, `--image`, `--format`, `--runs`, `--modes`). |
 | `lingopack benchmark compare <A> <B>` | Compare median wall times between two benchmark reports. |
+| `lingopack prewarm [PATH] [--all] [--image <ref>]` | Pull and verify builder base images ahead of time (`--all` pulls every built-in default image). |
 | `lingopack doctor [OPTIONS]` | Diagnose Docker, sandboxes, toolchains, cache and security; `--security` runs a live sandbox probe; `--fix` applies safe fixes (cache dir/repair, toolchain directory). |
 | `lingopack info [OPTIONS]` | Show system, security, providers, backends, cache, toolchains, features (`--features`), all as `--json` if needed. |
 | `lingopack version [--json]` | Show detailed version, build, Rust and schema information. |
@@ -204,6 +205,7 @@ a stage runs.
 |------|---------|
 | `--backend auto\|docker\|sandbox-exec\|bubblewrap\|oci\|microvm\|bare-metal` | Execution backend. Auto picks Docker when reachable, otherwise native Seatbelt/Bubblewrap. |
 | `--image <ref>` | Optional base-image override; normally auto-detected and pulled on demand. |
+| `--image-pull missing\|always\|never` | Refresh policy for mutable base-image tags (default `missing`; `LINGOPACK_IMAGE_PULL` sets the same policy). `always` runs before cache-key computation so updated image IDs invalidate stale cached stages. |
 | `--docker-tag <ref>` | Output image reference for Docker export (default `lingopack/<app>:<version>`). |
 | `--optimized` | Optimize the exported Docker image: slimmer runtime base, production env defaults (`NODE_ENV=production` / `PYTHONUNBUFFERED=1`), non-root-owned app files. App files are always owned by UID 65532 in both modes. Optional; `--optimzed` is accepted as an alias. |
 | `--format <list>` | Artifact formats: `directory`, `bundle`, `oci`, `docker`, `docker-daemon`, `static-directory`, `executable`. Repeat or comma-separate. Giving `--format` replaces the default `directory` format; `docker`/`docker-daemon` are image-only by default (no output tree) unless `--output` is passed. |
@@ -252,6 +254,12 @@ metadata, so do not store credentials there. Secrets belong in the host
 environment with the `LINGOPACK_SECRET_` prefix (for example
 `LINGOPACK_SECRET_NPM_TOKEN` is delivered to stages as `NPM_TOKEN`) and are
 redacted from logs, excluded from caches and blocked from artifact export.
+Every ordinary environment value is hashed into the stage cache key — there
+is no name-based secret heuristic, so changing `NODE_ENV` or a variable named
+`MY_API_TOKEN` invalidates cached stages. Explicit `LINGOPACK_SECRET_*`
+values are deliberately absent from the plan and cache key; changing a secret
+does not invalidate a cached stage, so avoid caching outputs whose contents
+depend on secret values.
 
 CLI resource flags override `[resources]` for that build and are capped by the
 evaluated platform/organization policy; values above a cap are clamped, never
@@ -282,6 +290,14 @@ gzip blocks for very large outputs, support pnpm symlink targets longer than
 100 bytes, and artifact assembly reuses snapshot hashes instead of re-reading
 large trees; SBOM collection reads lockfiles only.
 
+Next.js build stages declare `.next/cache` as an incremental cache path. On a
+full stage-cache miss (for example after editing application source) LingoPack
+restores only `.next/cache` before running `next build`, then refreshes the
+snapshot after success. The compiled `.next` output itself is never reused on
+a miss. In a small Next.js 16.4.6 fixture an edit-build restored `.next/cache`
+and reduced compile time from 4.1 s to 1.6 s (build stage 19.6 s to 13.7 s);
+this is a cache reuse optimization, not a full shared build.
+
 For Node builds, LingoPack derives the V8 heap ceiling automatically from the
 effective memory budget (`--memory`, `[resources] memory`, or the 8 GiB default):
 25% of the budget is passed as `NODE_OPTIONS=--max-old-space-size=<MiB>` on the
@@ -304,10 +320,12 @@ LingoPack does not patch CVEs in base images or language packages. It seals
 artifacts with checksums, an Ed25519 signature, SPDX/CycloneDX SBOMs and
 provenance, and `--advisory-policy warn|fail` queries OSV for SBOM components;
 Docker Scout/Trivy findings in an image include upstream OS packages from the
-base image (for example `node:22-bookworm`). Use `--optimized` for the slim
+base image (for example `node:24-bookworm`). Use `--optimized` for the slim
 runtime base, refresh/pin the base image, and patch dependencies in the
 project lockfile; re-scan after rebuilding. LingoPack cannot make an old base
-image vulnerability-free.
+image vulnerability-free. Base defaults now use current LTS/stable releases;
+use `--image-pull always` (or `LINGOPACK_IMAGE_PULL=always`) to refresh a
+mutable tag before a build, or `--image name@sha256:...` for an immutable pin.
 
 Custom tuning remains available when needed:
 
@@ -393,17 +411,22 @@ Build failures print suggested next commands (for example `--verbose --keep-work
 - **Without Docker**, macOS falls back to the Seatbelt sandbox and Linux falls
   back to Bubblewrap (or rootless Podman OCI if configured). Windows requires
   Docker.
-- **Images are not pulled automatically during a build.** Pull the image first:
+- **Base images are pulled automatically when absent.** By default a locally
+  present image is reused (`--image-pull missing`); `--image-pull always`
+  refreshes the mutable tag before the cache key is computed, and `never`
+  fails closed if the image is missing. Pre-pull ahead of time with
+  `lingopack prewarm` (or `lingopack prewarm --all`):
 
   ```bash
-  docker pull node:22-bookworm
-  lingopack build . --image node:22-bookworm
+  docker pull node:24-bookworm
+  lingopack build . --image node:24-bookworm
+  lingopack prewarm --image node:24-bookworm
   ```
 
   Without `--image`, LingoPack picks an official image for the detected
-  language (for example `node:22-bookworm`, `python:3.12-bookworm`,
-  `rust:1-bookworm`, `golang:1-bookworm`, `eclipse-temurin:21-jdk`,
-  `gcc:14-bookworm`, `ruby:3-bookworm`, or `ubuntu:24.04` for generic
+  language (for example `node:24-bookworm`, `python:3.14-bookworm`,
+  `rust:1-bookworm`, `golang:1-bookworm`, `eclipse-temurin:25-jdk`,
+  `gcc:15-bookworm`, `ruby:4-bookworm`, or `ubuntu:26.04` for generic
   projects). `LINGOPACK_CONTAINER_IMAGE` sets the same override.
 - **Use the native sandbox explicitly** with `--backend sandbox-exec` (macOS)
   or `--backend bubblewrap` (Linux).
@@ -420,22 +443,32 @@ registry. It selects an official per-language base automatically:
 
 | Project | Default base image |
 |---------|--------------------|
-| Node / JavaScript / TypeScript | `node:22-bookworm` |
-| Python | `python:3.12-bookworm` |
+| Node / JavaScript / TypeScript | `node:24-bookworm` |
+| Bun | `oven/bun:1-debian` |
+| Deno | `denoland/deno:debian` |
+| Python | `python:3.14-bookworm` |
 | Rust | `rust:1-bookworm` |
 | Go | `golang:1-bookworm` |
-| Java | `eclipse-temurin:21-jdk` |
-| .NET | `mcr.microsoft.com/dotnet/sdk:8.0` |
-| Ruby | `ruby:3-bookworm` |
-| PHP | `php:8.3-cli-bookworm` |
-| Static sites (image export) | `nginx:1.27-alpine` |
-| Other / generic | `ubuntu:24.04` |
+| Java / Kotlin / Scala / Groovy | `eclipse-temurin:25-jdk` |
+| .NET / C# / F# / VB.NET | `mcr.microsoft.com/dotnet/sdk:10.0` |
+| Swift | `swift:6.2-bookworm` |
+| Ruby | `ruby:4-bookworm` |
+| PHP | `php:8.5-cli-bookworm` |
+| Elixir | `elixir:1.20` |
+| Haskell | `haskell:9.14-bookworm` |
+| C / C++ / Objective-C / Assembly | `gcc:15-bookworm` |
+| Static sites (image export) | `nginx:stable-alpine` |
+| Other / generic | `ubuntu:26.04` |
 
 You normally pass **no image flag at all**. LingoPack detects the project
 type and uses the appropriate default. If that image is not on the machine
 yet, it pulls it automatically on first use (the registry pull is a host
 operation; build stages still run with network denied under the hardened
-profile). Later builds reuse the local image.
+profile). Later builds reuse the local image unless you request a refresh with
+`--image-pull always` (or `LINGOPACK_IMAGE_PULL=always`). Node defaults to the
+Node 24 LTS image because Node 26 removed bundled Corepack, which the
+pnpm/yarn provider stages currently invoke; pin `--image node:26-bookworm`
+only when your project uses npm or supplies Corepack itself.
 
 Pass `--image <ref>` (or set `LINGOPACK_CONTAINER_IMAGE`) only when you want
 to override the default — for example to pin Node 24, use a slimmer distro, a
@@ -448,7 +481,7 @@ authenticate Docker first; an unsatisfied pull fails with an actionable error.
 
 ```bash
 # Fast default: build/tag the image in the local Docker daemon; no output tree
-lingopack build . --image node:22-bookworm --format docker
+lingopack build . --image node:24-bookworm --format docker
 docker run --rm lingopack/my-app:1.0.0
 
 # Custom tag, still image-only
@@ -457,7 +490,7 @@ lingopack build . --backend docker --format docker-daemon \
 docker run --rm my-app:latest
 
 # Opt in to a portable archive plus artifact tree and metadata
-lingopack build . --image node:22-bookworm --format docker --output ./out
+lingopack build . --image node:24-bookworm --format docker --output ./out
 docker load -i ./out/image.tar
 docker run --rm lingopack/my-app:1.0.0
 
@@ -530,12 +563,12 @@ Pass **`--optimized`** with a Docker image export to produce a smaller runtime i
 
 | Project | Standard runtime base | Optimized runtime base |
 |---------|------------------------|------------------------|
-| Node / JavaScript / TypeScript | `node:22-bookworm` | `node:22-bookworm-slim` |
-| Python | `python:3.12-bookworm` | `python:3.12-slim-bookworm` |
-| Ruby | `ruby:3-bookworm` | `ruby:3-slim-bookworm` |
-| Java (JVM) | `eclipse-temurin:21-jdk` | `eclipse-temurin:21-jre` |
-| Rust / Go / C / C++ / Zig | compiler/toolchain image | `debian:bookworm-slim` |
-| Static sites | `nginx:1.27-alpine` | `nginx:1.27-alpine` (already minimal) |
+| Node / JavaScript / TypeScript | `node:24-bookworm` | `node:24-bookworm-slim` |
+| Python | `python:3.14-bookworm` | `python:3.14-slim-bookworm` |
+| Ruby | `ruby:4-bookworm` | `ruby:4-slim-bookworm` |
+| Java (JVM) | `eclipse-temurin:25-jdk` | `eclipse-temurin:25-jre` |
+| Rust / Go / C / C++ / Zig | compiler/toolchain image | `debian:trixie-slim` |
+| Static sites | `nginx:stable-alpine` | `nginx:stable-alpine` (already minimal) |
 
 It also sets production-oriented runtime defaults (`NODE_ENV=production`,
 `PYTHONUNBUFFERED=1`, `PYTHONDONTWRITEBYTECODE=1`). App files are owned by
@@ -601,7 +634,7 @@ you the raw files to upload.
 The container readiness harness tests all of these paths:
 
 ```bash
-docker pull node:22-bookworm python:3.12-bookworm nginx:1.27-alpine
+docker pull node:24-bookworm python:3.14-bookworm nginx:stable-alpine
 python3 tests/docker_readiness.py target/release/lingopack
 ```
 
@@ -818,6 +851,58 @@ Verified with real Node dependency builds on Docker:
 
 `--cache-key <label>` optionally sets a standalone cache scope label; cache
 entries remain isolated per local user/project and signed.
+
+### Environment inputs, incremental caches, and shared L2
+
+- **Environment values are build inputs.** All ordinary plan, toolchain,
+  stage, and command environment entries are included in the stage cache key
+  (hashed with the rest of the fingerprint; raw values are never written into
+  cache manifests or logs). There is no hardcoded list of secret-sounding key
+  names. Only values delivered through the explicit `LINGOPACK_SECRET_*`
+  channel are omitted from the key; they are injected into the child process
+  environment at command time.
+- **Incremental compiler caches.** A stage may declare
+  `cache.incremental_paths` (the Node/Next.js provider sets `.next/cache`). On
+  a full stage-cache miss LingoPack verifies and restores only those paths,
+  logs `incremental_cache_hit`, runs the stage, then refreshes the incremental
+  snapshot after success. This never turns a miss into a stage hit: compiled
+  outputs such as `.next` are still rebuilt, and the incremental path is
+  excluded from exported artifacts.
+- **Shared L2 cache.** Set `LINGOPACK_SHARED_CACHE_DIR` to a mounted shared
+  directory (NFS/SMB/EFS, or another trusted shared volume). L1 remains the
+  local `LINGOPACK_CACHE_DIR`; on an L1 miss LingoPack verifies the shared
+  entry with the same tenant namespace, Ed25519 manifest signature, archive
+  digest, and secret-scan checks, restores it, and promotes it into L1. Cold
+  builds write both tiers. A shared entry from another tenant, trust domain,
+  toolchain, or policy version is rejected. The shared root stores its own
+  signing key; treat the shared store as trusted infrastructure and limit
+  write access. Object-store HTTP replication is not implemented.
+- **Prewarmed base images.** `lingopack prewarm` plans the selected project and
+  pulls its builder base image; `lingopack prewarm --all` pulls every built-in
+  default image. Use `--image <ref>` to override. Pulls refresh mutable tags;
+  build stages themselves never pull. This pre-pulls official base images only;
+  it does not build project-specific builder layers, and a cross-project shared
+  package-manager download store is not implemented (L2 shares verified stage
+  entries within the tenant/project namespace).
+- **Concurrency.** Independent stages in the same DAG layer run concurrently
+  when both declare non-empty write sets (`outputs`, `cache.paths`,
+  `cache.incremental_paths`) that do not overlap each other or any explicit
+  read path of the other stage. Stages with undeclared writes or broad root
+  writes remain on the conservative disjoint-working-directory rule.
+
+Next.js incremental benchmark: `python3 benchmarks/run_incremental.py
+--binary target/release/lingopack --backend docker` runs a cold build, a warm
+build, a source-edit build using L1, and a source-edit build with a fresh L1
+served from shared L2 against `benchmarks/fixtures/next-mini`. The recorded
+sample in `benchmarks/results/next-mini-incremental.json` covers the scenario
+matrix; it is a single-sample harness, not a statistical benchmark.
+Latest local sample: cold 67.7 s (install 48.9 s, build 11.9 s), warm 7.1 s
+(install 2.7 s hit, build 152 ms hit), source-edit with warm L1 21.7 s (install
+hit, build miss with `.next/cache` restored from L1), and source-edit with a
+fresh L1 plus shared L2 15.6 s (install hit from L2, build miss with
+`.next/cache` restored from L2). Single-sample timings vary with network and
+filesystem cache state; the invariant is that edit builds remain stage misses
+while the incremental cache is restored.
 
 ## Cache isolation
 
@@ -1037,7 +1122,7 @@ cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 python3 tests/run_e2e.py target/release/lingopack
 python3 tests/security/adversarial.py target/release/lingopack
-python3 tests/docker_smoke.py target/release/lingopack node:22-bookworm
+python3 tests/docker_smoke.py target/release/lingopack node:24-bookworm
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md),

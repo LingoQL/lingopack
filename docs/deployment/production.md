@@ -27,7 +27,12 @@ LingoPack 0.0.1 is a pre-1.0 source release. A prudent production rollout:
    implemented.
 7. **Cache**: place `LINGOPACK_CACHE_DIR` on a host-local, user-writable
    volume; verify with `lingopack cache verify` and repair corrupt entries.
-   Remote/shared cache tiers are not implemented.
+   For a shared L2, mount a trusted shared filesystem at
+   `LINGOPACK_SHARED_CACHE_DIR`; entries stay tenant-namespaced and signed,
+   but the shared root's signing key must be protected and write access
+   restricted to trusted workers. Object-store/HTTP replication is not
+   implemented. Use `--image-pull always` (or a periodic prewarm/cron) to
+   refresh mutable base-image tags; build stages never pull.
 8. **Workers**: run as non-root unprivileged users. On Linux, validate the
    Bubblewrap/OCI backends on your distribution before production use; these
    were not executed on the macOS evidence host. Never expose the Docker

@@ -24,9 +24,9 @@ Bare metal request -> platform policy allow_bare_metal + operator authorization
 
 Docker and OCI images must be pre-pulled. `--image` or
 `LINGOPACK_CONTAINER_IMAGE` selects the image; otherwise a per-language
-official image is chosen (`node:22-bookworm`, `python:3.12-bookworm`,
-`rust:1-bookworm`, `golang:1-bookworm`, `eclipse-temurin:21-jdk`,
-`gcc:14-bookworm`, `ruby:3-bookworm`, `ubuntu:24.04` fallback).
+official image is chosen (`node:24-bookworm`, `python:3.14-bookworm`,
+`rust:1-bookworm`, `golang:1-bookworm`, `eclipse-temurin:25-jdk`,
+`gcc:15-bookworm`, `ruby:4-bookworm`, `ubuntu:26.04` fallback).
 
 ## Limits and residual risk
 

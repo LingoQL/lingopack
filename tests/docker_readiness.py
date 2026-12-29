@@ -119,7 +119,7 @@ def main():
     try: data = json.loads(proc.stdout)
     except Exception: data = {}
     meta = json.loads((out / "metadata/docker-image.json").read_text()) if (out / "metadata/docker-image.json").exists() else {}
-    record("static_site_nginx_image_build", proc.returncode == 0 and data.get("success") is True and meta.get("base_image") == "nginx:1.27-alpine", "exit=%d image=%s base=%s" % (proc.returncode, meta.get("image_ref"), meta.get("base_image")))
+    record("static_site_nginx_image_build", proc.returncode == 0 and data.get("success") is True and meta.get("base_image") == "nginx:stable-alpine", "exit=%d image=%s base=%s" % (proc.returncode, meta.get("image_ref"), meta.get("base_image")))
     ok, evidence = probe_container("lp-ready-static", tag, read_only=True)
     record("static_site_image_run_and_probe", ok and "LingoPack static fixture" in evidence, evidence)
 

@@ -145,9 +145,12 @@ impl CacheIdentity {
     }
 }
 
-/// Inputs to one stage's content-addressed cache key. Secret values must never
-/// be passed in `non_secret_environment`; the executor filters secret-bearing
-/// names before constructing this structure.
+/// Inputs to one stage's content-addressed cache key. `environment` covers
+/// every ordinary environment variable visible to the stage (values are hashed
+/// into the key, never stored or logged). Secrets are delivered through the
+/// explicit `LINGOPACK_SECRET_*` channel at process spawn and are intentionally
+/// absent from the plan and from this fingerprint; key names are never
+/// classified by a substring heuristic.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StageFingerprint {
     pub source_tree_digest: Digest,
@@ -160,13 +163,13 @@ pub struct StageFingerprint {
     pub policy_version: Digest,
     pub toolchain_fingerprint: String,
     pub relevant_inputs_digest: Digest,
-    pub non_secret_environment: BTreeMap<String, String>,
+    pub environment: BTreeMap<String, String>,
     pub provider_versions: Vec<(String, String)>,
 }
 
-/// Compute the stage cache key. Secrets and secret-bearing environment entries
-/// are not fields of `StageFingerprint`; at most their names may be captured by
-/// the executor's allowlist, never their values.
+/// Compute the stage cache key. Every ordinary build environment value
+/// participates in the digest; explicit `LINGOPACK_SECRET_*` values never enter
+/// the plan or this structure.
 pub fn compute_stage_cache_key(fingerprint: &StageFingerprint) -> Digest {
     let mut writer = DigestWriter::new("lingopack-stage-cache-key-v1");
     writer.field(self_noop().as_bytes());
@@ -186,8 +189,8 @@ pub fn compute_stage_cache_key(fingerprint: &StageFingerprint) -> Digest {
     writer.field(fingerprint.policy_version.as_bytes());
     writer.field_str(&fingerprint.toolchain_fingerprint);
     writer.field(fingerprint.relevant_inputs_digest.as_bytes());
-    writer.field_u64(fingerprint.non_secret_environment.len() as u64);
-    for (key, value) in &fingerprint.non_secret_environment {
+    writer.field_u64(fingerprint.environment.len() as u64);
+    for (key, value) in &fingerprint.environment {
         writer.field_str(key);
         writer.field_str(value);
     }
@@ -1739,7 +1742,7 @@ mod tests {
             policy_version: Digest::sha256(b"policy"),
             toolchain_fingerprint: "node-22-sha".into(),
             relevant_inputs_digest: Digest::sha256(b"lockfile"),
-            non_secret_environment: BTreeMap::from([("NODE_ENV".into(), "production".into())]),
+            environment: BTreeMap::from([("NODE_ENV".into(), "production".into())]),
             provider_versions: vec![("node".into(), "0.1.0".into())],
         };
         let base = compute_stage_cache_key(&fp);
@@ -1763,7 +1766,7 @@ mod tests {
             source_tree_digest: Digest::sha256(b"source"),
             ..fp.clone()
         };
-        fp4.non_secret_environment
+        fp4.environment
             .insert("NODE_ENV".into(), "development".into());
         assert_ne!(base, compute_stage_cache_key(&fp4));
         let mut fp5 = StageFingerprint {
@@ -2020,7 +2023,7 @@ mod tests {
                 policy_version: Digest::sha256(b"policy"),
                 toolchain_fingerprint: "toolchains-v1".into(),
                 relevant_inputs_digest: Digest::sha256(b"lockfile"),
-                non_secret_environment: BTreeMap::from([("CI".into(), "true".into())]),
+                environment: BTreeMap::from([("CI".into(), "true".into())]),
                 provider_versions: vec![("node".into(), "0.1.0".into())],
             };
             let key1 = compute_stage_cache_key(&fp);

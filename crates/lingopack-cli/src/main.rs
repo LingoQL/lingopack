@@ -10,7 +10,7 @@ use std::time::Duration;
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 use lingopack_benchmark::{execute_case, load_report, report_from_samples, save_report, RunSpec};
-use lingopack_core::model::{BuildRequest, RuntimeKind, SecurityProfile};
+use lingopack_core::model::{default_container_image, BuildRequest, RuntimeKind, SecurityProfile};
 use lingopack_core::{LingoPackError, Result, VERSION};
 #[cfg(feature = "internal-adapters")]
 use lingopack_executor::execute_build_logged;
@@ -70,6 +70,8 @@ enum Commands {
     Providers(ProvidersArgs),
     /// Run or compare local benchmarks
     Benchmark(BenchmarkArgs),
+    /// Pre-pull the selected or all built-in builder base images so the first build does not wait on registry downloads
+    Prewarm(PrewarmArgs),
     /// Optional ecosystem integration adapter commands (only with internal-adapters feature)
     #[cfg(feature = "internal-adapters")]
     #[command(hide = true)]
@@ -92,6 +94,15 @@ enum Commands {
     Init(InitArgs),
     /// Deploy the project to LingoQL (MCP API): zip upload, deploy, watch logs, final URL
     Deploy(DeployArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct PrewarmArgs {
+    #[command(flatten)]
+    flags: PlanFlags,
+    /// Pull every built-in language/default builder image instead of selecting from PATH
+    #[arg(long)]
+    all: bool,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -178,6 +189,9 @@ struct PlanFlags {
     /// Container image for Docker builds and Docker image export (default: per-language official image)
     #[arg(long)]
     image: Option<String>,
+    /// Base image refresh policy for Docker builds: missing (default), always, or never
+    #[arg(long = "image-pull")]
+    image_pull: Option<String>,
     /// Output image reference for Docker export (default: lingopack/<app>:<version>)
     #[arg(long)]
     docker_tag: Option<String>,
@@ -617,6 +631,7 @@ fn request_from_flags(flags: &PlanFlags) -> Result<BuildRequest> {
     }
     request.name = flags.name.clone();
     request.container_image = flags.image.clone();
+    request.image_pull_policy = flags.image_pull.clone();
     request.docker_tag = flags.docker_tag.clone();
     request.optimized = flags.optimized;
     if let Some(policy) = &flags.advisory_policy {
@@ -766,6 +781,87 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
 
 fn json_error(error: &LingoPackError) -> Value {
     json!({"success": false, "error": {"code": error.code(), "message": error.to_string(), "exit_code": error.exit_code()}})
+}
+
+async fn cmd_prewarm(args: PrewarmArgs) -> Result<i32> {
+    if args.flags.offline {
+        return Err(LingoPackError::InvalidInput(
+            "prewarm pulls builder images and requires network access; omit --offline".into(),
+        ));
+    }
+    let capabilities = lingopack_sandbox::docker::capabilities();
+    if !capabilities.available {
+        return Err(LingoPackError::Backend(
+            capabilities
+                .reason
+                .unwrap_or_else(|| "Docker backend unavailable".into()),
+        ));
+    }
+    let images: Vec<String> = if args.all {
+        let mut images = Vec::new();
+        for (language, provider) in [
+            ("JavaScript", "node"),
+            ("TypeScript", "node"),
+            ("Python", "python"),
+            ("Rust", "rust"),
+            ("Go", "go"),
+            ("Java", "jvm"),
+            ("Kotlin", "jvm"),
+            ("Scala", "jvm"),
+            ("Groovy", "jvm"),
+            (".NET", "dotnet"),
+            ("C#", "dotnet"),
+            ("F#", "dotnet"),
+            ("Swift", "swift"),
+            ("Ruby", "ruby"),
+            ("PHP", "php"),
+            ("Elixir", "elixir"),
+            ("Haskell", "haskell"),
+            ("C", "c"),
+            ("C++", "c"),
+            ("Objective-C", "c"),
+            ("Assembly", "c"),
+            ("Bun", "bun"),
+            ("Deno", "deno"),
+        ] {
+            images.push(default_container_image(language, provider));
+        }
+        images.push("nginx:stable-alpine".into());
+        images.sort();
+        images.dedup();
+        images
+    } else {
+        let request = request_from_flags(&args.flags)?;
+        let planned = plan_build(&request)?;
+        vec![lingopack_executor::selected_container_image(
+            &planned.plan,
+            &request,
+        )]
+    };
+    for image in &images {
+        if !args.flags.json {
+            println!("Pulling builder base image {image} ...");
+        }
+        lingopack_sandbox::docker::ensure_image(
+            image,
+            lingopack_sandbox::docker::ImagePullPolicy::Always,
+        )?;
+        if !args.flags.json {
+            println!("  ready: {image}");
+        }
+    }
+    if args.flags.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "images": images,
+                "pulled": true,
+            }))?
+        );
+    } else {
+        println!("Prewarmed {} builder base image(s).", images.len());
+    }
+    Ok(0)
 }
 
 async fn cmd_build(args: BuildArgs) -> Result<i32> {
@@ -3623,6 +3719,7 @@ async fn run(cli: Cli) -> Result<i32> {
         Some(Commands::Cache(args)) => cmd_cache(args),
         Some(Commands::Providers(args)) => cmd_providers(args),
         Some(Commands::Benchmark(args)) => cmd_benchmark(args),
+        Some(Commands::Prewarm(args)) => cmd_prewarm(args).await,
         #[cfg(feature = "internal-adapters")]
         Some(Commands::Lingoql(args)) => cmd_lingoql(args).await,
         Some(Commands::Verify(args)) => cmd_verify(args),
