@@ -297,6 +297,23 @@ pub fn collect_components(workspace: &Path) -> Result<Vec<Component>> {
                         | ".build"
                         | "dist"
                         | "build"
+                        | ".next"
+                        | ".nuxt"
+                        | ".output"
+                        | ".svelte-kit"
+                        | ".turbo"
+                        | ".nx"
+                        | ".cache"
+                        | ".parcel-cache"
+                        | ".yarn"
+                        | ".pnpm-store"
+                        | ".gradle"
+                        | ".angular"
+                        | ".dart_tool"
+                        | ".terraform"
+                        | "__pycache__"
+                        | "coverage"
+                        | "bower_components"
                 )
             )
         });
@@ -308,12 +325,34 @@ pub fn collect_components(workspace: &Path) -> Result<Vec<Component>> {
             continue;
         }
         let name = entry.file_name().to_string_lossy().to_string();
+        // Only lockfiles are dependency inventory inputs. Avoid reading the
+        // (potentially very large) build outputs and source files in the tree.
+        if !matches!(
+            name.as_str(),
+            "package-lock.json"
+                | "npm-shrinkwrap.json"
+                | "Cargo.lock"
+                | "go.sum"
+                | "requirements.txt"
+                | "requirements-prod.txt"
+                | "composer.lock"
+                | "Gemfile.lock"
+                | "poetry.lock"
+                | "pnpm-lock.yaml"
+                | "yarn.lock"
+        ) {
+            continue;
+        }
+        if entry
+            .metadata()
+            .map(|m| m.len() > 32 * 1024 * 1024)
+            .unwrap_or(true)
+        {
+            continue;
+        }
         let Ok(text) = fs::read_to_string(entry.path()) else {
             continue;
         };
-        if text.len() > 32 * 1024 * 1024 {
-            continue;
-        }
         match name.as_str() {
             "package-lock.json" | "npm-shrinkwrap.json" => parse_package_lock(&text, &mut set),
             "Cargo.lock" => parse_cargo_lock(&text, &mut set),

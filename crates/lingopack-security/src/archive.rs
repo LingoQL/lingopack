@@ -1,13 +1,12 @@
-use std::fs::{self, File};
-use std::io::{self, BufReader, Read};
+use std::collections::HashSet;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 
 use flate2::read::GzDecoder;
 use lingopack_core::{LingoPackError, Result};
 
-use crate::paths::{
-    canonical_root, ensure_safe_dir, normalize_relative_lexical, safe_open_for_write,
-};
+use crate::paths::{canonical_root, normalize_relative_lexical};
 
 /// Hard limits applied while reading untrusted archives. Extraction fails closed
 /// before writing a file whose declared size would exceed a limit.
@@ -151,6 +150,92 @@ fn check_total(report: &ExtractionReport, limits: &ExtractionLimits, add: u64) -
     Ok(())
 }
 
+fn ensure_extraction_dir(
+    root: &Path,
+    relative: &str,
+    ensured: &mut HashSet<String>,
+) -> Result<PathBuf> {
+    if relative.is_empty() || relative == "." {
+        return Ok(root.to_path_buf());
+    }
+    let mut current = root.to_path_buf();
+    let mut current_rel = String::new();
+    for component in relative.split('/') {
+        if component.is_empty() || component == "." {
+            continue;
+        }
+        if component == ".." || component.contains('\\') || component.contains('\0') {
+            return Err(security(format!(
+                "unsafe extraction directory '{relative}'"
+            )));
+        }
+        if !current_rel.is_empty() {
+            current_rel.push('/');
+        }
+        current_rel.push_str(component);
+        current.push(component);
+        if ensured.contains(&current_rel) {
+            continue;
+        }
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) => {
+                if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                    return Err(security(format!(
+                        "extraction destination path '{}' is not a safe directory",
+                        current.display()
+                    )));
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                match fs::create_dir(&current) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                        let metadata = fs::symlink_metadata(&current)?;
+                        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                            return Err(security(format!(
+                                "extraction destination path '{}' is not a safe directory",
+                                current.display()
+                            )));
+                        }
+                    }
+                    Err(error) => {
+                        return Err(security(format!(
+                            "cannot create extraction directory '{}': {error}",
+                            current.display()
+                        )))
+                    }
+                }
+            }
+            Err(error) => {
+                return Err(security(format!(
+                    "cannot inspect extraction destination '{}': {error}",
+                    current.display()
+                )))
+            }
+        }
+        ensured.insert(current_rel.clone());
+    }
+    Ok(current)
+}
+
+fn open_extraction_target(root: &Path, relative: &str) -> Result<(PathBuf, File)> {
+    let target = root.join(relative);
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let file = options
+        .open(&target)
+        .map_err(|e| security(format!("unsafe file entry '{relative}': {e}")))?;
+    if !file.metadata()?.is_file() {
+        return Err(security("write target is not a regular file"));
+    }
+    Ok((target, file))
+}
+
 /// Extract a gzip-compressed tar archive into `dest` with fail-closed checks.
 pub fn extract_tar_gz(
     archive_path: &Path,
@@ -182,6 +267,8 @@ pub fn extract_tar<R: Read>(
     let dest = prepare_destination(dest)?;
     let mut archive = tar::Archive::new(reader);
     let mut report = ExtractionReport::default();
+    let mut ensured: HashSet<String> = HashSet::new();
+    let mut copy_buffer = vec![0u8; 256 * 1024];
     let entries = archive
         .entries()
         .map_err(|e| security(format!("invalid tar archive: {e}")))?;
@@ -208,7 +295,7 @@ pub fn extract_tar<R: Read>(
         };
         if entry_type.is_dir() {
             check_total(&report, limits, 0)?;
-            ensure_safe_dir(&dest, &relative)
+            ensure_extraction_dir(&dest, &relative, &mut ensured)
                 .map_err(|e| security(format!("unsafe directory entry '{relative}': {e}")))?;
             report.entries += 1;
             report.directories += 1;
@@ -225,10 +312,26 @@ pub fn extract_tar<R: Read>(
                 )));
             }
             check_total(&report, limits, size)?;
-            let (target, mut output) = safe_open_for_write(&dest, &relative, true)
+            let parent = relative
+                .rsplit_once('/')
+                .map(|(parent, _)| parent)
+                .unwrap_or(".");
+            ensure_extraction_dir(&dest, parent, &mut ensured)
                 .map_err(|e| security(format!("unsafe file entry '{relative}': {e}")))?;
-            let copied = io::copy(&mut entry, &mut output)
-                .map_err(|e| security(format!("failed writing '{relative}': {e}")))?;
+            let (target, mut output) = open_extraction_target(&dest, &relative)?;
+            let mut copied = 0u64;
+            loop {
+                let read = entry
+                    .read(&mut copy_buffer)
+                    .map_err(|e| security(format!("failed reading '{relative}': {e}")))?;
+                if read == 0 {
+                    break;
+                }
+                output
+                    .write_all(&copy_buffer[..read])
+                    .map_err(|e| security(format!("failed writing '{relative}': {e}")))?;
+                copied += read as u64;
+            }
             if copied != size {
                 let _ = fs::remove_file(&target);
                 return Err(security(format!("archive file '{relative}' was truncated")));
@@ -271,12 +374,8 @@ pub fn extract_tar<R: Read>(
                     "archive symlink '{relative}' escapes the extraction root"
                 )));
             }
-            let parent_dir = if parent.is_empty() {
-                ".".to_string()
-            } else {
-                parent.to_string()
-            };
-            let parent_path = ensure_safe_dir(&dest, &parent_dir)
+            let parent_dir = if parent.is_empty() { "." } else { parent };
+            let parent_path = ensure_extraction_dir(&dest, parent_dir, &mut ensured)
                 .map_err(|e| security(format!("unsafe symlink parent for '{relative}': {e}")))?;
             let target_path = parent_path.join(relative.rsplit('/').next().unwrap_or(&relative));
             #[cfg(unix)]

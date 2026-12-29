@@ -768,20 +768,12 @@ impl CacheStore {
                             "cache symlink '{rel}' escapes the workspace"
                         )));
                     }
-                    // The symlink must stay inside one of the cached top-level paths.
-                    let target_rel = canonical_target
-                        .strip_prefix(&workspace)
-                        .map_err(|_| security("cache symlink escaped workspace"))?
-                        .to_string_lossy()
-                        .replace('\\', "/");
-                    if !normalized
-                        .iter()
-                        .any(|top| target_rel == *top || target_rel.starts_with(&format!("{top}/")))
-                    {
-                        return Err(security(format!(
-                            "cache symlink '{rel}' points outside the cached paths"
-                        )));
-                    }
+                    // Internal symlinks may cross between cached stage paths
+                    // (for example .next/node_modules -> ../../node_modules
+                    // from a pnpm install stage). They remain confined to the
+                    // workspace and are re-validated against the extraction
+                    // root when the cache entry is restored.
+                    let _ = canonical_target;
                 } else if !meta.is_file() && !meta.is_dir() {
                     return Err(security(format!(
                         "cache path '{rel}' contains a special file"
@@ -816,12 +808,28 @@ impl CacheStore {
         let tmp_dir = self.entries_dir().join(format!(".tmp-{}", unique_suffix()));
         ensure_dir(&tmp_dir)?;
         let archive_path = tmp_dir.join("entry.tar.gz");
+        let payload_bytes: u64 = entries
+            .iter()
+            .filter(|(_, _, meta)| meta.is_file())
+            .map(|(_, _, meta)| meta.len())
+            .sum();
+        // Large dependency/build outputs are written as stored gzip blocks:
+        // compressing hundreds of megabytes of node_modules costs more time
+        // than it saves on a cache that is usually read only once per key.
+        let compression = if payload_bytes > 128 * 1024 * 1024 {
+            Compression::none()
+        } else {
+            Compression::fast()
+        };
         let result = (|| -> Result<CachePutResult> {
             let archive_file = OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(&archive_path)?;
-            let gz = GzEncoder::new(archive_file, Compression::default());
+            // Cache creation is on the build critical path. Level-1 gzip keeps
+            // archives compact while avoiding the CPU stall of default-level
+            // compression on large node_modules/.next outputs.
+            let gz = GzEncoder::new(archive_file, compression);
             let mut builder = tar::Builder::new(gz);
             let mut entry_count = 0u64;
             let mut uncompressed_bytes = 0u64;
@@ -838,9 +846,9 @@ impl CacheStore {
                     header.set_entry_type(tar::EntryType::Symlink);
                     header.set_size(0);
                     header.set_mode(0o777);
-                    header.set_link_name(target)?;
-                    header.set_cksum();
-                    builder.append_data(&mut header, rel, io::empty())?;
+                    // append_link writes the GNU long-link extension for pnpm
+                    // targets that exceed the 100-byte ustar link-name field.
+                    builder.append_link(&mut header, rel, target)?;
                     entry_count += 1;
                 } else if meta.is_dir() {
                     header.set_entry_type(tar::EntryType::Directory);
@@ -1888,6 +1896,91 @@ mod tests {
         assert_eq!(bytes.len(), 128 * 1024);
         assert!(bytes.iter().all(|b| *b == bytes[0]));
         assert!(store.verify().unwrap().corrupt.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn caches_symlinks_with_long_targets() {
+        let root = tempfile::tempdir().unwrap();
+        let ws = tempfile::tempdir().unwrap();
+        let store = CacheStore::open(root.path(), identity("tenant-a"), 64).unwrap();
+        let key = Digest::sha256(b"long-symlink");
+        let long_segment = "very-long-package-segment-for-ustar-extension-testing";
+        let target_dir = format!(
+            "dist/.pnpm/@scope+pkg@1.0.0_peer@2.0.0/node_modules/{long_segment}/nested/{long_segment}/target"
+        );
+        write(ws.path(), &format!("{target_dir}/file.txt"), b"ok");
+        let link = ws.path().join("dist/link");
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        let target = format!(
+            ".pnpm/@scope+pkg@1.0.0_peer@2.0.0/node_modules/{long_segment}/nested/{long_segment}/target"
+        );
+        assert!(target.len() > 100);
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(matches!(
+            store
+                .put(
+                    &key,
+                    ws.path(),
+                    &["dist".into()],
+                    &SecretRedactor::new(),
+                    "toolchains-v1"
+                )
+                .unwrap(),
+            CachePutResult::Stored
+        ));
+        let target_ws = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            store.get(&key, target_ws.path()).unwrap(),
+            CacheGetResult::Hit { .. }
+        ));
+        assert_eq!(
+            fs::read_link(target_ws.path().join("dist/link")).unwrap(),
+            std::path::PathBuf::from(&target)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn caches_internal_symlinks_crossing_stage_paths() {
+        let root = tempfile::tempdir().unwrap();
+        let ws = tempfile::tempdir().unwrap();
+        let store = CacheStore::open(root.path(), identity("tenant-a"), 64).unwrap();
+        let key = Digest::sha256(b"cross-path-symlink");
+        write(
+            ws.path(),
+            "node_modules/pkg/index.js",
+            b"module.exports = 1;",
+        );
+        fs::create_dir_all(ws.path().join(".next/node_modules")).unwrap();
+        fs::write(ws.path().join(".next/BUILD_ID"), b"build").unwrap();
+        std::os::unix::fs::symlink(
+            "../../node_modules/pkg",
+            ws.path().join(".next/node_modules/pkg"),
+        )
+        .unwrap();
+        assert!(matches!(
+            store
+                .put(
+                    &key,
+                    ws.path(),
+                    &[".next".into()],
+                    &SecretRedactor::new(),
+                    "toolchains-v1"
+                )
+                .unwrap(),
+            CachePutResult::Stored
+        ));
+        let target_ws = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            store.get(&key, target_ws.path()).unwrap(),
+            CacheGetResult::Hit { .. }
+        ));
+        assert_eq!(
+            fs::read_link(target_ws.path().join(".next/node_modules/pkg")).unwrap(),
+            std::path::PathBuf::from("../../node_modules/pkg")
+        );
+        assert!(!target_ws.path().join("node_modules").exists());
     }
 
     use proptest::prelude::*;

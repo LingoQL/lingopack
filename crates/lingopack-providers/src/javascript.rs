@@ -10,6 +10,30 @@ use serde_json::Value;
 use crate::util::*;
 use crate::Provider;
 
+/// Production registry fetches should fail over quickly instead of sitting
+/// idle for npm's 10-second default backoff. These are defaults only; project
+/// `[build.environment]` and `--env` can override them.
+fn apply_node_network_defaults(stage: &mut StageDraft, pm: &str) {
+    if !matches!(pm, "pnpm" | "npm") {
+        return;
+    }
+    // npm reads npm_config_*; pnpm 11 reads pnpm_config_* for these settings.
+    for prefix in ["npm_config_", "pnpm_config_"] {
+        for (key, value) in [
+            ("fetch_retries", "5"),
+            ("fetch_retry_mintimeout", "1000"),
+            ("fetch_retry_maxtimeout", "5000"),
+            ("fetch_retry_factor", "2"),
+            ("network_concurrency", "32"),
+        ] {
+            stage
+                .environment
+                .entry(format!("{prefix}{key}"))
+                .or_insert_with(|| value.to_string());
+        }
+    }
+}
+
 fn package_manager(ctx: &RepoContext, root: &str, package: &Value) -> (&'static str, String) {
     if let Some(declared) = package.get("packageManager").and_then(Value::as_str) {
         if declared.starts_with("pnpm@") {
@@ -477,14 +501,16 @@ impl Provider for NodeProvider {
         plan.package_manager = Some(pm.into());
         plan.build_system = Some(framework.unwrap_or("node").into());
 
-        let install_needed =
-            pkg_has_any_deps(&package) && !ctx.exists_on_disk(root, "node_modules");
+        // Host node_modules is excluded from the isolated source snapshot, so
+        // declared dependencies always come from a fresh, policy-controlled
+        // install stage instead of trusting a pre-existing host tree.
+        let install_needed = pkg_has_any_deps(&package);
         let mut build_deps: Vec<String> = Vec::new();
         if install_needed {
             let argv = node_install_argv(pm, ctx, root);
             let argv_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
             let node_modules = ctx.global(root, "node_modules");
-            let stage = install_stage(
+            let mut stage = install_stage(
                 "install",
                 &format!("Install dependencies with {pm}"),
                 &argv_refs,
@@ -492,6 +518,7 @@ impl Provider for NodeProvider {
             )
             .outputs(&[node_modules.as_str()])
             .cache_paths(&[node_modules.as_str()]);
+            apply_node_network_defaults(&mut stage, pm);
             plan.stages.push(stage);
             plan.cache_paths.push(node_modules);
             build_deps.push("install".into());
@@ -882,6 +909,7 @@ impl Provider for NodeProvider {
         build_stage_draft
             .environment
             .insert("CI".into(), "true".into());
+        apply_node_network_defaults(&mut build_stage_draft, pm);
         if matches!(pm, "pnpm" | "yarn") {
             build_stage_draft
                 .environment
@@ -1022,8 +1050,7 @@ impl Provider for BunProvider {
         plan.build_system = Some(framework.unwrap_or("bun").into());
         let global_root = ctx.global(root, ".");
         let mut deps: Vec<String> = Vec::new();
-        let install_needed =
-            pkg_has_any_deps(&package) && !ctx.exists_on_disk(root, "node_modules");
+        let install_needed = pkg_has_any_deps(&package);
         if install_needed {
             let argv = bun_install_argv(ctx, root);
             let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
@@ -1235,7 +1262,7 @@ impl Provider for DenoProvider {
         plan.build_system = Some("deno".into());
         let global_root = ctx.global(root, ".");
         let mut deps = Vec::new();
-        if ctx.has(root, "deno.lock") && !ctx.exists_on_disk(root, "node_modules") {
+        if ctx.has(root, "deno.lock") {
             plan.stages.push(
                 install_stage(
                     "install",

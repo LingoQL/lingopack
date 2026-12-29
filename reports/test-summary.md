@@ -5,7 +5,7 @@ Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 
 ## Rust workspace
 
-`cargo test --workspace --all-targets` — **112 passed, 0 failed** (this includes
+`cargo test --workspace --all-targets` — **116 passed, 0 failed** (this includes
 the optional internal adapter crate, which is not part of the standalone CLI
 or published product surface).
 
@@ -13,7 +13,7 @@ or published product surface).
 |-------|-------:|
 | lingopack-artifacts | 8 |
 | lingopack-benchmark | 3 |
-| lingopack-cache | 12 |
+| lingopack-cache | 14 |
 | lingopack-cli (unit) | 0 (covered by CLI smoke/harnesses) |
 | lingopack-core | 15 |
 | lingopack-detector | 2 |
@@ -21,13 +21,13 @@ or published product surface).
 | lingopack-ir | 8 |
 | optional internal adapter (outside standalone CLI) | 4 |
 | lingopack-logging | 0 |
-| lingopack-planner | 11 |
+| lingopack-planner | 12 |
 | lingopack-policy | 8 |
 | lingopack-providers | 5 |
 | lingopack-sandbox | 11 |
-| lingopack-security | 17 |
+| lingopack-security | 18 |
 | lingopack-toolchains | 3 |
-| **Total** | **112** |
+| **Total** | **116** |
 
 - `cargo fmt --all -- --check`: pass
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: pass

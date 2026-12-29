@@ -39,6 +39,17 @@ Initial public v0.0.1 release.
   stages as well as custom builds, and `[resources]` remains the persisted
   project-level setting. Secrets stay in `LINGOPACK_SECRET_*` and are delivered
   ephemerally as the suffix name.
+- Production build speed: host `node_modules`/`.next` are excluded from source
+  snapshots (dependencies are installed in an explicit isolated stage), Node
+  install/build stages use fast npm/pnpm retry defaults (`pnpm_config_*` and
+  `npm_config_*`, 1–5 second retry window, concurrency 32), source/artifact file
+  copying and hashing run in parallel with cached directory creation, per-file
+  fsyncs were removed, artifact checksums reuse snapshot digests, SBOM discovery
+  reads only lockfiles, large stage-cache entries use stored gzip blocks, and
+  cache tar archives support pnpm symlink targets over 100 bytes via GNU long
+  links. Temporary `.lingopack-tmp-*`/backup staging directories are excluded
+  from source scans and never cause dangling-symlink failures in concurrent or
+  interrupted exports.
 - E2E coverage expanded to 92 fixtures / 78 catalog records on macOS arm64:
   Ada (GNAT), VHDL (GHDL LLVM JIT), Vyper, Lean 4, Move (Sui Move VM test),
   Lunatic, PureScript, Zig CC, Staticfile and SystemVerilog, plus build-system

@@ -24,6 +24,7 @@
 | Cache isolation | Implemented | Tenant includes OS user identity; project hash includes canonical path; signed namespaces |
 | Secrets redaction/exclusion | Implemented | Harness + unit tests |
 | Build-time environment and resource controls | Implemented | Repeatable `--env KEY=VALUE`; `--cpu`/`--memory`/`--pids-limit`/`--disk` overrides clamped to policy caps; `[build.environment]` applied to provider stages; deploy `--env` maps to `custom_envs`; unit tests + sandbox/Docker CLI smoke |
+| Fast isolated build assembly | Implemented | Host `node_modules`/`.next` excluded from source snapshot and reinstalled explicitly; parallel copy/hash; cached directory creation; no per-file fsync; artifact checksums reuse snapshot hashes; SBOM reads lockfiles only; large cache entries use stored gzip blocks; pnpm long symlinks supported; fast npm/pnpm retry defaults (1–5s, concurrency 32); temp staging dirs excluded from source scans |
 | Artifact checksums, Ed25519 signature, SBOM (SPDX/CycloneDX), SLSA-aligned provenance | Implemented | Artifact tests + verify on 18 fixtures; provenance not formally certified |
 | Reproducibility check | Implemented | Fresh-cache rebuild identical on custom-build in v0.0.1; unit tests cover comparison |
 | Benchmark harness + charts | Implemented | Native 15-fixture × 3 runs × cold/warm = 90/90; Node cross-tool LingoPack/Railpack/Nixpacks; privacy-redacted reports |
