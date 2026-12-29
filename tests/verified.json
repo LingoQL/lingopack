@@ -1,4 +1,15 @@
 {
+  ".net": {
+    "fixtures": [
+      "dotnet-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "assembly": {
     "fixtures": [
       "assembly-cli"
@@ -88,6 +99,17 @@
       "macos-arm64"
     ]
   },
+  "csharp": {
+    "fixtures": [
+      "dotnet-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "css": {
     "fixtures": [
       "static-site"
@@ -157,6 +179,17 @@
   "fortran": {
     "fixtures": [
       "fortran-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "fsharp": {
+    "fixtures": [
+      "fsharp-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -245,6 +278,28 @@
   "javascript": {
     "fixtures": [
       "node-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "jekyll": {
+    "fixtures": [
+      "jekyll-site"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "julia": {
+    "fixtures": [
+      "julia-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -352,6 +407,17 @@
       "macos-arm64"
     ]
   },
+  "powershell": {
+    "fixtures": [
+      "powershell-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "prolog": {
     "fixtures": [
       "prolog-cli"
@@ -366,6 +432,28 @@
   "python": {
     "fixtures": [
       "python-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "r": {
+    "fixtures": [
+      "r-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "racket": {
+    "fixtures": [
+      "racket-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -465,6 +553,17 @@
   "tcl": {
     "fixtures": [
       "tcl-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "vbnet": {
+    "fixtures": [
+      "vbnet-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",

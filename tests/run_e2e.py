@@ -65,6 +65,14 @@ LANGUAGE_MAP = {
     "scala-cli": ["scala"],
     "groovy-cli": ["groovy"],
     "smalltalk-cli": ["smalltalk"],
+    "r-cli": ["r"],
+    "julia-cli": ["julia"],
+    "powershell-cli": ["powershell"],
+    "racket-cli": ["racket"],
+    "dotnet-cli": ["csharp", ".net"],
+    "fsharp-cli": ["fsharp"],
+    "vbnet-cli": ["vbnet"],
+    "jekyll-site": ["jekyll"],
 }
 
 def smoke(name, artifact, primary, env):
@@ -208,6 +216,29 @@ def smoke(name, artifact, primary, env):
     if name == "smalltalk-cli":
         code, out = run(["gst", str(artifact / primary)])
         return code == 0 and "hello from smalltalk fixture" in out, out
+    if name == "r-cli":
+        code, out = run(["Rscript", str(artifact / primary)])
+        return code == 0 and "hello from r fixture" in out, out
+    if name == "julia-cli":
+        code, out = run(["julia", "--startup-file=no", "--history-file=no", str(artifact / primary)], timeout=120)
+        return code == 0 and "hello from julia fixture" in out, out
+    if name == "powershell-cli":
+        code, out = run(["pwsh", "-NoProfile", "-File", str(artifact / primary)])
+        return code == 0 and "hello from powershell fixture" in out, out
+    if name == "racket-cli":
+        code, out = run(["racket", str(artifact / primary)])
+        return code == 0 and "hello from racket fixture" in out, out
+    if name in ("dotnet-cli", "fsharp-cli", "vbnet-cli"):
+        expected = {
+            "dotnet-cli": "hello from dotnet fixture",
+            "fsharp-cli": "hello from fsharp fixture",
+            "vbnet-cli": "hello from vb fixture",
+        }[name]
+        code, out = run(["dotnet", str(artifact / primary)], timeout=60)
+        return code == 0 and expected in out, out
+    if name == "jekyll-site":
+        text = (artifact / ".lingopack" / "out" / "index.html").read_text()
+        return "hello from jekyll fixture" in text.lower(), "read artifact/.lingopack/out/index.html"
     if name == "custom-build":
         text = (artifact / "out" / "message.txt").read_text()
         return "hello from custom build fixture" in text, "read artifact/out/message.txt"
@@ -291,7 +322,11 @@ def main():
     VERIFIED.write_text(json.dumps(merged, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     total = len(results)
     passed = sum(1 for r in results if r.get("build_success") and r.get("verify_ok", False) and r.get("smoke_ok") is not False)
-    report = {"generated_at": datetime.now(timezone.utc).isoformat(), "binary": str(BIN), "platform": platform_id, "total": total, "passed": passed, "failed": total - passed, "results": results}
+    try:
+        binary_label = str(BIN.relative_to(ROOT))
+    except ValueError:
+        binary_label = BIN.name
+    report = {"generated_at": datetime.now(timezone.utc).isoformat(), "binary": binary_label, "platform": platform_id, "total": total, "passed": passed, "failed": total - passed, "results": results}
     EVIDENCE.parent.mkdir(parents=True, exist_ok=True)
     EVIDENCE.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print("\n%d/%d fixtures passed build+verify+runtime smoke; evidence: %s" % (passed, total, EVIDENCE))

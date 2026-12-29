@@ -40,6 +40,12 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- E2E fixtures for R, Julia, PowerShell, Racket, C#/.NET, F#, VB.NET and
+  Jekyll. 55/55 fixtures now pass build + verify + runtime smoke; 55 catalog
+  records are integration-tested. macOS Seatbelt allows reading Racket's
+  application root (`collects`/`etc`) for installed Racket toolchains, and
+  e2e evidence now records a repo-relative binary path instead of a local
+  absolute path.
 - E2E fixtures for Clojure, Pascal, OCaml, Solidity, Bun, Dart, Fish, Hugo,
   Gleam, Crystal, Scheme, COBOL, Fortran, Verilog, Kotlin, Scala, Groovy and
   Smalltalk. 47/47 fixtures now pass build + verify + runtime smoke; 46 catalog

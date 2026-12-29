@@ -600,7 +600,7 @@ bound to the namespace; copying an entry into another namespace is rejected.
 LingoPack ships **42 built-in providers** covering 80 language/framework labels
 plus universal custom builds. A provider being listed means detection and
 planning are built in; it is only claimed as integration-tested when a fixture
-has passed build + `lingopack verify` + runtime smoke (47 fixtures currently
+has passed build + `lingopack verify` + runtime smoke (55 fixtures currently
 pass; see the results table below). Unlisted providers are **not yet run E2E**
 and should be validated by you before relying on them.
 
@@ -613,7 +613,7 @@ and should be validated by you before relying on them.
 | `rust` | Rust | rust-cli |
 | `go` | Go | go-cli |
 | `jvm` | Java, Kotlin, Scala, Groovy | java-cli, kotlin-cli, scala-cli, groovy-cli |
-| `dotnet` | C#, .NET, F#, Visual Basic .NET | not yet run E2E |
+| `dotnet` | C#, .NET, F#, Visual Basic .NET | dotnet-cli, fsharp-cli, vbnet-cli |
 | `c` | C, C++, Assembly, Objective-C | c-cli, cpp-cli, make-c, assembly-cli, objective-c-cli |
 | `swift` | Swift | swift-cli |
 | `zig` | Zig | zig-cli |
@@ -625,20 +625,20 @@ and should be validated by you before relying on them.
 | `gleam` | Gleam | gleam-cli |
 | `haskell` | Haskell | haskell-cli |
 | `shell` | Shell, Bash, Zsh, Fish | shell-cli, bash-cli, zsh-cli, fish-cli |
-| `static` | HTML, CSS, JavaScript, Staticfile, Hugo, Jekyll | static-site, multi-service, hugo-site (Jekyll not yet run E2E) |
+| `static` | HTML, CSS, JavaScript, Staticfile, Hugo, Jekyll | static-site, multi-service, hugo-site, jekyll-site |
 | `cobol` | COBOL | cobol-cli |
 | `fortran` | Fortran | fortran-cli |
 | `pascal` | Pascal | pascal-cli |
 | `scheme` | Scheme | scheme-cli |
-| `racket` | Racket | not yet run E2E |
+| `racket` | Racket | racket-cli |
 | `lua` | Lua | lua-cli |
 | `perl` | Perl | perl-cli |
 | `tcl` | Tcl | tcl-cli |
-| `powershell` | PowerShell | not yet run E2E |
+| `powershell` | PowerShell | powershell-cli |
 | `nim` | Nim | nim-cli |
 | `dlang` | D | dlang-cli |
-| `julia` | Julia | not yet run E2E |
-| `r` | R | not yet run E2E |
+| `julia` | Julia | julia-cli |
+| `r` | R | r-cli |
 | `ocaml` | OCaml | ocaml-cli |
 | `clojure` | Clojure | clojure-cli |
 | `ada` | Ada | not yet run E2E |
@@ -678,8 +678,8 @@ Build, verify, and run custom projects with the same commands as built-ins:
 ### Not yet integration-tested
 
 The remaining catalog records are **not** claimed as tested in this release:
-C#/.NET, F#/VB.NET, Flutter, PowerShell, Julia, R, Ada, Racket, Zig frameworks
-beyond the plain Zig CLI, Jekyll full-site builds, CMake/Meson/Bazel and other
+CUDA, Ada, Flutter, Zig frameworks
+beyond the plain Zig CLI, CMake/Meson/Bazel and other
 build-system providers. Their compilers are not installed on the evidence host
 (or their fixture was not run), so their status remains untested. Zig 0.17.1 and
 GHC 9.14.1 were installed and verified for this release.
