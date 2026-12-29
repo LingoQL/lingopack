@@ -55,6 +55,39 @@
       "macos-arm64"
     ]
   },
+  "deno": {
+    "fixtures": [
+      "deno-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "dlang": {
+    "fixtures": [
+      "dlang-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "elixir": {
+    "fixtures": [
+      "elixir-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "go": {
     "fixtures": [
       "go-cli"
@@ -110,6 +143,28 @@
       "macos-arm64"
     ]
   },
+  "lua": {
+    "fixtures": [
+      "lua-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "nim": {
+    "fixtures": [
+      "nim-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "nodejs": {
     "fixtures": [
       "node-cli"
@@ -135,6 +190,28 @@
   "perl": {
     "fixtures": [
       "perl-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "php": {
+    "fixtures": [
+      "php-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "prolog": {
+    "fixtures": [
+      "prolog-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",

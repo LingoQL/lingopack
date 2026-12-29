@@ -40,6 +40,13 @@ LANGUAGE_MAP = {
     "haskell-cli": ["haskell"],
     "assembly-cli": ["assembly"],
     "objective-c-cli": ["objective-c"],
+    "lua-cli": ["lua"],
+    "php-cli": ["php"],
+    "nim-cli": ["nim"],
+    "dlang-cli": ["dlang"],
+    "prolog-cli": ["prolog"],
+    "deno-cli": ["deno"],
+    "elixir-cli": ["elixir"],
 }
 
 def smoke(name, artifact, primary, env):
@@ -104,6 +111,27 @@ def smoke(name, artifact, primary, env):
     if name == "objective-c-cli":
         code, out = run([str(artifact / primary)])
         return code == 0 and "hello from objective-c fixture" in out, out
+    if name == "lua-cli":
+        code, out = run(["lua", str(artifact / primary)])
+        return code == 0 and "hello from lua fixture" in out, out
+    if name == "php-cli":
+        code, out = run(["php", str(artifact / primary)])
+        return code == 0 and "hello from php fixture" in out, out
+    if name == "nim-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from nim fixture" in out, out
+    if name == "dlang-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from d fixture" in out, out
+    if name == "prolog-cli":
+        code, out = run(["swipl", "-q", "-s", str(artifact / primary)])
+        return code == 0 and "hello from prolog fixture" in out, out
+    if name == "deno-cli":
+        code, out = run(["deno", "run", str(artifact / primary)])
+        return code == 0 and "hello from deno fixture" in out, out
+    if name == "elixir-cli":
+        code, out = run(["elixir", str(artifact / primary)])
+        return code == 0 and "hello from elixir fixture" in out, out
     if name == "custom-build":
         text = (artifact / "out" / "message.txt").read_text()
         return "hello from custom build fixture" in text, "read artifact/out/message.txt"
