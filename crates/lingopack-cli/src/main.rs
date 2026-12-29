@@ -90,6 +90,47 @@ enum Commands {
     Completions(CompletionsArgs),
     /// Create a lingopack.toml project configuration (interactive wizard)
     Init(InitArgs),
+    /// Deploy the project to LingoQL (MCP API): zip upload, deploy, watch logs, final URL
+    Deploy(DeployArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct DeployArgs {
+    /// Project directory to deploy
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// LingoQL MCP endpoint (default: LINGOQL_MCP_URL or https://api.lingoql.com/mcp)
+    #[arg(long)]
+    endpoint: Option<String>,
+    /// LingoQL API key (default: LINGOQL_API_KEY); never written to disk or logs
+    #[arg(long)]
+    api_key: Option<String>,
+    /// Workspace id or name (prompted interactively when omitted)
+    #[arg(long)]
+    workspace: Option<String>,
+    /// Region code or name (prompted interactively when omitted)
+    #[arg(long)]
+    region: Option<String>,
+    /// App name
+    #[arg(long)]
+    name: Option<String>,
+    #[arg(long)]
+    ram: Option<u64>,
+    #[arg(long)]
+    vcpu: Option<u64>,
+    #[arg(long)]
+    volume: Option<u64>,
+    #[arg(long)]
+    build_command: Option<String>,
+    #[arg(long)]
+    start_command: Option<String>,
+    #[arg(long)]
+    publish_directory: Option<String>,
+    #[arg(long)]
+    is_static: bool,
+    /// Do not watch the deployment to completion
+    #[arg(long)]
+    no_watch: bool,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -759,6 +800,14 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
     }
     let mut options = ExecuteOptions::new(&args.output);
     options.keep_workspace = args.keep_workspace;
+    if !json_mode && request.show_progress {
+        // Stage output is streamed line-by-line to stderr (with secret redaction)
+        // so long installs/builds never look hung; the executor then skips the
+        // duplicate end-of-stage log dump.
+        std::env::set_var("LINGOPACK_LIVE_OUTPUT", "1");
+    } else {
+        std::env::remove_var("LINGOPACK_LIVE_OUTPUT");
+    }
     let cancel: CancelToken = options.cancel.clone();
     let signal = tokio::spawn(async move {
         if tokio::signal::ctrl_c().await.is_ok() {
@@ -769,6 +818,7 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
     signal.abort();
     match result {
         Ok(execution) => {
+            record_optin_telemetry(&planned, &execution);
             let cosign_enabled = args.cosign
                 || matches!(
                     std::env::var("LINGOPACK_COSIGN").as_deref(),
@@ -2506,6 +2556,75 @@ fn cmd_upgrade(args: UpgradeArgs) -> Result<i32> {
     }
 }
 
+fn record_optin_telemetry(planned: &PlannedBuild, execution: &lingopack_executor::BuildExecution) {
+    let enabled = matches!(
+        std::env::var("LINGOPACK_TELEMETRY").as_deref(),
+        Ok("1") | Ok("true") | Ok("yes") | Ok("on")
+    );
+    if !enabled {
+        return;
+    }
+    // Opt-in only. No paths, app names, source contents, env values, logs or secrets.
+    let duration_bucket = if execution.duration_ms < 1_000 {
+        "<1s"
+    } else if execution.duration_ms < 10_000 {
+        "1-10s"
+    } else if execution.duration_ms < 60_000 {
+        "10-60s"
+    } else {
+        ">60s"
+    };
+    let event = json!({
+        "schema_version": 1,
+        "event": "build_succeeded",
+        "timestamp": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        "lingopack_version": VERSION,
+        "os": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "providers": planned.plan.providers.iter().map(|p| p.id.clone()).collect::<Vec<_>>(),
+        "languages": planned.plan.providers.iter().map(|p| p.language.clone()).collect::<Vec<_>>(),
+        "app_kind": planned.plan.application.kind,
+        "framework": planned.plan.application.framework,
+        "stage_count": planned.plan.stages.len(),
+        "duration_bucket": duration_bucket,
+        "backend": execution.backend.as_str(),
+        "cache_hits": execution.cache.hits,
+        "cache_misses": execution.cache.misses,
+        "reproducible": planned.plan.reproducibility.enabled,
+        "optimized": planned.plan.artifact.formats.iter().any(|f| f == "docker"),
+    });
+    let dir = lingopack_executor::state_dir().join("telemetry");
+    if fs::create_dir_all(&dir).is_ok() {
+        if let Ok(mut file) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("events.jsonl"))
+        {
+            use std::io::Write;
+            if let Ok(line) = serde_json::to_string(&event) {
+                let _ = writeln!(file, "{line}");
+            }
+        }
+    }
+    if let Ok(endpoint) = std::env::var("LINGOPACK_TELEMETRY_ENDPOINT") {
+        if endpoint.starts_with("https://") {
+            let agent = ureq::Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(5)))
+                .tls_config(
+                    ureq::tls::TlsConfig::builder()
+                        .provider(ureq::tls::TlsProvider::NativeTls)
+                        .build(),
+                )
+                .build()
+                .new_agent();
+            let _ = agent
+                .post(&endpoint)
+                .header("User-Agent", &format!("lingopack/{VERSION}"))
+                .send_json(&event);
+        }
+    }
+}
+
 fn run_cosign_keyless(output_dir: &Path) -> Result<Value> {
     let metadata = output_dir.join("metadata");
     let blob = metadata.join("checksums.txt");
@@ -2807,6 +2926,567 @@ fn cmd_init(args: InitArgs) -> Result<i32> {
     Ok(0)
 }
 
+fn deploy_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(180)))
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .provider(ureq::tls::TlsProvider::NativeTls)
+                .build(),
+        )
+        .build()
+        .new_agent()
+}
+
+fn mcp_call(
+    agent: &ureq::Agent,
+    endpoint: &str,
+    key: &str,
+    tool: &str,
+    arguments: Value,
+) -> Result<Value> {
+    let body = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": tool, "arguments": arguments}
+    });
+    let mut response = agent
+        .post(endpoint)
+        .header("x-api-key", key)
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json, text/event-stream")
+        .send_json(&body)
+        .map_err(|error| {
+            LingoPackError::InvalidInput(format!("LingoQL MCP '{tool}' request failed: {error}"))
+        })?;
+    let value: Value = response.body_mut().read_json().map_err(|error| {
+        LingoPackError::InvalidInput(format!(
+            "LingoQL MCP '{tool}' returned invalid JSON: {error}"
+        ))
+    })?;
+    if let Some(error) = value.get("error") {
+        return Err(LingoPackError::InvalidInput(format!(
+            "LingoQL MCP '{tool}' error: {}",
+            error
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+        )));
+    }
+    let result = value.get("result").cloned().unwrap_or(Value::Null);
+    if result.get("isError").and_then(Value::as_bool) == Some(true) {
+        let message = result
+            .get("content")
+            .and_then(Value::as_array)
+            .and_then(|items| items.first())
+            .and_then(|item| item.get("text"))
+            .and_then(Value::as_str)
+            .unwrap_or("tool returned an error");
+        return Err(LingoPackError::InvalidInput(format!(
+            "LingoQL '{tool}' failed: {message}"
+        )));
+    }
+    if let Some(structured) = result.get("structuredContent") {
+        if let Some(inner) = structured.get("result") {
+            return Ok(inner.clone());
+        }
+        if !structured.is_null() {
+            return Ok(structured.clone());
+        }
+    }
+    if let Some(text) = result
+        .get("content")
+        .and_then(Value::as_array)
+        .and_then(|items| items.first())
+        .and_then(|item| item.get("text"))
+        .and_then(Value::as_str)
+    {
+        return Ok(serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_string())));
+    }
+    Ok(result)
+}
+
+fn prompt_line(label: &str) -> Result<String> {
+    use std::io::Write;
+    print!("{label}");
+    std::io::stdout().flush()?;
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    Ok(line.trim().to_string())
+}
+
+fn prompt_secret(label: &str) -> Result<String> {
+    use std::io::Write;
+    print!("{label}");
+    std::io::stdout().flush()?;
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("stty").args(["-echo"]).status();
+    }
+    let mut line = String::new();
+    let read = std::io::stdin().read_line(&mut line);
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("stty").args(["echo"]).status();
+    }
+    println!();
+    read?;
+    Ok(line.trim().to_string())
+}
+
+fn zip_project(source: &Path) -> Result<Vec<u8>> {
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    {
+        let mut writer = zip::ZipWriter::new(&mut cursor);
+        let options = SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .unix_permissions(0o644);
+        let mut stack = vec![source.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            let mut entries: Vec<_> = fs::read_dir(&dir)?.flatten().collect();
+            entries.sort_by_key(|entry| entry.file_name());
+            for entry in entries {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if matches!(
+                    name.as_ref(),
+                    ".git"
+                        | ".lingopack"
+                        | "node_modules"
+                        | ".next"
+                        | "target"
+                        | "lingopack-output"
+                        | ".dart_tool"
+                ) {
+                    continue;
+                }
+                let path = entry.path();
+                let Ok(metadata) = fs::symlink_metadata(&path) else {
+                    continue;
+                };
+                if metadata.file_type().is_symlink() {
+                    continue;
+                }
+                let relative = path
+                    .strip_prefix(source)
+                    .map_err(|_| {
+                        LingoPackError::InvalidInput("zip path escaped project root".into())
+                    })?
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if metadata.is_dir() {
+                    writer
+                        .add_directory(format!("{relative}/"), options)
+                        .map_err(|error| {
+                            LingoPackError::InvalidInput(format!(
+                                "cannot add directory to zip: {error}"
+                            ))
+                        })?;
+                    stack.push(path);
+                } else if metadata.is_file() {
+                    writer.start_file(relative, options).map_err(|error| {
+                        LingoPackError::InvalidInput(format!("cannot add file to zip: {error}"))
+                    })?;
+                    let bytes = fs::read(&path)?;
+                    writer.write_all(&bytes).map_err(|error| {
+                        LingoPackError::InvalidInput(format!("cannot write zip entry: {error}"))
+                    })?;
+                }
+            }
+        }
+        writer.finish().map_err(|error| {
+            LingoPackError::InvalidInput(format!("cannot finish project zip: {error}"))
+        })?;
+    }
+    Ok(cursor.into_inner())
+}
+
+fn find_json_string(value: &Value, key: &str) -> Option<String> {
+    match value {
+        Value::Object(map) => {
+            if let Some(found) = map.get(key).and_then(Value::as_str) {
+                return Some(found.to_string());
+            }
+            map.values().find_map(|child| find_json_string(child, key))
+        }
+        Value::Array(items) => items.iter().find_map(|child| find_json_string(child, key)),
+        _ => None,
+    }
+}
+
+fn collect_http_urls(value: &Value, urls: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (_key, child) in map {
+                if let Some(text) = child.as_str() {
+                    if (text.starts_with("https://") || text.starts_with("http://"))
+                        && !urls.contains(&text.to_string())
+                    {
+                        urls.push(text.to_string());
+                    }
+                } else {
+                    collect_http_urls(child, urls);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                collect_http_urls(child, urls);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn cmd_deploy(args: DeployArgs) -> Result<i32> {
+    use std::io::IsTerminal;
+    let source = fs::canonicalize(&args.path)?;
+    if !source.is_dir() {
+        return Err(LingoPackError::InvalidInput(format!(
+            "{} is not a directory",
+            source.display()
+        )));
+    }
+    let endpoint = args
+        .endpoint
+        .clone()
+        .or_else(|| {
+            std::env::var("LINGOQL_MCP_URL")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+        })
+        .unwrap_or_else(|| "https://api.lingoql.com/mcp".into());
+    if !endpoint.starts_with("https://")
+        && !endpoint.starts_with("http://localhost")
+        && !endpoint.starts_with("http://127.0.0.1")
+    {
+        return Err(LingoPackError::InvalidInput(
+            "deploy endpoint must be https:// (or http://localhost for testing)".into(),
+        ));
+    }
+    let mut key = args
+        .api_key
+        .clone()
+        .or_else(|| std::env::var("LINGOQL_API_KEY").ok())
+        .or_else(|| std::env::var("LINGOPACK_API_KEY").ok())
+        .filter(|value| !value.trim().is_empty());
+    if key.is_none() {
+        if !std::io::stdin().is_terminal() {
+            return Err(LingoPackError::InvalidInput(
+                "missing LingoQL API key: pass --api-key or set LINGOQL_API_KEY".into(),
+            ));
+        }
+        let entered = prompt_secret("LingoQL API key: ")?;
+        if entered.is_empty() {
+            return Err(LingoPackError::InvalidInput("no API key entered".into()));
+        }
+        key = Some(entered);
+    }
+    let key = key.unwrap_or_default();
+    let agent = deploy_agent();
+    println!("Connecting to LingoQL ({endpoint})...");
+    let workspaces = mcp_call(&agent, &endpoint, &key, "list_workspaces", json!({}))?;
+    let workspace_list = workspaces.as_array().cloned().unwrap_or_default();
+    if workspace_list.is_empty() {
+        return Err(LingoPackError::InvalidInput(
+            "the API key has no accessible workspaces".into(),
+        ));
+    }
+    let interactive = std::io::stdin().is_terminal();
+    let selected_workspace = if let Some(wanted) = &args.workspace {
+        workspace_list
+            .iter()
+            .find(|item| {
+                item.get("id").and_then(Value::as_str) == Some(wanted.as_str())
+                    || item
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .is_some_and(|name| name.eq_ignore_ascii_case(wanted))
+            })
+            .cloned()
+            .ok_or_else(|| {
+                LingoPackError::InvalidInput(format!("workspace '{wanted}' was not found"))
+            })?
+    } else if interactive {
+        println!("Workspaces:");
+        for (index, item) in workspace_list.iter().enumerate() {
+            println!(
+                "  {}. {} ({})",
+                index + 1,
+                item.get("name").and_then(Value::as_str).unwrap_or("?"),
+                item.get("id").and_then(Value::as_str).unwrap_or("?")
+            );
+        }
+        let answer = prompt_line(&format!(
+            "Select workspace [1-{}] (default 1): ",
+            workspace_list.len()
+        ))?;
+        let index = if answer.is_empty() {
+            0
+        } else {
+            answer.parse::<usize>().map_err(|_| {
+                LingoPackError::InvalidInput("workspace selection must be a number".into())
+            })?
+        };
+        if index == 0 || index > workspace_list.len() {
+            return Err(LingoPackError::InvalidInput(
+                "workspace selection out of range".into(),
+            ));
+        }
+        workspace_list[index - 1].clone()
+    } else {
+        return Err(LingoPackError::InvalidInput(
+            "workspace required in non-interactive mode: pass --workspace".into(),
+        ));
+    };
+    let workspace_id = find_json_string(&selected_workspace, "id")
+        .ok_or_else(|| LingoPackError::InvalidInput("selected workspace has no id".into()))?;
+    println!(
+        "Workspace: {} ({})",
+        selected_workspace
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("?"),
+        workspace_id
+    );
+    let regions_value = mcp_call(&agent, &endpoint, &key, "list_regions", json!({}))?;
+    let regions: Vec<Value> = regions_value
+        .get("regions")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|region| region.get("available").and_then(Value::as_bool) != Some(false))
+        .collect();
+    if regions.is_empty() {
+        return Err(LingoPackError::InvalidInput(
+            "no available regions were returned by LingoQL".into(),
+        ));
+    }
+    let selected_region = if let Some(wanted) = &args.region {
+        regions
+            .iter()
+            .find(|region| {
+                region
+                    .get("code")
+                    .and_then(Value::as_str)
+                    .is_some_and(|code| code.eq_ignore_ascii_case(wanted))
+                    || region
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .is_some_and(|name| {
+                            name.to_ascii_lowercase()
+                                .contains(&wanted.to_ascii_lowercase())
+                        })
+            })
+            .cloned()
+            .ok_or_else(|| {
+                LingoPackError::InvalidInput(format!("region '{wanted}' is not available"))
+            })?
+    } else if interactive {
+        println!("Regions:");
+        for (index, region) in regions.iter().enumerate() {
+            println!(
+                "  {}. {} ({})",
+                index + 1,
+                region.get("name").and_then(Value::as_str).unwrap_or("?"),
+                region.get("code").and_then(Value::as_str).unwrap_or("?")
+            );
+        }
+        let answer = prompt_line(&format!(
+            "Select region [1-{}] (default 1): ",
+            regions.len()
+        ))?;
+        let index = if answer.is_empty() {
+            0
+        } else {
+            answer.parse::<usize>().map_err(|_| {
+                LingoPackError::InvalidInput("region selection must be a number".into())
+            })?
+        };
+        if index == 0 || index > regions.len() {
+            return Err(LingoPackError::InvalidInput(
+                "region selection out of range".into(),
+            ));
+        }
+        regions[index - 1].clone()
+    } else {
+        regions[0].clone()
+    };
+    let az = find_json_string(&selected_region, "code")
+        .ok_or_else(|| LingoPackError::InvalidInput("selected region has no code".into()))?;
+    let app_name = args.name.clone().unwrap_or_else(|| {
+        source
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(|name| {
+                name.chars()
+                    .map(|c| {
+                        if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                            c.to_ascii_lowercase()
+                        } else {
+                            '-'
+                        }
+                    })
+                    .collect::<String>()
+                    .trim_matches('-')
+                    .to_string()
+            })
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "app".into())
+    });
+    println!("Packaging {} and uploading...", source.display());
+    let archive = zip_project(&source)?;
+    let (zip_url, zip_name) = if archive.len() <= 8 * 1024 * 1024 {
+        use base64::Engine;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&archive);
+        let uploaded = mcp_call(
+            &agent,
+            &endpoint,
+            &key,
+            "upload_zip",
+            json!({"filename": "project.zip", "zip_base64": encoded}),
+        )?;
+        (
+            find_json_string(&uploaded, "url")
+                .or_else(|| find_json_string(&uploaded, "zip_url"))
+                .ok_or_else(|| {
+                    LingoPackError::InvalidInput("upload_zip did not return a URL".into())
+                })?,
+            "project.zip",
+        )
+    } else {
+        let upload = mcp_call(
+            &agent,
+            &endpoint,
+            &key,
+            "create_zip_upload",
+            json!({"filename": "project.zip"}),
+        )?;
+        let upload_url = find_json_string(&upload, "upload_url").ok_or_else(|| {
+            LingoPackError::InvalidInput("create_zip_upload did not return upload_url".into())
+        })?;
+        let zip_url = find_json_string(&upload, "zip_url").ok_or_else(|| {
+            LingoPackError::InvalidInput("create_zip_upload did not return zip_url".into())
+        })?;
+        let content_type = upload
+            .get("headers")
+            .and_then(|headers| headers.get("Content-Type"))
+            .and_then(Value::as_str)
+            .unwrap_or("application/zip");
+        agent
+            .put(&upload_url)
+            .header("Content-Type", content_type)
+            .send(&archive[..])
+            .map_err(|error| {
+                LingoPackError::InvalidInput(format!("presigned ZIP upload failed: {error}"))
+            })?;
+        (zip_url, "project.zip")
+    };
+    let _ = zip_name;
+    println!(
+        "Archive uploaded ({} bytes). Creating deployment for app '{app_name}' in region '{az}'...",
+        archive.len()
+    );
+    let mut deploy_args = json!({
+        "workspace_id": workspace_id,
+        "name": app_name,
+        "az": [az],
+        "zip_url": zip_url
+    });
+    if let Some(ram) = args.ram {
+        deploy_args["ram"] = json!(ram);
+    }
+    if let Some(vcpu) = args.vcpu {
+        deploy_args["vcpu"] = json!(vcpu);
+    }
+    if let Some(volume) = args.volume {
+        deploy_args["volume"] = json!(volume);
+    }
+    if let Some(command) = &args.build_command {
+        deploy_args["build_command"] = json!(command);
+    }
+    if let Some(command) = &args.start_command {
+        deploy_args["start_command"] = json!(command);
+    }
+    if let Some(directory) = &args.publish_directory {
+        deploy_args["publish_directory"] = json!(directory);
+    }
+    if args.is_static {
+        deploy_args["is_static"] = json!(true);
+    }
+    let deployed = mcp_call(&agent, &endpoint, &key, "deploy_from_zip", deploy_args)?;
+    let deployment_id = find_json_string(&deployed, "deployment_id")
+        .or_else(|| find_json_string(&deployed, "deploymentId"));
+    if let Some(deployment_id) = &deployment_id {
+        println!("Deployment created: {deployment_id}");
+    } else {
+        println!("{}", serde_json::to_string_pretty(&deployed)?);
+    }
+    if !args.no_watch {
+        if let Some(deployment_id) = &deployment_id {
+            let mut last_status = String::new();
+            let deadline = std::time::Instant::now() + Duration::from_secs(45 * 60);
+            let final_value = loop {
+                let watched = mcp_call(
+                    &agent,
+                    &endpoint,
+                    &key,
+                    "watch_deployment",
+                    json!({"deployment_id": deployment_id, "timeout_ms": 60_000}),
+                )?;
+                let status =
+                    find_json_string(&watched, "status").unwrap_or_else(|| "unknown".into());
+                if status != last_status {
+                    println!("Deployment status: {status}");
+                    last_status = status.clone();
+                }
+                let terminal =
+                    watched
+                        .get("terminal")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(matches!(
+                            status.as_str(),
+                            "DEPLOYED" | "FAILED" | "CANCELLED"
+                        ));
+                if terminal || std::time::Instant::now() >= deadline {
+                    if !terminal {
+                        eprintln!("warning: deployment watch timed out; check the LingoQL dashboard for the final state");
+                    }
+                    if status == "FAILED" || status == "CANCELLED" {
+                        return Ok(1);
+                    }
+                    break watched;
+                }
+            };
+            let app_id = find_json_string(&final_value, "app_id");
+            if let Some(app_id) = app_id {
+                if let Ok(app) = mcp_call(
+                    &agent,
+                    &endpoint,
+                    &key,
+                    "get_app",
+                    json!({"app_id": app_id}),
+                ) {
+                    let mut urls = Vec::new();
+                    collect_http_urls(&app, &mut urls);
+                    if !urls.is_empty() {
+                        println!("URLs:");
+                        for url in urls {
+                            println!("  {url}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("Deployment complete: {deployment_id:?}");
+    Ok(0)
+}
+
 async fn run(cli: Cli) -> Result<i32> {
     if cli.version {
         println!("LingoPack {VERSION}");
@@ -2856,6 +3536,7 @@ async fn run(cli: Cli) -> Result<i32> {
             Ok(0)
         }
         Some(Commands::Init(args)) => cmd_init(args),
+        Some(Commands::Deploy(args)) => cmd_deploy(args),
     }
 }
 

@@ -78,7 +78,7 @@ pub fn platform_caps() -> ResourceLimits {
     ResourceLimits {
         cpu_millis: 8_000,
         memory_mib: 16_384,
-        pids_limit: 1024,
+        pids_limit: 4096,
         disk_mib: 32_768,
         timeout_secs: 3_600,
         max_output_bytes: 64 * 1024 * 1024,

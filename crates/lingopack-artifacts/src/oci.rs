@@ -288,6 +288,7 @@ fn docker_archive_cache_key(
     optimized: bool,
 ) -> Result<String> {
     let mut hasher = Sha256::new();
+    hasher.update(b"dockerfile-layers-v2");
     hasher.update(base_image.as_bytes());
     hasher.update(if optimized {
         &b"optimized"[..]
@@ -335,6 +336,46 @@ fn docker_archive_cache_root() -> Option<PathBuf> {
         return Some(PathBuf::from(home).join(".cache/lingopack"));
     }
     Some(std::env::temp_dir().join("lingopack-cache"))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn docker_layer_copies(
+    artifact_dir: &Path,
+    optimized: bool,
+    dest_root: &str,
+) -> Result<Vec<String>> {
+    let mut names: Vec<String> = fs::read_dir(artifact_dir)?
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .collect();
+    names.sort_by_key(|name| {
+        let priority = match name.as_str() {
+            "node_modules" | ".venv" | "venv" | "vendor" | "site-packages" => 0,
+            "package.json" | "package-lock.json" | "pnpm-lock.yaml" | "yarn.lock"
+            | "requirements.txt" => 1,
+            _ => 2,
+        };
+        (priority, name.clone())
+    });
+    let mut lines = Vec::new();
+    for name in names {
+        let source = format!("artifact/{name}");
+        let destination = format!("{dest_root}/{name}");
+        let copy = serde_json::to_string(&vec![source, destination])?;
+        if optimized {
+            lines.push(format!("COPY --chown=65532:65532 {copy}\n"));
+        } else {
+            lines.push(format!("COPY {copy}\n"));
+        }
+    }
+    if lines.is_empty() {
+        if optimized {
+            lines.push(format!("COPY --chown=65532:65532 artifact/ {dest_root}/\n"));
+        } else {
+            lines.push(format!("COPY artifact/ {dest_root}/\n"));
+        }
+    }
+    Ok(lines)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -449,12 +490,11 @@ http {
         cleanup_extra.push(nginx_conf);
         dockerfile.push_str(&format!("FROM {base_image}\n"));
         dockerfile.push_str("WORKDIR /app\n");
-        if optimized {
-            dockerfile.push_str("COPY --chown=65532:65532 artifact/ /app/\n");
-            dockerfile.push_str("COPY --chown=65532:65532 artifact/ /usr/share/nginx/html/\n");
-        } else {
-            dockerfile.push_str("COPY artifact/ /app/\n");
-            dockerfile.push_str("COPY artifact/ /usr/share/nginx/html/\n");
+        for line in docker_layer_copies(artifact_dir, optimized, "/app")? {
+            dockerfile.push_str(&line);
+        }
+        for line in docker_layer_copies(artifact_dir, optimized, "/usr/share/nginx/html")? {
+            dockerfile.push_str(&line);
         }
         dockerfile.push_str("COPY .lingopack-nginx.conf /etc/nginx/nginx.conf\n");
         dockerfile.push_str("USER 65532:65532\n");
@@ -473,10 +513,8 @@ http {
         };
         dockerfile.push_str(&format!("FROM {base_image}\n"));
         dockerfile.push_str("WORKDIR /app\n");
-        if optimized {
-            dockerfile.push_str("COPY --chown=65532:65532 artifact/ /app/\n");
-        } else {
-            dockerfile.push_str("COPY artifact/ /app/\n");
+        for line in docker_layer_copies(artifact_dir, optimized, "/app")? {
+            dockerfile.push_str(&line);
         }
         if optimized {
             match provider_id {
@@ -543,6 +581,7 @@ http {
         }
     }
     let output = Command::new("docker")
+        .env("DOCKER_BUILDKIT", "1")
         .args(["build", "--pull=false", "-t", &image_ref, "-f"])
         .arg(&dockerfile_path)
         .arg(staging)

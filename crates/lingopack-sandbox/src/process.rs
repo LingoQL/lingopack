@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
@@ -10,15 +11,54 @@ use crate::StageOutput;
 
 const CHUNK: usize = 16 * 1024;
 
-async fn read_bounded<R: AsyncRead + Unpin>(mut reader: R, limit: u64) -> (Vec<u8>, u64, bool) {
+fn stream_live(
+    redactor: &lingopack_security::SecretRedactor,
+    pending: &mut Vec<u8>,
+    chunk: &[u8],
+    finish: bool,
+) {
+    pending.extend_from_slice(chunk);
+    while let Some(position) = pending
+        .iter()
+        .position(|byte| *byte == b'\n' || *byte == b'\r')
+    {
+        let line: Vec<u8> = pending.drain(..=position).collect();
+        let text = redactor.redact(&String::from_utf8_lossy(&line));
+        let mut stderr = std::io::stderr().lock();
+        let _ = stderr.write_all(text.as_bytes());
+        let _ = stderr.flush();
+    }
+    if (finish || pending.len() > 64 * 1024) && !pending.is_empty() {
+        let text = redactor.redact(&String::from_utf8_lossy(pending));
+        let mut stderr = std::io::stderr().lock();
+        let _ = stderr.write_all(text.as_bytes());
+        let _ = stderr.flush();
+        pending.clear();
+    }
+}
+
+async fn read_bounded<R: AsyncRead + Unpin>(
+    mut reader: R,
+    limit: u64,
+    live: Option<lingopack_security::SecretRedactor>,
+) -> (Vec<u8>, u64, bool) {
     let mut kept = Vec::new();
     let mut total = 0u64;
     let mut truncated = false;
     let mut buffer = vec![0u8; CHUNK];
+    let mut pending: Vec<u8> = Vec::new();
     loop {
         match reader.read(&mut buffer).await {
-            Ok(0) => break,
+            Ok(0) => {
+                if let Some(redactor) = &live {
+                    stream_live(redactor, &mut pending, &[], true);
+                }
+                break;
+            }
             Ok(read) => {
+                if let Some(redactor) = &live {
+                    stream_live(redactor, &mut pending, &buffer[..read], false);
+                }
                 total = total.saturating_add(read as u64);
                 let room = limit.saturating_sub(kept.len() as u64) as usize;
                 if room > 0 {
@@ -109,8 +149,16 @@ pub async fn run_command(
         .stderr
         .take()
         .ok_or_else(|| LingoPackError::Backend("stderr pipe missing".into()))?;
-    let out_task = tokio::spawn(read_bounded(stdout, max_output));
-    let err_task = tokio::spawn(read_bounded(stderr, max_output));
+    let live = std::env::var("LINGOPACK_LIVE_OUTPUT").ok().as_deref() == Some("1");
+    let redactor = if live {
+        let mut redactor = lingopack_security::SecretRedactor::new();
+        redactor.add_from_env_prefix("LINGOPACK_SECRET_");
+        Some(redactor)
+    } else {
+        None
+    };
+    let out_task = tokio::spawn(read_bounded(stdout, max_output, redactor.clone()));
+    let err_task = tokio::spawn(read_bounded(stderr, max_output, redactor));
     let status = match tokio::time::timeout(timeout, child.wait()).await {
         Ok(result) => result.map_err(|e| {
             LingoPackError::Backend(format!("failed to wait for stage process: {e}"))
