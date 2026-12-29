@@ -54,6 +54,10 @@ Initial public v0.0.1 release.
   follows Next.js defaults and the user's environment. Set
   `NEXT_TELEMETRY_DISABLED=1` explicitly to opt out; supplied
   `NEXT_TELEMETRY_ENABLED=1` is passed through unchanged.
+- Artifact collection excludes `.lingopack/home` (build HOME and tool VCS
+  caches), `.lingopack/tmp`, nested `.git`/`.DS_Store` metadata, and temporary
+  export staging directories; artifact checksums match the snapshot manifest
+  and verification covers every delivered file.
 - E2E coverage expanded to 92 fixtures / 78 catalog records on macOS arm64:
   Ada (GNAT), VHDL (GHDL LLVM JIT), Vyper, Lean 4, Move (Sui Move VM test),
   Lunatic, PureScript, Zig CC, Staticfile and SystemVerilog, plus build-system

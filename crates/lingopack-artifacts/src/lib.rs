@@ -420,6 +420,13 @@ fn default_excludes() -> Vec<String> {
         ".lingopack/cache/**".into(),
         ".lingopack/toolchains".into(),
         ".lingopack/toolchains/**".into(),
+        ".lingopack/home".into(),
+        ".lingopack/home/**".into(),
+        ".lingopack/tmp".into(),
+        ".lingopack/tmp/**".into(),
+        "**/.git".into(),
+        "**/.git/**".into(),
+        "**/.DS_Store".into(),
         "**/.*.lingopack-tmp-*".into(),
         "**/.*.lingopack-tmp-*/**".into(),
         "**/.*.lingopack-backup-*".into(),
@@ -2142,6 +2149,23 @@ mod tests {
     };
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn default_excludes_cover_build_home_nested_vcs_and_staging() {
+        let set = glob_set(&default_excludes()).unwrap();
+        for path in [
+            ".git/config",
+            "node_modules/pkg/.git/HEAD",
+            ".lingopack/home/.move/git/repo/.git/hooks/sample",
+            ".lingopack/tmp/scratch",
+            ".lingopack-output.lingopack-tmp-abc/artifact/out/app",
+            ".lingopack-output.lingopack-backup-abc/out/app",
+        ] {
+            assert!(set.is_match(path), "expected exclusion for {path}");
+        }
+        assert!(!set.is_match(".lingopack/out/app"));
+        assert!(!set.is_match("out/app"));
+    }
 
     fn plan(
         formats: &[&str],

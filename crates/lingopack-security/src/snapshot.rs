@@ -18,6 +18,8 @@ pub const DEFAULT_SOURCE_EXCLUDES: &[&str] = &[
     "lingopack-output",
     ".lingopack/cache",
     ".lingopack/toolchains",
+    ".lingopack/home",
+    ".lingopack/tmp",
     ".DS_Store",
 ];
 
