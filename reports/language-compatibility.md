@@ -2,9 +2,9 @@
 
 Evidence host: macOS arm64, real `sandbox-exec` backend. Harness: `tests/run_e2e.py` using the release CLI; raw results: [`e2e-evidence.json`](e2e-evidence.json); verification overlay: [`../tests/verified.json`](../tests/verified.json).
 
-## End-to-end result: 94/94 fixtures passed
+## End-to-end result: 97/97 fixtures passed
 
-Each fixture was built in a fresh temporary cache/state/signing-key sandbox, verified with `lingopack verify`, and a representative artifact was executed. All 94 fixtures passed build + verification + runtime smoke on macOS arm64.
+Each fixture was built in a fresh temporary cache/state/signing-key sandbox, verified with `lingopack verify`, and a representative artifact was executed. All 97 fixtures passed build + verification + runtime smoke on macOS arm64.
 
 | Fixture | Language/scenario | Record(s) marked integration-tested after pass |
 |---------|-------------------|-----------------------------------------------|
@@ -14,6 +14,7 @@ Each fixture was built in a fresh temporary cache/state/signing-key sandbox, ver
 | autotools-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
 | bash-cli | bash | `bash` |
 | bazel-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| buck2-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
 | bun-cli | bun | `bun` |
 | c-cli | c | `c` |
 | cairo-cli | cairo | `cairo` |
@@ -65,6 +66,7 @@ Each fixture was built in a fresh temporary cache/state/signing-key sandbox, ver
 | objective-c-cli | objective-c | `objective-c` |
 | ocaml-cli | ocaml | `ocaml` |
 | opencl-cli | opencl | `opencl` |
+| pants-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
 | pascal-cli | pascal | `pascal` |
 | perl-cli | perl | `perl` |
 | php-cli | php | `php` |
@@ -78,6 +80,7 @@ Each fixture was built in a fresh temporary cache/state/signing-key sandbox, ver
 | reasonml-cli | reasonml | `reasonml` |
 | rescript-cli | rescript | `rescript` |
 | ruby-cli | ruby | `ruby` |
+| rush-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
 | rust-cli | rust | `rust` |
 | scala-cli | scala | `scala` |
 | scheme-cli | scheme | `scheme` |
@@ -108,11 +111,11 @@ Total catalog records marked `integration-tested`: **80 of 81**.
 ## What is not covered by a dedicated passing fixture
 
 - **CUDA** — requires an NVIDIA GPU and `nvcc`; this host has no GPU. The OpenCL fixture only validates kernel syntax.
-- **Build-system adapters Buck2, Pants, Nix, Rush, and Earthly** — not verified end-to-end. Earthly is rejected by design (container-runtime socket); Rush fails on sandboxed `ps` process introspection; Buck2/Pants/Nix toolchains were not available/installable in this evidence environment. Planning for all five is covered by the planner unit test `remaining_build_system_adapters_plan_or_fail_closed`.
+- **Build-system adapters Nix and Earthly** — not verified end-to-end. Nix cannot be installed without root on this host (/nix missing, read-only root, sudo requires a password, official installer rejects --no-daemon on macOS); Earthly is rejected at plan time by design because it requires a container-runtime socket. `tests/adapter_blockers.py` records both fail-closed blockers. Buck2, Pants and Rush now have passing E2E fixtures (18 build-system adapters total).
 
 ## Additional toolchains installed for this evidence run
 
-GNAT 16.1.0 (Alire toolchain), GHDL 6.1.0 (LLVM JIT), Vyper 0.4.3, Lean 4.37.1 (`lake 5.0.0`), Sui Move CLI 1.86.1, Lunatic 0.13.2, PureScript `purs` 0.15.17, Zig 0.17.1, CMake 4.5.2, Meson 1.13.1, Ninja 1.13.2, Bazel 9.4.0, SCons 4.11.1, Task 3.55.0, Just 1.60.0, Please 17.37.1, plus Turborepo/Nx/Lerna/Lage fetched via `npx`.
+GNAT 16.1.0 (Alire toolchain), GHDL 6.1.0 (LLVM JIT), Vyper 0.4.3, Lean 4.37.1 (`lake 5.0.0`), Sui Move CLI 1.86.1, Lunatic 0.13.2, PureScript `purs` 0.15.17, Zig 0.17.1, CMake 4.5.2, Meson 1.13.1, Ninja 1.13.2, Bazel 9.4.0, SCons 4.11.1, Task 3.55.0, Just 1.60.0, Please 17.37.1, plus Turborepo/Nx/Lerna/Lage fetched via `npx`, Buck2 2026-12-29, Pants 2.33.0 and Rush 5.183.0.
 
 ## Live toolchain downloads (macOS arm64)
 
