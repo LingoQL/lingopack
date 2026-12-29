@@ -1,0 +1,160 @@
+{
+  "generated_at": "2026-12-28T21:29:30.480459+00:00",
+  "binary": "$REPO/target/release/lingopack",
+  "profile": "networked",
+  "backend": "sandbox-exec",
+  "total": 12,
+  "passed": 12,
+  "summaries": [
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 2184,
+      "min_ms": 2182,
+      "max_ms": 5670
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 518,
+      "min_ms": 488,
+      "max_ms": 2223
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 4312,
+      "min_ms": 4255,
+      "max_ms": 5449
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 2100,
+      "min_ms": 2096,
+      "max_ms": 4297
+    }
+  ],
+  "samples": [
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 5670,
+      "success": true,
+      "runtime_evidence": "hello from node deps fixture"
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "mode": "cold",
+      "run": 2,
+      "wall_ms": 2184,
+      "success": true,
+      "runtime_evidence": "hello from node deps fixture"
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "mode": "cold",
+      "run": 3,
+      "wall_ms": 2182,
+      "success": true,
+      "runtime_evidence": "hello from node deps fixture"
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 2223,
+      "success": true,
+      "runtime_evidence": "hello from node deps fixture"
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "mode": "warm",
+      "run": 2,
+      "wall_ms": 518,
+      "success": true,
+      "runtime_evidence": "hello from node deps fixture"
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "mode": "warm",
+      "run": 3,
+      "wall_ms": 488,
+      "success": true,
+      "runtime_evidence": "hello from node deps fixture"
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 5449,
+      "success": true,
+      "runtime_evidence": "hello from python deps fixture"
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "mode": "cold",
+      "run": 2,
+      "wall_ms": 4312,
+      "success": true,
+      "runtime_evidence": "hello from python deps fixture"
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "mode": "cold",
+      "run": 3,
+      "wall_ms": 4255,
+      "success": true,
+      "runtime_evidence": "hello from python deps fixture"
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 4297,
+      "success": true,
+      "runtime_evidence": "hello from python deps fixture"
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "mode": "warm",
+      "run": 2,
+      "wall_ms": 2096,
+      "success": true,
+      "runtime_evidence": "hello from python deps fixture"
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "mode": "warm",
+      "run": 3,
+      "wall_ms": 2100,
+      "success": true,
+      "runtime_evidence": "hello from python deps fixture"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{"timestamp":"2026-12-28T22:48:05.472Z","level":"info","event":"source_snapshotted","build_id":"a40727c5-55c4-4f3c-89d3-7a05768b5dca","message":"verified source snapshot 8d78eb38bced2c5f (2 files)"}
+{"timestamp":"2026-12-28T22:48:05.749Z","level":"info","event":"backend_selected","build_id":"a40727c5-55c4-4f3c-89d3-7a05768b5dca","message":"execution backend: docker (requested docker) image node:22-bookworm"}
+{"timestamp":"2026-12-28T22:48:05.750Z","level":"debug","event":"cache_opened","build_id":"a40727c5-55c4-4f3c-89d3-7a05768b5dca","message":"tenant cache namespace ns-55fb3b815c9a68fc2d37809a8b0c5432d634103173c75baf06197f4430be05de"}
+{"timestamp":"2026-12-28T22:48:05.750Z","level":"info","event":"cache_hit","build_id":"a40727c5-55c4-4f3c-89d3-7a05768b5dca","stage_id":"build","message":"cache hit restored 0 cached path(s) (35 archive bytes)"}
+{"timestamp":"2026-12-28T22:48:05.750Z","level":"info","event":"stage_finished","build_id":"a40727c5-55c4-4f3c-89d3-7a05768b5dca","stage_id":"build","message":"stage 'build' succeeded in 0 ms (cache: hit)"}
+{"timestamp":"2026-12-28T22:48:05.750Z","level":"info","event":"artifact_export","build_id":"a40727c5-55c4-4f3c-89d3-7a05768b5dca","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-28T22:48:06.228Z","level":"info","event":"build_succeeded","build_id":"a40727c5-55c4-4f3c-89d3-7a05768b5dca","message":"build a40727c5-55c4-4f3c-89d3-7a05768b5dca completed in 756 ms; artifact digest sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "output-warm-2",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef",
+  "backend": "docker",
+  "build_id": "a40727c5-55c4-4f3c-89d3-7a05768b5dca",
+  "cache": {
+    "bytes_restored": 35,
+    "bytes_stored": 0,
+    "hits": 1,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "duration_ms": 756,
+  "export": {
+    "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef",
+    "artifact_dir": "<scratch>/output-warm-2/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "<scratch>/output-warm-2/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-warm-2",
+    "primary_artifact": {
+      "executable": false,
+      "path": "index.js",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:7a445f34dcc8afdfce012536901f12977f191cc69b4663f7d7eebd19d41330cb",
+      "size": 54,
+      "working_directory_relative": "index.js"
+    },
+    "resolved_runtime_command": [
+      "node",
+      "index.js"
+    ],
+    "signature_key_id": "f56f7d49833b333d"
+  },
+  "output_dir": "<scratch>/output-warm-2",
+  "plan_digest": "sha256:8cba045101398406af75f0640ea3aa0bba769a2941c2c5c75d7eb5cb7cadb45b",
+  "security": {
+    "actual_backend": "docker",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:77d19e0e02f23abf8bf1ab079bdd7b17e738318cca648980d7aa530606c660bc",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "docker"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "docker",
+      "cache": "hit",
+      "cache_key": "sha256:81031559dfad4d83599669a383add961c0a7b8bbec350be03c89b2616b94aa57",
+      "duration_ms": 0,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

@@ -1,0 +1,23 @@
+[package]
+name = "lingopack-planner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Deterministic BuildPlan construction from detection, configuration, and policy"
+
+[dependencies]
+lingopack-core = { workspace = true }
+lingopack-ir = { workspace = true }
+lingopack-policy = { workspace = true }
+lingopack-security = { workspace = true }
+lingopack-providers = { workspace = true }
+lingopack-detector = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+walkdir = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

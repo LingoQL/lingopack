@@ -1,0 +1,79 @@
+{"timestamp":"2026-12-28T22:45:29.017Z","level":"info","event":"source_snapshotted","build_id":"6ef654cf-48f3-44e4-b72f-9ebee634a614","message":"verified source snapshot 140d8c36f7f286c5 (2 files)"}
+{"timestamp":"2026-12-28T22:45:29.249Z","level":"info","event":"backend_selected","build_id":"6ef654cf-48f3-44e4-b72f-9ebee634a614","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-28T22:45:29.249Z","level":"debug","event":"cache_opened","build_id":"6ef654cf-48f3-44e4-b72f-9ebee634a614","message":"tenant cache namespace ns-d510524e09e0fd3e9385a4884f4346c962504ca95e6b5701e8ec3d9cb4bff8c2"}
+{"timestamp":"2026-12-28T22:45:31.812Z","level":"info","event":"stage_output","build_id":"6ef654cf-48f3-44e4-b72f-9ebee634a614","stage_id":"python-services-api-build","message":"2026-12-28 22:45:30.124 xcodebuild[8257:56383674]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-28 22:45:30.247 xcodebuild[8257:56383673] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"}
+{"timestamp":"2026-12-28T22:45:31.819Z","level":"info","event":"stage_finished","build_id":"6ef654cf-48f3-44e4-b72f-9ebee634a614","stage_id":"python-services-api-build","message":"stage 'python-services-api-build' succeeded in 2569 ms (cache: miss)"}
+{"timestamp":"2026-12-28T22:45:31.819Z","level":"info","event":"stage_finished","build_id":"6ef654cf-48f3-44e4-b72f-9ebee634a614","stage_id":"static-services-web-build","message":"stage 'static-services-web-build' succeeded in 413 ms (cache: miss)"}
+{"timestamp":"2026-12-28T22:45:31.819Z","level":"info","event":"artifact_export","build_id":"6ef654cf-48f3-44e4-b72f-9ebee634a614","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-28T22:45:31.846Z","level":"info","event":"build_succeeded","build_id":"6ef654cf-48f3-44e4-b72f-9ebee634a614","message":"build 6ef654cf-48f3-44e4-b72f-9ebee634a614 completed in 2830 ms; artifact digest sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362"}
+{
+  "application": {
+    "framework": null,
+    "kind": "multi-service",
+    "name": "output-cold-1",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
+  "backend": "sandbox-exec",
+  "build_id": "6ef654cf-48f3-44e4-b72f-9ebee634a614",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 106,
+    "hits": 0,
+    "misses": 2,
+    "skipped_secret": 0
+  },
+  "duration_ms": 2830,
+  "export": {
+    "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
+    "artifact_dir": "<scratch>/output-cold-1/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "<scratch>/output-cold-1/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-cold-1",
+    "primary_artifact": {
+      "executable": false,
+      "path": "services/api/main.py",
+      "selected_by": "fallback",
+      "sha256": "sha256:f23c4302b617ae3cc3bd9acc7ad3cab826e973ded4a2a82229b7eddaaef61e64",
+      "size": 38,
+      "working_directory_relative": "services/api/main.py"
+    },
+    "resolved_runtime_command": [],
+    "signature_key_id": "df8c023fd33dc0e6"
+  },
+  "output_dir": "<scratch>/output-cold-1",
+  "plan_digest": "sha256:f3f60b1ad2f8bd9852dddce9a9ec144a7dc0044b69cce3689691cd34f50ddb9e",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:77a102a1a757ccda3a2f9eb1331c01ab81f325cdf9a0d3309043ba4d8b3f96fa",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:2308bc02087d644330ec614fe0d76ccc77db24c9b4028e2de3dcb0df8d25fed6",
+      "duration_ms": 2569,
+      "exit_code": 0,
+      "id": "python-services-api-build",
+      "status": "succeeded"
+    },
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:ef5dd99f388ad383abfaedb99a3ac06d25f8757152c9a60ed111d2ad3bcdf4b6",
+      "duration_ms": 413,
+      "exit_code": 0,
+      "id": "static-services-web-build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

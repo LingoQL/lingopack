@@ -1,0 +1,682 @@
+use lingopack_core::model::{
+    ArtifactDraft, CommandDraft, Detection, ProviderPlan, RuntimeKind, StageDraft, StageKind,
+    StageNetwork,
+};
+use lingopack_core::Result;
+
+use crate::util::*;
+use crate::Provider;
+
+fn java_main_class(ctx: &RepoContext, root: &str) -> Option<(String, String, String)> {
+    // Returns (fqcn, relative file, source text).
+    let mut files = ctx.files_with_extensions(root, &["java"]);
+    files.sort();
+    for rel in files {
+        let Some(text) = ctx.read_at(root, &rel) else {
+            continue;
+        };
+        if !text.contains("static void main") {
+            continue;
+        }
+        let package = text.lines().find_map(|line| {
+            let line = line.trim();
+            let rest = line.strip_prefix("package ")?;
+            let name = rest.trim_end_matches(';').trim();
+            if name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
+            {
+                Some(name.to_string())
+            } else {
+                None
+            }
+        });
+        let stem = rel
+            .rsplit('/')
+            .next()
+            .unwrap_or(&rel)
+            .trim_end_matches(".java")
+            .to_string();
+        let class = text
+            .lines()
+            .filter_map(|line| {
+                let line = line.trim();
+                let after = line
+                    .strip_prefix("public class ")
+                    .or_else(|| line.strip_prefix("public final class "))
+                    .or_else(|| line.strip_prefix("class "))?;
+                let name: String = after
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '$')
+                    .collect();
+                if name.is_empty() {
+                    None
+                } else {
+                    Some(name)
+                }
+            })
+            .next()
+            .unwrap_or_else(|| stem.clone());
+        let is_valid = |s: &str| {
+            !s.is_empty()
+                && s.split('.').all(|part| {
+                    let mut chars = part.chars();
+                    chars
+                        .next()
+                        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$')
+                        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+                })
+        };
+        if !is_valid(&class) {
+            continue;
+        }
+        let fqcn = match package {
+            Some(pkg) if is_valid(&pkg) => format!("{pkg}.{class}"),
+            Some(_) => continue,
+            None => class,
+        };
+        return Some((fqcn, rel, text));
+    }
+    None
+}
+
+fn jvm_build_system(ctx: &RepoContext, root: &str) -> Option<(&'static str, String)> {
+    if ctx.has(root, "pom.xml") {
+        return Some(("maven", "pom.xml".into()));
+    }
+    if ctx.has(root, "build.gradle") || ctx.has(root, "build.gradle.kts") {
+        return Some(("gradle", "build.gradle".into()));
+    }
+    if ctx.has(root, "build.sbt") {
+        return Some(("sbt", "build.sbt".into()));
+    }
+    if ctx.has(root, "build.xml") {
+        return Some(("ant", "build.xml".into()));
+    }
+    None
+}
+
+fn jv_language(ctx: &RepoContext, root: &str) -> (&'static str, Vec<&'static str>) {
+    let java = ctx.files_with_extensions(root, &["java"]);
+    let kotlin = ctx.files_with_extensions(root, &["kt", "kts"]);
+    let scala = ctx.files_with_extensions(root, &["scala"]);
+    let groovy = ctx.files_with_extensions(root, &["groovy"]);
+    if !kotlin.is_empty() && java.is_empty() {
+        ("Kotlin", vec!["kt", "kts"])
+    } else if !scala.is_empty() && java.is_empty() {
+        ("Scala", vec!["scala"])
+    } else if !groovy.is_empty() && java.is_empty() {
+        ("Groovy", vec!["groovy"])
+    } else {
+        ("Java", vec!["java"])
+    }
+}
+
+pub struct JvmProvider;
+
+impl Provider for JvmProvider {
+    fn id(&self) -> &'static str {
+        "jvm"
+    }
+    fn languages(&self) -> Vec<&'static str> {
+        vec!["Java", "Kotlin", "Scala", "Groovy"]
+    }
+
+    fn detect(&self, ctx: &RepoContext, root: &str) -> Vec<Detection> {
+        let build_system = jvm_build_system(ctx, root);
+        let (language, exts) = jv_language(ctx, root);
+        let source_files = ctx.files_with_extensions(root, &exts);
+        if build_system.is_none() && source_files.is_empty() {
+            return Vec::new();
+        }
+        if build_system.is_none() {
+            // Do not claim build scripts belonging to other ecosystems.
+            let other = [
+                "package.json",
+                "Cargo.toml",
+                "go.mod",
+                "pyproject.toml",
+                "requirements.txt",
+                "Gemfile",
+                "composer.json",
+                "mix.exs",
+                "gleam.toml",
+            ];
+            if other.iter().any(|m| ctx.has(root, m)) {
+                return Vec::new();
+            }
+        }
+        let mut evidence = Vec::new();
+        if let Some((bs, marker)) = &build_system {
+            evidence.push(format!("build system: {bs} ({marker})"));
+        }
+        if !source_files.is_empty() {
+            evidence.push(format!("{} {language} source file(s)", source_files.len()));
+        }
+        let main = if language == "Java" {
+            java_main_class(ctx, root)
+        } else {
+            None
+        };
+        let has_main = main.is_some();
+        if let Some((fqcn, file, _)) = &main {
+            evidence.push(format!("main class: {fqcn} ({file})"));
+        }
+        let bs = build_system.as_ref().map(|(name, _)| *name);
+        let source_text = ctx
+            .files_with_extensions(root, &["java", "kt", "scala", "groovy"])
+            .iter()
+            .filter_map(|f| ctx.read_at(root, f))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let is_server = source_text.contains("SpringApplication")
+            || source_text.contains("HttpServer")
+            || source_text.contains("ServerSocket")
+            || source_text.contains("io.ktor")
+            || source_text.contains("io.javalin")
+            || source_text.contains("io.quarkus");
+        let kind = if bs == Some("maven")
+            || bs == Some("gradle")
+            || bs == Some("ant")
+            || bs == Some("sbt")
+        {
+            if is_server {
+                RuntimeKind::Server
+            } else {
+                RuntimeKind::Cli
+            }
+        } else if (matches!(language, "Java" | "Kotlin") && has_main)
+            || matches!(language, "Scala" | "Groovy")
+        {
+            RuntimeKind::Cli
+        } else {
+            RuntimeKind::Library
+        };
+        let method = match bs {
+            Some("maven") => "maven",
+            Some("gradle") => "gradle",
+            Some("ant") => "ant",
+            Some("sbt") => "sbt",
+            _ => match language {
+                "Kotlin" => "kotlinc",
+                "Scala" => "scalac",
+                "Groovy" => "groovyc",
+                _ => "javac",
+            },
+        };
+        let mut detection = new_detection(
+            "jvm",
+            language,
+            "jvm",
+            root,
+            0.95,
+            &evidence.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        detection.package_manager = bs.map(str::to_string);
+        detection.build_system = Some(method.into());
+        detection.kind = kind;
+        detection.toolchains = match language {
+            "Kotlin" => vec!["java".into(), "kotlin".into()],
+            "Scala" => vec!["java".into(), "scala".into()],
+            "Groovy" => vec!["java".into(), "groovy".into()],
+            _ => vec!["java".into()],
+        };
+        if let Some(bs) = bs {
+            detection.toolchains.push(bs.into());
+        }
+        if let Some((fqcn, _, _)) = main {
+            detection.metadata.insert("main_class".into(), fqcn);
+        }
+        detection.metadata.insert(
+            "has_sources".into(),
+            if source_files.is_empty() {
+                "false".into()
+            } else {
+                "true".into()
+            },
+        );
+        vec![detection]
+    }
+
+    fn plan(&self, ctx: &RepoContext, detection: &Detection) -> Result<ProviderPlan> {
+        let root = detection.root.as_str();
+        let global_root = ctx.global(root, ".");
+        let method = detection.build_system.as_deref().unwrap_or("javac");
+        let language = detection.language.as_str();
+        let mut plan = base_plan(detection);
+        plan.package_manager = detection.package_manager.clone();
+        plan.build_system = Some(method.into());
+        plan.toolchains
+            .push(toolchain("java", &["java", "javac", "jar"], None));
+        if method == "maven" {
+            plan.toolchains.push(toolchain("maven", &["mvn"], None));
+        }
+        if method == "gradle" {
+            plan.toolchains.push(toolchain("gradle", &["gradle"], None));
+        }
+        if method == "ant" {
+            plan.toolchains.push(toolchain("ant", &["ant"], None));
+        }
+        if method == "sbt" {
+            plan.toolchains.push(toolchain("sbt", &["sbt"], None));
+        }
+        if language == "Kotlin" {
+            plan.toolchains
+                .push(toolchain("kotlin", &["kotlinc"], None));
+        }
+        if language == "Scala" {
+            plan.toolchains
+                .push(toolchain("scala", &["scalac", "scala"], None));
+        }
+        if language == "Groovy" {
+            plan.toolchains
+                .push(toolchain("groovy", &["groovyc", "groovy"], None));
+        }
+        let kind = detection.kind;
+        if method == "javac" || method == "kotlinc" || method == "scalac" || method == "groovyc" {
+            let (commands, inputs_text, _has_main) = if language == "Java" {
+                let main = java_main_class(ctx, root);
+                let main_class = main.as_ref().map(|(fqcn, _, _)| fqcn.clone());
+                let compile = CommandDraft::argv(["/bin/sh", "-c", "set -eu; mkdir -p .lingopack/classes .lingopack/out; find . -name '*.java' -not -path './.lingopack/*' -print | LC_ALL=C sort > .lingopack/sources.txt; javac -encoding UTF-8 -d .lingopack/classes @.lingopack/sources.txt"]);
+                let mut cmds = vec![compile];
+                if let Some(fqcn) = &main_class {
+                    cmds.push(CommandDraft::argv([
+                        "jar",
+                        "--create",
+                        "--file",
+                        ".lingopack/out/app.jar",
+                        "--main-class",
+                        fqcn,
+                        "-C",
+                        ".lingopack/classes",
+                        ".",
+                    ]));
+                } else {
+                    cmds.push(CommandDraft::argv([
+                        "jar",
+                        "--create",
+                        "--file",
+                        ".lingopack/out/app.jar",
+                        "-C",
+                        ".lingopack/classes",
+                        ".",
+                    ]));
+                }
+                (cmds, String::new(), main_class.is_some())
+            } else if language == "Kotlin" {
+                let sources: Vec<String> = ctx.files_with_extensions(root, &["kt", "kts"]);
+                let mut args: Vec<String> = vec!["kotlinc".into()];
+                args.extend(sources);
+                args.extend(
+                    ["-include-runtime", "-d", ".lingopack/out/app.jar"]
+                        .iter()
+                        .map(|s| s.to_string()),
+                );
+                let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+                (vec![CommandDraft::argv(refs)], String::new(), true)
+            } else if language == "Scala" {
+                let sources: Vec<String> = ctx.files_with_extensions(root, &["scala"]);
+                let quoted_sources: Vec<String> = sources
+                    .iter()
+                    .map(|source| {
+                        if source
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || "_-./".contains(c))
+                        {
+                            source.clone()
+                        } else {
+                            format!("'{}'", source.replace('\'', "'\\''"))
+                        }
+                    })
+                    .collect();
+                let script = format!(
+                    "set -eu; mkdir -p .lingopack/classes .lingopack/out; exec scalac -d .lingopack/classes {}",
+                    quoted_sources.join(" ")
+                );
+                (
+                    vec![CommandDraft::argv(["/bin/sh", "-c", script.as_str()])],
+                    String::new(),
+                    false,
+                )
+            } else {
+                let entry = ctx
+                    .first_existing(
+                        root,
+                        &["Main.groovy", "main.groovy", "App.groovy", "app.groovy"],
+                    )
+                    .or_else(|| {
+                        ctx.files_with_extensions(root, &["groovy"])
+                            .into_iter()
+                            .next()
+                    })
+                    .unwrap_or_else(|| "Main.groovy".into());
+                let compile = CommandDraft::argv(["groovyc", "-d", ".lingopack/classes", &entry]);
+                (vec![compile], entry, true)
+            };
+            let _ = inputs_text;
+            let mut build_stage = StageDraft::new("build", StageKind::Build, commands)
+                .with_desc("Compile sources with the native language toolchain")
+                .in_dir(root)
+                .outputs(&[
+                    ctx.global(root, ".lingopack/out").as_str(),
+                    ctx.global(root, ".lingopack/classes").as_str(),
+                ])
+                .cache_paths(&[
+                    ctx.global(root, ".lingopack/out").as_str(),
+                    ctx.global(root, ".lingopack/classes").as_str(),
+                ]);
+            build_stage.inputs = vec![global_root.clone()];
+            plan.stages.push(build_stage);
+            plan.cache_paths.push(ctx.global(root, ".lingopack/out"));
+            if language == "Java" && main_has_class(detection) {
+                plan.artifact = ArtifactDraft {
+                    include: vec![ctx.global(root, ".lingopack/out/app.jar")],
+                    exclude: Vec::new(),
+                    auto_discover: false,
+                };
+                let command = [
+                    "java".into(),
+                    "-jar".into(),
+                    ".lingopack/out/app.jar".into(),
+                ];
+                let refs: Vec<&str> = command.iter().map(String::as_str).collect();
+                plan.runtime = runtime_draft(kind, &refs, &global_root);
+                plan.runtime_kind = kind;
+                if kind == RuntimeKind::Server {
+                    plan.runtime.required_env.push(
+                        lingopack_core::model::EnvRequirement::optional(
+                            "PORT",
+                            Some("8080"),
+                            "TCP port the application should listen on",
+                        ),
+                    );
+                }
+            } else if language == "Kotlin" {
+                plan.artifact = ArtifactDraft {
+                    include: vec![ctx.global(root, ".lingopack/out/app.jar")],
+                    exclude: Vec::new(),
+                    auto_discover: false,
+                };
+                let command = [
+                    "java".into(),
+                    "-jar".into(),
+                    ".lingopack/out/app.jar".into(),
+                ];
+                let refs: Vec<&str> = command.iter().map(String::as_str).collect();
+                plan.runtime = runtime_draft(kind, &refs, &global_root);
+                plan.runtime_kind = kind;
+            } else if language == "Scala" {
+                plan.artifact = ArtifactDraft {
+                    include: vec![ctx.global(root, ".lingopack/classes")],
+                    exclude: Vec::new(),
+                    auto_discover: false,
+                };
+                let main = scala_main_class(ctx, root).unwrap_or_else(|| "Main".into());
+                let command = [
+                    "scala".into(),
+                    "run".into(),
+                    "--jar".into(),
+                    ".lingopack/classes".into(),
+                    "--main-class".into(),
+                    main,
+                ];
+                let refs: Vec<&str> = command.iter().map(String::as_str).collect();
+                plan.runtime = runtime_draft(kind, &refs, &global_root);
+                plan.runtime_kind = kind;
+            } else if language == "Groovy" {
+                let entry = ctx
+                    .first_existing(
+                        root,
+                        &["Main.groovy", "main.groovy", "App.groovy", "app.groovy"],
+                    )
+                    .or_else(|| {
+                        ctx.files_with_extensions(root, &["groovy"])
+                            .into_iter()
+                            .next()
+                    })
+                    .unwrap_or_else(|| "Main.groovy".into());
+                plan.artifact = ArtifactDraft {
+                    include: vec![ctx.global(root, &entry)],
+                    exclude: vec![
+                        ctx.global(root, ".lingopack"),
+                        ctx.global(root, "lingopack-output"),
+                    ],
+                    auto_discover: false,
+                };
+                let command = ["groovy".into(), entry];
+                let refs: Vec<&str> = command.iter().map(String::as_str).collect();
+                plan.runtime = runtime_draft(kind, &refs, &global_root);
+                plan.runtime_kind = kind;
+            } else {
+                // Library jar without a main class.
+                plan.artifact = ArtifactDraft {
+                    include: vec![ctx.global(root, ".lingopack/out/app.jar")],
+                    exclude: Vec::new(),
+                    auto_discover: false,
+                };
+                plan.runtime = runtime_draft(RuntimeKind::Library, &[], &global_root);
+                plan.runtime_kind = RuntimeKind::Library;
+            }
+            plan.output_directory = Some(ctx.global(root, ".lingopack/out"));
+            plan.cache_paths.sort();
+            plan.cache_paths.dedup();
+            return Ok(plan);
+        }
+        // Maven / Gradle / Ant / SBT
+        let workspace_prefix = "${WORKSPACE}";
+        let home_cache = match method {
+            "maven" => {
+                "-Dmaven.repo.local=${WORKSPACE}/".to_string() + &ctx.global(root, ".lingopack/m2")
+            }
+            _ => String::new(),
+        };
+        let (commands, args_debug, outputs, artifact_includes, artifact_excludes, cache_extra) =
+            match method {
+                "maven" => {
+                    let wrapper = ctx.has(root, "mvnw");
+                    let mut argv: Vec<String> = vec![if wrapper {
+                        "./mvnw".into()
+                    } else {
+                        "mvn".into()
+                    }];
+                    argv.extend(
+                        ["-B", "-DskipTests", "package"]
+                            .iter()
+                            .map(|s| s.to_string()),
+                    );
+                    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+                    let root_target = ctx.global(root, "target");
+                    let includes = vec![ctx.global(root, "target/*.jar")];
+                    let excludes = vec![
+                        ctx.global(root, "target/*-sources.jar"),
+                        ctx.global(root, "target/*-javadoc.jar"),
+                        ctx.global(root, "target/original-*.jar"),
+                    ];
+                    (
+                        vec![CommandDraft::argv(refs)],
+                        argv,
+                        vec![root_target],
+                        includes,
+                        excludes,
+                        vec![ctx.global(root, ".lingopack/m2")],
+                    )
+                }
+                "gradle" => {
+                    let wrapper = ctx.has(root, "gradlew");
+                    let mut argv: Vec<String> = vec![if wrapper {
+                        "./gradlew".into()
+                    } else {
+                        "gradle".into()
+                    }];
+                    argv.extend(
+                        ["build", "-x", "test", "--no-daemon"]
+                            .iter()
+                            .map(|s| s.to_string()),
+                    );
+                    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+                    let includes = vec![ctx.global(root, "build/libs/*.jar")];
+                    let excludes = vec![
+                        ctx.global(root, "build/libs/*-sources.jar"),
+                        ctx.global(root, "build/libs/*-javadoc.jar"),
+                        ctx.global(root, "build/libs/*-plain.jar"),
+                    ];
+                    (
+                        vec![CommandDraft::argv(refs)],
+                        argv,
+                        vec![ctx.global(root, "build")],
+                        includes,
+                        excludes,
+                        vec![ctx.global(root, ".lingopack/gradle")],
+                    )
+                }
+                "ant" => {
+                    let argv = vec!["ant".to_string()];
+                    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+                    let includes = vec![
+                        ctx.global(root, "dist/*.jar"),
+                        ctx.global(root, "build/*.jar"),
+                        ctx.global(root, "target/*.jar"),
+                    ];
+                    (
+                        vec![CommandDraft::argv(refs)],
+                        argv,
+                        vec![
+                            ctx.global(root, "dist"),
+                            ctx.global(root, "build"),
+                            ctx.global(root, "target"),
+                        ],
+                        includes,
+                        Vec::new(),
+                        Vec::new(),
+                    )
+                }
+                _ => {
+                    let argv = vec![
+                        "sbt".to_string(),
+                        "-batch".to_string(),
+                        "compile".to_string(),
+                    ];
+                    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+                    (
+                        vec![CommandDraft::argv(refs)],
+                        argv,
+                        vec![ctx.global(root, "target")],
+                        vec![],
+                        Vec::new(),
+                        vec![
+                            ctx.global(root, ".lingopack/ivy"),
+                            ctx.global(root, ".lingopack/sbt-boot"),
+                            ctx.global(root, ".lingopack/sbt-global"),
+                        ],
+                    )
+                }
+            };
+        let _args_debug = &args_debug;
+        let output_refs: Vec<&str> = outputs.iter().map(String::as_str).collect();
+        let cache_refs: Vec<&str> = outputs
+            .iter()
+            .chain(cache_extra.iter())
+            .map(String::as_str)
+            .collect();
+        let mut build_stage = StageDraft::new("build", StageKind::Build, commands)
+            .with_desc(&format!("Build with {method}"))
+            .in_dir(root)
+            .with_network(StageNetwork::Registries)
+            .outputs(&output_refs)
+            .cache_paths(&cache_refs);
+        build_stage.inputs = vec![global_root.clone()];
+        match method {
+            "maven" => {
+                build_stage
+                    .environment
+                    .insert("MAVEN_OPTS".into(), home_cache);
+            }
+            "gradle" => {
+                build_stage.environment.insert(
+                    "GRADLE_USER_HOME".into(),
+                    format!(
+                        "{workspace_prefix}/{}",
+                        ctx.global(root, ".lingopack/gradle")
+                    ),
+                );
+            }
+            "sbt" => {
+                let ivy = format!("{workspace_prefix}/{}", ctx.global(root, ".lingopack/ivy"));
+                let boot = format!(
+                    "{workspace_prefix}/{}",
+                    ctx.global(root, ".lingopack/sbt-boot")
+                );
+                let global = format!(
+                    "{workspace_prefix}/{}",
+                    ctx.global(root, ".lingopack/sbt-global")
+                );
+                build_stage.environment.insert("SBT_OPTS".into(), format!("-Dsbt.ivy.home={ivy} -Dsbt.boot.directory={boot} -Dsbt.global.base={global}"));
+            }
+            _ => {}
+        }
+        plan.stages.push(build_stage);
+        plan.cache_paths.extend(outputs);
+        plan.cache_paths.extend(cache_extra);
+        plan.artifact = ArtifactDraft {
+            include: artifact_includes,
+            exclude: artifact_excludes,
+            auto_discover: false,
+        };
+        plan.output_directory = Some(ctx.global(root, "target"));
+        plan.runtime_kind = kind;
+        let command = if method == "sbt" {
+            vec!["sbt".into(), "-batch".into(), "run".into()]
+        } else {
+            vec!["java".into(), "-jar".into(), "${ARTIFACT}".into()]
+        };
+        let refs: Vec<&str> = command.iter().map(String::as_str).collect();
+        plan.runtime = runtime_draft(kind, &refs, &global_root);
+        if kind == RuntimeKind::Server {
+            plan.runtime
+                .required_env
+                .push(lingopack_core::model::EnvRequirement::optional(
+                    "PORT",
+                    Some("8080"),
+                    "TCP port the application should listen on",
+                ));
+        }
+        plan.cache_paths.sort();
+        plan.cache_paths.dedup();
+        Ok(plan)
+    }
+}
+
+fn main_has_class(detection: &Detection) -> bool {
+    detection.metadata.contains_key("main_class")
+}
+
+fn scala_main_class(ctx: &RepoContext, root: &str) -> Option<String> {
+    for rel in ctx.files_with_extensions(root, &["scala"]) {
+        let Some(text) = ctx.read_at(root, &rel) else {
+            continue;
+        };
+        let package = text.lines().find_map(|l| {
+            l.trim()
+                .strip_prefix("package ")
+                .map(|p| p.trim().to_string())
+        });
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some(pos) = line.find("object ") {
+                if text.contains("def main(") || line.contains("extends App") {
+                    let name: String = line[pos + 7..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    if !name.is_empty() {
+                        return Some(match package {
+                            Some(p) => format!("{p}.{name}"),
+                            None => name,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    None
+}

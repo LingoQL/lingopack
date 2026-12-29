@@ -1,0 +1,12 @@
+[application]
+name = "elm-fixture"
+[build]
+install_command = "mkdir -p out && elm make src/Main.elm --output=out/elm.js"
+command = "true"
+[build.environment]
+SSL_CERT_FILE = "/etc/ssl/cert.pem"
+[artifacts]
+directory = "out"
+[start]
+command = "node out/elm.js"
+kind = "cli"

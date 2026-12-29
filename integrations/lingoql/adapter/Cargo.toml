@@ -1,0 +1,24 @@
+[package]
+name = "lingopack-lingoql"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Versioned LingoQL build-request adapter and compatibility protocol"
+
+[dependencies]
+lingopack-core = { workspace = true }
+lingopack-security = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+base64 = { workspace = true }
+toml = { workspace = true }
+lingopack-cache = { workspace = true }
+lingopack-executor = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+lingopack-planner = { workspace = true }

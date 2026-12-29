@@ -1,0 +1,23 @@
+[package]
+name = "lingopack-sandbox"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Fail-closed execution backends: sandbox-exec, bubblewrap, OCI, microVM, trusted bare metal"
+
+[dependencies]
+lingopack-core = { workspace = true }
+lingopack-policy = { workspace = true }
+lingopack-security = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+async-trait = { workspace = true }
+libc = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

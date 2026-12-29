@@ -1,0 +1,38 @@
+{
+  "generated_at": "2026-12-28T20:57:30.291238+00:00",
+  "binary": "$REPO/target/debug/lingopack",
+  "total": 6,
+  "passed": 6,
+  "checks": [
+    {
+      "name": "adapter_node_http_build_default_tag",
+      "passed": true,
+      "evidence": "exit=0 success=True image=rainbow-build-lingoql-readiness-job-1:latest format=docker-daemon"
+    },
+    {
+      "name": "adapter_node_http_image_run_and_probe",
+      "passed": true,
+      "evidence": "GET / -> 'hello from node http'; state=running exit=0"
+    },
+    {
+      "name": "adapter_static_build_default_tag",
+      "passed": true,
+      "evidence": "exit=0 success=True image=rainbow-build-lingoql-readiness-static-1:latest base=nginx:1.27-alpine"
+    },
+    {
+      "name": "adapter_static_files_exportable_from_app",
+      "passed": true,
+      "evidence": "docker cp /app/. files=['assets/app.css', 'index.html']"
+    },
+    {
+      "name": "adapter_static_image_run_and_probe",
+      "passed": true,
+      "evidence": "GET / -> '<!doctype html><html><head><title>LingoQL internal static</title></head><body><h1>Static export</h1></body></html>'; state=running exit=0"
+    },
+    {
+      "name": "adapter_path_traversal_rejected",
+      "passed": true,
+      "evidence": "exit=3 success=False escape_exists=False"
+    }
+  ]
+}

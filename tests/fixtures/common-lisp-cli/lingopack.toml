@@ -1,0 +1,9 @@
+[application]
+name = "common-lisp-fixture"
+[build]
+command = """mkdir -p out && sbcl --non-interactive --eval '(sb-ext:save-lisp-and-die "out/app" :toplevel (lambda () (format t "hello from common-lisp fixture~%") (sb-ext:exit)) :executable t)'"""
+[artifacts]
+directory = "out"
+[start]
+command = "./out/app"
+kind = "cli"

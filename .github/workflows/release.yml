@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust 1.101.0 toolchain
+        run: |
+          rustup toolchain install 1.101.0 --profile minimal --no-self-update
+          rustup default 1.101.0
+          rustc --version
+      - name: Install Linux native build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev
+      - name: Test
+        if: matrix.target != 'aarch64-unknown-linux-gnu'
+        run: cargo test --workspace --all-targets --locked
+      - name: Build release with metadata
+        env:
+          LINGOPACK_BUILD_VERSION: ${{ github.ref_name }}
+        run: |
+          export LINGOPACK_RUSTC_VERSION="$(rustc --version)"
+          export LINGOPACK_VERIFIED_EVIDENCE="$(cat tests/verified.json)"
+          cargo build --workspace --release --locked
+      - name: Package binary and checksums
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          VERSION="${GITHUB_REF_NAME:-v0.0.1}"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            ASSET="lingopack-${VERSION}-${TARGET}.zip"
+            mkdir -p "dist/pkg-${TARGET}"
+            cp target/release/lingopack.exe "dist/pkg-${TARGET}/lingopack.exe"
+            cp README.md LICENSE NOTICE CHANGELOG.md install.ps1 "dist/pkg-${TARGET}/"
+            powershell -NoProfile -Command "Compress-Archive -Path 'dist/pkg-${TARGET}/*' -DestinationPath 'dist/${ASSET}' -Force"
+            rm -rf "dist/pkg-${TARGET}"
+          else
+            ASSET="lingopack-${VERSION}-${TARGET}.tar.gz"
+            mkdir -p "dist/pkg-${TARGET}"
+            cp target/release/lingopack "dist/pkg-${TARGET}/lingopack"
+            cp README.md LICENSE NOTICE CHANGELOG.md install.sh "dist/pkg-${TARGET}/"
+            tar -czf "dist/${ASSET}" -C "dist/pkg-${TARGET}" lingopack README.md LICENSE NOTICE CHANGELOG.md install.sh
+            rm -rf "dist/pkg-${TARGET}"
+          fi
+          (cd dist && sha256sum "${ASSET}" | awk '{print $1 "  " $2}' > "SHA256SUMS-${TARGET}.txt")
+          cat "dist/SHA256SUMS-${TARGET}.txt"
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS-*.txt
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built archives
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: LingoQL/lingopack
+        run: |
+          VERSION="${GITHUB_REF_NAME:-v0.0.1}"
+          ls -l dist
+          mkdir -p existing
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release download "$VERSION" --pattern SHA256SUMS.txt --dir existing --clobber || true
+          fi
+          { cat existing/SHA256SUMS.txt 2>/dev/null || true; cat dist/SHA256SUMS-*.txt; } | sort -u > dist/SHA256SUMS.merged.txt
+          mv dist/SHA256SUMS.merged.txt dist/SHA256SUMS.txt
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" dist/*.tar.gz dist/*.zip dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$VERSION" dist/*.tar.gz dist/*.zip dist/SHA256SUMS.txt --title "LingoPack $VERSION" --notes-file CHANGELOG.md
+          fi

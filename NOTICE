@@ -1,0 +1,11 @@
+LingoPack
+Copyright 2026 LingoQL contributors
+
+This product includes software developed by the LingoQL project.
+
+LingoPack is licensed under the Apache License, Version 2.0 (see LICENSE).
+Third-party Rust crates used to build LingoPack are listed with their
+licenses in Cargo.lock and the generated SBOMs of built artifacts. The
+"LingoPack" name and "LingoQL" name are trademarks of their respective
+owners and are not licensed for endorsement or promotional use by the
+Apache License.

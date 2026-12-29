@@ -1,0 +1,9 @@
+[application]
+name = "cairo-fixture"
+[build]
+command = "scarb build && mkdir -p out && cp target/dev/cairo_fixture.sierra.json out/app.sierra.json"
+[artifacts]
+directory = "out"
+[start]
+command = "cat out/app.sierra.json"
+kind = "cli"

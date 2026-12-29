@@ -1,0 +1,71 @@
+{"timestamp":"2026-12-28T22:44:34.479Z","level":"info","event":"source_snapshotted","build_id":"acbcaec3-8078-4ff8-b528-1dfec28ac839","message":"verified source snapshot 471455f08d8be0d0 (1 files)"}
+{"timestamp":"2026-12-28T22:44:34.755Z","level":"info","event":"backend_selected","build_id":"acbcaec3-8078-4ff8-b528-1dfec28ac839","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-28T22:44:34.755Z","level":"debug","event":"cache_opened","build_id":"acbcaec3-8078-4ff8-b528-1dfec28ac839","message":"tenant cache namespace ns-3f4ae6beb01a5cb4860d1508e4aa4eb602eab1e7206c3b9690f7f1593cbc611c"}
+{"timestamp":"2026-12-28T22:44:38.252Z","level":"info","event":"stage_output","build_id":"acbcaec3-8078-4ff8-b528-1dfec28ac839","stage_id":"build","message":"[1 of 2] Compiling Main             ( Main.hs, .lingopack/out/Main.o )\n[2 of 2] Linking .lingopack/out/app\n2026-12-28 22:44:0: error:\n    35.555 xcodebuild[6569:56374325]  DVTFilePathFSEvents: Failed to start fs event stream.\n\n2026-12-28 22:44:0: error:\n    35.675 xcodebuild[6569:56374324] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n\n"}
+{"timestamp":"2026-12-28T22:44:38.721Z","level":"info","event":"stage_finished","build_id":"acbcaec3-8078-4ff8-b528-1dfec28ac839","stage_id":"build","message":"stage 'build' succeeded in 3965 ms (cache: miss)"}
+{"timestamp":"2026-12-28T22:44:38.721Z","level":"info","event":"artifact_export","build_id":"acbcaec3-8078-4ff8-b528-1dfec28ac839","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-28T22:44:38.771Z","level":"info","event":"build_succeeded","build_id":"acbcaec3-8078-4ff8-b528-1dfec28ac839","message":"build acbcaec3-8078-4ff8-b528-1dfec28ac839 completed in 4291 ms; artifact digest sha256:ee0f3fdb40dbce31812756d38f39cc2fde37e7209089de1bebf163ea6cdb4a4d"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "output-cold-2",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:ee0f3fdb40dbce31812756d38f39cc2fde37e7209089de1bebf163ea6cdb4a4d",
+  "backend": "sandbox-exec",
+  "build_id": "acbcaec3-8078-4ff8-b528-1dfec28ac839",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 13391032,
+    "hits": 0,
+    "misses": 1,
+    "skipped_secret": 0
+  },
+  "duration_ms": 4291,
+  "export": {
+    "artifact_digest": "sha256:ee0f3fdb40dbce31812756d38f39cc2fde37e7209089de1bebf163ea6cdb4a4d",
+    "artifact_dir": "<scratch>/output-cold-2/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "<scratch>/output-cold-2/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-cold-2",
+    "primary_artifact": {
+      "executable": true,
+      "path": ".lingopack/out/app",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:39d56dbfd80a580af001c16defe9fac9bb258d0937646726af63bc6d96406ee9",
+      "size": 13386768,
+      "working_directory_relative": ".lingopack/out/app"
+    },
+    "resolved_runtime_command": [
+      "./.lingopack/out/app"
+    ],
+    "signature_key_id": "c9fa45e5b6dd97e5"
+  },
+  "output_dir": "<scratch>/output-cold-2",
+  "plan_digest": "sha256:224b12d1c003ffc18973fd899cc263482ac234a970f261683070c841eccccd0f",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:77a102a1a757ccda3a2f9eb1331c01ab81f325cdf9a0d3309043ba4d8b3f96fa",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:a1f7c4fd8c71caae3765218f218d3a2211df4d7c61280913f2267b9e4357dd1a",
+      "duration_ms": 3965,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

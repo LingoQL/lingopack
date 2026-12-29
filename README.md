@@ -1,0 +1,788 @@
+# LingoPack
+
+LingoPack builds applications from source in isolated containers or OS
+sandboxes. It detects the project type, creates a readable build plan, runs the
+build stages, and exports a signed artifact with an SBOM and provenance.
+
+Version 0.0.1 adds Docker builds, runnable Docker image export, Windows support,
+Rust 1.101, and updated benchmarks.
+
+[Report a bug](https://github.com/LingoQL/lingopack/issues) · [Release notes](CHANGELOG.md) · Apache-2.0
+
+## Install
+
+The installers verify the SHA-256 checksum from the release's
+`SHA256SUMS.txt` before extracting anything. They install for the current
+user only and do not use sudo or Administrator.
+
+### macOS and Linux
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/v0.0.1/install.sh -o install.sh
+sh install.sh --version v0.0.1
+```
+
+To upgrade to the latest published release without knowing its tag, pass
+`latest` or `@latest`:
+
+```bash
+sh install.sh --version latest
+# or: sh install.sh --version @latest
+```
+
+The installer resolves the latest tag from the GitHub Releases API, downloads
+that release's asset and `SHA256SUMS.txt`, and verifies the SHA-256 before
+installing. Pinning an explicit tag such as `--version v0.0.1` is still
+supported for reproducible installs.
+
+The default install directory is `~/.local/bin`. Use `--install-dir` to
+change it. Supported: macOS arm64/x86_64, Linux x86_64/aarch64.
+
+On Linux, install Docker (recommended) or Bubblewrap:
+
+```bash
+# Docker: https://docs.docker.com/engine/install/
+# Or native fallback:
+sudo apt-get install bubblewrap
+```
+
+### Windows (x64 and ARM64)
+
+Open PowerShell and run:
+
+```powershell
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/LingoQL/lingopack/v0.0.1/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.0.1
+# or latest: -Version latest   (or -Version @latest)
+```
+
+This installs `lingopack.exe` under `%LOCALAPPDATA%\Programs\LingoPack` and
+adds that directory to your user PATH. Open a new terminal afterwards.
+
+Windows builds use Docker Desktop with Linux containers. Install and start
+Docker Desktop before running `lingopack build`:
+
+```powershell
+docker info
+lingopack doctor --security
+```
+
+If Docker is not running, `lingopack doctor` tells you exactly what to start.
+Windows containers are not required; Docker Desktop's Linux engine is used.
+
+### Manual install
+
+Every release provides:
+
+| Platform | Archive |
+|----------|---------|
+| macOS arm64 | `lingopack-v0.0.1-aarch64-apple-darwin.tar.gz` |
+| Linux x86_64 | `lingopack-v0.0.1-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux arm64 | `lingopack-v0.0.1-aarch64-unknown-linux-gnu.tar.gz` |
+| Windows x64 | `lingopack-v0.0.1-x86_64-pc-windows-msvc.zip` |
+| Windows ARM64 | `lingopack-v0.0.1-aarch64-pc-windows-msvc.zip` |
+
+Download the archive and `SHA256SUMS.txt` from the
+[releases page](https://github.com/LingoQL/lingopack/releases/latest), verify the
+checksum, then extract the binary into a directory on your PATH.
+
+The published `SHA256SUMS.txt` attached to each GitHub release is the source
+of truth for asset hashes (it covers every platform archive).
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS.txt
+```
+
+```powershell
+Get-FileHash .\lingopack-v0.0.1-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+# Compare the hash with the matching line in SHA256SUMS.txt
+```
+
+## Upgrade and uninstall
+
+### Upgrade
+
+`lingopack upgrade check` only checks the latest GitHub release; it never
+updates automatically. To upgrade, run the installer again with the new tag:
+
+```bash
+sh install.sh --version latest
+lingopack version
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version latest
+lingopack version
+```
+
+Keep the previous binary until you have run `lingopack doctor --security`. To
+roll back, install the older release tag the same way.
+
+### Uninstall
+
+macOS / Linux:
+
+```bash
+rm -f ~/.local/bin/lingopack
+rm -rf ~/.cache/lingopack ~/.local/state/lingopack ~/.local/share/lingopack
+# Optional: remove the local signing key. Back it up first if you need to verify old artifacts.
+rm -rf ~/.config/lingopack
+```
+
+Windows PowerShell:
+
+```powershell
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Programs\LingoPack"
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+[Environment]::SetEnvironmentVariable("Path", (($userPath -split ';' | Where-Object { $_ -ne "$env:LOCALAPPDATA\Programs\LingoPack" }) -join ';'), "User")
+Remove-Item -Recurse -Force "$env:USERPROFILE\.cache\lingopack", "$env:USERPROFILE\.local\state\lingopack" -ErrorAction SilentlyContinue
+```
+
+## Quick start
+
+```bash
+lingopack plan ./my-app          # show the build plan, does not build
+lingopack build ./my-app --output ./out --stats
+lingopack verify ./out
+lingopack info --backends
+lingopack doctor --security
+```
+
+The installers print the LingoPack ASCII logo once after installation.
+`lingopack --version` prints a single plain version line and `lingopack version`
+prints build details without repeating the logo. Every non-JSON
+`lingopack build` starts with an ASCII build header showing the LingoPack
+version, app name, detected app type/framework and providers.
+
+`lingopack plan ./` succeeds even when the project has dependency-install
+stages that need network access. When a plan contains stages that need
+registry access (pip/npm/cargo/go installs, pnpm/yarn through Corepack, or a
+custom `install_command`), LingoPack automatically applies the `networked`
+profile for the build when platform policy permits it — no extra flag is
+required. Builds with no network-requiring stages keep the hardened,
+network-denied default. An explicit `--security-profile hardened`, a
+repository-pinned hardened profile, `--offline`/`--network deny`, or a
+platform policy that disables networked builds still fail closed before such
+a stage runs.
+
+### Every command
+
+| Command | What it does |
+|---------|--------------|
+| `lingopack build [PATH] [OPTIONS]` | Detect, plan, sandbox-execute, cache, sign and export an application. Defaults to the current directory and `./lingopack-output`. |
+| `lingopack init [PATH]` | Interactive project wizard writing `lingopack.toml` (app name, build/start command, kind, formats, cache/network settings; `--yes` for non-interactive defaults). |
+| `lingopack plan [PATH]` | Print the canonical JSON build plan without building. Lists stages, commands, required network, toolchains, runtime and artifact contract. |
+| `lingopack inspect [PATH]` | Inspect source files, language signals and framework/detection evidence. |
+| `lingopack detect [PATH]` | Show automatic language/framework detections for a project. |
+| `lingopack validate [PATH]` | Check that a project can be planned (config, policy, inputs). |
+| `lingopack verify <OUTPUT>` | Verify artifact checksums, Ed25519 signature, provenance, SBOM and tree consistency. |
+| `lingopack verify-reproducibility <OUTPUT>` | Rebuild a recorded build with a fresh cache and compare artifact payload digests. |
+| `lingopack security check [PATH]` | Plan, evaluate policy and preflight the selected execution backend. |
+| `lingopack security advisories` | Query published GitHub security advisories for a dependency or package. |
+| `lingopack toolchain list` | List built-in verified toolchain acquisition sources and installed toolchains. |
+| `lingopack toolchain install <name@version>` | Download and verify a built-in toolchain (for example `node@22`, `go@1.22`). |
+| `lingopack cache status` | Show the local tenant/project cache namespace, size, quota usage, locked entries and last-access metrics (`--json`). |
+| `lingopack cache gc [--max-size-mb N] [--per-namespace-mb M]` | Evict least-recently-used entries to enforce global and per-tenant/project quotas (`--json`). |
+| `lingopack cache clean` | Remove unreferenced, unpinned cache entries from all namespaces. |
+| `lingopack cache verify` | Verify cache signatures, namespace binding, manifests and archives. |
+| `lingopack cache repair` | Remove corrupt cache entries. |
+| `lingopack providers list` | List every built-in language/framework provider. |
+| `lingopack providers info <id>` | Show provider details and the language compatibility record. |
+| `lingopack benchmark run [OPTIONS]` | Run the local benchmark harness against fixture directories (`--backend`, `--image`, `--format`, `--runs`, `--modes`). |
+| `lingopack benchmark compare <A> <B>` | Compare median wall times between two benchmark reports. |
+| `lingopack doctor [OPTIONS]` | Diagnose Docker, sandboxes, toolchains, cache and security; `--security` runs a live sandbox probe; `--fix` applies safe fixes (cache dir/repair, toolchain directory). |
+| `lingopack info [OPTIONS]` | Show system, security, providers, backends, cache, toolchains, features (`--features`), all as `--json` if needed. |
+| `lingopack version [--json]` | Show detailed version, build, Rust and schema information. |
+| `lingopack upgrade info` | Show release channels, schema compatibility and rollback guidance. |
+| `lingopack upgrade check` | Read-only check of the latest published GitHub release; never auto-updates. |
+| `lingopack completions <shell>` | Generate shell completion scripts. |
+
+### Common `build` flags
+
+| Flag | Meaning |
+|------|---------|
+| `--backend auto\|docker\|sandbox-exec\|bubblewrap\|oci\|microvm\|bare-metal` | Execution backend. Auto picks Docker when reachable, otherwise native Seatbelt/Bubblewrap. |
+| `--image <ref>` | Optional base-image override; normally auto-detected and pulled on demand. |
+| `--docker-tag <ref>` | Output image reference for Docker export (default `lingopack/<app>:<version>`). |
+| `--optimized` | Optimize the exported Docker image: slimmer runtime base, production env defaults (`NODE_ENV=production` / `PYTHONUNBUFFERED=1`), non-root-owned app files. Optional; `--optimzed` is accepted as an alias. |
+| `--format <list>` | Additional artifact formats: `directory`, `bundle`, `oci`, `docker`, `docker-daemon`, `static-directory`, `executable`. Repeat or comma-separate. |
+| `--security-profile hardened\|networked\|trusted-bare-metal` | Policy profile. Defaults to hardened; plans with registry-access stages (dependency installs, pnpm/yarn through Corepack, custom `install_command`) automatically select networked when policy permits. |
+| `--network deny\|allow` | Explicit network override for stages. |
+| `--cache enabled\|disabled`, `--no-cache`, `--cache-key <key>` | Cache controls. |
+| `--output <dir>`, `--progress auto\|plain\|none`, `--stats`, `--json`, `--verbose` | Output, progress, timing and diagnostics. |
+| `--timeout <secs>` | Build timeout. |
+| `--reproducible`, `--offline` | Reproducible artifact output; disable toolchain/stage network. |
+| `--watch` | Rebuild the project whenever source files change (local iteration; Ctrl-C to stop). |
+| `--advisory-policy off\|warn\|fail` | Query OSV advisories for SBOM dependency components at build time; `fail` blocks export, `warn` writes `metadata/advisory-report.json` and continues. |
+| `--cosign` | Also sign `metadata/checksums.txt` with cosign keyless signing (Sigstore), writing `metadata/cosign.bundle` and `metadata/cosign.json`. |
+| `--platform-policy <file>`, `--org-policy <file>`, `--project-policy <file>` | Policy files (merge only tightens restrictions). |
+| `--name <name>`, `--platform <p>`, `--architecture <a>`, `--keep-workspace`, `--no-sign` | Naming, target checks, workspace debugging and signing controls. |
+
+Run `lingopack <command> --help` for the complete, authoritative flag list.
+
+### Exit codes
+
+| Code | Meaning |
+|------|---------|
+| 0 | Success |
+| 1 | Build/stage failure, cache verification failure, or other operational error |
+| 2 | Invalid input, configuration, or plan |
+| 3 | Policy/security violation or artifact verification failure |
+| 4 | Unsupported platform/feature (for example network allowlists or an unsupported backend mode) |
+| 5 | Toolchain resolution or execution backend failure |
+| 130 | Cancelled (Ctrl-C) |
+
+Build failures print suggested next commands (for example `--verbose --keep-workspace`,
+`lingopack plan --json`, `lingopack doctor --fix`, `lingopack security check`).
+
+## How builds run
+
+- **Docker is the default when Docker is reachable.** `lingopack build`
+  selects the `docker` backend automatically. Each stage runs in a fresh
+  container with a read-only root filesystem, all capabilities dropped,
+  `no-new-privileges`, memory/CPU/PID/file limits, only the workspace bind
+  mounted read-write, and no host Docker socket inside the container.
+- **Without Docker**, macOS falls back to the Seatbelt sandbox and Linux falls
+  back to Bubblewrap (or rootless Podman OCI if configured). Windows requires
+  Docker.
+- **Images are not pulled automatically during a build.** Pull the image first:
+
+  ```bash
+  docker pull node:22-bookworm
+  lingopack build . --image node:22-bookworm
+  ```
+
+  Without `--image`, LingoPack picks an official image for the detected
+  language (for example `node:22-bookworm`, `python:3.12-bookworm`,
+  `rust:1-bookworm`, `golang:1-bookworm`, `eclipse-temurin:21-jdk`,
+  `gcc:14-bookworm`, `ruby:3-bookworm`, or `ubuntu:24.04` for generic
+  projects). `LINGOPACK_CONTAINER_IMAGE` sets the same override.
+- **Use the native sandbox explicitly** with `--backend sandbox-exec` (macOS)
+  or `--backend bubblewrap` (Linux).
+- **Firecracker is opt-in** via `--backend microvm`. It is still a
+  preflight/config model and does not execute builds in 0.0.1. It does not
+  affect default builds.
+
+### Base images and `--image`
+
+A base image is the starting filesystem (`FROM`) for the container that runs
+each build stage and, when you export a Docker image, the base of the image
+you run. LingoPack does not bundle language runtimes or ship its own image
+registry. It selects an official per-language base automatically:
+
+| Project | Default base image |
+|---------|--------------------|
+| Node / JavaScript / TypeScript | `node:22-bookworm` |
+| Python | `python:3.12-bookworm` |
+| Rust | `rust:1-bookworm` |
+| Go | `golang:1-bookworm` |
+| Java | `eclipse-temurin:21-jdk` |
+| .NET | `mcr.microsoft.com/dotnet/sdk:8.0` |
+| Ruby | `ruby:3-bookworm` |
+| PHP | `php:8.3-cli-bookworm` |
+| Static sites (image export) | `nginx:1.27-alpine` |
+| Other / generic | `ubuntu:24.04` |
+
+You normally pass **no image flag at all**. LingoPack detects the project
+type and uses the appropriate default. If that image is not on the machine
+yet, it pulls it automatically on first use (the registry pull is a host
+operation; build stages still run with network denied under the hardened
+profile). Later builds reuse the local image.
+
+Pass `--image <ref>` (or set `LINGOPACK_CONTAINER_IMAGE`) only when you want
+to override the default — for example to pin Node 24, use a slimmer distro, a
+digest-pinned image for reproducibility, or an image from your private
+registry. The image must use Linux containers on a Docker Desktop host.
+If you are offline or use a private registry, pre-pull the image and/or
+authenticate Docker first; an unsatisfied pull fails with an actionable error.
+
+### Build and run a Docker image
+
+```bash
+# Write a portable image archive
+lingopack build . --image node:22-bookworm --format docker --output ./out
+docker load -i ./out/image.tar
+docker run --rm lingopack/my-app:1.0.0
+
+# Or load the image straight into the Docker daemon with a custom tag
+lingopack build . --backend docker --image node:22-bookworm \
+  --format docker-daemon --docker-tag my-app:latest --output ./out
+docker run --rm my-app:latest
+
+# Static sites become a runnable nginx:1.27-alpine image on port 3000
+lingopack build ./static-site --format docker-daemon \
+  --docker-tag my-static-site:latest
+```
+
+`--format docker` writes `image.tar` and `metadata/docker-image.json`.
+The archive is content-addressed: unchanged images reuse a cached archive under
+`LINGOPACK_CACHE_DIR/docker-archives`. The cache is consulted before Docker is
+invoked, so a repeat build with unchanged content and the same
+`--optimized`/base-image mode skips Dockerfile generation, base-image
+inspect/pull, `docker build`, `docker save` and re-hashing entirely (Node
+fixture measured 9.34 s cold → 0.34–0.54 s on a cache hit). Optimized and
+standard builds use separate cache entries and can be switched freely.
+`--format docker-daemon` builds and loads the image without writing the
+archive. `--docker-tag` sets the output image reference (default
+`lingopack/<app>:<version>`). `--format oci` writes an OCI image layout under
+`oci/`, and `--format bundle` writes `bundle.tar.gz`.
+
+Static sites get a generated nginx image that serves the artifact on port 3000
+and works with `--read-only --tmpfs /tmp:rw`.
+
+### Optimize built images with `--optimized`
+
+Pass **`--optimized`** with a Docker image export to produce a smaller runtime image without changing how the project builds. Build stages still use the full language toolchain image; the exported runtime image uses a slim runtime base where supported:
+
+| Project | Standard runtime base | Optimized runtime base |
+|---------|------------------------|------------------------|
+| Node / JavaScript / TypeScript | `node:22-bookworm` | `node:22-bookworm-slim` |
+| Python | `python:3.12-bookworm` | `python:3.12-slim-bookworm` |
+| Ruby | `ruby:3-bookworm` | `ruby:3-slim-bookworm` |
+| Java (JVM) | `eclipse-temurin:21-jdk` | `eclipse-temurin:21-jre` |
+| Rust / Go / C / C++ / Zig | compiler/toolchain image | `debian:bookworm-slim` |
+| Static sites | `nginx:1.27-alpine` | `nginx:1.27-alpine` (already minimal) |
+
+It also sets production-oriented runtime defaults (`NODE_ENV=production`,
+`PYTHONUNBUFFERED=1`, `PYTHONDONTWRITEBYTECODE=1`) and copies app files owned by
+the non-root runtime user (`--chown=65532:65532`). Missing slim base images are
+pulled automatically on demand. If you pass an explicit `--image` (or
+`LINGOPACK_CONTAINER_IMAGE`), your image is respected for both build and runtime.
+
+```bash
+lingopack build . --format docker-daemon --optimized --docker-tag my-app:optimized
+# Or portable archive:
+lingopack build . --format docker --optimized --output ./out
+```
+
+Measured on this host (real builds, real container run/HTTP probe, 2/2 checks passed):
+
+| Fixture | Standard image | Optimized image | Size reduction |
+|---|---:|---:|---:|
+| node-http | 1,615,194,727 B | 346,030,612 B | **78.6%** |
+| python-http | 1,465,711,054 B | 210,828,638 B | **85.6%** |
+
+Both optimized images built, loaded, ran and answered HTTP on port 3000. Evidence:
+[`reports/docker-optimization-evidence.json`](reports/docker-optimization-evidence.json);
+harness: [`tests/docker_optimized.py`](tests/docker_optimized.py). Smaller images
+pull/start faster in practice; absolute runtime performance still depends on
+the application and host, so no universal performance guarantee is claimed.
+
+### Static sites: export built files for S3 or any object store
+
+Static sites do not have to run in nginx. Build the site as a directory payload:
+
+```bash
+lingopack build ./my-static-site --format static-directory --output ./out
+# Built files ready to publish:
+ls ./out/artifact/
+```
+
+Upload **`./out/artifact/`** to any static host or object store (S3, Cloudflare
+R2, Google Cloud Storage, Azure Blob, or a CDN origin):
+
+```bash
+# Amazon S3
+aws s3 sync ./out/artifact/ s3://my-bucket/site/ --delete
+# Google Cloud Storage
+gsutil -m rsync -r ./out/artifact/ gs://my-bucket/site/
+# Any S3-compatible store (R2, MinIO, etc.) with rclone
+rclone sync ./out/artifact/ r2:my-bucket/site/
+```
+
+Only files under `out/artifact/` are the deployable payload; `out/metadata/`
+(SBOM, provenance, checksums, deployment contract) stays local. `lingopack
+verify ./out` still verifies the build before you upload. If you build a
+project whose static output is a subdirectory (for example Vite's `dist/` or
+Next's `out/`), the artifact already contains that built output directory;
+configure your framework output as usual so the publish files land in
+`out/artifact/`.
+
+If you prefer a container instead of object storage, the generated nginx image
+also places the same static files at `/app` (and serves them from
+`/usr/share/nginx/html`), so `docker cp <container>:/app/. ./export/` gives
+you the raw files to upload.
+
+The container readiness harness tests all of these paths:
+
+```bash
+docker pull node:22-bookworm python:3.12-bookworm nginx:1.27-alpine
+python3 tests/docker_readiness.py target/release/lingopack
+```
+
+Latest local result: **12/12 checks passed** (Node CLI image archive/verify/load/
+run; Node HTTP and Python HTTP daemon-tagged images run and HTTP-probed; static
+nginx image run read-only and probed; static files extracted from `/app` and an
+uploadable directory payload checked). Evidence: [reports/docker-readiness-evidence.json](reports/docker-readiness-evidence.json).
+
+## Benchmarks
+
+Measured on the same Apple Silicon macOS arm64 machine (8 logical CPUs, 16 GB
+RAM) on 2026-12-28. Raw data, logs and CSV are in `benchmarks/results/`.
+Host model, CPU brand, exact RAM and kernel version are not stored.
+
+### Node fixture: LingoPack vs Railpack vs Nixpacks
+
+`node-cli` is a zero-dependency Node script. "Cold" means no builder cache
+for the build; "warm" reuses the builder's cache. Lower is better.
+
+| Builder | Output | Cold median | Cold runs | Warm median | Warm runs |
+|---------|--------|------------:|----------:|------------:|----------:|
+| LingoPack 0.0.1 (native macOS sandbox) | macOS payload (150 B) | 592 ms | 3 | 388 ms | 3 |
+| LingoPack 0.0.1 (Docker, image loaded in daemon) | Docker image | 1,711 ms | 3 | 794 ms | 3 |
+| Railpack 0.46.2 | Docker image | 40,082 ms | 1 | 3,976 ms | 3 |
+| Nixpacks 1.41.0 | Docker image (~929 MB incl. base) | 654,000 ms | 1 | 1,875 ms | 3 |
+
+What these numbers mean:
+
+- All three Docker builders are compared on the same work product: a runnable
+  Docker image loaded in the Docker daemon. LingoPack uses
+  `--format docker-daemon` for this comparison, so it does not pay for
+  writing a portable archive.
+- LingoPack's native sandbox is fastest overall because it runs no container
+  build. LingoPack's Docker builder is also fastest in **both cold and warm**
+  runs on this Node fixture: 1.71 s / 0.79 s versus Railpack 40.1 s / 3.98 s
+  and Nixpacks 654 s / 1.88 s. LingoPack Docker warm is ~5.0× faster than
+  Railpack and ~2.4× faster than Nixpacks. Cold LingoPack includes a fresh cache; warm
+  reuses the local build cache and base image.
+- Benchmark harness (v0.0.1): every cold run gets its own fresh cache, fresh
+  state and fresh output directory; warm runs use a separately cache-warmed
+  cache plus fresh state/output per run, with one untimed warm-up build before
+  timed warm runs. This removes the old bug where later "cold" runs were
+  silently warm.
+- Railpack cold used `--no-cache` with its base/toolchain layers already
+  pulled. Nixpacks cold was the first full build and includes first-time
+  Docker image pulls, nixpkgs/Nix store downloads and image export; treat that
+  number as a first-run cost, not steady state.
+- Portable archive export (`--format docker`) is a separate feature, not part
+  of the buildpack speed comparison. Unchanged repeat archives hit a
+  content-addressed cache before Docker is invoked (Node fixture: 0.34–0.54 s
+  warm vs 9.34 s cold); use `--format docker-daemon` when the image only needs
+  to be loaded locally.
+- Only the Node fixture has a completed head-to-head against Railpack and
+  Nixpacks in this release. Other languages are measured natively below and
+  are not claimed as cross-tool wins.
+
+![Node build time, warm cache](assets/benchmarks/competitor-warm-ms.png)
+
+![Node build time, cold/first run](assets/benchmarks/competitor-cold-ms.png)
+
+### Real dependency workloads (3 runs each)
+
+These fixtures install real third-party dependencies over the network. The
+provider marks the install stage as network-requiring, so LingoPack selects
+the networked profile automatically when policy permits (no extra flag); the
+build itself still runs in the sandbox. Each artifact was run after building
+to prove the dependency is actually usable.
+
+| Fixture | Dependency | Cold median | Warm median | Runtime check |
+|---------|------------|------------:|------------:|---------------|
+| node-deps | `npm ci`: `picocolors@1.1.1` | 2,184 ms | 518 ms | `node artifact/index.js` prints green greeting |
+| python-deps | `pip install`: `six@1.17.0` | 4,312 ms | 2,100 ms | `python3 artifact/main.py` imports `six` |
+
+Raw evidence: [`reports/dependency-workload-evidence.json`](reports/dependency-workload-evidence.json).
+LingoPack's Node provider now explicitly includes `node_modules` in the
+artifact for runnable apps (previous generic heavy-directory pruning dropped
+it, which broke `require()` of installed dependencies). Python dependencies
+land in `.lingopack/deps` inside the artifact and `PYTHONPATH` is wired to it.
+Only LingoPack was measured for these dependency workloads; competitor
+head-to-head remains the zero-dependency Node fixture above.
+
+### LingoPack native fixture results (3 runs each)
+
+| Fixture | Cold median | Warm median | Payload bytes |
+|---------|------------:|------------:|--------------:|
+| bash-cli | 883 ms | 247 ms | 69 |
+| c-cli | 2,569 ms | 246 ms | 33,424 |
+| cpp-cli | 3,367 ms | 249 ms | 36,208 |
+| custom-build | 448 ms | 226 ms | 58 |
+| go-cli | 3,615 ms | 249 ms | 1,571,202 |
+| haskell-cli | 4,317 ms | 446 ms | 13,386,768 |
+| java-cli | 1,371 ms | 445 ms | 761 |
+| make-c | 4,606 ms | 4,316 ms | 33,424 |
+| multi-service | 2,821 ms | 252 ms | 106 |
+| node-cli | 592 ms | 388 ms | 150 |
+| perl-cli | 449 ms | 340 ms | 81 |
+| python-cli | 2,989 ms | 245 ms | 424,998 |
+| ruby-cli | 576 ms | 338 ms | 51 |
+| rust-cli | 3,522 ms | 308 ms | 342,016 |
+| shell-cli | 583 ms | 228 ms | 50 |
+| static-site | 441 ms | 252 ms | 393 |
+| swift-cli | 4,258 ms | 543 ms | 50,640 |
+| tcl-cli | 546 ms | 557 ms | 51 |
+| zig-cli | 15,789 ms | 322 ms | 468,960 |
+| zsh-cli | 409 ms | 218 ms | 56 |
+
+![LingoPack native cold and warm build times](assets/benchmarks/lingopack-cold-warm-ms.png)
+
+Full local run: 120/120 runs succeeded across 20 fixtures. Warm median is
+lower than cold on 19/20 fixtures; the cacheless Git-free `make-c` fixture is
+equal within noise (no cacheable stage), and `tcl-cli` is equal within noise
+(its no-op validation stage hits the cache in 0 ms, but wall-time variance is
+~10 ms on this host). See
+[reports/benchmark-report.md](reports/benchmark-report.md) for methodology
+and caveats. Earlier v0.0.1 results are in git history.
+
+## Security
+
+Default policy is hardened: network denied during builds that do not require
+registries, non-root execution, no-new-privileges, tenant-isolated signed
+cache, secret redaction and secret scanning before cache/artifact export.
+Only stages that declare registry access (dependency installs and
+pnpm/yarn/Corepack) auto-select the networked profile, and only when policy
+permits. Repository config can only tighten policy; platform policy can be
+pinned with `--platform-policy`.
+
+| Check (executed against the real CLI) | Result |
+|---------------------------------------|--------|
+| Read host file outside workspace | Denied |
+| Write outside workspace | Denied |
+| Network connection in hardened mode | Denied |
+| Network when the networked profile is active (auto-selected for registry install stages, or explicit `--security-profile networked`) | Allowed on Seatbelt and Docker |
+| Secret in `LINGOPACK_SECRET_*` | Redacted in logs; artifact export blocked |
+| External symlink in source | Rejected |
+| Stage timeout | Process group killed, build failed |
+| Artifact tampered after build | `lingopack verify` fails |
+| Bare-metal without operator authorization | Rejected |
+| Repo config weakens policy | Effective policy stays deny |
+| Security report flags | Records configured controls, labels host enforcement as not independently audited |
+
+macOS Seatbelt: 11/11 adversarial checks passed. Linux CI runs the same harness
+on Bubblewrap (11/11, with explicit networked builds failing closed because
+Bubblewrap is deny-only). Docker smoke test: build, image export, `docker load`,
+and run container successfully; see `reports/docker-smoke-evidence.json`.
+
+### How LingoPack compares on security
+
+| Capability | LingoPack | Railpack 0.46.2 | Nixpacks 1.41.0 |
+|---|---|---|---|
+| Builds run in isolated container/sandbox | Yes: Docker container by default where available, or native sandbox | Yes: BuildKit containers | Yes: Docker build |
+| Hardened container flags on build steps (read-only rootfs, cap-drop ALL, no-new-privileges, PID/CPU/memory limits) | Yes (Docker backend) | No default: build step observed as uid=0(root); no CLI controls for these flags | No default: build step observed as uid=0(root); no CLI controls for these flags |
+| Network denied by default unless a stage needs registries | Yes: hardened default for network-free builds; only stages that declare registry access auto-select networked when policy permits | No: BuildKit build steps have network enabled; no deny-by-default switch | No: observed `NIX_NET=200` in build; no deny-by-default switch |
+| App-level signed cache with tenant/project namespaces | Yes: Ed25519-signed, namespace-bound cache; tamper/cross-tenant rejection tested | No: BuildKit cache-key/cache-from only; no signing or tenant binding | No: Docker/Nix cache and `--cache-key`/incremental cache image only; no signing |
+| SBOM (SPDX + CycloneDX) and signed provenance | Yes: generated per build and checked by verify | Not built in: CLI produces images only; no SBOM/signing command | Not built in: CLI produces images only; no SBOM/signing command |
+| Local artifact verification (`lingopack verify`) | Yes: checksums, Ed25519 signature, provenance, SBOM and consistency | No: no verify command | No: no verify command |
+
+Competitor cells are evaluated from the official binaries' CLI surfaces and executed build probes on this host (Nixpacks build UID/network, Railpack build UID); see [reports/competitor-security-evaluation.md](reports/competitor-security-evaluation.md). This is not an independent penetration test; "Not built in" means no such feature was found in the evaluated CLI/output.
+See [docs/security/threat-model.md](docs/security/threat-model.md) for LingoPack's
+own limitations: Docker on Linux shares the host kernel, Docker Desktop uses a
+Linux VM, Firecracker is not operational, network allowlists and Sigstore
+keyless signing are not implemented.
+
+## Caching
+
+Caching is **enabled by default** for every `lingopack build`; there is no
+flag needed to turn it on. Opt out explicitly with `--no-cache` (skip reuse and
+population for that build) or `--cache disabled` (same policy switch):
+
+```bash
+lingopack build . --output ./out --stats       # caching on (default)
+lingopack build . --output ./out --no-cache    # bypass cache for this build
+```
+
+Only stages that declare cache paths can hit or store entries. Providers mark
+those stages in the plan (`lingopack plan .` shows `cache.enabled` and
+`cache.paths`); for example Node dependency installs cache `node_modules`,
+Python dependency installs cache `.lingopack/deps`, while trivial static or
+`true` build stages have nothing to cache and show `cache=disabled`.
+
+Verified with real Node dependency builds on Docker:
+
+| Run | Flags | Cache result |
+|-----|-------|--------------|
+| 1 | default | 2 misses, 13,564 bytes stored |
+| 2 | default | 2 hits, 5,842 bytes restored |
+| 3 | `--no-cache` | 0 hits, 0 misses, 0 bytes |
+
+`--cache-key <label>` optionally sets a standalone cache scope label; cache
+entries remain isolated per local user/project and signed.
+
+## Cache isolation
+
+Each user and project gets its own cache namespace:
+
+- The local tenant id includes the OS user ID (Unix UID or Windows username +
+  user profile hash).
+- The project id is a hash of the application name and canonical source path.
+- The namespace also includes platform, architecture, toolchain/image
+  fingerprint, policy version and service scope. Trusted integration adapters
+  can supply authenticated tenant claims; untrusted client cache keys are never
+  used for cache access.
+
+So if user A and user B share a cache directory, or build two projects with the
+same package name, their entries do not collide. Cache entries are signed and
+bound to the namespace; copying an entry into another namespace is rejected.
+
+## Languages, frameworks and custom use
+
+LingoPack ships **42 built-in providers** covering 80 language/framework labels
+plus universal custom builds. A provider being listed means detection and
+planning are built in; it is only claimed as integration-tested when a fixture
+has passed build + `lingopack verify` + runtime smoke (67 fixtures currently
+pass; see the results table below). Unlisted providers are **not yet run E2E**
+and should be validated by you before relying on them.
+
+| Provider | Languages / frameworks | E2E fixture |
+|---|---|---|
+| `node` | JavaScript, TypeScript, Node.js | node-cli |
+| `bun` | JavaScript, TypeScript, Bun | bun-cli |
+| `deno` | TypeScript, JavaScript, Deno | deno-cli |
+| `python` | Python | python-cli |
+| `rust` | Rust | rust-cli |
+| `go` | Go | go-cli |
+| `jvm` | Java, Kotlin, Scala, Groovy | java-cli, kotlin-cli, scala-cli, groovy-cli |
+| `dotnet` | C#, .NET, F#, Visual Basic .NET | dotnet-cli, fsharp-cli, vbnet-cli |
+| `c` | C, C++, Assembly, Objective-C | c-cli, cpp-cli, make-c, assembly-cli, objective-c-cli |
+| `swift` | Swift | swift-cli |
+| `zig` | Zig | zig-cli |
+| `dart` | Dart, Flutter | dart-cli, flutter-site |
+| `crystal` | Crystal | crystal-cli |
+| `ruby` | Ruby | ruby-cli |
+| `php` | PHP | php-cli |
+| `elixir` | Elixir | elixir-cli |
+| `gleam` | Gleam | gleam-cli |
+| `haskell` | Haskell | haskell-cli |
+| `shell` | Shell, Bash, Zsh, Fish | shell-cli, bash-cli, zsh-cli, fish-cli |
+| `static` | HTML, CSS, JavaScript, Staticfile, Hugo, Jekyll | static-site, multi-service, hugo-site, jekyll-site |
+| `cobol` | COBOL | cobol-cli |
+| `fortran` | Fortran | fortran-cli |
+| `pascal` | Pascal | pascal-cli |
+| `scheme` | Scheme | scheme-cli |
+| `racket` | Racket | racket-cli |
+| `lua` | Lua | lua-cli |
+| `perl` | Perl | perl-cli |
+| `tcl` | Tcl | tcl-cli |
+| `powershell` | PowerShell | powershell-cli |
+| `nim` | Nim | nim-cli |
+| `dlang` | D | dlang-cli |
+| `julia` | Julia | julia-cli |
+| `r` | R | r-cli |
+| `ocaml` | OCaml | ocaml-cli |
+| `clojure` | Clojure | clojure-cli |
+| `ada` | Ada | not yet run E2E |
+| `prolog` | Prolog | prolog-cli |
+| `smalltalk` | Smalltalk | smalltalk-cli |
+| `solidity` | Solidity | solidity-cli |
+| `cuda` | CUDA | not yet run E2E |
+| `verilog` | Verilog | verilog-cli |
+| `build-system` | CMake, Meson, Autotools, Ninja, Make, Bazel, Buck2, Pants, Please, SCons, Nix, Earthly, Task, Just, Turborepo, Nx, Lerna, Rush, Lage, Custom shell build | not yet run E2E |
+
+Run `lingopack providers list` for the live list and
+`lingopack providers info <language-or-id>` for details.
+
+### Generic ecosystem fixtures (custom-build / lingopack.toml)
+
+| Record | Fixture | Build / runtime smoke |
+|---|---|---|
+| Haxe | `haxe-cli` | `haxe -js` compiled output run with Node |
+| GDScript / Godot | `godot-cli` | headless Godot script builds and runs |
+| Elm | `elm-cli` | `elm make` worker compiled, Node loads it |
+| Idris 2 | `idris2-cli` | `idris2 -o app` native executable runs |
+| Common Lisp | `common-lisp-cli` | SBCL save-lisp-and-die executable runs |
+| Cairo | `cairo-cli` | `scarb build` Sierra output verified |
+| OpenCL | `opencl-cli` | `clang -x cl -fsyntax-only` validates kernel source (no GPU on evidence host) |
+| WebAssembly / WASI | `wasm-cli` | `rustc --target wasm32-wasip1` → `wasmtime` prints output |
+| Agda | `agda-cli` | `agda --compile` native executable runs |
+| ReasonML | `reasonml-cli` | `dune build` native executable runs |
+| ReScript | `rescript-cli` | `rescript build` JS output run with Node |
+
+### Custom builds (any language)
+
+Anything not covered by a built-in provider can be built with a
+`lingopack.toml` in the project root:
+
+```toml
+[application]
+name = "my-custom-app"
+version = "1.0.0"
+
+[build]
+command = "make release"
+
+[start]
+command = "dist/my-app"
+kind = "cli"
+```
+
+For a language with a compiler in a custom location, declare a custom verified
+toolchain or put it on `PATH`. See [examples/README.md](examples/README.md).
+Build, verify, and run custom projects with the same commands as built-ins:
+`lingopack build . --output ./out && lingopack verify ./out`.
+
+### Not yet integration-tested
+
+The remaining catalog records are **not** claimed as tested in this release:
+CUDA (requires an NVIDIA GPU), Ada (`gnatmake` unavailable on the evidence
+host), VHDL (`ghdl` cask disabled), Vyper, Lean, Move, Lunatic, PureScript,
+Zig frameworks beyond the plain Zig CLI, CMake/Meson/Bazel and other
+build-system providers. Their compilers are not installed on the evidence host
+(or their fixture was not run), so their status remains untested. Zig 0.17.1 and
+GHC 9.14.1 were installed and verified for this release.
+
+## Configuration example
+
+```toml
+[application]
+name = "my-service"
+version = "1.0.0"
+
+[build]
+command = "make release"
+install_command = "make deps"   # optional; runs with registry access when needed
+output_directory = "dist"       # optional; used by the runtime/artifact contract
+
+[artifacts]
+directory = "dist"
+
+[start]
+command = "dist/my-service"
+kind = "cli"                    # or server, api, static-site, etc.
+```
+
+Compared with Railpack, the equivalent configuration fields map directly:
+
+| Railpack field | `lingopack.toml` |
+|---------------------------------|--------------------|
+| `buildCommand` | `[build] command` |
+| `installCommand` | `[build] install_command` |
+| `publishDirectory` | `[build] output_directory` or `[artifacts] directory` |
+| `startCommand` | `[start] command` |
+
+Projects using pnpm/yarn run those managers through Corepack inside the build
+container. Corepack may need to fetch the requested manager version on first
+use, so the corresponding stage is marked as requiring registry access; the
+build automatically selects the networked profile when policy permits — no
+extra flag is needed. The same applies to dependency install stages.
+
+Custom toolchains and verified archives are covered in
+[examples/README.md](examples/README.md) and the [architecture docs](docs/architecture/overview.md).
+
+## Development
+
+Requirements: Rust 1.101.0 (pinned in `rust-toolchain.toml`), a C linker,
+OpenSSL development headers on Linux, and Docker or Bubblewrap for sandboxed
+execution.
+
+```bash
+cargo build --workspace --release
+cargo test --workspace --all-targets
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+python3 tests/run_e2e.py target/release/lingopack
+python3 tests/security/adversarial.py target/release/lingopack
+python3 tests/docker_smoke.py target/release/lingopack node:22-bookworm
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md),
+[SUPPORT.md](SUPPORT.md), and the [reports](reports/) directory for actual test
+evidence.
+
+## Documentation
+
+- [Architecture](docs/architecture/overview.md) · [IR and planning](docs/architecture/ir-and-planning.md) · [Execution and artifacts](docs/architecture/execution.md)
+- [Threat model](docs/security/threat-model.md) · [Limitations](docs/security/limitations.md)
+- [Deployment](docs/deployment/production.md) · [Artifact layout](docs/deployment/artifacts.md)
+- [Feature matrix](FEATURE_MATRIX.md) · [Roadmap](ROADMAP.md) · [Release report](reports/RELEASE_REPORT.md)
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

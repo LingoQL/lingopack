@@ -1,0 +1,28 @@
+[package]
+name = "lingopack-cache"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Tenant-scoped, content-addressed, integrity-verified local cache"
+
+[dependencies]
+lingopack-core = { workspace = true }
+lingopack-security = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+fs2 = { workspace = true }
+walkdir = { workspace = true }
+tar = { workspace = true }
+flate2 = { workspace = true }
+ed25519-dalek = { workspace = true }
+getrandom = { workspace = true }
+zeroize = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+proptest = { workspace = true }

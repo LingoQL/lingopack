@@ -1,0 +1,71 @@
+{"timestamp":"2026-12-28T22:46:18.357Z","level":"info","event":"source_snapshotted","build_id":"613867ef-b12d-486d-a49a-fb4c1e72470c","message":"verified source snapshot 3ad66187dd6ef4ac (2 files)"}
+{"timestamp":"2026-12-28T22:46:19.119Z","level":"info","event":"backend_selected","build_id":"613867ef-b12d-486d-a49a-fb4c1e72470c","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-28T22:46:19.120Z","level":"debug","event":"cache_opened","build_id":"613867ef-b12d-486d-a49a-fb4c1e72470c","message":"tenant cache namespace ns-6d1f2bca0bb6c0a49fc963ac6b97386a170629d728ed4177096088eff89625d8"}
+{"timestamp":"2026-12-28T22:46:19.128Z","level":"info","event":"cache_hit","build_id":"613867ef-b12d-486d-a49a-fb4c1e72470c","stage_id":"build","message":"cache hit restored 1 cached path(s) (312171 archive bytes)"}
+{"timestamp":"2026-12-28T22:46:19.128Z","level":"info","event":"stage_finished","build_id":"613867ef-b12d-486d-a49a-fb4c1e72470c","stage_id":"build","message":"stage 'build' succeeded in 8 ms (cache: hit)"}
+{"timestamp":"2026-12-28T22:46:19.128Z","level":"info","event":"artifact_export","build_id":"613867ef-b12d-486d-a49a-fb4c1e72470c","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-28T22:46:19.140Z","level":"info","event":"build_succeeded","build_id":"613867ef-b12d-486d-a49a-fb4c1e72470c","message":"build 613867ef-b12d-486d-a49a-fb4c1e72470c completed in 783 ms; artifact digest sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "output-warm-3",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
+  "backend": "sandbox-exec",
+  "build_id": "613867ef-b12d-486d-a49a-fb4c1e72470c",
+  "cache": {
+    "bytes_restored": 312171,
+    "bytes_stored": 0,
+    "hits": 1,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "duration_ms": 783,
+  "export": {
+    "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
+    "artifact_dir": "<scratch>/output-warm-3/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "<scratch>/output-warm-3/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-warm-3",
+    "primary_artifact": {
+      "executable": true,
+      "path": ".lingopack/target/release/rust-cli",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:b93d4ea5f0c32bef1e49d4e0342d57e5bd8d10ade70e915f65d2259b87f3a7a2",
+      "size": 342016,
+      "working_directory_relative": ".lingopack/target/release/rust-cli"
+    },
+    "resolved_runtime_command": [
+      "./.lingopack/target/release/rust-cli"
+    ],
+    "signature_key_id": "cec0cbc56f16fa0c"
+  },
+  "output_dir": "<scratch>/output-warm-3",
+  "plan_digest": "sha256:a3968d3541a6cb85b2f90819cec3c4e8163895ba28dc17b58669cf2d4735a6b9",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:77a102a1a757ccda3a2f9eb1331c01ab81f325cdf9a0d3309043ba4d8b3f96fa",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "hit",
+      "cache_key": "sha256:3e738d633835eeb69046130fdde81092a0d71951dd2b20d760efdd54e7c19f55",
+      "duration_ms": 8,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}
