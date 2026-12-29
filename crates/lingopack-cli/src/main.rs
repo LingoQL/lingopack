@@ -678,7 +678,17 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
     if !json_mode {
         print_build_start_banner(&planned.plan);
         print!("{}", plan_overview(&planned));
-        println!("Executing build...\n");
+        let stage_count = planned.plan.stages.len();
+        println!("Executing {} stage(s):", stage_count);
+        for stage in &planned.plan.stages {
+            let command = stage
+                .commands
+                .first()
+                .map(|c| c.argv.join(" "))
+                .unwrap_or_else(|| "(no command)".into());
+            println!("  {}: {}", stage.id, command);
+        }
+        println!();
     }
     let mut options = ExecuteOptions::new(&args.output);
     options.keep_workspace = args.keep_workspace;

@@ -6,6 +6,15 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- pnpm/yarn builds now run through Corepack in the build container, fixing
+  `Cannot find module '/workspace/pnpm'` for projects with a `packageManager`
+  field. pnpm/yarn stages require the registries network and set
+  `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`.
+- Non-JSON builds now print each stage id and command before execution instead
+  of a bare `Executing build...`.
+
 ### Added
 
 - E2E fixtures for Assembly (arm64, syscall write), Objective-C, Lua, PHP, Nim,
@@ -58,5 +67,3 @@ versions use [Semantic Versioning](https://semver.org/).
 - Corrected cold/warm benchmark results regenerated for 20 fixtures and Docker
   Node fixture. Every cold run gets a fresh cache/state/output; warm runs use a
   separately warmed cache plus fresh state/output per run.
-- No-output validation stages (syntax checks, no-op static build) now cache their
-  successful result; the cache supports zero-path entries. Warm builds skip

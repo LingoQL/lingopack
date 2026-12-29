@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use lingopack_core::model::{
     ArtifactDraft, CommandDraft, Detection, ProviderPlan, RuntimeKind, StageDraft, StageKind,
+    StageNetwork,
 };
 use lingopack_core::Result;
 use serde_json::Value;
@@ -290,18 +291,33 @@ fn node_install_argv(pm: &str, ctx: &RepoContext, root: &str) -> Vec<String> {
     match pm {
         "pnpm" => {
             if ctx.has(root, "pnpm-lock.yaml") {
-                vec!["pnpm".into(), "install".into(), "--frozen-lockfile".into()]
+                vec![
+                    "corepack".into(),
+                    "pnpm".into(),
+                    "install".into(),
+                    "--frozen-lockfile".into(),
+                ]
             } else {
-                vec!["pnpm".into(), "install".into()]
+                vec!["corepack".into(), "pnpm".into(), "install".into()]
             }
         }
         "yarn" => {
             if ctx.has(root, ".yarnrc.yml") {
-                vec!["yarn".into(), "install".into(), "--immutable".into()]
+                vec![
+                    "corepack".into(),
+                    "yarn".into(),
+                    "install".into(),
+                    "--immutable".into(),
+                ]
             } else if ctx.has(root, "yarn.lock") {
-                vec!["yarn".into(), "install".into(), "--frozen-lockfile".into()]
+                vec![
+                    "corepack".into(),
+                    "yarn".into(),
+                    "install".into(),
+                    "--frozen-lockfile".into(),
+                ]
             } else {
-                vec!["yarn".into(), "install".into()]
+                vec!["corepack".into(), "yarn".into(), "install".into()]
             }
         }
         _ => {
@@ -866,6 +882,13 @@ impl Provider for NodeProvider {
         build_stage_draft
             .environment
             .insert("CI".into(), "true".into());
+        if matches!(pm, "pnpm" | "yarn") {
+            build_stage_draft
+                .environment
+                .insert("COREPACK_ENABLE_DOWNLOAD_PROMPT".into(), "0".into());
+            // Corepack may need to fetch the package manager on first use.
+            build_stage_draft = build_stage_draft.with_network(StageNetwork::Registries);
+        }
         if framework == Some("Next.js") {
             build_stage_draft
                 .environment
