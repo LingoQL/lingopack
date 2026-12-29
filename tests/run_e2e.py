@@ -97,6 +97,8 @@ LANGUAGE_MAP = {
     "lean-cli": ["lean"],
     "staticfile-site": ["staticfile"],
     "systemverilog-cli": ["systemverilog"],
+    "typescript-cli": ["typescript"],
+    "delphi-cli": ["delphi"],
 }
 
 def smoke(name, artifact, primary, env):
@@ -188,6 +190,12 @@ def smoke(name, artifact, primary, env):
     if name == "pascal-cli":
         code, out = run([str(artifact / primary)])
         return code == 0 and "hello from pascal fixture" in out, out
+    if name == "typescript-cli":
+        code, out = run(["node", str(artifact / "main.ts")])
+        return code == 0 and "hello from typescript fixture" in out, out
+    if name == "delphi-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from delphi fixture" in out, out
     if name == "ocaml-cli":
         code, out = run([str(artifact / primary)])
         return code == 0 and "hello from ocaml fixture" in out, out

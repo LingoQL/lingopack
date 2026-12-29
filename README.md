@@ -282,9 +282,19 @@ gzip blocks for very large outputs, support pnpm symlink targets longer than
 100 bytes, and artifact assembly reuses snapshot hashes instead of re-reading
 large trees; SBOM collection reads lockfiles only.
 
-For memory- or CPU-constrained Node builds, lower both the container budget and
-the heap ceiling (leave headroom below the memory limit so native threads and
-temporary buffers do not trigger the OOM killer):
+For Node builds, LingoPack derives the V8 heap ceiling automatically from the
+effective memory budget (`--memory`, `[resources] memory`, or the 8 GiB default):
+25% of the budget is passed as `NODE_OPTIONS=--max-old-space-size=<MiB>` on the
+install and build stages (leaving headroom for native code and child processes
+that inherit NODE_OPTIONS). For example `lingopack build . --memory 2GiB` sets a
+512 MiB heap with no extra flags; `--memory 4GiB` sets 1024 MiB. Existing
+`NODE_OPTIONS` without a heap flag is preserved and the derived flag is
+appended; an explicit `--max-old-space-size` in `[build.environment]` or
+`NODE_OPTIONS` from `--env` overrides the automatic value. `--memory`/`--cpu`
+overrides are retained even when a Node install stage auto-selects the
+networked profile.
+
+Custom tuning remains available when needed:
 
 ```toml
 [resources]
@@ -293,18 +303,18 @@ memory = "4GiB"
 pids_limit = 2048
 
 [build.environment]
+# Optional explicit override; otherwise derived from memory (25%)
 NODE_OPTIONS = "--max-old-space-size=3072"
 # Optional for pnpm workspaces that fan out many child processes:
 npm_config_child_concurrency = "1"
 ```
 
-The same can be passed per build with `lingopack build . --cpu 2 --memory 4GiB
---env 'NODE_OPTIONS=--max-old-space-size=3072'`. Use `--optimized` when
-exporting Docker images to switch runtime images to slim bases with production
-environment defaults. Remember that the default limits exist because modern
-frameworks such as Next.js can exceed 2 GiB; setting a lower memory cap without
-a matching heap limit is the usual cause of exit code 137 during install or
-build.
+The same can be passed per build with `lingopack build . --cpu 2 --memory 4GiB`
+(add `--env NODE_OPTIONS=...` only to override the derived heap). Use
+`--optimized` when exporting Docker images to switch runtime images to slim
+bases with production environment defaults. Artifact assembly uses APFS
+`clonefile` copy-on-write clones on macOS for independent artifact inodes and
+fast large-tree export, with secure byte-copy fallback on other filesystems.
 
 LingoPack does not force `NEXT_TELEMETRY_DISABLED=1`; Next.js telemetry follows
 Next.js defaults and your environment. Set `NEXT_TELEMETRY_DISABLED=1` yourself
@@ -694,7 +704,7 @@ with `--backend bare-metal` or `trusted-bare-metal`.
 | Network connection in hardened mode | Denied |
 | Network when the networked profile is active (auto-selected for registry install stages, or explicit `--security-profile networked`) | Allowed on Seatbelt and Docker |
 | Secret in `LINGOPACK_SECRET_*` | Redacted in logs; artifact export blocked |
-| External symlink in source | Rejected |
+| External/host symlink in source, artifact, cache archive, or symlink-as-directory traversal | Rejected/fail-closed: source snapshots canonicalize symlinks inside the source root; cache/archive extraction validates targets lexically inside the destination and opens files/directories without following symlinks; artifact export rejects absolute/dangling/escaping links; Docker mounts only the private workspace and never a host socket |
 | Stage timeout | Process group killed, build failed |
 | Artifact tampered after build | `lingopack verify` fails |
 | Bare-metal without operator authorization | Rejected |
@@ -769,16 +779,16 @@ bound to the namespace; copying an entry into another namespace is rejected.
 
 ## Languages, frameworks and custom use
 
-LingoPack ships **42 built-in providers** covering 80 language/framework labels
+LingoPack ships **42 built-in providers** covering 81 language/framework labels
 plus universal custom builds. A provider being listed means detection and
 planning are built in; it is only claimed as integration-tested when a fixture
-has passed build + `lingopack verify` + runtime smoke (92 fixtures currently
+has passed build + `lingopack verify` + runtime smoke (94 fixtures currently
 pass; see the results table below). Unlisted providers are **not yet run E2E**
 and should be validated by you before relying on them.
 
 | Provider | Languages / frameworks | E2E fixture |
 |---|---|---|
-| `node` | JavaScript, TypeScript, Node.js | node-cli |
+| `node` | JavaScript, TypeScript, Node.js | node-cli, typescript-cli |
 | `bun` | JavaScript, TypeScript, Bun | bun-cli |
 | `deno` | TypeScript, JavaScript, Deno | deno-cli |
 | `python` | Python | python-cli |
@@ -800,7 +810,7 @@ and should be validated by you before relying on them.
 | `static` | HTML, CSS, JavaScript, Staticfile, Hugo, Jekyll | static-site, staticfile-site, multi-service, hugo-site, jekyll-site |
 | `cobol` | COBOL | cobol-cli |
 | `fortran` | Fortran | fortran-cli |
-| `pascal` | Pascal | pascal-cli |
+| `pascal` | Pascal, Delphi | pascal-cli, delphi-cli |
 | `scheme` | Scheme | scheme-cli |
 | `racket` | Racket | racket-cli |
 | `lua` | Lua | lua-cli |
@@ -872,22 +882,25 @@ Build, verify, and run custom projects with the same commands as built-ins:
 
 ### Not yet integration-tested
 
-The remaining untested items are:
+The remaining untested item is:
 
 - **CUDA** — requires an NVIDIA GPU and `nvcc` (the OpenCL fixture only validates
   kernel syntax on this host).
-- **Build-system adapters Buck2, Pants, Nix, Rush, and Earthly** — not claimed as
-  E2E-tested. Earthly is detected and deliberately rejected because it requires
-  a container-runtime socket; Buck2, Pants, Nix, and Rush were unavailable or
-  incompatible with the sandboxed evidence host (Rush's lockfile process probe
-  is blocked by the sandbox process-information boundary).
-- **Language aliases without a dedicated fixture** — TypeScript is served by the
-  Node provider (tested with `node-cli`), and Delphi uses the Free Pascal
-  provider (tested with `pascal-cli`).
-
 Everything else in the language catalog has a passing fixture in
-`tests/verified.json`, including Ada (GNAT), VHDL (GHDL), Vyper, Lean 4, Move,
-Lunatic, PureScript, Zig CC, Staticfile, and SystemVerilog.
+`tests/verified.json`, including TypeScript (`typescript-cli`), Delphi
+(`delphi-cli`), Ada (GNAT), VHDL (GHDL), Vyper, Lean 4, Move, Lunatic,
+PureScript, Zig CC, Staticfile, and SystemVerilog.
+
+### Build-system adapters not run end-to-end
+
+Buck2, Pants, Nix, Rush, and Earthly are not claimed as E2E-tested. Their
+detection and planning paths are covered by unit tests
+(`remaining_build_system_adapters_plan_or_fail_closed`): Buck2/Pants/Nix/Rush
+plan the expected commands, and Earthly is detected and deliberately rejected
+because it requires a container-runtime socket. Runtime execution was not
+verified because the toolchains were unavailable or incompatible with the
+sandboxed evidence host (Rush's lockfile process probe is blocked by the
+Seatbelt process-information boundary; we do not weaken that boundary).
 
 ## Configuration example
 

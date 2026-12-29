@@ -372,6 +372,34 @@ fn prefixed_stage_id(prefix: &str, id: &str) -> String {
     }
 }
 
+/// Derive a safe V8 old-space limit from the memory budget available to the
+/// stage. A quarter of the budget leaves headroom for native allocations in
+/// the Next.js parent process, Turbopack/SWC compilers and TypeScript child
+/// processes, which all inherit NODE_OPTIONS and can each grow their heap to
+/// this ceiling. Measured on rainbow-ui (Next.js 16.4.6 + Turbopack): a 4 GiB
+/// container is OOM-killed at 3072 MiB (75%) and still at 2048 MiB (50%) heap;
+/// 1024 MiB (25%) completes compilation and the TypeScript check.
+fn node_heap_limit_mib(memory_mib: u64) -> u64 {
+    (memory_mib / 4).max(128)
+}
+
+fn apply_node_heap_default(stage: &mut Stage, memory_mib: u64) {
+    let heap = node_heap_limit_mib(memory_mib);
+    let flag = format!("--max-old-space-size={heap}");
+    match stage.environment.get("NODE_OPTIONS") {
+        Some(existing)
+            if existing.contains("--max-old-space-size")
+                || existing.contains("--max_old_space_size") => {}
+        Some(existing) if !existing.trim().is_empty() => {
+            let combined = format!("{} {flag}", existing.trim());
+            stage.environment.insert("NODE_OPTIONS".into(), combined);
+        }
+        _ => {
+            stage.environment.insert("NODE_OPTIONS".into(), flag);
+        }
+    }
+}
+
 fn to_ir_stage(
     stage: &StageDraft,
     prefix: Option<&str>,
@@ -653,24 +681,7 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
         policy_set = policy_set.with_operator_bare_metal_authorization();
     }
     let policy_request = PolicyRequest::from(request);
-    let mut effective = policy_set.evaluate(config.as_ref(), &policy_request)?;
-    // Request-level resource overrides may raise limits up to the evaluated
-    // policy caps, or lower them, but never bypass platform/org caps.
-    if let Some(cpu) = request.resource_cpu {
-        let millis = (cpu * 1000.0).round() as u32;
-        effective.resources.cpu_millis = millis.min(effective.caps.cpu_millis);
-    }
-    if let Some(memory) = &request.resource_memory {
-        effective.resources.memory_mib = parse_size_mib(memory)?.min(effective.caps.memory_mib);
-    }
-    if let Some(pids) = request.resource_pids_limit {
-        effective.resources.pids_limit = pids.min(effective.caps.pids_limit);
-    }
-    if let Some(disk) = &request.resource_disk {
-        effective.resources.disk_mib = parse_size_mib(disk)?.min(effective.caps.disk_mib);
-    }
-    effective.resources = effective.resources.tighten(&effective.caps);
-    effective.resources.validate()?;
+    let effective = policy_set.evaluate(config.as_ref(), &policy_request)?;
 
     let host_os = host_platform();
     let host_arch = host_architecture();
@@ -1003,7 +1014,7 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
         .iter()
         .flat_map(|item| item.plan.stages.iter())
         .any(|stage| stage.network.requires_network());
-    let effective = if requires_network && effective.network.denies() {
+    let mut effective = if requires_network && effective.network.denies() {
         match auto_networked_policy(&policy_set, config.as_ref(), request, &effective)? {
             Some(networked) => networked,
             None => effective,
@@ -1011,6 +1022,24 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
     } else {
         effective
     };
+    // Request-level resource overrides may raise limits up to the evaluated
+    // policy caps, or lower them, but never bypass platform/org caps. Apply
+    // them after any auto-networked policy re-evaluation so CLI flags survive.
+    if let Some(cpu) = request.resource_cpu {
+        let millis = (cpu * 1000.0).round() as u32;
+        effective.resources.cpu_millis = millis.min(effective.caps.cpu_millis);
+    }
+    if let Some(memory) = &request.resource_memory {
+        effective.resources.memory_mib = parse_size_mib(memory)?.min(effective.caps.memory_mib);
+    }
+    if let Some(pids) = request.resource_pids_limit {
+        effective.resources.pids_limit = pids.min(effective.caps.pids_limit);
+    }
+    if let Some(disk) = &request.resource_disk {
+        effective.resources.disk_mib = parse_size_mib(disk)?.min(effective.caps.disk_mib);
+    }
+    effective.resources = effective.resources.tighten(&effective.caps);
+    effective.resources.validate()?;
 
     let multiple = built.len() > 1;
     let unique_roots: BTreeSet<String> = built.iter().map(|b| b.detection.root.clone()).collect();
@@ -1086,12 +1115,16 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
             None
         };
         for stage_draft in &item.plan.stages {
-            stages.push(to_ir_stage(
+            let mut stage = to_ir_stage(
                 stage_draft,
                 prefix.as_deref(),
                 effective.resources.timeout_secs,
                 effective.resources.timeout_secs,
-            ));
+            );
+            if item.provider_id == "node" {
+                apply_node_heap_default(&mut stage, effective.resources.memory_mib);
+            }
+            stages.push(stage);
         }
         if multiple {
             artifact
@@ -1780,6 +1813,87 @@ mod tests {
     }
 
     #[test]
+    fn node_heap_default_tracks_memory_budget_and_preserves_custom_heap() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            "{\"name\":\"heap-test\",\"dependencies\":{\"next\":\"16.4.6\"},\"scripts\":{\"build\":\"next build\"}}\n",
+        );
+        write(
+            dir.path(),
+            "app/page.tsx",
+            "export default function Page() { return null; }\n",
+        );
+        let mut request = BuildRequest::new(dir.path());
+        request.resource_memory = Some("2GiB".into());
+        let planned = plan_build(&request).unwrap();
+        for stage_id in ["install", "build"] {
+            let stage = planned
+                .plan
+                .stages
+                .iter()
+                .find(|stage| stage.id == stage_id)
+                .unwrap();
+            assert_eq!(
+                stage.environment.get("NODE_OPTIONS").map(String::as_str),
+                Some("--max-old-space-size=512"),
+                "stage {stage_id}"
+            );
+        }
+
+        write(
+            dir.path(),
+            "lingopack.toml",
+            "[build.environment]\nNODE_OPTIONS = \"--trace-warnings\"\n",
+        );
+        request.resource_memory = Some("4GiB".into());
+        let planned = plan_build(&request).unwrap();
+        let build = planned
+            .plan
+            .stages
+            .iter()
+            .find(|stage| stage.id == "build")
+            .unwrap();
+        assert_eq!(
+            build.environment.get("NODE_OPTIONS").map(String::as_str),
+            Some("--trace-warnings --max-old-space-size=1024")
+        );
+
+        write(
+            dir.path(),
+            "lingopack.toml",
+            "[build.environment]\nNODE_OPTIONS = \"--max-old-space-size=640\"\n",
+        );
+        let planned = plan_build(&request).unwrap();
+        let build = planned
+            .plan
+            .stages
+            .iter()
+            .find(|stage| stage.id == "build")
+            .unwrap();
+        assert_eq!(
+            build.environment.get("NODE_OPTIONS").map(String::as_str),
+            Some("--max-old-space-size=640")
+        );
+
+        request
+            .environment
+            .insert("NODE_OPTIONS".into(), "--max-old-space-size=2048".into());
+        let planned = plan_build(&request).unwrap();
+        let build = planned
+            .plan
+            .stages
+            .iter()
+            .find(|stage| stage.id == "build")
+            .unwrap();
+        assert_eq!(
+            build.environment.get("NODE_OPTIONS").map(String::as_str),
+            Some("--max-old-space-size=2048")
+        );
+    }
+
+    #[test]
     fn custom_toolchain_is_typed_into_verified_bundle() {
         let dir = tempfile::tempdir().unwrap();
         write(dir.path(), "main.example", "example");
@@ -1794,6 +1908,35 @@ mod tests {
         assert_eq!(tc.kind, ToolchainKind::VerifiedBundle);
         assert!(tc.archive_sha256.is_some());
         assert_eq!(planned.plan.artifact.include, vec!["out".to_string()]);
+    }
+
+    #[test]
+    fn remaining_build_system_adapters_plan_or_fail_closed() {
+        for (marker, command, expected) in [
+            (".buckconfig", "buck2", "buck2"),
+            ("pants.toml", "pants", "pants"),
+            ("flake.nix", "nix", "nix"),
+            ("rush.json", "rush", "rush"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            write(dir.path(), marker, "{}\n");
+            let planned = plan_build(&BuildRequest::new(dir.path())).unwrap();
+            assert_eq!(
+                planned.plan.application.build_system.as_deref(),
+                Some(expected)
+            );
+            let build = planned.plan.stages.last().unwrap();
+            assert_eq!(build.commands[0].argv[0], command);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "Earthfile", "VERSION 0.8\n");
+        let error = plan_build(&BuildRequest::new(dir.path())).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("Earthly requires access to a container runtime socket"),
+            "unexpected error: {error}"
+        );
     }
 
     #[test]

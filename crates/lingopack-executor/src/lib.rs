@@ -1305,6 +1305,7 @@ async fn execute_inner(
         }),
         docker_tag: request.docker_tag.clone(),
         optimized: request.optimized,
+        allow_clone: true,
         secret_redactor: redactor.clone(),
         source_modified: modified_source.clone(),
         advisory_policy: request

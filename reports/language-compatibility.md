@@ -2,9 +2,9 @@
 
 Evidence host: macOS arm64, real `sandbox-exec` backend. Harness: `tests/run_e2e.py` using the release CLI; raw results: [`e2e-evidence.json`](e2e-evidence.json); verification overlay: [`../tests/verified.json`](../tests/verified.json).
 
-## End-to-end result: 92/92 fixtures passed
+## End-to-end result: 94/94 fixtures passed
 
-Each fixture was built in a fresh temporary cache/state/signing-key sandbox, verified with `lingopack verify`, and a representative artifact was executed. All 92 fixtures passed build + verification + runtime smoke on macOS arm64.
+Each fixture was built in a fresh temporary cache/state/signing-key sandbox, verified with `lingopack verify`, and a representative artifact was executed. All 94 fixtures passed build + verification + runtime smoke on macOS arm64.
 
 | Fixture | Language/scenario | Record(s) marked integration-tested after pass |
 |---------|-------------------|-----------------------------------------------|
@@ -25,6 +25,7 @@ Each fixture was built in a fresh temporary cache/state/signing-key sandbox, ver
 | crystal-cli | crystal | `crystal` |
 | custom-build | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
 | dart-cli | dart | `dart` |
+| delphi-cli | delphi | `delphi` |
 | deno-cli | deno | `deno` |
 | dlang-cli | dlang | `dlang` |
 | dotnet-cli | csharp, dotnet | `csharp`, `dotnet` |
@@ -92,6 +93,7 @@ Each fixture was built in a fresh temporary cache/state/signing-key sandbox, ver
 | task-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
 | tcl-cli | tcl | `tcl` |
 | turborepo-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| typescript-cli | typescript | `typescript` |
 | vbnet-cli | vbnet | `vbnet` |
 | verilog-cli | verilog | `verilog` |
 | vhdl-cli | vhdl | `vhdl` |
@@ -101,14 +103,12 @@ Each fixture was built in a fresh temporary cache/state/signing-key sandbox, ver
 | zig-cli | zig | `zig` |
 | zsh-cli | zsh | `zsh` |
 
-Total catalog records marked `integration-tested`: **78 of 81**.
+Total catalog records marked `integration-tested`: **80 of 81**.
 
 ## What is not covered by a dedicated passing fixture
 
 - **CUDA** — requires an NVIDIA GPU and `nvcc`; this host has no GPU. The OpenCL fixture only validates kernel syntax.
-- **TypeScript** — served by the Node provider (tested with `node-cli`); no dedicated TypeScript fixture.
-- **Delphi** — served by the Free Pascal provider (tested with `pascal-cli`); no dedicated Delphi fixture.
-- **Build-system adapters Buck2, Pants, Nix, Rush, and Earthly** — not verified end-to-end. Earthly is rejected by design (container-runtime socket); Rush fails on sandboxed `ps` process introspection; Buck2/Pants/Nix toolchains were not available/installable in this evidence environment.
+- **Build-system adapters Buck2, Pants, Nix, Rush, and Earthly** — not verified end-to-end. Earthly is rejected by design (container-runtime socket); Rush fails on sandboxed `ps` process introspection; Buck2/Pants/Nix toolchains were not available/installable in this evidence environment. Planning for all five is covered by the planner unit test `remaining_build_system_adapters_plan_or_fail_closed`.
 
 ## Additional toolchains installed for this evidence run
 

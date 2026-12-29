@@ -183,6 +183,9 @@ pub struct ExportOptions {
     pub docker_tag: Option<String>,
     /// Optimize exported Docker images (slim runtime base, production env).
     pub optimized: bool,
+    /// Adopt workspace files into the fresh output tree with hardlinks when the
+    /// output is on the same filesystem. Disabled when the workspace is kept.
+    pub allow_clone: bool,
     /// Registered secret values that must never appear in an exported artifact.
     pub secret_redactor: SecretRedactor,
     /// Source inputs detected as modified during the build.
@@ -209,6 +212,7 @@ impl Default for ExportOptions {
             base_image: None,
             docker_tag: None,
             optimized: false,
+            allow_clone: true,
             secret_redactor: SecretRedactor::new(),
             source_modified: Vec::new(),
             advisory_policy: "off".into(),
@@ -798,6 +802,7 @@ fn collect_artifact_sources(
 fn copy_sources_to_artifact(
     sources: &BTreeMap<String, ArtifactSource>,
     artifact_dir: &Path,
+    allow_clone: bool,
 ) -> Result<()> {
     let root = canonical_root(artifact_dir)?;
     let mut ensured: HashSet<String> = HashSet::new();
@@ -835,6 +840,7 @@ fn copy_sources_to_artifact(
                                 &target,
                                 source.executable,
                                 &mut buffer,
+                                allow_clone,
                             ) {
                                 errors.push(format!(
                                     "cannot copy artifact file '{}': {error}",
@@ -932,6 +938,7 @@ fn copy_artifact_file(
     destination: &Path,
     executable: bool,
     buffer: &mut [u8],
+    allow_clone: bool,
 ) -> Result<()> {
     let mut options = OpenOptions::new();
     options.read(true);
@@ -947,6 +954,25 @@ fn copy_artifact_file(
             source.display()
         )));
     }
+    #[cfg(target_os = "macos")]
+    if allow_clone {
+        // APFS clonefile creates an independent inode with copy-on-write data
+        // blocks, so large node_modules/.next trees are adopted almost for
+        // free without sharing mutations between the workspace and artifact.
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::io::AsRawFd;
+        if let Ok(destination_c) = CString::new(destination.as_os_str().as_bytes()) {
+            let result = unsafe {
+                libc::fclonefileat(input.as_raw_fd(), libc::AT_FDCWD, destination_c.as_ptr(), 0)
+            };
+            if result == 0 {
+                return Ok(());
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = allow_clone;
     let mut create = OpenOptions::new();
     create.write(true).create_new(true);
     #[cfg(unix)]
@@ -1485,7 +1511,7 @@ fn export_into_staging(
     ensure_safe_dir(staging, "artifact")?;
     ensure_safe_dir(staging, "metadata")?;
     let sources = collect_artifact_sources(workspace, plan, options.source_manifest.as_ref())?;
-    copy_sources_to_artifact(&sources, &artifact_dir)?;
+    copy_sources_to_artifact(&sources, &artifact_dir, options.allow_clone)?;
     scan_artifact_for_secrets(&artifact_dir, &options.secret_redactor)?;
     let artifact_tree = scan_source_tree(&artifact_dir, &SourceSnapshotOptions::default())?;
     if artifact_tree.file_count == 0 {
@@ -2165,6 +2191,24 @@ mod tests {
         }
         assert!(!set.is_match(".lingopack/out/app"));
         assert!(!set.is_match("out/app"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn artifact_symlinks_cannot_point_at_host_paths_or_outside_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut map = BTreeMap::new();
+        std::os::unix::fs::symlink("/etc/passwd", dir.path().join("absolute-link")).unwrap();
+        assert!(add_symlink_source(dir.path(), "absolute-link", &mut map).is_err());
+        std::os::unix::fs::symlink("../outside-secret", dir.path().join("relative-link")).unwrap();
+        assert!(add_symlink_source(dir.path(), "relative-link", &mut map).is_err());
+        fs::write(dir.path().join("real.txt"), b"payload").unwrap();
+        std::os::unix::fs::symlink("real.txt", dir.path().join("internal-link")).unwrap();
+        add_symlink_source(dir.path(), "internal-link", &mut map).unwrap();
+        assert!(matches!(
+            map.get("internal-link").map(|entry| &entry.kind),
+            Some(ArtifactSourceKind::Symlink(target)) if target == "real.txt"
+        ));
     }
 
     fn plan(
