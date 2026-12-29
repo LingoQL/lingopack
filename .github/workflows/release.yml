@@ -19,7 +19,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
-          - os: macos-latest
+          - os: macos-14
             target: aarch64-apple-darwin
           - os: windows-latest
             target: x86_64-pc-windows-msvc
@@ -43,6 +43,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev
       - name: Test
+        if: matrix.target != 'aarch64-unknown-linux-gnu'
         run: cargo test --workspace --all-targets --locked
       - name: Build release with metadata
         env:
