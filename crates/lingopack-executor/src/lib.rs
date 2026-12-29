@@ -554,7 +554,8 @@ async fn execute_one_stage(
             }
         };
         let redacted = ctx.logger.redact(&output.stdio);
-        if !redacted.trim().is_empty() {
+        let live_streamed = std::env::var("LINGOPACK_LIVE_OUTPUT").ok().as_deref() == Some("1");
+        if !redacted.trim().is_empty() && !live_streamed {
             ctx.logger.emit(
                 "info",
                 "stage_output",

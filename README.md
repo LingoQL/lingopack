@@ -171,6 +171,7 @@ a stage runs.
 |---------|--------------|
 | `lingopack build [PATH] [OPTIONS]` | Detect, plan, sandbox-execute, cache, sign and export an application. Defaults to the current directory and `./lingopack-output`. |
 | `lingopack init [PATH]` | Interactive project wizard writing `lingopack.toml` (app name, build/start command, kind, formats, cache/network settings; `--yes` for non-interactive defaults). |
+| `lingopack deploy [PATH]` | Deploy the project to LingoQL via the MCP API: zips the project, prompts for workspace/region/API key interactively (or takes flags/env), uploads via `upload_zip`/`create_zip_upload`, calls `deploy_from_zip`, streams `watch_deployment` status and prints the final public URL. |
 | `lingopack plan [PATH]` | Print the canonical JSON build plan without building. Lists stages, commands, required network, toolchains, runtime and artifact contract. |
 | `lingopack inspect [PATH]` | Inspect source files, language signals and framework/detection evidence. |
 | `lingopack detect [PATH]` | Show automatic language/framework detections for a project. |
@@ -219,6 +220,46 @@ a stage runs.
 | `--name <name>`, `--platform <p>`, `--architecture <a>`, `--keep-workspace`, `--no-sign` | Naming, target checks, workspace debugging and signing controls. |
 
 Run `lingopack <command> --help` for the complete, authoritative flag list.
+
+### Node projects and package managers
+
+The Node provider supports npm (`npm ci`/`npm install`), pnpm (`corepack pnpm
+install`, frozen lockfile when present) and yarn (Corepack, immutable/frozen
+lockfile when present), including Next.js/Turbopack builds. Dependency install
+and pnpm/yarn/Corepack stages automatically use the networked profile when
+policy permits. Default stage resources are sized for modern frameworks: **8 GiB
+memory, 4 CPUs, 4096 PIDs, 16 GiB disk, 4096 open files** (all still bounded by
+platform policy caps; override with `[resources]` in `lingopack.toml`).
+
+Stage output is streamed live line-by-line to stderr (with secret redaction) in
+non-JSON builds so long installs and builds do not look hung; the end-of-stage
+log dump is skipped when live streaming is active.
+
+### Deploying to LingoQL
+
+```bash
+export LINGOQL_API_KEY=lql_...          # or pass --api-key / enter at hidden prompt
+lingopack deploy . --workspace "My Workspace" --region weur --name my-app
+```
+
+`--endpoint` (or `LINGOQL_MCP_URL`) overrides the default
+`https://api.lingoql.com/mcp`. Interactive runs list workspaces and available
+regions from the API; non-interactive runs require `--workspace` and choose the
+first available region unless `--region` is passed. Optional flags: `--ram`,
+`--vcpu`, `--volume`, `--build-command`, `--start-command`,
+`--publish-directory`, `--is-static`, `--no-watch`. The API key is never written
+to disk, logs, artifacts, or shell history by LingoPack.
+
+### Opt-in telemetry
+
+Telemetry is **off by default**. Set `LINGOPACK_TELEMETRY=1` to record one
+redacted JSON event per successful build under
+`$LINGOPACK_STATE_DIR/telemetry/events.jsonl` (default
+`~/.local/state/lingopack/telemetry/events.jsonl`), or additionally POST it to
+an HTTPS collector by setting `LINGOPACK_TELEMETRY_ENDPOINT`. Events contain
+only version, OS/arch, provider/language IDs, app kind/framework, stage count,
+duration bucket, backend, cache hit/miss counts and boolean flags — never paths,
+app names, source code, environment values, logs, or secrets.
 
 ### Exit codes
 
@@ -322,6 +363,10 @@ invoked, so a repeat build with unchanged content and the same
 inspect/pull, `docker build`, `docker save` and re-hashing entirely (Node
 fixture measured 9.34 s cold → 0.34–0.54 s on a cache hit). Optimized and
 standard builds use separate cache entries and can be switched freely.
+Runtime images are built with BuildKit (`DOCKER_BUILDKIT=1`) and split into
+per-top-level-entry `COPY` layers, with dependency directories (`node_modules`,
+`.venv`, `vendor`) copied in an earlier layer, so multi-stage framework builds
+reuse cached dependency layers when only application code changes.
 `--format docker-daemon` builds and loads the image without writing the
 archive. `--docker-tag` sets the output image reference (default
 `lingopack/<app>:<version>`). `--format oci` writes an OCI image layout under
@@ -532,6 +577,33 @@ Only stages that declare registry access (dependency installs and
 pnpm/yarn/Corepack) auto-select the networked profile, and only when policy
 permits. Repository config can only tighten policy; platform policy can be
 pinned with `--platform-policy`.
+
+### Is the native sandbox safe for arbitrary code?
+
+**Not for hostile multi-tenant code in production.** macOS Seatbelt and Linux
+Bubblewrap are OS-level process sandboxes: they restrict filesystem writes to
+the workspace, apply a read allowlist, drop network by default and keep a
+scrubbed environment, but they share the host kernel. A kernel or sandbox
+escape, or a toolchain/supply-chain compromise, can reach the host user's data.
+Use them for your own or trusted repositories, CI workers with no sensitive
+secrets, and local development.
+
+**Docker is stronger but still not a VM boundary.** LingoPack's Docker backend
+runs each stage with `--read-only`, `--cap-drop ALL`,
+`--security-opt no-new-privileges`, non-root user, PID/memory/CPU/file limits,
+no Docker socket inside the container and only the workspace bind-mounted
+read-write. On macOS/Windows Docker Desktop runs a Linux VM; on Linux the
+container shares the host kernel and the Docker daemon itself is privileged.
+It is the recommended default for building untrusted-ish repositories when
+the worker is dedicated and holds no unrelated secrets.
+
+For arbitrary code from arbitrary users, build on **ephemeral, dedicated
+workers** (no host secrets, short-lived credentials, network egress
+restrictions at the host/firewall) and move to a **VM/microVM boundary**
+(e.g. Firecracker on a KVM-capable Linux runner) once that backend is
+operational. LingoPack's `microvm` backend currently fails closed at preflight;
+do not treat it as an isolation guarantee in v0.0.1. Never run untrusted builds
+with `--backend bare-metal` or `trusted-bare-metal`.
 
 | Check (executed against the real CLI) | Result |
 |---------------------------------------|--------|

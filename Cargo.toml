@@ -54,6 +54,7 @@ async-trait = "0.1"
 zeroize = "1"
 tempfile = "3"
 proptest = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 lingopack-core = { path = "crates/lingopack-core" }
 lingopack-ir = { path = "crates/lingopack-ir" }

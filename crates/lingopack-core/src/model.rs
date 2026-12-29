@@ -951,16 +951,16 @@ pub struct ResourceLimits {
 }
 
 fn default_cpu_millis() -> u32 {
-    2000
+    4000
 }
 fn default_memory_mib() -> u64 {
-    2048
+    8192
 }
 fn default_pids() -> u32 {
-    256
+    4096
 }
 fn default_disk_mib() -> u64 {
-    4096
+    16384
 }
 fn default_timeout_secs() -> u64 {
     1800
@@ -972,7 +972,7 @@ fn default_file_size_mib() -> u64 {
     512
 }
 fn default_nofile() -> u64 {
-    1024
+    4096
 }
 
 impl Default for ResourceLimits {
