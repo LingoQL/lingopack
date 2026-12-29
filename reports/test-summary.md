@@ -110,6 +110,18 @@ or published product surface).
   1024 MiB passes in 2 GiB, but the fresh compile phase is OOM-killed). 1 GiB
   is insufficient for this app; 4 GiB is the smallest verified budget.
 
+## Warm image cache and incremental stage verification
+
+- Node CLI image-only: cold run 2.54 s (build miss, image cache entry written),
+  warm run 0.373 s with same image ID `sha256:309f9a8b7e6124e...` (build hit).
+- pnpm fixture: editing only `index.js` gave install cache hit (254 ms) and
+  build miss; total 3.36 s vs 10.91 s cold.
+- Stable context benchmark (Docker CLI, 781 MB artifact context): random path
+  transfer 24.6 s / build 74.9 s; same stable path after delete+recreate
+  transfer 1.9 s / build 54.5 s. `COPY --link` variant measured 51.5 s.
+- Docker image `lingopack/lp-stage-mini:latest` now exposes `3000/tcp` in
+  `Config.ExposedPorts`.
+
 ## Cache verification (Docker backend, Node dependency workload)
 
 - Default build 1: 2 misses, 13,564 bytes stored. Default build 2: 2 hits,

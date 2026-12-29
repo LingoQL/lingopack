@@ -300,6 +300,15 @@ in a 2 GiB container during compile or TypeScript checking; 4 GiB with 1024 MiB
 heap is the smallest verified budget for that app, and 1 GiB is not sufficient
 for it.
 
+LingoPack does not patch CVEs in base images or language packages. It seals
+artifacts with checksums, an Ed25519 signature, SPDX/CycloneDX SBOMs and
+provenance, and `--advisory-policy warn|fail` queries OSV for SBOM components;
+Docker Scout/Trivy findings in an image include upstream OS packages from the
+base image (for example `node:22-bookworm`). Use `--optimized` for the slim
+runtime base, refresh/pin the base image, and patch dependencies in the
+project lockfile; re-scan after rebuilding. LingoPack cannot make an old base
+image vulnerability-free.
+
 Custom tuning remains available when needed:
 
 ```toml
@@ -467,9 +476,29 @@ deployable artifact.
 
 Build stages are shared across output formats: switching between plain,
 `--format docker` and `--format docker-daemon` reuses the same install/build
-cache entries. When every stage is a cache hit and the image and base image are
-still present in the daemon, the previous image result is reused without
-rerunning `docker build`; if the image was removed or retagged, it is rebuilt.
+cache entries. Every successful image build records a content-derived daemon
+image cache entry (even on a cold build), and when every stage is a cache hit
+and the recorded image and base image are still present in the daemon, the
+previous image result is reused without rerunning `docker build`; if the image
+was removed or retagged, it is rebuilt. Only all-stage cache hits can reuse the
+daemon image, so changing source code or non-secret environment variables
+forces a stage miss and a fresh `docker build`.
+
+Image-only builds stage their Docker context in a stable per-project directory
+under `LINGOPACK_CACHE_DIR/container-context/` instead of a random temp path,
+letting Docker Desktop reuse unchanged files between builds. In an isolated
+rainbow-ui payload benchmark (781 MB build context) context transfer dropped
+from 24.6 s to 1.9 s and a cold Docker build from 74.9 s to 54.5 s on the same
+Docker Desktop host. Stage cache fingerprints now use each stage declared
+inputs instead of the whole source tree: the Node dependency-install stage
+depends on manifests/lockfiles/workspace package manifests, so editing
+application source invalidates only the build stage. A measured pnpm fixture
+editing one source file changed from a full 10.9 s rebuild to 3.36 s with
+install cache hit (254 ms) and build miss.
+
+Node server/API images and runtime contracts advertise the default TCP port
+3000, so Docker Desktop shows the port and `docker run -p 3000:3000` works;
+[start] port in lingopack.toml overrides it.
 
 For explicit `--format docker --output DIR` exports, `image.tar` and
 `metadata/docker-image.json` are written. The archive cache under
