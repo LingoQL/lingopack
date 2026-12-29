@@ -453,6 +453,20 @@ fn copy_snapshot_file(
     if !input.metadata()?.is_file() {
         return Err(security("source file is not a regular file"));
     }
+    #[cfg(target_os = "macos")]
+    {
+        use std::ffi::CString;
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::io::AsRawFd;
+        if let Ok(destination_c) = CString::new(destination.as_os_str().as_bytes()) {
+            let result = unsafe {
+                libc::fclonefileat(input.as_raw_fd(), libc::AT_FDCWD, destination_c.as_ptr(), 0)
+            };
+            if result == 0 {
+                return Ok(());
+            }
+        }
+    }
     let mut create = OpenOptions::new();
     create.write(true).create_new(true);
     #[cfg(unix)]

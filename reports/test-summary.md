@@ -5,13 +5,13 @@ Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 
 ## Rust workspace
 
-`cargo test --workspace --all-targets` — **118 passed, 0 failed** (this includes
+`cargo test --workspace --all-targets` — **121 passed, 0 failed** (this includes
 the optional internal adapter crate, which is not part of the standalone CLI
 or published product surface).
 
 | Crate / area | Passed |
 |-------|-------:|
-| lingopack-artifacts | 9 |
+| lingopack-artifacts | 10 |
 | lingopack-benchmark | 3 |
 | lingopack-cache | 14 |
 | lingopack-cli (unit) | 0 (covered by CLI smoke/harnesses) |
@@ -21,13 +21,13 @@ or published product surface).
 | lingopack-ir | 8 |
 | optional internal adapter (outside standalone CLI) | 4 |
 | lingopack-logging | 0 |
-| lingopack-planner | 13 |
+| lingopack-planner | 15 |
 | lingopack-policy | 8 |
 | lingopack-providers | 5 |
 | lingopack-sandbox | 11 |
 | lingopack-security | 18 |
 | lingopack-toolchains | 3 |
-| **Total** | **118** |
+| **Total** | **121** |
 
 - `cargo fmt --all -- --check`: pass
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: pass
@@ -38,7 +38,7 @@ or published product surface).
 
 ## Public harnesses (macOS)
 
-- `python3 tests/run_e2e.py target/release/lingopack`: **92/92 passed**
+- `python3 tests/run_e2e.py target/release/lingopack`: **94/94 passed**
   build in Seatbelt + `lingopack verify` + runtime smoke (see
   `language-compatibility.md` for the full fixture table). Raw:
   `e2e-evidence.json`.

@@ -10,7 +10,7 @@ Initial public v0.0.1 release.
 
 ### Highlights
 
-- Automatic detection and planning for 42 providers / 80 language and framework
+- Automatic detection and planning for 42 providers / 81 language and framework
   labels plus universal custom builds, a canonical build-plan IR, isolated
   execution backends (Docker, macOS Seatbelt, Linux Bubblewrap, rootless OCI),
   and a fail-closed policy engine.
@@ -58,7 +58,24 @@ Initial public v0.0.1 release.
   caches), `.lingopack/tmp`, nested `.git`/`.DS_Store` metadata, and temporary
   export staging directories; artifact checksums match the snapshot manifest
   and verification covers every delivered file.
-- E2E coverage expanded to 92 fixtures / 78 catalog records on macOS arm64:
+- Node builds derive `NODE_OPTIONS=--max-old-space-size=<25% of memory budget>`
+  automatically on install/build stages from `--memory` or `[resources] memory`
+  (for example `--memory 2GiB` → 512 MiB, `--memory 4GiB` → 1024 MiB). A quarter
+  leaves headroom for native code and the multiple Node/Turbopack/TypeScript
+  children that all inherit NODE_OPTIONS: a real `rainbow-ui` Next.js 16.4.6
+  (Turbopack) build was OOM-killed in a 4 GiB container with 75% (3072 MiB) and
+  with 50% (2048 MiB), and succeeded with 25% (1024 MiB): 337 s cold
+  (install 114 s network-bound, build 202 s, export 10 s), verify passed for
+  50,127 files. Existing non-heap `NODE_OPTIONS` flags are preserved, explicit
+  heap flags and `--env` overrides win, and request resource overrides now
+  survive auto-networked policy re-evaluation.
+- Artifact export uses macOS APFS `clonefile` (independent copy-on-write inodes)
+  with safe byte-copy fallback; source snapshot copies use the same fast path.
+- Added dedicated TypeScript and Delphi fixtures (now 80/81 catalog records have
+  passing integration evidence; only CUDA lacks a GPU host). Added explicit
+  planning tests for Buck2/Pants/Nix/Rush and a fail-closed rejection test for
+  Earthly, plus artifact symlink escape regression tests.
+- E2E coverage includes 94 fixtures / 80 catalog records on macOS arm64:
   Ada (GNAT), VHDL (GHDL LLVM JIT), Vyper, Lean 4, Move (Sui Move VM test),
   Lunatic, PureScript, Zig CC, Staticfile and SystemVerilog, plus build-system
   adapters CMake, Meson, Autotools, Ninja, Make, Bazel, Please, SCons, Task,
