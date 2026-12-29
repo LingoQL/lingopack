@@ -4,6 +4,8 @@
 # release contents. Manual override: RELEASE_VERSION=v0.0.2.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+git config user.name >/dev/null 2>&1 || git config user.name "github-actions[bot]"
+git config user.email >/dev/null 2>&1 || git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
 LATEST_TAG="$(git tag --list 'v*' --sort=-v:refname | head -n1 || true)"
 if [ -n "${RELEASE_VERSION:-}" ]; then
