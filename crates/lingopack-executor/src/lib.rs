@@ -975,8 +975,11 @@ async fn execute_inner(
         let _ = fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o700));
     }
     let workspace = temp.path().join("workspace");
-    let initial_manifest =
-        snapshot_source_tree(&source_dir, &workspace, &SourceSnapshotOptions::default())?;
+    let initial_manifest = snapshot_source_tree(
+        &source_dir,
+        &workspace,
+        &SourceSnapshotOptions::for_source_tree(),
+    )?;
     if initial_manifest.tree_digest != plan.source.tree_digest {
         return Err(LingoPackError::Security(format!("source tree changed since planning (plan {}, snapshot {}); refusing to build a stale plan", plan.source.tree_digest, initial_manifest.tree_digest)));
     }

@@ -270,6 +270,19 @@ policy permits. Default stage resources are sized for modern frameworks: **8 GiB
 memory, 4 CPUs, 4096 PIDs, 16 GiB disk, 4096 open files** (all still bounded by
 platform policy caps; override with `[resources]` in `lingopack.toml`).
 
+Host `node_modules` and `.next` directories are excluded from the isolated source
+snapshot; dependencies are installed from the lockfile by an explicit, cacheable
+install stage and build outputs are regenerated rather than trusting stale host
+state. Node install/build stages default to fast registry retry settings
+(`fetch_retries=5`, retry delay 1–5 seconds with factor 2, network concurrency
+32) so a transient registry error does not stall for 10 seconds per retry. Set
+`pnpm_config_fetch_retry_mintimeout` / `npm_config_fetch_retry_mintimeout` (or
+`--env` / `[build.environment]`) to tune them; `--env` overrides provider
+defaults. Stage cache writes use fast compression for small entries and stored
+gzip blocks for very large outputs, support pnpm symlink targets longer than
+100 bytes, and artifact assembly reuses snapshot hashes instead of re-reading
+large trees; SBOM collection reads lockfiles only.
+
 For memory- or CPU-constrained Node builds, lower both the container budget and
 the heap ceiling (leave headroom below the memory limit so native threads and
 temporary buffers do not trigger the OOM killer):

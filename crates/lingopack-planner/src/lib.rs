@@ -1114,6 +1114,14 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
             )
         }));
     }
+    // Request-level `--env` values take precedence over provider defaults and
+    // `[build.environment]` so operators can override retry/concurrency knobs
+    // without editing the repository configuration.
+    for stage in &mut stages {
+        for (key, value) in &request.environment {
+            stage.environment.insert(key.clone(), value.clone());
+        }
+    }
     if !synthetic_custom {
         artifact = artifact_after_config(&artifact, config.as_ref(), &single_root);
     }
@@ -1662,6 +1670,75 @@ mod tests {
         assert_eq!(planned.plan.resources.memory_mib, 16_384);
         assert_eq!(planned.plan.resources.pids_limit, 4_096);
         assert_eq!(planned.plan.resources.disk_mib, 32_768);
+    }
+
+    #[test]
+    fn node_dependencies_install_into_isolated_workspace_without_host_node_modules() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            "{\"name\":\"isolated-node\",\"version\":\"1.0.0\",\"dependencies\":{\"left-pad\":\"1.3.0\"},\"scripts\":{\"build\":\"true\"}}\n",
+        );
+        write(dir.path(), "index.js", "console.log('hi');\n");
+        write(
+            dir.path(),
+            "node_modules/stale/index.js",
+            "stale host tree\n",
+        );
+        write(dir.path(), ".next/cache/stale", "stale host build\n");
+        let mut request = BuildRequest::new(dir.path());
+        // Slow defaults must be present and operator --env overrides must win.
+        request
+            .environment
+            .insert("npm_config_fetch_retries".into(), "7".into());
+        let planned = plan_build(&request).unwrap();
+        let install = planned
+            .plan
+            .stages
+            .iter()
+            .find(|stage| stage.id == "install")
+            .expect("dependency install stage must be planned");
+        assert!(install.outputs.iter().any(|path| path == "node_modules"));
+        let build = planned
+            .plan
+            .stages
+            .iter()
+            .find(|stage| stage.id == "build")
+            .expect("build stage must be planned");
+        assert!(!build.outputs.iter().any(|path| path == "node_modules"));
+        assert!(!build.cache.paths.iter().any(|path| path == "node_modules"));
+        assert_eq!(
+            build
+                .environment
+                .get("npm_config_fetch_retry_mintimeout")
+                .map(String::as_str),
+            Some("1000")
+        );
+        assert_eq!(
+            build
+                .environment
+                .get("npm_config_fetch_retries")
+                .map(String::as_str),
+            Some("7")
+        );
+        assert_eq!(
+            build
+                .environment
+                .get("pnpm_config_fetch_retry_mintimeout")
+                .map(String::as_str),
+            Some("1000")
+        );
+        // Host dependency/build directories are not part of the source digest.
+        assert_eq!(planned.plan.source.file_count, 2);
+        assert!(!planned
+            .inspection
+            .source
+            .entries
+            .iter()
+            .any(
+                |entry| entry.path.starts_with("node_modules/") || entry.path.starts_with(".next/")
+            ));
     }
 
     #[test]

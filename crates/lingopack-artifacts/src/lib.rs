@@ -4,7 +4,7 @@
 pub mod oci;
 pub mod sbom;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -22,8 +22,7 @@ use lingopack_core::{LingoPackError, Result, ARTIFACT_METADATA_VERSION, VERSION}
 use lingopack_ir::{BuildPlan, RuntimeComponentSpec, RuntimeSpec};
 use lingopack_security::snapshot::{scan_source_tree, SourceManifest, SourceSnapshotOptions};
 use lingopack_security::{
-    canonical_root, ensure_safe_dir, is_within, safe_join_existing, safe_open_for_write,
-    SecretRedactor,
+    canonical_root, ensure_safe_dir, is_within, safe_join_existing, SecretRedactor,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -421,6 +420,10 @@ fn default_excludes() -> Vec<String> {
         ".lingopack/cache/**".into(),
         ".lingopack/toolchains".into(),
         ".lingopack/toolchains/**".into(),
+        "**/.*.lingopack-tmp-*".into(),
+        "**/.*.lingopack-tmp-*/**".into(),
+        "**/.*.lingopack-backup-*".into(),
+        "**/.*.lingopack-backup-*/**".into(),
     ]
 }
 
@@ -789,45 +792,171 @@ fn copy_sources_to_artifact(
     sources: &BTreeMap<String, ArtifactSource>,
     artifact_dir: &Path,
 ) -> Result<()> {
+    let root = canonical_root(artifact_dir)?;
+    let mut ensured: HashSet<String> = HashSet::new();
+    // Create every directory once, copy regular files with no-follow opens and
+    // create_new targets, then create symlinks last. Symlinks are validated
+    // after all their targets exist, so a partially copied artifact is never
+    // observable as a tree of dangling links by a concurrent verifier.
     for source in sources.values() {
-        ensure_safe_dir(
-            artifact_dir,
-            source.rel.rsplit_once('/').map(|(p, _)| p).unwrap_or("."),
-        )?;
-        match &source.kind {
-            ArtifactSourceKind::File => {
-                let mut options = OpenOptions::new();
-                options.read(true);
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::OpenOptionsExt;
-                    options.custom_flags(libc::O_NOFOLLOW);
-                }
-                let mut input = options.open(&source.source).map_err(|e| {
-                    artifact_error(format!("cannot open artifact source '{}': {e}", source.rel))
-                })?;
-                let (target, mut output) = safe_open_for_write(artifact_dir, &source.rel, true)?;
-                io::copy(&mut input, &mut output).map_err(|e| {
-                    artifact_error(format!("cannot copy artifact file '{}': {e}", source.rel))
-                })?;
-                output.sync_all()?;
-                set_artifact_executable(&target, source.executable)?;
-            }
-            ArtifactSourceKind::Symlink(target) => {
-                let parent = source.rel.rsplit_once('/').map(|(p, _)| p).unwrap_or(".");
-                let parent_path = ensure_safe_dir(artifact_dir, parent)?;
-                let leaf = source.rel.rsplit('/').next().unwrap_or(&source.rel);
-                create_artifact_symlink(Path::new(target.as_str()), &parent_path.join(leaf))
-                    .map_err(|e| {
-                        artifact_error(format!(
-                            "cannot create artifact symlink '{}': {e}",
-                            source.rel
-                        ))
-                    })?;
-            }
+        let parent = source.rel.rsplit_once('/').map(|(p, _)| p).unwrap_or(".");
+        ensure_artifact_dir_cached(&root, parent, &mut ensured)?;
+    }
+    let file_sources: Vec<&ArtifactSource> = sources
+        .values()
+        .filter(|source| matches!(source.kind, ArtifactSourceKind::File))
+        .collect();
+    if !file_sources.is_empty() {
+        let workers = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .clamp(1, 16)
+            .min(file_sources.len());
+        let chunk_size = file_sources.len().div_ceil(workers);
+        let root_ref = &root;
+        let errors: Vec<String> = std::thread::scope(|scope| {
+            let handles: Vec<_> = file_sources
+                .chunks(chunk_size)
+                .map(|chunk| {
+                    scope.spawn(move || {
+                        let mut buffer = vec![0u8; 256 * 1024];
+                        let mut errors = Vec::new();
+                        for source in chunk {
+                            let target = root_ref.join(&source.rel);
+                            if let Err(error) = copy_artifact_file(
+                                &source.source,
+                                &target,
+                                source.executable,
+                                &mut buffer,
+                            ) {
+                                errors.push(format!(
+                                    "cannot copy artifact file '{}': {error}",
+                                    source.rel
+                                ));
+                            }
+                        }
+                        errors
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .flat_map(|handle| handle.join().expect("artifact copy worker panicked"))
+                .collect()
+        });
+        if let Some(error) = errors.into_iter().next() {
+            return Err(artifact_error(error));
+        }
+    }
+    for source in sources.values() {
+        if let ArtifactSourceKind::Symlink(target) = &source.kind {
+            let link_path = root.join(&source.rel);
+            create_artifact_symlink(Path::new(target.as_str()), &link_path).map_err(|e| {
+                artifact_error(format!(
+                    "cannot create artifact symlink '{}': {e}",
+                    source.rel
+                ))
+            })?;
         }
     }
     verify_artifact_symlinks(artifact_dir)
+}
+
+fn ensure_artifact_dir_cached(
+    root: &Path,
+    relative: &str,
+    ensured: &mut HashSet<String>,
+) -> Result<PathBuf> {
+    if relative.is_empty() || relative == "." {
+        return Ok(root.to_path_buf());
+    }
+    let mut current = root.to_path_buf();
+    let mut current_rel = String::new();
+    for component in relative.split('/') {
+        if component.is_empty() || component == "." {
+            continue;
+        }
+        if component == ".." || component.contains('\\') || component.contains('\0') {
+            return Err(artifact_error(format!(
+                "unsafe artifact directory path '{relative}'"
+            )));
+        }
+        if !current_rel.is_empty() {
+            current_rel.push('/');
+        }
+        current_rel.push_str(component);
+        current.push(component);
+        if ensured.contains(&current_rel) {
+            continue;
+        }
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) => {
+                if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                    return Err(artifact_error(format!(
+                        "artifact destination path '{}' is not a safe directory",
+                        current.display()
+                    )));
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                match fs::create_dir(&current) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                        let metadata = fs::symlink_metadata(&current)?;
+                        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                            return Err(artifact_error(format!(
+                                "artifact destination path '{}' is not a safe directory",
+                                current.display()
+                            )));
+                        }
+                    }
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            Err(error) => return Err(error.into()),
+        }
+        ensured.insert(current_rel.clone());
+    }
+    Ok(current)
+}
+
+fn copy_artifact_file(
+    source: &Path,
+    destination: &Path,
+    executable: bool,
+    buffer: &mut [u8],
+) -> Result<()> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let mut input = options.open(source)?;
+    if !input.metadata()?.is_file() {
+        return Err(artifact_error(format!(
+            "artifact source '{}' is not a regular file",
+            source.display()
+        )));
+    }
+    let mut create = OpenOptions::new();
+    create.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        create.custom_flags(libc::O_NOFOLLOW);
+    }
+    let mut output = create.open(destination)?;
+    loop {
+        let read = input.read(buffer)?;
+        if read == 0 {
+            break;
+        }
+        output.write_all(&buffer[..read])?;
+    }
+    set_artifact_executable(destination, executable)?;
+    Ok(())
 }
 
 fn verify_artifact_symlinks(artifact_dir: &Path) -> Result<()> {
@@ -1154,7 +1283,12 @@ fn sign_bytes(key: &SigningKey, bytes: &[u8]) -> String {
 
 fn walk_output_files(root: &Path) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    for entry in WalkDir::new(root).follow_links(false).sort_by_file_name() {
+    for entry in WalkDir::new(root)
+        .follow_links(false)
+        .sort_by_file_name()
+        .into_iter()
+        .filter_entry(|entry| !(entry.depth() == 1 && entry.file_name() == "artifact"))
+    {
         let entry = entry.map_err(|e| artifact_error(format!("output walk failed: {e}")))?;
         if !entry.file_type().is_file() {
             continue;
@@ -1610,18 +1744,25 @@ fn export_into_staging(
     }
 
     // Checksums cover every regular file except the checksum/signature/marker control files.
-    let mut checksummed: Vec<String> = walk_output_files(staging)?
-        .into_iter()
-        .filter(|rel| {
-            rel != "metadata/checksums.txt"
-                && rel != "metadata/signature.bundle"
-                && rel != OUTPUT_MARKER
-        })
-        .collect();
-    checksummed.sort();
+    let mut checksummed: Vec<(String, Digest)> = Vec::new();
+    // Artifact file digests were already computed by the snapshot pass above;
+    // reuse them instead of re-reading potentially gigabytes of node_modules.
+    for entry in &artifact_tree.entries {
+        if let Some(digest) = entry.digest {
+            checksummed.push((format!("artifact/{}", entry.path), digest));
+        }
+    }
+    for rel in walk_output_files(staging)?.into_iter().filter(|rel| {
+        rel != "metadata/checksums.txt"
+            && rel != "metadata/signature.bundle"
+            && rel != OUTPUT_MARKER
+    }) {
+        let digest = sha256_file(&staging.join(&rel))?;
+        checksummed.push((rel, digest));
+    }
+    checksummed.sort_by(|a, b| a.0.cmp(&b.0));
     let mut checksums = String::new();
-    for rel in &checksummed {
-        let digest = sha256_file(&staging.join(rel))?;
+    for (rel, digest) in &checksummed {
         checksums.push_str(&format!("{}  {}\n", digest.to_hex(), rel));
     }
     fs::write(metadata_dir.join("checksums.txt"), &checksums)?;
