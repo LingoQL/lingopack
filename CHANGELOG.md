@@ -8,6 +8,14 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `--format docker` now checks its content-addressed archive cache before
+  invoking Docker. Repeat builds with unchanged content and the same
+  `--optimized`/base-image mode skip Dockerfile generation, base-image
+  inspect/pull, `docker build`, `docker save` and re-hashing. Warm Node fixture:
+  standard 1.8 s → 0.54 s, optimized 1.0 s → 0.34 s. Optimized and standard
+  modes use distinct cache keys and switch cleanly across cold/warm builds;
+  cache writes are atomic. Added a unit test asserting the cache key differs
+  for `--optimized`, base image and artifact content changes.
 - Dependency-install and package-manager stages (pip/npm/cargo/go installs,
   pnpm/yarn through Corepack, custom `install_command`) now select the
   `networked` profile automatically when platform/org/project policy permits,
