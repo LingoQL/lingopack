@@ -1,17 +1,82 @@
 {
-  "generated_at": "2026-12-29T09:46:29.659341+00:00",
+  "generated_at": "2026-12-29T13:54:58.353866+00:00",
   "binary": "target/release/lingopack",
   "platform": "macos-arm64",
-  "total": 67,
-  "passed": 67,
+  "total": 92,
+  "passed": 92,
   "failed": 0,
   "results": [
+    {
+      "fixture": "ada-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "f1e6f2e8-f622-46eb-b2ce-d6f8229635f0",
+      "artifact_digest": "sha256:e68d8e35b0664d725d74f88ef77da3543c2018277177f8194ad3a363f09200a5",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/out/app",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from ada fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
     {
       "fixture": "agda-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "1afb9115-dd6e-4d82-a107-cd5858baa895",
+      "build_id": "9de7cb79-2d68-476f-a9e3-77c04ef41fb6",
       "artifact_digest": "sha256:212d6d1ba37626c0bf5b72ad332cf1803a275cbb4805bb4ade393ba2fbd9ab69",
       "backend": "sandbox-exec",
       "stages": [
@@ -54,13 +119,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -76,7 +141,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "e51ce2fa-0827-45e3-a930-230ec8e2518d",
+      "build_id": "15250bd6-1bf1-4b44-b4cc-14f139da0134",
       "artifact_digest": "sha256:7648dadf7b066b2e1ad9fec94e9bae8d0de9f10550b5984b5660a62d72064577",
       "backend": "sandbox-exec",
       "stages": [
@@ -119,13 +184,78 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "autotools-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "f1ad4372-f86b-44b6-ae1c-e00c20e23077",
+      "artifact_digest": "sha256:a80d472c975c73787baeccdd86d10d33f1fa7f26e0a491e98f1de1e2431c4cb4",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "config.status",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from autotools build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -141,7 +271,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "8a7a0cdb-1b0d-4c13-ad38-cc357ab9e7d0",
+      "build_id": "def55182-159d-457a-9dac-984264b8f3b1",
       "artifact_digest": "sha256:ac91c5a0e46c9adb45fb805158e5f5b80abea83a7c894aae38b832e2c8fa5d8f",
       "backend": "sandbox-exec",
       "stages": [
@@ -184,13 +314,78 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "bazel-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "b6939cac-10b4-46a3-a987-5d7f8ad99e89",
+      "artifact_digest": "sha256:6dd83fad35f5f16543c35ed38979af35debc2f197ab06051e23e5784e922cbde",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/bazel/ef465ed49f6f0dec434ed63de7077e9d/execroot/_main/bazel-out/darwin_arm64-fastbuild/bin/run.sh",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from bazel build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "allow",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "networked",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -206,7 +401,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "b1bc1062-aac9-49e4-a9a2-f18256352e96",
+      "build_id": "bd611285-1f4d-4f0e-b72c-a509dac79816",
       "artifact_digest": "sha256:64d21676aafb27d478b08cafe4edfdc3152d16a2ba5f255f30cf806707a74987",
       "backend": "sandbox-exec",
       "stages": [
@@ -254,13 +449,13 @@
         "profile": "networked",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -276,7 +471,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "dbe79733-078b-4c39-9c03-87549d2bd919",
+      "build_id": "ae749493-72da-4e23-a31c-9b7179651023",
       "artifact_digest": "sha256:e3ab2239ee62361564fb373700c1a7ed47beba46a0b43c7e0a7485d9e0809976",
       "backend": "sandbox-exec",
       "stages": [
@@ -319,13 +514,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -341,8 +536,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "8f389258-8e8e-4a96-8e38-06b602d612b7",
-      "artifact_digest": "sha256:267e20182eb536c7b7ecada5567a33b28079d571b5f91b3257db4bf3bcfca41c",
+      "build_id": "043e3c24-5c71-4f6f-9885-e12d4693a72f",
+      "artifact_digest": "sha256:5140dcd50349717fe1ec162e9356b723c0a388f1319287d4fb756962f68aa7a9",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -384,13 +579,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -406,8 +601,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a13caac5-2f01-4998-ab32-232efe867f86",
-      "artifact_digest": "sha256:29c12ff3920dc5944578e9aae42c87bb326ac62fe0cfa78c8bd35f02a67ad496",
+      "build_id": "80906a97-5515-4614-a17a-a4fee3a6e616",
+      "artifact_digest": "sha256:175d5e4bc84da65cd62c5dc55a8d32775fc1f5c86335e0e0a58fb285baabe38d",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -449,13 +644,83 @@
         "profile": "networked",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "cmake-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "24c7da49-8fd7-4b08-9128-2bbdccb9f4d2",
+      "artifact_digest": "sha256:059434a2d1d9eb1e2c6f11cb0595f24e21b817aeb43fcd0a49064132f9ed4a58",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "configure",
+          "succeeded",
+          "miss"
+        ],
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/run",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from cmake build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -471,8 +736,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "47264340-6de9-453d-adc6-649081acb582",
-      "artifact_digest": "sha256:c4f115533e35fa4fc177e83ae9dd2d1d1506c16bc11691395dfb49dfe46b58d0",
+      "build_id": "2ba7a1d3-b89b-4041-af13-434da1dfdd12",
+      "artifact_digest": "sha256:3f40978f824a619fa0bb42d859f943a82626009a7c88e20db406f8dfd16cddf8",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -514,13 +779,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -536,8 +801,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ada2887f-0fe8-4cd9-99a4-4812ca1df104",
-      "artifact_digest": "sha256:85210c2d178b4d87976c3824da99472097c82e9fb7d7f024c345867327c4c846",
+      "build_id": "03b7709f-de1c-4ca2-85f6-62e4a7ac694f",
+      "artifact_digest": "sha256:ea5ceea61fd38e1d803b0e436ddcb93a12b4681dac801f5b1901a4ce773fa9e1",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -579,13 +844,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -601,7 +866,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ba3df5c1-844d-484e-a8f4-a969655507eb",
+      "build_id": "cd31db3e-ef17-498e-89c0-56d52e7b4855",
       "artifact_digest": "sha256:abb8b4e172e15508e456e9d7d27e021c032158028a16cd24c08919c9503f7fad",
       "backend": "sandbox-exec",
       "stages": [
@@ -644,13 +909,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -666,8 +931,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "7c9f301a-8b0c-442d-8630-ca472c5a951c",
-      "artifact_digest": "sha256:76dccd68c6815af82a985638eeb7d15062648665f57e1fb8308730b79cd12388",
+      "build_id": "e2de4490-04ca-4241-ab65-bb8bcd95d873",
+      "artifact_digest": "sha256:d2306094c2403112d6d8d6b6c287062d4fd62572a5177acde4e27567f485bffd",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -709,13 +974,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -731,7 +996,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "0365e2ea-e2d7-4dec-8931-3e3171f20716",
+      "build_id": "62c16687-e987-443b-8da1-9c05082309fb",
       "artifact_digest": "sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41",
       "backend": "sandbox-exec",
       "stages": [
@@ -774,13 +1039,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -796,8 +1061,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ac62b744-9399-44e0-b781-1a5f1f2af600",
-      "artifact_digest": "sha256:25f368561a57740a34c30aee3c160e31862201b4c94e8ece0fafefb82d930f86",
+      "build_id": "ea0b2810-d8fe-4a41-8e73-a29943637f9b",
+      "artifact_digest": "sha256:37fb5b930a3c67877205f1d2fb4fb9187624a29a7071d06c8cc88a3e6a8d105e",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -844,13 +1109,13 @@
         "profile": "networked",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -866,7 +1131,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a1d04e68-bb41-49d7-98cf-b17b4e7e2871",
+      "build_id": "05ca0efa-f965-49c1-9204-fe7cbeca0f10",
       "artifact_digest": "sha256:7239f28224d70ce98115953ef46193c1e70c37cd52a48f9809d74e65e94be005",
       "backend": "sandbox-exec",
       "stages": [
@@ -909,13 +1174,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -931,7 +1196,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "14c4a1ef-6fc0-4188-b0cd-e2234ab924bb",
+      "build_id": "5baa3406-bb89-42b8-a877-f8d78b099243",
       "artifact_digest": "sha256:e6d34bf8f77880d220830e29436f0017fc42cd9f203326964c4fd05339f50287",
       "backend": "sandbox-exec",
       "stages": [
@@ -974,13 +1239,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -996,8 +1261,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a209437b-7b4f-4840-b72b-8ffa9fc58a0f",
-      "artifact_digest": "sha256:67bc4975da432ddf6cc3413d05e709b5fb2e0312b2404513ac2b9d35c23ab67a",
+      "build_id": "5a3834ee-4f0f-4840-b117-f00f2ec215f8",
+      "artifact_digest": "sha256:3206ccf81621b0d440c623515b73be0822fb5a1db3a5d79ad63a2071d9cc02a5",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -1039,13 +1304,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1061,7 +1326,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "d2934510-18e2-4a5e-8d39-fb426271bbe7",
+      "build_id": "3fa2162c-c98f-402e-af5e-9eb71e4e65df",
       "artifact_digest": "sha256:66d2075fb19d0bef33701fa248e8236db1e0c6b477c0c46e4df9734f6df10fe5",
       "backend": "sandbox-exec",
       "stages": [
@@ -1104,13 +1369,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1126,7 +1391,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "9e29e4ea-7cc6-4088-9253-b168a476d103",
+      "build_id": "48825d9f-243c-4a04-b9b2-be32112be2e3",
       "artifact_digest": "sha256:a498cb7e9bb170eec46c99e66f0a556ee8f03aa26583d880d1ddfc5dac1f012a",
       "backend": "sandbox-exec",
       "stages": [
@@ -1174,13 +1439,13 @@
         "profile": "networked",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1196,7 +1461,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "c2ea7ab7-fea2-4a5e-9946-51126b85a36d",
+      "build_id": "e28d4a99-6a44-4a66-93fa-94e06d29995d",
       "artifact_digest": "sha256:996acb82273e5deff143b627c0ee1dfc30d2a9ca5b72ea35620025b93a251599",
       "backend": "sandbox-exec",
       "stages": [
@@ -1239,13 +1504,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1261,8 +1526,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "f6cd962c-903f-45a5-afb2-a694041c6e72",
-      "artifact_digest": "sha256:8656bdec7adee9242cd29520592b85e2249d51503e4e6a4e6b85c5f9f840b575",
+      "build_id": "9fc93856-8b0c-4f3a-89c8-040318374e52",
+      "artifact_digest": "sha256:7267770f15bc20f8b7c7e7582d2fbe9a9001b3d8f4eb0fda4bf9fa2382f01416",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -1309,13 +1574,13 @@
         "profile": "networked",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1331,7 +1596,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "b6b3578c-ce0c-4869-8de8-17ae8874ede6",
+      "build_id": "f2d337c0-9613-4b62-9267-4a9134656ce0",
       "artifact_digest": "sha256:b38016da8d960c612e54a311bc09a3a81a7e3c07e46280f2d4643c0d0bb11ca7",
       "backend": "sandbox-exec",
       "stages": [
@@ -1374,13 +1639,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1396,8 +1661,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "189f880b-bce9-4430-84bf-a6629225b337",
-      "artifact_digest": "sha256:69e0ccb36db652ce81a0408de3d1881d6d77e993305ee07cc75db433d7b119b9",
+      "build_id": "3938e70e-8282-468e-b8d3-093c28b639ea",
+      "artifact_digest": "sha256:da16f82134658c0c408f3f6f4139bfc960deb05b22a350151b9f6e9b478b8cdc",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -1439,13 +1704,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1461,8 +1726,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "3d5938e1-48c8-4777-86e2-14570f227c9e",
-      "artifact_digest": "sha256:10cb52839872b44ad895816cf581620be689a7b62c5c9b638e85fd65a6ebe024",
+      "build_id": "e62018d1-08d2-45f3-b35b-db98fbf07e29",
+      "artifact_digest": "sha256:12be03c7ccb46aeec16d1157e1ea897439b2817609fc02dca4f83d88850cd26b",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -1480,7 +1745,7 @@
       "verify_exit": 0,
       "verify_ok": true,
       "smoke_ok": true,
-      "smoke_evidence": "hello from gleam fixture\n   Compiled in 0.03s\n    Running gleam_fixture.main",
+      "smoke_evidence": "hello from gleam fixture\n   Compiled in 0.02s\n    Running gleam_fixture.main",
       "security_report_config": {
         "artifact_verification": {
           "algorithm": "ed25519",
@@ -1509,13 +1774,13 @@
         "profile": "networked",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1531,7 +1796,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "49a181b0-8984-45c7-81b1-3e16bce934e8",
+      "build_id": "8622f204-b049-4091-8db9-904db0558b8e",
       "artifact_digest": "sha256:0e52dd68f2df7b3daf46f221bdb1a3e5ec51f44d76b110d127a553fa7940d4bb",
       "backend": "sandbox-exec",
       "stages": [
@@ -1574,13 +1839,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1596,7 +1861,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "3d28105b-5cff-4655-9002-814f464e17bb",
+      "build_id": "5ce32a6d-60e1-48f2-9c29-cc3bee7b701c",
       "artifact_digest": "sha256:a8bc04efc1c45f7f522b0a02848f6dc4c7b73f62cd625994862bd9dee03747d8",
       "backend": "sandbox-exec",
       "stages": [
@@ -1639,13 +1904,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1661,7 +1926,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "5b646d4f-e411-4a8d-aa22-b913126f8283",
+      "build_id": "b248e57a-8e1f-4664-8536-127153295f67",
       "artifact_digest": "sha256:a8095a18ecc21185902bb253d773e706f925336634a13b50f75b5fa3919500c7",
       "backend": "sandbox-exec",
       "stages": [
@@ -1704,13 +1969,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1726,7 +1991,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "d51e97a5-7e0a-4a64-85ed-d76b1cff5202",
+      "build_id": "a85734e4-0dd3-434e-8721-01525d4a6134",
       "artifact_digest": "sha256:ee0f3fdb40dbce31812756d38f39cc2fde37e7209089de1bebf163ea6cdb4a4d",
       "backend": "sandbox-exec",
       "stages": [
@@ -1769,13 +2034,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1791,7 +2056,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "2b177cfa-5441-4f2d-b758-78d990df0f96",
+      "build_id": "73221973-fae9-4514-8b1c-35000b3a84c9",
       "artifact_digest": "sha256:543f2c4459500d6f4b317015bba5e09c7f78f23584cf1d8c6c6374d3687388fb",
       "backend": "sandbox-exec",
       "stages": [
@@ -1834,13 +2099,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1856,7 +2121,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "584e410f-c54a-4ff7-91dc-f7f1f892efea",
+      "build_id": "3ce79291-97bf-45e9-88a7-60de2ad0a2ea",
       "artifact_digest": "sha256:8afc72679145a5bd5f104c87603fc9dece1e392c34dbdb338ed38b0d59fee05e",
       "backend": "sandbox-exec",
       "stages": [
@@ -1899,13 +2164,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1921,8 +2186,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "2437df07-3542-429d-8e14-55e7e80f3b1d",
-      "artifact_digest": "sha256:1d07e1f1d2cd0531e2c59cc2bee3d394ba60b03dcc50601b687de17656639969",
+      "build_id": "9b17b1d7-5278-4d06-bf31-a928e3e3da27",
+      "artifact_digest": "sha256:9d1480867092eded5a71472af62f66333a806980fcd45db7eb8706532af6a417",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -1964,13 +2229,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -1986,8 +2251,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "23f25b76-748d-43e1-9a59-bed3c3289f7d",
-      "artifact_digest": "sha256:4563359a65d1f44cb8782d9e1381cc3931b7a681c3aed2dd553d59d5383b6a0a",
+      "build_id": "72d7bd89-94b4-42d1-bac5-fee3ad0930a4",
+      "artifact_digest": "sha256:6ede7b146ad039b85bd991e1895f75451b9d02a9aa1fa27df4bccbd48831cb6a",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -2029,13 +2294,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2051,7 +2316,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ce300324-9a6f-450c-9bde-15741c06039b",
+      "build_id": "1d1cf54d-ec3b-4ca8-ac2d-0550a5e444fb",
       "artifact_digest": "sha256:4d5c5a8d76d30aaa6f72419902c9c8e6eb21e3885e94ef03838561842f120283",
       "backend": "sandbox-exec",
       "stages": [
@@ -2094,13 +2359,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2116,7 +2381,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "57d13182-32cc-4ebb-8b31-fc8acccc0828",
+      "build_id": "9a6cc504-7e97-434b-aa6b-64823edd9f94",
       "artifact_digest": "sha256:c99d870e401fa8ba8e757e34d87c88d0e8c97a383b6a84851e9b36b4ea32d7e7",
       "backend": "sandbox-exec",
       "stages": [
@@ -2159,13 +2424,78 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "just-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "ddcc7ed7-3150-4a42-bfc6-bf2e6ecb4267",
+      "artifact_digest": "sha256:c9e6a0f7cef6ea7d304947455ecc362fe945e01277ce5b65813475fa62855fa4",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/run",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from just build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2181,7 +2511,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "1160018f-ea49-420f-835a-f8d1f173211f",
+      "build_id": "91e68998-df4f-42d2-8c9d-1dc9b3780a95",
       "artifact_digest": "sha256:54fba582e234edfb7af6e294344c45be967cae3d6762fe031c53d668ce79d383",
       "backend": "sandbox-exec",
       "stages": [
@@ -2224,13 +2554,223 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "lage-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "876f9831-c86f-442c-a422-7d49ebe8f766",
+      "artifact_digest": "sha256:c9eb9458a47f083880b0ffe0a7310d121b50ff7ac2a4d2feb6cf1bedae92a507",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build-system-root-install",
+          "succeeded",
+          "disabled"
+        ],
+        [
+          "build-system-root-build",
+          "succeeded",
+          "miss"
+        ],
+        [
+          "node-packages-app-build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/home/.npm/_npx/881c6ab5c05308b5/node_modules/lage/dist/lage-server.js",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from lage build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "allow",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "networked",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "lean-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "47f1045e-06c3-42de-914f-139331e2320b",
+      "artifact_digest": "sha256:bacf459532a5d07a87d3635b445ccbf3e9b4a4e5e841c3667c1e4166b6f170ae",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/app",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from lean fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "lerna-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "9a1a9d49-9edd-4548-93b3-211dcb42ae89",
+      "artifact_digest": "sha256:c4f883670839adfafc8f1e13a43eb0a04e8bb6d22c32a37cb73d5006be9ad28f",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build-system-root-build",
+          "succeeded",
+          "miss"
+        ],
+        [
+          "node-packages-app-build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/home/.npm/_npx/d5cad42883f80c04/node_modules/@npmcli/arborist/bin/index.js",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from lerna build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "allow",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "networked",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2246,7 +2786,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "44f6e08a-721b-4b94-8010-281bef5a8ff4",
+      "build_id": "5b463713-5111-4749-8a91-be2672917392",
       "artifact_digest": "sha256:f2a52f3f0849087c0b7d21a02606fcc551eeb837b5befd746e5ca1ca1f12a212",
       "backend": "sandbox-exec",
       "stages": [
@@ -2289,13 +2829,143 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "lunatic-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "d0cd9590-92b3-41c0-8190-21bd91ee3e29",
+      "artifact_digest": "sha256:beee9ebc4979ebfc5e4db027a919a645af2ffab2d9adea197df3e8a649c04176",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/app.wasm",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from lunatic fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "make-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "c259870e-2fb2-4695-adfe-46e9fe094354",
+      "artifact_digest": "sha256:96e31f740a653b911dd80e7365d3aa017f9bc3124c25b04cad363b6cb873231b",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/run",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from make build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2311,8 +2981,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "177078c9-6d49-417c-809d-bbb1202a1953",
-      "artifact_digest": "sha256:63333520457820c36bba97ca36a2592ec417ab343dddf36ee6937e5cb46c67de",
+      "build_id": "801e203d-d1b7-4fa7-a7db-c01e809e7a9b",
+      "artifact_digest": "sha256:1217acedc3a54406e6a336cd5a47570cd73ec42d878d46e2782834ffc335fe46",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -2354,13 +3024,153 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "meson-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "347ae112-a965-44f1-bde7-c9fb55acbb06",
+      "artifact_digest": "sha256:21b90c72fe3d5372e1b2bc674290a7186e04b0c23975dd9f6f73b6280aecc0d5",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "configure",
+          "succeeded",
+          "miss"
+        ],
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/meson-build/meson-private/sanity_check_for_c.exe",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from meson build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "move-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "fd6dd95c-b893-440b-875c-89aad4bfb023",
+      "artifact_digest": "sha256:3638c1a3e838239ffa669ba89a9e047fcef7b6d2e1f5d872fa737f1232152695",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "install",
+          "succeeded",
+          "disabled"
+        ],
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/home/.move/git/https___github_com_MystenLabs_sui_git_2177079a531428cdd05fc726d1fe539ea82ca34c/.git/hooks/applypatch-msg.sample",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "Move VM test log (187 bytes), bytecode 256 bytes",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "allow",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "networked",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2376,7 +3186,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a6c77ea7-1868-45ff-8f9c-1aa3058a89ab",
+      "build_id": "e04ce61d-1abe-4e05-b1bf-5c36ca64ed38",
       "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
       "backend": "sandbox-exec",
       "stages": [
@@ -2424,13 +3234,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2446,7 +3256,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "9cc146dc-aefa-45ee-8c97-73471aa28009",
+      "build_id": "8c4cbe6e-cbf8-4537-93d2-b414ba5f6197",
       "artifact_digest": "sha256:b3d1d9e6730087e00ae73d9d00f1d12aa72c31296af03085a29c5fe9764b7865",
       "backend": "sandbox-exec",
       "stages": [
@@ -2489,13 +3299,78 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "ninja-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "c2118aa9-e8af-4510-8a6b-e74906c66b2e",
+      "artifact_digest": "sha256:ac569aa25011f3b80aa0f87baca488b961e2bbf0ac8b963e38b7692792c6548e",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/run",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from ninja build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2511,7 +3386,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "9722ae38-eae1-4364-aa84-ed977eb50599",
+      "build_id": "51670faf-24cf-4237-9be6-1f60bb58041e",
       "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef",
       "backend": "sandbox-exec",
       "stages": [
@@ -2554,13 +3429,83 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "nx-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "4c8a42ab-5bee-47e4-90e1-aafda06fb7b3",
+      "artifact_digest": "sha256:cfecbab6c97874ba31ec574eb65f64d00195133adaef5a251573c8481936a471",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "install",
+          "succeeded",
+          "disabled"
+        ],
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/run",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from nx build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "allow",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "networked",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2576,7 +3521,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "1d259fc0-96fc-4394-b6c7-c07b4f8a69b8",
+      "build_id": "35ea671f-0aa9-4883-b47c-6cfb3b96e973",
       "artifact_digest": "sha256:52f8f49e744f03be016ea8e0d785bb3d4e107d6cbc82cc58bfe3ad64d831c42a",
       "backend": "sandbox-exec",
       "stages": [
@@ -2619,13 +3564,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2641,7 +3586,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "30b06c19-1a11-4446-8081-59be4def8d2c",
+      "build_id": "3db13303-4f97-4fcc-8fe5-a4bf9ef81af4",
       "artifact_digest": "sha256:ffec3ebb35d415f3630ff7666bf0010c6504a6cbaab6b2f796175e327a7f45c7",
       "backend": "sandbox-exec",
       "stages": [
@@ -2684,13 +3629,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2706,7 +3651,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "90d37311-275c-457b-aaed-4e20868ddccf",
+      "build_id": "55bd7799-1612-42d8-8bfd-2abe6aba1b45",
       "artifact_digest": "sha256:3b91eea9db99784994302d867c0dec6c017888f017c83021650048b3285bb6af",
       "backend": "sandbox-exec",
       "stages": [
@@ -2749,13 +3694,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2771,7 +3716,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a6ffe119-59c6-46a8-bbe2-567745015fee",
+      "build_id": "a3d14f84-eb42-4469-898b-326ab4c33b40",
       "artifact_digest": "sha256:f74a0acd203c4caadee5fdce4359536e621c1302a634e6c50dd62f62ead225b0",
       "backend": "sandbox-exec",
       "stages": [
@@ -2814,13 +3759,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2836,7 +3781,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "54286cff-36f5-40a5-b0e0-0cd7468b1a36",
+      "build_id": "c5d2617b-af4c-477a-aa51-43046602932a",
       "artifact_digest": "sha256:3398d92f2929957609a1acd8c6cb972b6038c561c58fd85861c19e6510b350e3",
       "backend": "sandbox-exec",
       "stages": [
@@ -2879,13 +3824,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2901,7 +3846,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "5b48fa87-a6c6-44c7-bc3f-a03772d5d9a3",
+      "build_id": "7593a530-4a94-4086-bf04-380b4f8f22dc",
       "artifact_digest": "sha256:676484a7854ce281313b6111226a6b70e8c400018c47bf7e6d8bb696042ee7b0",
       "backend": "sandbox-exec",
       "stages": [
@@ -2944,13 +3889,78 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "please-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "7a86e0b5-f085-4fc3-8b99-f8adf6948027",
+      "artifact_digest": "sha256:e61a5bbe8ef35f85433a8153035cf4b4459b500dcbd27ff2a6e608e642e0b3c6",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "plz-out/gen/out/run",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from please build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "allow",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "networked",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -2966,7 +3976,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "3cff1156-5aa9-4f71-b5a0-d765450bce7b",
+      "build_id": "43cedd42-745b-40bb-a823-a0ad5910b8dc",
       "artifact_digest": "sha256:44b4bb29dbabb3fc9900485850492d0c87633b346127b96f1875cc39bd547968",
       "backend": "sandbox-exec",
       "stages": [
@@ -3009,13 +4019,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3031,7 +4041,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "b17ea1ea-2166-4c14-89e2-9b5810ea6798",
+      "build_id": "ad92407f-fdb8-4afe-a512-1cbd3c862e47",
       "artifact_digest": "sha256:928d84669b08484985308b00a75f784421fbd2edccef9d9d8f854c7bffd4804e",
       "backend": "sandbox-exec",
       "stages": [
@@ -3074,13 +4084,78 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "purescript-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "3a8f4532-9bb2-4a5b-b6d4-c9be79b29a8c",
+      "artifact_digest": "sha256:80e3dff796c3e5184ff468ce53292ddfa6fdcac8e8a5690175aed6aca01f2a6d",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/app.mjs",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from purescript fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3096,8 +4171,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "6224c0b4-fa0b-43ed-b1f5-4fbf9efb707a",
-      "artifact_digest": "sha256:2b0eefc7391da080b3dfae8a9c07cee412dcb44f9b8b6e00659828f88cd78b40",
+      "build_id": "bb11c9f0-da18-426c-a713-33603e9829fb",
+      "artifact_digest": "sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -3139,13 +4214,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3161,7 +4236,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "e053ba69-fd27-437e-bd47-ddc8b037c1af",
+      "build_id": "9c9b5b5a-6d8a-4dfc-af90-14224a73de9b",
       "artifact_digest": "sha256:968b6166e401867f28f8b2733d0238cadd44767d2185b530900d1de89c5a977b",
       "backend": "sandbox-exec",
       "stages": [
@@ -3204,13 +4279,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3226,7 +4301,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "539502c2-95e8-4045-86af-e0bd170ba3f6",
+      "build_id": "c322a04e-ecc9-45f6-873f-90f885390b85",
       "artifact_digest": "sha256:25b6b0eecd9126a189e4dfa5ad3774276c03ba7908885f79f73a178752db1fe7",
       "backend": "sandbox-exec",
       "stages": [
@@ -3269,13 +4344,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3291,7 +4366,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "8beaca1c-6751-4dd4-8eae-7bc9ee6e2d6e",
+      "build_id": "4028643b-7073-4215-8e66-4f150706ed06",
       "artifact_digest": "sha256:3575f0178118973d04c9e58226134fda2444222cd0d210cae7baa2e2353f56a2",
       "backend": "sandbox-exec",
       "stages": [
@@ -3339,13 +4414,13 @@
         "profile": "networked",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3361,7 +4436,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "6af5c2db-180c-4c3b-8586-d2965fa614e9",
+      "build_id": "2afda706-2d1f-4792-9ec5-665423e743e1",
       "artifact_digest": "sha256:5346a38172de66044ecca4e3235a3fb02773c04e6a92755df5c26f4e5721e5b3",
       "backend": "sandbox-exec",
       "stages": [
@@ -3404,13 +4479,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3426,7 +4501,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a4237ee2-03a9-4fce-b7e9-9b3587b4d7df",
+      "build_id": "b7450576-10f0-4769-8b23-1bbf5e0486ea",
       "artifact_digest": "sha256:df4fd51b679fa0c9a0fc8481f5d81c2596037cf65d9064cc0fe752c5aeeb24ea",
       "backend": "sandbox-exec",
       "stages": [
@@ -3469,13 +4544,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3491,7 +4566,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "aa9237d1-a397-408c-9f05-c732f1efe3f5",
+      "build_id": "8e3a43e4-8464-4fcf-9598-dba12e3c1d4e",
       "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
       "backend": "sandbox-exec",
       "stages": [
@@ -3534,13 +4609,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3556,7 +4631,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "043405c3-5414-404b-a3b8-cb6b7e4e5d38",
+      "build_id": "ee1dcedd-3c76-438a-970c-ca6ad536bae1",
       "artifact_digest": "sha256:946eea648c23531571c1a587f0972e2be753776b16a1b4438c30d5a6fbb11230",
       "backend": "sandbox-exec",
       "stages": [
@@ -3599,13 +4674,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3621,7 +4696,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a9a70b86-3aa1-4483-a9f6-dd38e300dc6c",
+      "build_id": "581095b9-d5c2-4c3f-9532-240f35b0045e",
       "artifact_digest": "sha256:642e55a73973f7c7e2ed79bda0273a5f14fbab7c6d2806b49013dc387299e059",
       "backend": "sandbox-exec",
       "stages": [
@@ -3635,7 +4710,7 @@
       "verify_exit": 0,
       "verify_ok": true,
       "smoke_ok": true,
-      "smoke_evidence": "hello from scheme fixture\n;;; note: auto-compilation is enabled, set GUILE_AUTO_COMPILE=0\n;;;       or pass the --no-auto-compile argument to disable.\n;;; compiling /var/folders/v6/pw1lw_2j3pl1kxn1vkd1ttb80000gn/T/lingopack-e2e-z5ysj4es/scheme-cli-out/artifact/main.scm\n;;; compiled ~",
+      "smoke_evidence": "hello from scheme fixture",
       "security_report_config": {
         "artifact_verification": {
           "algorithm": "ed25519",
@@ -3664,13 +4739,143 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "scons-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "b001addd-d7ba-4138-8c1a-a3e995ab17e8",
+      "artifact_digest": "sha256:34641688fdfcb58fb0a4dc0e73b57add17ec855faede14fb6e9821f3160ecd53",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/run",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from scons build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "shell-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "ad54a735-3654-4b82-83a2-d456be304784",
+      "artifact_digest": "sha256:c76714cbc045573e373caa02be46ea03ea5be361b2a532bed984725ef2a9d442",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/run",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from shell build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3686,7 +4891,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ec2c10c4-e692-4bad-8615-21d03f4ea58d",
+      "build_id": "dd2bf070-5f82-4958-bac6-f099b5f91ea4",
       "artifact_digest": "sha256:62ce83792c62ff0b7fe66622337003e36da02f517573d814145e36b0223746ed",
       "backend": "sandbox-exec",
       "stages": [
@@ -3729,13 +4934,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3751,7 +4956,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "2d6ddd3b-63a1-49e0-b807-42fdd47c5f52",
+      "build_id": "0dfe96b1-2ac0-4ea8-a9ac-1ac1da0339a7",
       "artifact_digest": "sha256:bd2d698e428a015ddff3edfbbfc3bb89188e9e4e900c9ac8d14327c1dc7ea093",
       "backend": "sandbox-exec",
       "stages": [
@@ -3794,13 +4999,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3816,7 +5021,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "7d99163e-b845-4a9e-ab28-ec152c958f44",
+      "build_id": "1d28ba14-0aed-4db2-a83f-091aee27bf45",
       "artifact_digest": "sha256:47fa5d4b305fa318ff829d12508f7fa49a21e470dca04bfafbf233538947cdd2",
       "backend": "sandbox-exec",
       "stages": [
@@ -3859,13 +5064,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3881,7 +5086,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "0550f965-ad93-4e4f-bfd9-373aa0367131",
+      "build_id": "a3b958c0-3715-4c97-8850-6b0a34ba3b33",
       "artifact_digest": "sha256:0d12ecef1334d7bbb520cbcae494a9fd8ee0a0602bd2d5e400bf2e64f6a0abfc",
       "backend": "sandbox-exec",
       "stages": [
@@ -3924,13 +5129,78 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "staticfile-site",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "77cf6726-8f07-4ee3-ac33-f2a913221aa4",
+      "artifact_digest": "sha256:bfd3641162a2f5392bb28ae11119543150fd52625c8181e646aec4c7061251ba",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "index.html",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "read artifact/index.html",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -3946,7 +5216,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "7af94610-9e3b-4f25-9d43-6de3b9d105d5",
+      "build_id": "7706b377-0c3f-4f04-ae47-f99c2a71c668",
       "artifact_digest": "sha256:c1687a7dfe89a794e3e715d81d7a291067039c759afeed5b0d5a171005160117",
       "backend": "sandbox-exec",
       "stages": [
@@ -3989,13 +5259,143 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "systemverilog-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "fe8fa78c-b618-46b5-9901-d68d7f87192f",
+      "artifact_digest": "sha256:dbe740e43a170337809d80c0dd1808911b1ad210e7b60d2ad5529d791ee2781b",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/out/app.vvp",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from systemverilog fixture\ntop.sv:4: $finish called at 0 (1s)",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "task-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "b97362a1-0545-47c6-b504-f95c6736c947",
+      "artifact_digest": "sha256:005537cb4aa8a007d8436e8ca7532627910afa3e8840a76d012275db685231a6",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/run",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from task build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "allow",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "networked",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -4011,7 +5411,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "162ed708-0b65-470d-bedb-f433fccac3e4",
+      "build_id": "8c8a16d0-81c0-4de8-aab0-990c71872397",
       "artifact_digest": "sha256:a5ae702233f4a854b1f3b3ccbf3ab546400cf66234fe423ca2be7519a492604f",
       "backend": "sandbox-exec",
       "stages": [
@@ -4054,13 +5454,78 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "turborepo-build-system",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "596d29b8-e929-46c9-9f6c-6ccbe5209a89",
+      "artifact_digest": "sha256:412284a33cfbb402025f7864b297d6e05bd77fd81e65d57ceb6c07fef8b67124",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": ".lingopack/home/.npm/_npx/fbdd2f0c7d6dfb27/node_modules/@turbo/darwin-arm64/bin/turbo",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from turborepo build-system fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "allow",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "networked",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -4076,8 +5541,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "790973b1-e6b9-4c61-9ffb-696cb16f8b65",
-      "artifact_digest": "sha256:ad11aa58aba0028dfe3950348c324abff42bd798317fec0e8650d5fd348faefc",
+      "build_id": "96b38907-60a3-4ace-a4dd-271a83a28193",
+      "artifact_digest": "sha256:e54219a9ca62ae8afffc41e93236877d525939a7bad8b56b40ae3b9b7f8dc198",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -4119,13 +5584,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -4141,8 +5606,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "9e06f6f5-5c1d-42fc-822d-94bf7aef85dc",
-      "artifact_digest": "sha256:5112a1deac55bdfc7f51d56142e607013cbda38f6268cb3b1eb3a7d867edaf00",
+      "build_id": "0edd2b5a-0477-4520-a8c8-deaa19683590",
+      "artifact_digest": "sha256:eeffe6bcbfbfb99b75404b7192898d13429c5391d6db754b6a1880fd7ecf4155",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -4184,13 +5649,143 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "vhdl-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "9dfddf43-fa45-4468-b164-3dfadbc81fbb",
+      "artifact_digest": "sha256:f07a9c63745fd1a2cc17f0d5d7787ed7e710d674ec7a01b08537ef0be8bff4a2",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/sim.log",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello.vhdl:8:5:@0ms:(report note): hello from vhdl fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "vyper-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "eb73c498-6d97-457b-91dc-4dbb72c38609",
+      "artifact_digest": "sha256:a9f07f65d0b3f1d2a572b5e6c432de187489ee4b97ca554345a590ffe9fadf6a",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/hello.hex",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "vyper bytecode (394 chars), abi=[{\"stateMutability\": \"nonpayable\", \"type\": \"function\", \"name\": \"hello\", \"inputs\": [], \"outputs\": [{\"name\": \"\", \"type\": \"string\"}]}]",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -4206,7 +5801,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "9bc7c969-2ca3-4194-b08c-2b0a82a174b0",
+      "build_id": "1b93226e-90f3-4e97-9517-9e7656130632",
       "artifact_digest": "sha256:099903b6608d050a6d09fcded34dcbe1aa1f6e81d0e903c781b2ff287960565a",
       "backend": "sandbox-exec",
       "stages": [
@@ -4249,13 +5844,78 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
+          "timeout_secs": 240
+        },
+        "secrets": {
+          "artifact_forbidden": true,
+          "cache_forbidden": true,
+          "delivery": "ephemeral-fd-or-env",
+          "log_redaction": true
+        }
+      }
+    },
+    {
+      "fixture": "zig-cc-cli",
+      "exit_code": 0,
+      "build_success": true,
+      "command_exit": 0,
+      "build_id": "56a28f74-fea9-4216-9a2c-e01c68ecf83a",
+      "artifact_digest": "sha256:ee6b53bbb560d688a21676d46c4022a028a4a5b074c4d54b2a955ee408f005e2",
+      "backend": "sandbox-exec",
+      "stages": [
+        [
+          "build",
+          "succeeded",
+          "miss"
+        ]
+      ],
+      "primary_artifact": "out/app",
+      "verify_exit": 0,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "smoke_evidence": "hello from zig-cc fixture",
+      "security_report_config": {
+        "artifact_verification": {
+          "algorithm": "ed25519",
+          "checksums": "sha256",
+          "required": true
+        },
+        "cache_isolation": {
+          "enforced": true,
+          "isolation": "tenant",
+          "secret_exclusion": true,
+          "strategy": "content-addressed"
+        },
+        "execution_backend": "sandbox-exec",
+        "filesystem_restrictions": [
+          "workspace-only writable filesystem",
+          "read-only system libraries",
+          "no host PID/device namespace",
+          "no container runtime socket",
+          "private temporary directory",
+          "non-root user",
+          "no-new-privileges"
+        ],
+        "network_policy": "deny",
+        "no_new_privileges": true,
+        "non_root_required": true,
+        "profile": "hardened",
+        "requested_backend": "sandbox-exec",
+        "resources": {
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
+          "max_file_size_mib": 512,
+          "max_output_bytes": 16777216,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -4271,8 +5931,8 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "58d18b50-ea56-4718-9572-2f1138d2d4e0",
-      "artifact_digest": "sha256:72a356f59462dd6077a0f693dbda12b4c98dcd7acd6f2679911ec4eba9fb63f7",
+      "build_id": "1d641039-9dd3-417d-b53d-96f18600bd58",
+      "artifact_digest": "sha256:e9b707757d5c693beefec8535099a87834b37cb60c33d53dfea3ef9ca1a8b64e",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -4314,13 +5974,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {
@@ -4336,7 +5996,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ed66e521-80a7-4753-93c8-0fc696c3f4cd",
+      "build_id": "3fb64ded-b51c-402b-a035-caba4b0aca60",
       "artifact_digest": "sha256:0ed64ad7540592055d037e076ed846ada7acd83655d9b9e99f1f94df9e742691",
       "backend": "sandbox-exec",
       "stages": [
@@ -4379,13 +6039,13 @@
         "profile": "hardened",
         "requested_backend": "sandbox-exec",
         "resources": {
-          "cpu_millis": 2000,
-          "disk_mib": 4096,
+          "cpu_millis": 4000,
+          "disk_mib": 16384,
           "max_file_size_mib": 512,
           "max_output_bytes": 16777216,
-          "memory_mib": 2048,
-          "nofile": 1024,
-          "pids_limit": 256,
+          "memory_mib": 8192,
+          "nofile": 4096,
+          "pids_limit": 4096,
           "timeout_secs": 240
         },
         "secrets": {

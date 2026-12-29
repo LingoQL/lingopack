@@ -1,0 +1,13 @@
+[application]
+name = "move-fixture"
+
+[build]
+install_command = "sui move build"
+command = "mkdir -p out && sui move test > out/test.log 2>&1 && cp build/hello/bytecode_modules/hello.mv out/hello.mv"
+
+[artifacts]
+directory = "out"
+
+[start]
+command = "cat out/test.log"
+kind = "cli"

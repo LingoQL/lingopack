@@ -1,0 +1,3 @@
+.lingopack
+bazel-out
+bazel-testlogs

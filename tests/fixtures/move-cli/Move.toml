@@ -1,0 +1,7 @@
+[package]
+name = "hello"
+edition = "2024.beta"
+version = "0.0.1"
+
+[addresses]
+hello = "0x0"

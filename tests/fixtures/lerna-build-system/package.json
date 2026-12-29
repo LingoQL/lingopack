@@ -1,0 +1,5 @@
+{
+  "name": "lerna-fixture",
+  "private": true,
+  "workspaces": ["packages/*"]
+}

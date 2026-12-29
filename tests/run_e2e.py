@@ -71,7 +71,7 @@ LANGUAGE_MAP = {
     "julia-cli": ["julia"],
     "powershell-cli": ["powershell"],
     "racket-cli": ["racket"],
-    "dotnet-cli": ["csharp", ".net"],
+    "dotnet-cli": ["csharp", "dotnet"],
     "fsharp-cli": ["fsharp"],
     "vbnet-cli": ["vbnet"],
     "jekyll-site": ["jekyll"],
@@ -87,6 +87,16 @@ LANGUAGE_MAP = {
     "agda-cli": ["agda"],
     "reasonml-cli": ["reasonml"],
     "rescript-cli": ["rescript"],
+    "purescript-cli": ["purescript"],
+    "lunatic-cli": ["lunatic"],
+    "vhdl-cli": ["vhdl"],
+    "vyper-cli": ["vyper"],
+    "move-cli": ["move"],
+    "zig-cc-cli": ["zig-cc"],
+    "ada-cli": ["ada"],
+    "lean-cli": ["lean"],
+    "staticfile-site": ["staticfile"],
+    "systemverilog-cli": ["systemverilog"],
 }
 
 def smoke(name, artifact, primary, env):
@@ -96,6 +106,9 @@ def smoke(name, artifact, primary, env):
     if name == "static-site":
         text = (artifact / "index.html").read_text()
         return "hello from lingopack" in text.lower(), "read artifact/index.html"
+    if name == "staticfile-site":
+        text = (artifact / "index.html").read_text()
+        return "hello from staticfile fixture" in text.lower(), "read artifact/index.html"
     if name == "python-cli":
         code, out = run(["python3", str(artifact / primary)])
         return code == 0 and "hello from python fixture" in out, out
@@ -295,6 +308,61 @@ def smoke(name, artifact, primary, env):
     if name == "rescript-cli":
         code, out = run(["node", str(artifact / "out" / "app.js")])
         return code == 0 and "hello from rescript fixture" in out, out
+    if name == "purescript-cli":
+        code, out = run(["node", str(artifact / "out" / "app.mjs")])
+        return code == 0 and "hello from purescript fixture" in out, out
+    if name == "lunatic-cli":
+        code, out = run(["lunatic", "run", str(artifact / "out" / "app.wasm")])
+        return code == 0 and "hello from lunatic fixture" in out, out
+    if name == "vhdl-cli":
+        text = (artifact / "out" / "sim.log").read_text()
+        return "hello from vhdl fixture" in text, text.strip()[:300]
+    if name == "vyper-cli":
+        bytecode = (artifact / "out" / "hello.hex").read_text().strip()
+        abi = json.loads((artifact / "out" / "hello.json").read_text())
+        ok = bytecode.startswith("0x") and len(bytecode) > 20 and any(item.get("name") == "hello" for item in abi)
+        return ok, "vyper bytecode (%d chars), abi=%s" % (len(bytecode), json.dumps(abi)[:200])
+    if name == "move-cli":
+        log = (artifact / "out" / "test.log").read_text()
+        bytecode = (artifact / "out" / "hello.mv").read_bytes()
+        ok = "Test result: OK" in log and len(bytecode) > 8
+        return ok, "Move VM test log (%d bytes), bytecode %d bytes" % (len(log), len(bytecode))
+    if name == "zig-cc-cli":
+        code, out = run([str(artifact / "out" / "app")])
+        return code == 0 and "hello from zig-cc fixture" in out, out
+    if name == "ada-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from ada fixture" in out, out
+    if name == "lean-cli":
+        code, out = run([str(artifact / "out" / "app")])
+        return code == 0 and "hello from lean fixture" in out, out
+    if name == "systemverilog-cli":
+        code, out = run(["vvp", str(artifact / ".lingopack" / "out" / "app.vvp")])
+        return code == 0 and "hello from systemverilog fixture" in out, out
+    build_system_fixtures = {
+        "cmake-build-system": "hello from cmake build-system fixture",
+        "meson-build-system": "hello from meson build-system fixture",
+        "ninja-build-system": "hello from ninja build-system fixture",
+        "make-build-system": "hello from make build-system fixture",
+        "scons-build-system": "hello from scons build-system fixture",
+        "task-build-system": "hello from task build-system fixture",
+        "just-build-system": "hello from just build-system fixture",
+        "autotools-build-system": "hello from autotools build-system fixture",
+        "bazel-build-system": "hello from bazel build-system fixture",
+        "shell-build-system": "hello from shell build-system fixture",
+        "please-build-system": "hello from please build-system fixture",
+        "turborepo-build-system": "hello from turborepo build-system fixture",
+        "nx-build-system": "hello from nx build-system fixture",
+        "lerna-build-system": "hello from lerna build-system fixture",
+        "lage-build-system": "hello from lage build-system fixture",
+    }
+    if name in build_system_fixtures:
+        if name in ("bazel-build-system", "please-build-system"):
+            script = next(artifact.rglob("run*"))
+        else:
+            script = artifact / "out/run"
+        code, out = run(["sh", str(script)])
+        return code == 0 and build_system_fixtures[name] in out, out
     if name == "custom-build":
         text = (artifact / "out" / "message.txt").read_text()
         return "hello from custom build fixture" in text, "read artifact/out/message.txt"
@@ -305,8 +373,11 @@ def smoke(name, artifact, primary, env):
     return None, "no smoke check defined"
 
 def main():
-    work = Path(tempfile.mkdtemp(prefix="lingopack-e2e-"))
+    short_tmp = "/tmp" if Path("/tmp").is_dir() else None
+    work = Path(tempfile.mkdtemp(prefix="lingopack-e2e-", dir=short_tmp))
     env = {k: os.environ[k] for k in ["PATH", "HOME", "USER", "TMPDIR", "LANG"] if k in os.environ}
+    if short_tmp:
+        env["TMPDIR"] = short_tmp
     default_backend = "sandbox-exec" if sys.platform == "darwin" else ("bubblewrap" if sys.platform.startswith("linux") else "docker")
     env.update({"LINGOPACK_BACKEND": os.environ.get("LINGOPACK_TEST_BACKEND", default_backend), "LINGOPACK_CACHE_DIR": str(work / "cache"), "LINGOPACK_STATE_DIR": str(work / "state"), "LINGOPACK_SIGNING_KEY_FILE": str(work / "signing.key")})
     results = []

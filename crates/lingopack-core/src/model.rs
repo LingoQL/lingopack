@@ -819,6 +819,15 @@ pub struct BuildRequest {
     pub artifact_formats: Vec<String>,
     #[serde(default)]
     pub environment: BTreeMap<String, String>,
+    /// Optional build-stage resource overrides (still capped by policy).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_cpu: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_memory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_pids_limit: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_disk: Option<String>,
     #[serde(default)]
     pub keep_workspace: bool,
     #[serde(default)]
@@ -873,6 +882,10 @@ impl BuildRequest {
             artifact_formats: vec!["directory".into()],
             cache_identity: None,
             environment: BTreeMap::new(),
+            resource_cpu: None,
+            resource_memory: None,
+            resource_pids_limit: None,
+            resource_disk: None,
             keep_workspace: false,
             no_sign: false,
             container_image: None,
@@ -910,6 +923,34 @@ pub fn validate_build_request(request: &BuildRequest) -> Result<()> {
     }
     for key in request.environment.keys() {
         validate_env_key(key)?;
+    }
+    if let Some(cpu) = request.resource_cpu {
+        let millis = (cpu * 1000.0).round();
+        if !millis.is_finite() || millis < 1.0 || millis > 1_048_576.0 {
+            return Err(LingoPackError::InvalidInput(
+                "resource cpu must be > 0 and <= 1024".into(),
+            ));
+        }
+    }
+    for (name, value) in [
+        ("resource memory", request.resource_memory.as_deref()),
+        ("resource disk", request.resource_disk.as_deref()),
+    ] {
+        if let Some(raw) = value {
+            let mib = crate::config::parse_size_mib(raw)?;
+            if mib == 0 || mib > 1_048_576 {
+                return Err(LingoPackError::InvalidInput(format!(
+                    "{name} must be between 1MiB and 1024GiB"
+                )));
+            }
+        }
+    }
+    if let Some(pids) = request.resource_pids_limit {
+        if pids == 0 || pids > 1_000_000 {
+            return Err(LingoPackError::InvalidInput(
+                "resource pids limit must be between 1 and 1000000".into(),
+            ));
+        }
     }
     for format in &request.artifact_formats {
         match format.as_str() {

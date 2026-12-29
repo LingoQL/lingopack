@@ -32,6 +32,22 @@ Initial public v0.0.1 release.
   written to `metadata/advisory-report.json`.
 - `lingopack init` interactive project wizard, `lingopack build --watch`,
   `lingopack doctor --fix`, richer failure guidance, and documented exit codes.
+- Build-stage environment and resource controls: repeatable `--env KEY=VALUE`
+  for `build`/`plan`/`security check`, deploy `--env` mapped to `custom_envs`,
+  and `--cpu`/`--memory`/`--pids-limit`/`--disk` request overrides clamped to
+  the evaluated policy caps. `[build.environment]` is now applied to provider
+  stages as well as custom builds, and `[resources]` remains the persisted
+  project-level setting. Secrets stay in `LINGOPACK_SECRET_*` and are delivered
+  ephemerally as the suffix name.
+- E2E coverage expanded to 92 fixtures / 78 catalog records on macOS arm64:
+  Ada (GNAT), VHDL (GHDL LLVM JIT), Vyper, Lean 4, Move (Sui Move VM test),
+  Lunatic, PureScript, Zig CC, Staticfile and SystemVerilog, plus build-system
+  adapters CMake, Meson, Autotools, Ninja, Make, Bazel, Please, SCons, Task,
+  Just, Turborepo, Nx, Lerna, Lage and custom `build.sh`. Orchestrator markers
+  (`turbo.json`, `nx.json`, `lerna.json`, `rush.json`, `lage.config.js`,
+  `build.sh`) now take precedence over generic language detection, Bazel
+  detection requires a workspace marker, Autotools uses an absolute install
+  prefix, and Bazel runs in `--batch` mode without the in-workspace repo cache.
 - `--format docker` checks its content-addressed archive cache before
   invoking Docker, so unchanged repeat archives skip Dockerfile generation,
   base-image inspect/pull, `docker build`, `docker save` and re-hashing.
@@ -52,7 +68,9 @@ Initial public v0.0.1 release.
   networked builds, secret redaction/exclusion, signed cache and artifacts.
 - macOS Seatbelt profile allows read-only timezone data and Racket roots,
   self-owned POSIX semaphores, trustd certificate validation for networked TLS
-  toolchains, and write access only to a Flutter SDK cache directory when the
+  toolchains, narrow power-management/notification lookups and the
+  `RootDomainUserClient` IOKit client required by Bazel's JVM inside the
+  sandbox, and write access only to a Flutter SDK cache directory when the
   Flutter toolchain is explicitly used.
 
 ### Known limitations
@@ -60,6 +78,10 @@ Initial public v0.0.1 release.
 - Firecracker microVM execution remains fail-closed/preflight and is not
   operational on this host/CI (requires a KVM-capable Linux runner plus a full
   VM lifecycle implementation).
-- CUDA requires an NVIDIA GPU; live LingoQL deploy requires credentials/server;
-  generic-only ecosystems whose compilers are unavailable on the host remain
-  not-yet-tested; universal benchmark dominance is not claimed.
+- CUDA requires an NVIDIA GPU; build-system adapters Buck2, Pants, Nix, Rush
+  and Earthly remain untested/unsupported (Earthly is rejected by design because
+  it needs a container-runtime socket; Rush fails on sandboxed process
+  introspection); language aliases TypeScript and Delphi are covered by their
+  Node and Free Pascal providers but have no dedicated fixture; live LingoQL
+  deploy requires credentials/server; universal benchmark dominance is not
+  claimed.

@@ -42,6 +42,64 @@ const ADAPTERS: &[(&str, &str, &[&str])] = &[
 
 pub struct BuildSystemProvider;
 
+/// Orchestrator markers that should take precedence over the default language
+/// provider: a root `turbo.json`, `nx.json`, `lerna.json`, `rush.json`,
+/// `lage.config.js`, or an explicit `build.sh` expresses how the repository is
+/// built even when a package.json or shell script is also present.
+const PRIORITY_ADAPTERS: &[&str] = &["turborepo", "nx", "lerna", "rush", "lage", "shell-build"];
+
+pub fn detect_priority(ctx: &RepoContext, root: &str) -> Vec<Detection> {
+    let mut found: Vec<Detection> = BuildSystemProvider
+        .detect(ctx, root)
+        .into_iter()
+        .filter(|detection| {
+            detection
+                .metadata
+                .get("adapter")
+                .is_some_and(|adapter| PRIORITY_ADAPTERS.contains(&adapter.as_str()))
+        })
+        .collect();
+    // `detect` stops at the first matching adapter. If that first match is not
+    // a priority adapter, probe the priority adapters explicitly so a project
+    // with (for example) both CMakeLists.txt and build.sh still selects the
+    // explicit build.sh entry point.
+    if found.is_empty() {
+        for (adapter, display, markers) in ADAPTERS {
+            if !PRIORITY_ADAPTERS.contains(adapter) {
+                continue;
+            }
+            let present: Vec<&str> = markers
+                .iter()
+                .copied()
+                .filter(|marker| ctx.has(root, marker))
+                .collect();
+            if present.is_empty() {
+                continue;
+            }
+            let mut evidence: Vec<String> =
+                present.iter().map(|m| format!("build file: {m}")).collect();
+            evidence.push(format!("adapter: {display}"));
+            let mut detection = new_detection(
+                "build-system",
+                display,
+                "build-system",
+                root,
+                0.86,
+                &evidence.iter().map(String::as_str).collect::<Vec<_>>(),
+            );
+            detection.build_system = Some((*adapter).into());
+            detection.kind = RuntimeKind::Cli;
+            detection.toolchains = vec![(*adapter).into()];
+            detection
+                .metadata
+                .insert("adapter".into(), (*adapter).into());
+            found.push(detection);
+            break;
+        }
+    }
+    found
+}
+
 fn attach_inputs(mut stage: StageDraft, ctx: &RepoContext, root: &str) -> StageDraft {
     stage.working_directory = root.into();
     stage.inputs = vec![ctx.global(root, ".")];
@@ -76,6 +134,16 @@ impl Provider for BuildSystemProvider {
                 continue;
             }
             if *adapter == "make" && ctx.has(root, "CMakeLists.txt") {
+                continue;
+            }
+            if *adapter == "bazel"
+                && !(ctx.has(root, "MODULE.bazel")
+                    || ctx.has(root, "WORKSPACE")
+                    || ctx.has(root, "WORKSPACE.bazel"))
+            {
+                // A bare BUILD file is also used by Please and other build
+                // systems; only treat it as Bazel when a workspace marker is
+                // present.
                 continue;
             }
             let mut evidence: Vec<String> =
@@ -133,14 +201,18 @@ impl Provider for BuildSystemProvider {
             "ninja" => { plan.toolchains = vec![toolchain("ninja", &["ninja"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["ninja"])]).with_desc("Build with Ninja"), ctx, root)] }
             "autotools" => {
                 plan.toolchains = vec![toolchain("autotools", &["make", "autoreconf"], None)];
-                let script = if ctx.has(root, "configure") { "set -eu; ./configure --prefix=.lingopack/prefix; make; make install" } else { "set -eu; autoreconf -fi; ./configure --prefix=.lingopack/prefix; make; make install" };
+                let script = if ctx.has(root, "configure") {
+                    "set -eu; ./configure --prefix=\"$PWD/.lingopack/prefix\"; make; make install"
+                } else {
+                    "set -eu; autoreconf -fi; ./configure --prefix=\"$PWD/.lingopack/prefix\"; make; make install"
+                };
                 vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::shell(script)]).with_desc("Configure, build, and install with Autotools"), ctx, root)]
             }
             "make" => { plan.toolchains = vec![toolchain("make", &["make"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["make"])]).with_desc("Build with Make"), ctx, root)] }
             "bazel" => {
                 plan.toolchains = vec![toolchain("bazel", &["bazel"], None)];
                 let dir = ctx.global(root, ".lingopack/bazel"); cache_paths.push(dir);
-                vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["bazel", "--output_user_root=.lingopack/bazel", "build", "//..."])]).with_desc("Build all Bazel targets").with_network(StageNetwork::Registries), ctx, root)]
+                vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["bazel", "--batch", "--output_user_root=.lingopack/bazel", "build", "--repo_contents_cache=", "//..."])]).with_desc("Build all Bazel targets").with_network(StageNetwork::Registries), ctx, root)]
             }
             "buck2" => { plan.toolchains = vec![toolchain("buck2", &["buck2"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["buck2", "build", "//..."])]).with_desc("Build all Buck2 targets").with_network(StageNetwork::Registries), ctx, root)] }
             "pants" => { plan.toolchains = vec![toolchain("pants", &["pants"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["pants", "package", "::"])]).with_desc("Package Pants targets").with_network(StageNetwork::Registries), ctx, root)] }

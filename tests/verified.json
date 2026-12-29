@@ -1,7 +1,7 @@
 {
-  ".net": {
+  "ada": {
     "fixtures": [
-      "dotnet-cli"
+      "ada-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -179,6 +179,17 @@
   "dlang": {
     "fixtures": [
       "dlang-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "dotnet": {
+    "fixtures": [
+      "dotnet-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -407,9 +418,42 @@
       "macos-arm64"
     ]
   },
+  "lean": {
+    "fixtures": [
+      "lean-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "lua": {
     "fixtures": [
       "lua-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "lunatic": {
+    "fixtures": [
+      "lunatic-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "move": {
+    "fixtures": [
+      "move-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -520,6 +564,17 @@
   "prolog": {
     "fixtures": [
       "prolog-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "purescript": {
+    "fixtures": [
+      "purescript-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -660,9 +715,31 @@
       "macos-arm64"
     ]
   },
+  "staticfile": {
+    "fixtures": [
+      "staticfile-site"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "swift": {
     "fixtures": [
       "swift-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "systemverilog": {
+    "fixtures": [
+      "systemverilog-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",
@@ -704,6 +781,28 @@
       "macos-arm64"
     ]
   },
+  "vhdl": {
+    "fixtures": [
+      "vhdl-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "vyper": {
+    "fixtures": [
+      "vyper-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "wasi": {
     "fixtures": [
       "wasm-cli"
@@ -729,6 +828,17 @@
   "zig": {
     "fixtures": [
       "zig-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "zig-cc": {
+    "fixtures": [
+      "zig-cc-cli"
     ],
     "last_verified": "2026-12-29",
     "maturity": "integration-tested",

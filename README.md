@@ -212,6 +212,8 @@ a stage runs.
 | `--cache enabled\|disabled`, `--no-cache`, `--cache-key <key>` | Cache controls. |
 | `--output <dir>`, `--progress auto\|plain\|none`, `--stats`, `--json`, `--verbose` | Output, progress, timing and diagnostics. |
 | `--timeout <secs>` | Build timeout. |
+| `--env KEY=VALUE` | Repeatable environment variable for every build stage (merged with `[build.environment]`). Values are visible in plan JSON; supply secrets through `LINGOPACK_SECRET_*` instead. |
+| `--cpu <cores>`, `--memory <size>`, `--pids-limit <n>`, `--disk <size>` | Per-build resource overrides (for example `--cpu 2 --memory 4GiB`). They override `[resources]`, are clamped to platform/org policy caps, and accept suffixes such as `GiB`/`MiB`. |
 | `--reproducible`, `--offline` | Reproducible artifact output; disable toolchain/stage network. |
 | `--watch` | Rebuild the project whenever source files change (local iteration; Ctrl-C to stop). |
 | `--advisory-policy off\|warn\|fail` | Query OSV advisories for SBOM dependency components at build time; `fail` blocks export, `warn` writes `metadata/advisory-report.json` and continues. |
@@ -220,6 +222,43 @@ a stage runs.
 | `--name <name>`, `--platform <p>`, `--architecture <a>`, `--keep-workspace`, `--no-sign` | Naming, target checks, workspace debugging and signing controls. |
 
 Run `lingopack <command> --help` for the complete, authoritative flag list.
+
+### Build-time environment and resources
+
+Build stages can receive environment variables in two ways:
+
+```bash
+# Per invocation (repeatable; non-secret values)
+lingopack build . --env NEXT_TELEMETRY_DISABLED=1 --env NODE_OPTIONS=--max-old-space-size=3072
+```
+
+```toml
+# Persisted in lingopack.toml; applies to provider and custom-build stages
+[build.environment]
+NEXT_TELEMETRY_DISABLED = "1"
+NODE_OPTIONS = "--max-old-space-size=3072"
+
+[resources]
+cpu = 2                 # cores, converted to millicores
+memory = "4GiB"         # build-stage memory limit
+pids_limit = 2048
+disk = "16GiB"
+timeout = 1800          # seconds
+```
+
+`--env` values are merged into the plan environment and passed to every stage;
+`[build.environment]` is applied to provider stages as well as custom builds.
+Both are ordinary build inputs and appear in `lingopack plan --json` and build
+metadata, so do not store credentials there. Secrets belong in the host
+environment with the `LINGOPACK_SECRET_` prefix (for example
+`LINGOPACK_SECRET_NPM_TOKEN` is delivered to stages as `NPM_TOKEN`) and are
+redacted from logs, excluded from caches and blocked from artifact export.
+
+CLI resource flags override `[resources]` for that build and are capped by the
+evaluated platform/organization policy; values above a cap are clamped, never
+allowed to weaken policy. Defaults are 4 CPU cores, 8 GiB memory, 4096 PIDs,
+16 GiB disk and 1800 seconds; `--timeout` remains an independent request-level
+override (capped at 3600 seconds by the default platform policy).
 
 ### Node projects and package managers
 
@@ -230,6 +269,31 @@ and pnpm/yarn/Corepack stages automatically use the networked profile when
 policy permits. Default stage resources are sized for modern frameworks: **8 GiB
 memory, 4 CPUs, 4096 PIDs, 16 GiB disk, 4096 open files** (all still bounded by
 platform policy caps; override with `[resources]` in `lingopack.toml`).
+
+For memory- or CPU-constrained Node builds, lower both the container budget and
+the heap ceiling (leave headroom below the memory limit so native threads and
+temporary buffers do not trigger the OOM killer):
+
+```toml
+[resources]
+cpu = 2
+memory = "4GiB"
+pids_limit = 2048
+
+[build.environment]
+NODE_OPTIONS = "--max-old-space-size=3072"
+NEXT_TELEMETRY_DISABLED = "1"
+# Optional for pnpm workspaces that fan out many child processes:
+npm_config_child_concurrency = "1"
+```
+
+The same can be passed per build with `lingopack build . --cpu 2 --memory 4GiB
+--env 'NODE_OPTIONS=--max-old-space-size=3072'`. Use `--optimized` when
+exporting Docker images to switch runtime images to slim bases with production
+environment defaults. Remember that the default limits exist because modern
+frameworks such as Next.js can exceed 2 GiB; setting a lower memory cap without
+a matching heap limit is the usual cause of exit code 137 during install or
+build.
 
 Stage output is streamed live line-by-line to stderr (with secret redaction) in
 non-JSON builds so long installs and builds do not look hung; the end-of-stage
@@ -247,8 +311,10 @@ lingopack deploy . --workspace "My Workspace" --region weur --name my-app
 regions from the API; non-interactive runs require `--workspace` and choose the
 first available region unless `--region` is passed. Optional flags: `--ram`,
 `--vcpu`, `--volume`, `--build-command`, `--start-command`,
-`--publish-directory`, `--is-static`, `--no-watch`. The API key is never written
-to disk, logs, artifacts, or shell history by LingoPack.
+`--publish-directory`, `--is-static`, `--no-watch`, and repeatable
+`--env KEY=VALUE` (sent as custom environment variables for the deployed app).
+The API key is never written to disk, logs, artifacts, or shell history by
+LingoPack.
 
 ### Opt-in telemetry
 
@@ -690,7 +756,7 @@ bound to the namespace; copying an entry into another namespace is rejected.
 LingoPack ships **42 built-in providers** covering 80 language/framework labels
 plus universal custom builds. A provider being listed means detection and
 planning are built in; it is only claimed as integration-tested when a fixture
-has passed build + `lingopack verify` + runtime smoke (67 fixtures currently
+has passed build + `lingopack verify` + runtime smoke (92 fixtures currently
 pass; see the results table below). Unlisted providers are **not yet run E2E**
 and should be validated by you before relying on them.
 
@@ -715,7 +781,7 @@ and should be validated by you before relying on them.
 | `gleam` | Gleam | gleam-cli |
 | `haskell` | Haskell | haskell-cli |
 | `shell` | Shell, Bash, Zsh, Fish | shell-cli, bash-cli, zsh-cli, fish-cli |
-| `static` | HTML, CSS, JavaScript, Staticfile, Hugo, Jekyll | static-site, multi-service, hugo-site, jekyll-site |
+| `static` | HTML, CSS, JavaScript, Staticfile, Hugo, Jekyll | static-site, staticfile-site, multi-service, hugo-site, jekyll-site |
 | `cobol` | COBOL | cobol-cli |
 | `fortran` | Fortran | fortran-cli |
 | `pascal` | Pascal | pascal-cli |
@@ -731,13 +797,13 @@ and should be validated by you before relying on them.
 | `r` | R | r-cli |
 | `ocaml` | OCaml | ocaml-cli |
 | `clojure` | Clojure | clojure-cli |
-| `ada` | Ada | not yet run E2E |
+| `ada` | Ada | ada-cli |
 | `prolog` | Prolog | prolog-cli |
 | `smalltalk` | Smalltalk | smalltalk-cli |
 | `solidity` | Solidity | solidity-cli |
 | `cuda` | CUDA | not yet run E2E |
-| `verilog` | Verilog | verilog-cli |
-| `build-system` | CMake, Meson, Autotools, Ninja, Make, Bazel, Buck2, Pants, Please, SCons, Nix, Earthly, Task, Just, Turborepo, Nx, Lerna, Rush, Lage, Custom shell build | not yet run E2E |
+| `verilog` | Verilog, SystemVerilog | verilog-cli, systemverilog-cli |
+| `build-system` | CMake, Meson, Autotools, Ninja, Make, Bazel, Please, SCons, Task, Just, Turborepo, Nx, Lerna, Lage, Custom shell build; Buck2/Pants/Nix/Rush/Earthly not yet run E2E | cmake-build-system, meson-build-system, autotools-build-system, ninja-build-system, make-build-system, bazel-build-system, please-build-system, scons-build-system, task-build-system, just-build-system, turborepo-build-system, nx-build-system, lerna-build-system, lage-build-system, shell-build-system |
 
 Run `lingopack providers list` for the live list and
 `lingopack providers info <language-or-id>` for details.
@@ -757,6 +823,13 @@ Run `lingopack providers list` for the live list and
 | Agda | `agda-cli` | `agda --compile` native executable runs |
 | ReasonML | `reasonml-cli` | `dune build` native executable runs |
 | ReScript | `rescript-cli` | `rescript build` JS output run with Node |
+| PureScript | `purescript-cli` | `purs compile` and Node FFI run the compiled output |
+| Lunatic | `lunatic-cli` | Rust WASI module built with `rustc`, executed by `lunatic run` |
+| VHDL | `vhdl-cli` | GHDL analyzes and simulates a VHDL entity (LLVM JIT), capturing the report |
+| Vyper | `vyper-cli` | Vyper compiles bytecode and ABI (compile-only; no EVM runtime on the evidence host) |
+| Move | `move-cli` | Sui Move builds the package, runs a Move VM unit test, and emits bytecode |
+| Lean 4 | `lean-cli` | `lake build` compiles a native executable that runs with Lean output |
+| Zig CC | `zig-cc-cli` | `zig cc` compiles C source; the native executable runs |
 
 ### Custom builds (any language)
 
@@ -783,13 +856,22 @@ Build, verify, and run custom projects with the same commands as built-ins:
 
 ### Not yet integration-tested
 
-The remaining catalog records are **not** claimed as tested in this release:
-CUDA (requires an NVIDIA GPU), Ada (`gnatmake` unavailable on the evidence
-host), VHDL (`ghdl` cask disabled), Vyper, Lean, Move, Lunatic, PureScript,
-Zig frameworks beyond the plain Zig CLI, CMake/Meson/Bazel and other
-build-system providers. Their compilers are not installed on the evidence host
-(or their fixture was not run), so their status remains untested. Zig 0.17.1 and
-GHC 9.14.1 were installed and verified for this release.
+The remaining untested items are:
+
+- **CUDA** — requires an NVIDIA GPU and `nvcc` (the OpenCL fixture only validates
+  kernel syntax on this host).
+- **Build-system adapters Buck2, Pants, Nix, Rush, and Earthly** — not claimed as
+  E2E-tested. Earthly is detected and deliberately rejected because it requires
+  a container-runtime socket; Buck2, Pants, Nix, and Rush were unavailable or
+  incompatible with the sandboxed evidence host (Rush's lockfile process probe
+  is blocked by the sandbox process-information boundary).
+- **Language aliases without a dedicated fixture** — TypeScript is served by the
+  Node provider (tested with `node-cli`), and Delphi uses the Free Pascal
+  provider (tested with `pascal-cli`).
+
+Everything else in the language catalog has a passing fixture in
+`tests/verified.json`, including Ada (GNAT), VHDL (GHDL), Vyper, Lean 4, Move,
+Lunatic, PureScript, Zig CC, Staticfile, and SystemVerilog.
 
 ## Configuration example
 
@@ -802,6 +884,15 @@ version = "1.0.0"
 command = "make release"
 install_command = "make deps"   # optional; runs with registry access when needed
 output_directory = "dist"       # optional; used by the runtime/artifact contract
+
+[build.environment]             # optional; passed to every build stage
+NODE_OPTIONS = "--max-old-space-size=3072"
+
+[resources]                     # optional; bounded by policy caps
+cpu = 2
+memory = "4GiB"
+pids_limit = 2048
+disk = "16GiB"
 
 [artifacts]
 directory = "dist"

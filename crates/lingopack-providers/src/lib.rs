@@ -78,6 +78,10 @@ pub fn provider_by_id(id: &str) -> Option<Box<dyn Provider>> {
 }
 
 fn detect_at_root(ctx: &RepoContext, root: &str) -> Vec<Detection> {
+    let priority = build_systems::detect_priority(ctx, root);
+    if !priority.is_empty() {
+        return priority;
+    }
     let mut detections: Vec<Detection> = Vec::new();
     for provider in core_providers() {
         for detection in provider.detect(ctx, root) {

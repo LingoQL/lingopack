@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-use lingopack_core::config::{ArtifactsConfig, BuildConfig, RepoConfig, StartConfig};
+use lingopack_core::config::{
+    parse_size_mib, ArtifactsConfig, BuildConfig, RepoConfig, StartConfig,
+};
 use lingopack_core::digest::Digest;
 use lingopack_core::ids::sanitize_app_name;
 use lingopack_core::model::{
@@ -651,7 +653,24 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
         policy_set = policy_set.with_operator_bare_metal_authorization();
     }
     let policy_request = PolicyRequest::from(request);
-    let effective = policy_set.evaluate(config.as_ref(), &policy_request)?;
+    let mut effective = policy_set.evaluate(config.as_ref(), &policy_request)?;
+    // Request-level resource overrides may raise limits up to the evaluated
+    // policy caps, or lower them, but never bypass platform/org caps.
+    if let Some(cpu) = request.resource_cpu {
+        let millis = (cpu * 1000.0).round() as u32;
+        effective.resources.cpu_millis = millis.min(effective.caps.cpu_millis);
+    }
+    if let Some(memory) = &request.resource_memory {
+        effective.resources.memory_mib = parse_size_mib(memory)?.min(effective.caps.memory_mib);
+    }
+    if let Some(pids) = request.resource_pids_limit {
+        effective.resources.pids_limit = pids.min(effective.caps.pids_limit);
+    }
+    if let Some(disk) = &request.resource_disk {
+        effective.resources.disk_mib = parse_size_mib(disk)?.min(effective.caps.disk_mib);
+    }
+    effective.resources = effective.resources.tighten(&effective.caps);
+    effective.resources.validate()?;
 
     let host_os = host_platform();
     let host_arch = host_architecture();
@@ -1603,6 +1622,46 @@ mod tests {
         assert!(planned.plan.stages[0].commands[0].shell.is_some());
         assert!(planned.plan.artifact.include.contains(&"out".to_string()));
         assert_eq!(planned.plan.runtime.kind, RuntimeKind::Cli);
+    }
+
+    #[test]
+    fn request_environment_and_resource_overrides_are_applied_and_capped() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "lingopack.toml",
+            "[application]\nname = \"env-resource-app\"\n[build]\ncommand = \"mkdir -p out && printf '%s' \\\"$GREETING\\\" > out/app\"\n[artifacts]\ndirectory = \"out\"\n[start]\ncommand = \"out/app\"\nkind = \"cli\"\n",
+        );
+        let mut request = BuildRequest::new(dir.path());
+        request
+            .environment
+            .insert("GREETING".into(), "hello from env".into());
+        request.resource_cpu = Some(2.0);
+        request.resource_memory = Some("4GiB".into());
+        request.resource_pids_limit = Some(1024);
+        request.resource_disk = Some("24GiB".into());
+        let planned = plan_build(&request).unwrap();
+        assert_eq!(
+            planned.plan.environment.get("GREETING").map(String::as_str),
+            Some("hello from env")
+        );
+        assert_eq!(planned.plan.resources.cpu_millis, 2_000);
+        assert_eq!(planned.plan.resources.memory_mib, 4_096);
+        assert_eq!(planned.plan.resources.pids_limit, 1_024);
+        assert_eq!(planned.plan.resources.disk_mib, 24_576);
+
+        // Values above the platform caps are clamped to the cap, never rejected
+        // or allowed through above policy.
+        let mut capped = BuildRequest::new(dir.path());
+        capped.resource_cpu = Some(999.0);
+        capped.resource_memory = Some("1024GiB".into());
+        capped.resource_pids_limit = Some(1_000_000);
+        capped.resource_disk = Some("1024GiB".into());
+        let planned = plan_build(&capped).unwrap();
+        assert_eq!(planned.plan.resources.cpu_millis, 8_000);
+        assert_eq!(planned.plan.resources.memory_mib, 16_384);
+        assert_eq!(planned.plan.resources.pids_limit, 4_096);
+        assert_eq!(planned.plan.resources.disk_mib, 32_768);
     }
 
     #[test]

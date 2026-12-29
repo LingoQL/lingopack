@@ -5,7 +5,7 @@
 | Rust toolchain | 1.101.0 pinned | `rust-toolchain.toml` and workspace `rust-version = "1.101"` |
 | Dependencies | Upgraded | toml 1.2, sha2 0.11, base64 0.23, walkdir 3.1, ureq 3.6; lockfile refreshed |
 | Automatic detection + canonical BuildPlan IR | Implemented | 15 detector/provider/planner/IR tests; self-plan `lingopack plan ./` works |
-| Native/table/generic providers (81 catalog records) | Implemented; 68 verified records (67 fixtures) | Only `tests/verified.json` records have real E2E evidence; rest not run (CUDA, Ada, VHDL, Vyper, Lean, Move, Lunatic, PureScript, build-system providers) |
+| Native/table/generic providers (81 catalog records) | Implemented; 78 verified records (92 fixtures) | Only `tests/verified.json` records have real E2E evidence; remaining: CUDA (no GPU), and TypeScript/Delphi aliases without dedicated fixtures |
 | Custom builds + verified toolchain bundles | Implemented | custom-build fixture + unit tests |
 | Verified Node.js/Go downloads | Live verified | Node 22.24.0, Go 1.27.5 installed with published SHA-256 |
 | Policy engine (platform > org > project > repo) | Implemented | 8 policy tests; repo weakening rejected by harness |
@@ -14,7 +14,8 @@
 | Docker image export (`--format docker`) | Implemented | `image.tar` loadable with `docker load`, `metadata/docker-image.json`; artifact verify includes it |
 | Daemon-only tagged image (`--format docker-daemon --docker-tag`) | Implemented | Readiness harness: Node/Python HTTP images run and respond on port 3000; static nginx image runs read-only; static files extractable from `/app` for object-storage upload |
 | Static site directory payload for S3/object storage | Implemented | `--format static-directory` leaves publishable payload under `out/artifact/`; `out/metadata/` stays local |
-| macOS Seatbelt backend | Implemented | 18/18 E2E + 11/11 adversarial on macOS |
+| macOS Seatbelt backend | Implemented | 92/92 E2E + 11/11 adversarial on macOS arm64 |
+| Build-system adapters | Implemented and E2E-tested for 15 adapters | CMake, Meson, Autotools, Ninja, Make, Bazel, Please, SCons, Task, Just, Turborepo, Nx, Lerna, Lage, custom `build.sh`; Buck2/Pants/Nix/Rush/Earthly not verified (Earthly rejected by design) |
 | Bubblewrap backend | Implemented | Linux CI adversarial harness (deny-only network) |
 | Rootless Podman OCI backend | Implemented, execution unverified | Compile/config tests; not executed |
 | Firecracker microVM | Opt-in only, not operational | Config generator + fail-closed preflight; `--backend microvm`; never blocks default |
@@ -22,6 +23,7 @@
 | Plan with network-requiring stages | Fixed | `lingopack plan` succeeds and prints network note; executor fails closed unless `--security-profile networked` |
 | Cache isolation | Implemented | Tenant includes OS user identity; project hash includes canonical path; signed namespaces |
 | Secrets redaction/exclusion | Implemented | Harness + unit tests |
+| Build-time environment and resource controls | Implemented | Repeatable `--env KEY=VALUE`; `--cpu`/`--memory`/`--pids-limit`/`--disk` overrides clamped to policy caps; `[build.environment]` applied to provider stages; deploy `--env` maps to `custom_envs`; unit tests + sandbox/Docker CLI smoke |
 | Artifact checksums, Ed25519 signature, SBOM (SPDX/CycloneDX), SLSA-aligned provenance | Implemented | Artifact tests + verify on 18 fixtures; provenance not formally certified |
 | Reproducibility check | Implemented | Fresh-cache rebuild identical on custom-build in v0.0.1; unit tests cover comparison |
 | Benchmark harness + charts | Implemented | Native 15-fixture × 3 runs × cold/warm = 90/90; Node cross-tool LingoPack/Railpack/Nixpacks; privacy-redacted reports |
@@ -37,6 +39,6 @@
 | Remote/shared cache, remote execution | Not implemented | Local cache only |
 | BuildKit compatibility backend | Not implemented | Docker backend uses docker CLI; Railpack/Nixpacks use BuildKit/Docker as competitors |
 | Authenticated worker orchestration server | Not implemented | Adapter CLI/library only |
-| Full 81-language E2E coverage | **Not achieved** | 67 fixtures/68 records verified on macOS arm64; remaining records lack compilers/GPU/KVM on this host; see language report |
+| Full 81-language E2E coverage | **78/81 records verified** | 92 fixtures / 78 records verified on macOS arm64; remaining: CUDA (GPU unavailable), TypeScript and Delphi aliases (covered by Node/Free Pascal providers but no dedicated fixture); see language report |
 
 See [README](README.md), [reports](reports/), and [ROADMAP](ROADMAP.md).

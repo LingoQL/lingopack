@@ -297,6 +297,13 @@ fn sandbox_exec_profile(spec: &SandboxSpec, workspace: &Path) -> String {
     // semaphores. Permit operations only on semaphores owned by the sandboxed
     // process rather than opening up host-wide POSIX IPC.
     profile.push_str("(allow ipc-posix-sem (semaphore-owner self))\n");
+    // Bazel's JVM registers for macOS sleep/power notifications through IOKit
+    // at startup; without this narrow power-management client the Java process
+    // aborts with `suspend_state.connect_port != 0` inside Seatbelt.
+    profile.push_str("(allow iokit-open (iokit-user-client-class \"RootDomainUserClient\"))\n");
+    profile.push_str("(allow mach-lookup (global-name \"com.apple.PowerManagement.control\"))\n");
+    profile
+        .push_str("(allow mach-lookup (global-name \"com.apple.system.notification_center\"))\n");
     match &spec.network {
         NetworkPolicy::Allow => {
             profile.push_str("(allow network*)\n");
@@ -660,5 +667,19 @@ mod tests {
         denied.network = NetworkPolicy::Allow;
         let profile = sandbox_exec_profile(&denied, dir.path());
         assert!(profile.contains("(allow mach-lookup (global-name \"com.apple.trustd.agent\"))"));
+    }
+
+    #[test]
+    fn sandbox_exec_profile_allows_bazel_power_and_notify_registration() {
+        let dir = tempfile::tempdir().unwrap();
+        let spec = spec(dir.path(), &["bazel", "build", "//..."]);
+        let profile = sandbox_exec_profile(&spec, dir.path());
+        assert!(profile
+            .contains("(allow iokit-open (iokit-user-client-class \"RootDomainUserClient\"))"));
+        assert!(profile
+            .contains("(allow mach-lookup (global-name \"com.apple.PowerManagement.control\"))"));
+        assert!(profile.contains(
+            "(allow mach-lookup (global-name \"com.apple.system.notification_center\"))"
+        ));
     }
 }
