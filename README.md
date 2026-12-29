@@ -684,6 +684,7 @@ version = "1.0.0"
 [build]
 command = "make release"
 install_command = "make deps"   # optional; may need --security-profile networked
+output_directory = "dist"       # optional; used by the runtime/artifact contract
 
 [artifacts]
 directory = "dist"
@@ -692,6 +693,21 @@ directory = "dist"
 command = "dist/my-service"
 kind = "cli"                    # or server, api, static-site, etc.
 ```
+
+This is also the Railpack-style escape hatch. The same fields LingoQL Deploy
+already passes to Railpack map directly:
+
+| Railpack / LingoQL Deploy field | `lingopack.toml` |
+|---------------------------------|--------------------|
+| `buildCommand` | `[build] command` |
+| `installCommand` | `[build] install_command` |
+| `publishDirectory` | `[build] output_directory` or `[artifacts] directory` |
+| `startCommand` | `[start] command` |
+
+Projects using pnpm/yarn run those managers through Corepack inside the build
+container. Corepack may need to fetch the requested manager version on first
+use, so run such builds with `--security-profile networked` (the plan marks
+those stages as requiring the registries network).
 
 Custom toolchains and verified archives are covered in
 [examples/README.md](examples/README.md) and the [architecture docs](docs/architecture/overview.md).
