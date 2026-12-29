@@ -31,7 +31,7 @@ fn has_primary_manifest(ctx: &RepoContext, root: &str) -> bool {
     .any(|m| ctx.has(root, m))
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum ArtifactMode {
     Root,
     Out,
@@ -108,6 +108,19 @@ fn expand_args(
         out.push(value);
     }
     out
+}
+
+/// Quote one argument so it can be embedded in a POSIX shell script.
+fn shell_quote(arg: &str) -> String {
+    if !arg.is_empty()
+        && arg
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_-./:=+,@%".contains(c))
+    {
+        arg.to_string()
+    } else {
+        format!("'{}'", arg.replace('\'', "'\\''"))
+    }
 }
 
 pub struct TableProvider(&'static TableSpec);
@@ -265,10 +278,31 @@ impl Provider for TableProvider {
             expand_args(spec.build_argv, ctx, root, &entry, &sources, &name)
         };
         let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
-        let mut build_stage =
-            StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(refs)])
-                .with_desc(&format!("Build the {} application", spec.language))
-                .in_dir(root);
+        // Output artifacts live in `.lingopack/out`, which is also the parent
+        // directory for single-file outputs on providers that write
+        // `{out}`. Compilers such as fpc refuse to write into a missing
+        // directory and ocamlopt/solc fail at link/output time, so make sure
+        // the directory exists before invoking the toolchain.
+        let build_command = if spec.artifact == ArtifactMode::Out
+            && !(build_argv.len() == 1 && build_argv[0] == "true")
+        {
+            let out_dir = ctx.global(root, ".lingopack/out");
+            let script = format!(
+                "mkdir -p {} && exec {}",
+                shell_quote(&out_dir),
+                build_argv
+                    .iter()
+                    .map(|arg| shell_quote(arg))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+            CommandDraft::shell(script)
+        } else {
+            CommandDraft::argv(refs)
+        };
+        let mut build_stage = StageDraft::new("build", StageKind::Build, vec![build_command])
+            .with_desc(&format!("Build the {} application", spec.language))
+            .in_dir(root);
         build_stage.inputs = vec![global_root.clone()];
         build_stage.depends_on = deps;
         if spec.build_network {
@@ -365,7 +399,7 @@ static TABLES: &[TableSpec] = &[
     TableSpec { id: "julia", language: "Julia", ecosystem: "scientific", extensions: &["jl"], manifests: &["Project.toml", "JuliaProject.toml"], entry_names: &["main.jl", "src/main.jl", "src/app.jl"], toolchain_id: "julia", executables: &["julia"], extra_toolchains: EMPTY_TC, install_argv: Some(&["julia", "--startup-file=no", "-e", "using Pkg; Pkg.instantiate()"]), install_trigger: &["Manifest.toml", "Project.toml"], install_always: false, install_outputs: EMPTY, build_argv: EMPTY, build_network: false, runtime_argv: &["julia", "--startup-file=no", "--history-file=no", "{entry}"], runtime_kind: RuntimeKind::Cli, artifact: ArtifactMode::Root, package_manager: Some("pkg"), build_system: "julia" },
     TableSpec { id: "r", language: "R", ecosystem: "scientific", extensions: &["r", "R"], manifests: &["DESCRIPTION", "renv.lock"], entry_names: &["main.R", "app.R", "src/main.R"], toolchain_id: "r", executables: &["Rscript"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: &["Rscript", "-e", "parse(file='{entry}')"], build_network: false, runtime_argv: &["Rscript", "{entry}"], runtime_kind: RuntimeKind::Cli, artifact: ArtifactMode::Root, package_manager: Some("renv"), build_system: "Rscript" },
     TableSpec { id: "ocaml", language: "OCaml", ecosystem: "functional", extensions: &["ml", "mli"], manifests: &["dune-project"], entry_names: &["main.ml", "bin/main.ml", "src/main.ml"], toolchain_id: "ocaml", executables: &["ocamlopt"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: &["ocamlopt", "-o", "{out}", "{srcs}"], build_network: false, runtime_argv: &["./.lingopack/out/app"], runtime_kind: RuntimeKind::Cli, artifact: ArtifactMode::Out, package_manager: Some("opam"), build_system: "ocamlopt" },
-    TableSpec { id: "clojure", language: "Clojure", ecosystem: "functional", extensions: &["clj", "cljs", "cljc", "edn"], manifests: &["deps.edn", "project.clj"], entry_names: &["src/main.clj", "main.clj", "src/core.clj"], toolchain_id: "clojure", executables: &["clojure", "lein"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: &["clojure", "-P"], build_network: true, runtime_argv: &["clojure", "-M", "-i", "{entry}"], runtime_kind: RuntimeKind::Cli, artifact: ArtifactMode::Root, package_manager: Some("clojure cli"), build_system: "clojure" },
+    TableSpec { id: "clojure", language: "Clojure", ecosystem: "functional", extensions: &["clj", "cljs", "cljc", "edn"], manifests: &["deps.edn", "project.clj"], entry_names: &["src/main.clj", "main.clj", "src/core.clj"], toolchain_id: "clojure", executables: &["clojure"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: &["clojure", "-P"], build_network: true, runtime_argv: &["clojure", "-M", "-i", "{entry}"], runtime_kind: RuntimeKind::Cli, artifact: ArtifactMode::Root, package_manager: Some("clojure cli"), build_system: "clojure" },
     TableSpec { id: "ada", language: "Ada", ecosystem: "systems", extensions: &["adb", "ads"], manifests: &["*.gpr"], entry_names: &["main.adb", "src/main.adb"], toolchain_id: "gnat", executables: &["gnatmake"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: &["gnatmake", "-O2", "-D", ".lingopack/out", "-o", "{out}", "{entry}"], build_network: false, runtime_argv: &["./.lingopack/out/app"], runtime_kind: RuntimeKind::Cli, artifact: ArtifactMode::Out, package_manager: Some("alire"), build_system: "gnatmake" },
     TableSpec { id: "prolog", language: "Prolog", ecosystem: "logic", extensions: &["pro", "prolog"], manifests: EMPTY, entry_names: &["main.pro", "main.pl", "program.pro", "program.pl"], toolchain_id: "swipl", executables: &["swipl"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: EMPTY, build_network: false, runtime_argv: &["swipl", "-q", "-s", "{entry}"], runtime_kind: RuntimeKind::Cli, artifact: ArtifactMode::Root, package_manager: Some("pack"), build_system: "swipl" },
     TableSpec { id: "smalltalk", language: "Smalltalk", ecosystem: "specialized", extensions: &["st"], manifests: EMPTY, entry_names: &["main.st", "app.st"], toolchain_id: "gst", executables: &["gst"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: EMPTY, build_network: false, runtime_argv: &["gst", "{entry}"], runtime_kind: RuntimeKind::Cli, artifact: ArtifactMode::Root, package_manager: None, build_system: "gst" },

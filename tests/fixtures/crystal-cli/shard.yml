@@ -1,0 +1,5 @@
+name: crystal_fixture
+version: 0.1.0
+targets:
+  crystal_fixture:
+    main: src/main.cr

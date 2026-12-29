@@ -222,14 +222,13 @@ impl Provider for StaticProvider {
                     "--minify",
                     "--destination",
                     out_rel,
-                    "--cacheDir",
-                    ".lingopack/hugo-cache",
                 ])],
             )
             .with_desc("Generate the static Hugo site")
             .in_dir(root)
             .outputs(&[out.as_str()])
-            .cache_paths(&[out.as_str(), cache.as_str()]);
+            .cache_paths(&[out.as_str(), cache.as_str()])
+            .env("HUGO_CACHEDIR", &format!("${{WORKSPACE}}/{cache}"));
             let hugo_config = ctx.read_at(root, "hugo.toml").unwrap_or_default()
                 + &ctx.read_at(root, "config.toml").unwrap_or_default();
             if hugo_config.contains("[module") || hugo_config.contains("module.") {

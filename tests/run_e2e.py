@@ -47,6 +47,24 @@ LANGUAGE_MAP = {
     "prolog-cli": ["prolog"],
     "deno-cli": ["deno"],
     "elixir-cli": ["elixir"],
+    "clojure-cli": ["clojure"],
+    "pascal-cli": ["pascal"],
+    "ocaml-cli": ["ocaml"],
+    "solidity-cli": ["solidity"],
+    "bun-cli": ["bun"],
+    "dart-cli": ["dart"],
+    "fish-cli": ["fish"],
+    "hugo-site": ["hugo"],
+    "gleam-cli": ["gleam"],
+    "crystal-cli": ["crystal"],
+    "scheme-cli": ["scheme"],
+    "cobol-cli": ["cobol"],
+    "fortran-cli": ["fortran"],
+    "verilog-cli": ["verilog"],
+    "kotlin-cli": ["kotlin"],
+    "scala-cli": ["scala"],
+    "groovy-cli": ["groovy"],
+    "smalltalk-cli": ["smalltalk"],
 }
 
 def smoke(name, artifact, primary, env):
@@ -132,6 +150,64 @@ def smoke(name, artifact, primary, env):
     if name == "elixir-cli":
         code, out = run(["elixir", str(artifact / primary)])
         return code == 0 and "hello from elixir fixture" in out, out
+    if name == "pascal-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from pascal fixture" in out, out
+    if name == "ocaml-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from ocaml fixture" in out, out
+    if name == "clojure-cli":
+        code, out = run(["clojure", "-M", "-i", str(artifact / primary)], cwd=str(artifact), timeout=120)
+        return code == 0 and "hello from clojure fixture" in out, out
+    if name == "solidity-cli":
+        bin_path = artifact / ".lingopack" / "out" / "Main.bin"
+        abi_path = artifact / ".lingopack" / "out" / "Main.abi"
+        ok = bin_path.exists() and abi_path.exists() and bool(bin_path.read_text().strip()) and "greet" in abi_path.read_text()
+        return ok, "checked compiled Main.bin and Main.abi"
+    if name == "bun-cli":
+        code, out = run(["bun", str(artifact / primary)])
+        return code == 0 and "hello from bun fixture" in out, out
+    if name == "dart-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from dart fixture" in out, out
+    if name == "fish-cli":
+        code, out = run(["fish", str(artifact / primary)])
+        return code == 0 and "hello from fish fixture" in out, out
+    if name == "hugo-site":
+        text = (artifact / ".lingopack" / "out" / "index.html").read_text()
+        return "hello from hugo fixture" in text.lower(), "read artifact/.lingopack/out/index.html"
+    if name == "gleam-cli":
+        run_env = dict(env)
+        run_env["GLEAM_CACHE"] = str(artifact / ".smoke-gleam-cache")
+        p = subprocess.run(["gleam", "run"], cwd=str(artifact), env=run_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
+        out = (p.stdout + p.stderr).strip()[:300]
+        return p.returncode == 0 and "hello from gleam fixture" in out, out
+    if name in ("crystal-cli", "cobol-cli", "fortran-cli"):
+        code, out = run([str(artifact / primary)])
+        expected = {
+            "crystal-cli": "hello from crystal fixture",
+            "cobol-cli": "hello from cobol fixture",
+            "fortran-cli": "hello from fortran fixture",
+        }[name]
+        return code == 0 and expected in out, out
+    if name == "scheme-cli":
+        code, out = run(["guile", "-s", str(artifact / primary)])
+        return code == 0 and "hello from scheme fixture" in out, out
+    if name == "verilog-cli":
+        code, out = run(["vvp", str(artifact / primary)])
+        return code == 0 and "hello from verilog fixture" in out, out
+    if name == "kotlin-cli":
+        code, out = run(["java", "-jar", str(artifact / primary)])
+        return code == 0 and "hello from kotlin fixture" in out, out
+    if name == "scala-cli":
+        code, out = run(["scala", "run", "--jar", ".lingopack/classes", "--main-class", "Main"], cwd=str(artifact), timeout=120)
+        return code == 0 and "hello from scala fixture" in out, out
+    if name == "groovy-cli":
+        code, out = run(["groovy", str(artifact / primary)])
+        return code == 0 and "hello from groovy fixture" in out, out
+    if name == "smalltalk-cli":
+        code, out = run(["gst", str(artifact / primary)])
+        return code == 0 and "hello from smalltalk fixture" in out, out
     if name == "custom-build":
         text = (artifact / "out" / "message.txt").read_text()
         return "hello from custom build fixture" in text, "read artifact/out/message.txt"

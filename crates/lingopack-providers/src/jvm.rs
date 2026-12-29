@@ -316,11 +316,28 @@ impl Provider for JvmProvider {
                 (vec![CommandDraft::argv(refs)], String::new(), true)
             } else if language == "Scala" {
                 let sources: Vec<String> = ctx.files_with_extensions(root, &["scala"]);
-                let mut args: Vec<String> =
-                    vec!["scalac".into(), "-d".into(), ".lingopack/classes".into()];
-                args.extend(sources);
-                let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-                (vec![CommandDraft::argv(refs)], String::new(), false)
+                let quoted_sources: Vec<String> = sources
+                    .iter()
+                    .map(|source| {
+                        if source
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || "_-./".contains(c))
+                        {
+                            source.clone()
+                        } else {
+                            format!("'{}'", source.replace('\'', "'\\''"))
+                        }
+                    })
+                    .collect();
+                let script = format!(
+                    "set -eu; mkdir -p .lingopack/classes .lingopack/out; exec scalac -d .lingopack/classes {}",
+                    quoted_sources.join(" ")
+                );
+                (
+                    vec![CommandDraft::argv(["/bin/sh", "-c", script.as_str()])],
+                    String::new(),
+                    false,
+                )
             } else {
                 let entry = ctx
                     .first_existing(
@@ -397,8 +414,10 @@ impl Provider for JvmProvider {
                 let main = scala_main_class(ctx, root).unwrap_or_else(|| "Main".into());
                 let command = [
                     "scala".into(),
-                    "-cp".into(),
+                    "run".into(),
+                    "--jar".into(),
                     ".lingopack/classes".into(),
+                    "--main-class".into(),
                     main,
                 ];
                 let refs: Vec<&str> = command.iter().map(String::as_str).collect();

@@ -236,6 +236,7 @@ fn sandbox_exec_profile(spec: &SandboxSpec, workspace: &Path) -> String {
         "/usr/local",
         "/private/etc",
         "/private/var/db/dyld",
+        "/private/var/db/timezone",
         "/private/var/select",
         "/nix/store",
         "/Applications/Xcode.app",
@@ -275,8 +276,21 @@ fn sandbox_exec_profile(spec: &SandboxSpec, workspace: &Path) -> String {
     }
     profile.push_str("\") (literal \"/dev/null\"))\n");
     profile.push_str("(allow file-read* (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/random\") (literal \"/dev/urandom\") (literal \"/dev/tty\"))\n");
+    // Language runtimes (Crystal's shards, for example) allocate named POSIX
+    // semaphores. Permit operations only on semaphores owned by the sandboxed
+    // process rather than opening up host-wide POSIX IPC.
+    profile.push_str("(allow ipc-posix-sem (semaphore-owner self))\n");
     match &spec.network {
-        NetworkPolicy::Allow => profile.push_str("(allow network*)\n"),
+        NetworkPolicy::Allow => {
+            profile.push_str("(allow network*)\n");
+            // TLS stacks that validate certificates through macOS Security
+            // (for example rustls with platform verification used by the
+            // Gleam CLI) need to consult trustd. Without this lookup network
+            // builds fail with a generic HTTP error despite network* being
+            // allowed. The lookup is read-only trust evaluation and is only
+            // granted while the networked profile is active.
+            profile.push_str("(allow mach-lookup (global-name \"com.apple.trustd.agent\"))\n");
+        }
         NetworkPolicy::Deny => profile.push_str("(deny network*)\n"),
         NetworkPolicy::Allowlist(_) => profile.push_str("(deny network*)\n"),
     }
@@ -618,5 +632,16 @@ mod tests {
             out.stdio
         );
         assert!(out.stdio.contains("net-ok"));
+    }
+
+    #[test]
+    fn sandbox_exec_network_profile_allows_system_trust_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut denied = spec(dir.path(), &["true"]);
+        let profile = sandbox_exec_profile(&denied, dir.path());
+        assert!(!profile.contains("com.apple.trustd.agent"));
+        denied.network = NetworkPolicy::Allow;
+        let profile = sandbox_exec_profile(&denied, dir.path());
+        assert!(profile.contains("(allow mach-lookup (global-name \"com.apple.trustd.agent\"))"));
     }
 }
