@@ -298,8 +298,12 @@ lingopack build ./static-site --format docker-daemon \
 
 `--format docker` writes `image.tar` and `metadata/docker-image.json`.
 The archive is content-addressed: unchanged images reuse a cached archive under
-`LINGOPACK_CACHE_DIR/docker-archives`, skipping `docker save` and re-hashing on
-repeat builds (Node fixture measured 9.34 s cold → 1.08 s on a cache hit).
+`LINGOPACK_CACHE_DIR/docker-archives`. The cache is consulted before Docker is
+invoked, so a repeat build with unchanged content and the same
+`--optimized`/base-image mode skips Dockerfile generation, base-image
+inspect/pull, `docker build`, `docker save` and re-hashing entirely (Node
+fixture measured 9.34 s cold → 0.34–0.54 s on a cache hit). Optimized and
+standard builds use separate cache entries and can be switched freely.
 `--format docker-daemon` builds and loads the image without writing the
 archive. `--docker-tag` sets the output image reference (default
 `lingopack/<app>:<version>`). `--format oci` writes an OCI image layout under
@@ -433,9 +437,10 @@ What these numbers mean:
   Docker image pulls, nixpkgs/Nix store downloads and image export; treat that
   number as a first-run cost, not steady state.
 - Portable archive export (`--format docker`) is a separate feature, not part
-  of the buildpack speed comparison. It adds roughly 6–7 seconds on this host
-  to `docker save`/checksum the ~400 MB image; use `--format docker-daemon`
-  when the image only needs to be run locally.
+  of the buildpack speed comparison. Unchanged repeat archives hit a
+  content-addressed cache before Docker is invoked (Node fixture: 0.34–0.54 s
+  warm vs 9.34 s cold); use `--format docker-daemon` when the image only needs
+  to be loaded locally.
 - Only the Node fixture has a completed head-to-head against Railpack and
   Nixpacks in this release. Other languages are measured natively below and
   are not claimed as cross-tool wins.
