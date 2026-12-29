@@ -568,9 +568,8 @@ fn plan_overview(planned: &PlannedBuild) -> String {
             .collect();
         if !network_stages.is_empty() {
             out.push_str(&format!(
-                "Network note: stage(s) {} require network access, but the effective policy is deny.\n  This plan is inspectable; building it requires an explicitly approved networked profile:\n    lingopack build {} --security-profile networked\n  or a vendored/offline build. Hardened builds fail closed before running these stages.\n",
-                network_stages.join(", "),
-                planned.plan.application.root
+                "Network note: stage(s) {} require network access, but the effective policy is deny.\n  Dependency-install stages select the networked profile automatically when policy permits; this plan stays deny because of an explicit hardened profile, --offline/--network deny, or platform policy. Execution fails closed before running these stages.\n",
+                network_stages.join(", ")
             ));
         }
     }

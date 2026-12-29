@@ -487,7 +487,7 @@ async fn execute_one_stage(
 
     if stage.requires_network() && ctx.plan.security.network.denies() {
         return Err(LingoPackError::Policy(format!(
-            "stage '{}' requires network access but the effective network policy is deny; use a vendored/offline build or explicitly select the networked security profile where platform policy permits (e.g. lingopack build . --security-profile networked)",
+            "stage '{}' requires network access but the effective network policy is deny; dependency-install stages select the networked profile automatically when policy allows, but this build used an explicit hardened profile, --offline/--network deny, or a policy that forbids networked builds",
             stage.id
         )));
     }

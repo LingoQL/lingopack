@@ -11,10 +11,13 @@ LingoPack 0.1.0 is a pre-1.0 source release. A prudent production rollout:
 3. **Pin platform policy** with `--platform-policy` (see
    `policies/default-platform.toml`) and restrict org/project policies so
    repository config cannot weaken them.
-4. **Network**: keep hardened builds network-denied. Enable
-   `--security-profile networked` only for explicitly approved dependency
-   installation jobs, preferably on dedicated workers. Network allowlists are
-   not implemented in 0.1.0.
+4. **Network**: network-free builds stay hardened and network-denied.
+   Dependency-install and package-manager stages (including pnpm/yarn through
+   Corepack and a custom `install_command`) automatically select the networked
+   profile when platform policy permits; to force fully network-free builds,
+   pin the hardened profile in platform policy, set `profile = "hardened"`
+   in repository config, or pass `--offline`. Network allowlists are not
+   implemented in 0.1.0.
 5. **Secrets**: pass only through `LINGOPACK_SECRET_*` (delivered to stages as
    the suffix name, e.g. `LINGOPACK_SECRET_TOKEN` → `TOKEN`). Use ephemeral
    secrets, never bake them into artifacts; exports scan and block registered

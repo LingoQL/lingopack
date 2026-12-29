@@ -8,6 +8,13 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Dependency-install and package-manager stages (pip/npm/cargo/go installs,
+  pnpm/yarn through Corepack, custom `install_command`) now select the
+  `networked` profile automatically when platform/org/project policy permits,
+  so builds no longer require `--security-profile networked`. Network-free
+  builds keep the hardened, network-denied default; explicit hardened
+  profiles, repository-pinned hardened config, `--offline`, `--network deny`,
+  and policies that forbid networked builds still fail closed.
 - `--format docker` is now content-addressed: image.tar and its digest are
   cached under `LINGOPACK_CACHE_DIR/docker-archives`, so rebuilding an
   unchanged image skips `docker save` and re-hashing entirely. Measured on the

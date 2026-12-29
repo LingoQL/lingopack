@@ -22,7 +22,7 @@ adversary may tamper with cache or artifact files at rest.
 |--------|---------|-------------------|
 | Read host files outside workspace | Deny-default Seatbelt profile; read whitelist only system runtime roots, workspace, resolved toolchains, safe read paths; no home/PID/devices/runtime sockets | `hardened_host_file_read_denied` (real CLI), `sandbox_exec_denies_writes_outside_workspace_and_network` |
 | Write outside workspace | Seatbelt write allowlist only workspace + `/dev/null` | `hardened_host_file_write_denied` (real CLI) |
-| Exfiltrate over network | Seatbelt network deny by default; explicit `--security-profile networked` required | `hardened_network_denied`, `networked_profile_allows_network` (real CLI, loopback server) |
+| Exfiltrate over network | Seatbelt network deny by default; only stages that declare registry access (dependency installs, pnpm/yarn/Corepack) auto-select the networked profile, and only when platform policy permits; explicit hardened/offline/policy denial stays deny | `hardened_network_denied`, `networked_profile_allows_network` (real CLI, loopback server) |
 | Read/alter host processes | Process-exec/fork allowed, signals and pidinfo restricted to self; no host pid namespace access | Sandbox unit tests; adversarial suite (process-boundary subchecks remain a documented gap on Seatbelt; not claimed as malicious process isolation) |
 | Secrets in logs, cache, artifacts | Ephemeral filtered child env; redactor on logs; secret scan before cache put and artifact export; cache/artifact secret exclusion | `secret_redacted_and_excluded_from_artifact` (real CLI), `secrets_never_enter_cache_even_across_scan_chunks`, redaction unit tests |
 | Path traversal / symlink escape | Safe joins with `O_NOFOLLOW`, canonical containment checks, source snapshot external symlink rejection, archive extractor rejects traversal/absolute/hardlinks/escaping symlinks | `external_source_symlink_rejected`, archive/path unit tests; internal adapter harness checks delegated path traversal |
@@ -68,11 +68,14 @@ adversary may tamper with cache or artifact files at rest.
    rely on system toolchains or explicitly configured verified bundles.
 9. **Host kernel/driver bugs, Rowhammer, speculative execution, physical
    access** are outside scope.
-10. **Hardened builds need network for dependencies.** Default network deny
-    means package installation requiring network fails closed unless the
-    operator selects `--security-profile networked` or pre-provisions
-    dependencies in the source; this is a deliberate security/usability
-    tradeoff, not a bug.
+10. **Dependency installs need network access.** The default policy is
+    hardened with network denied; when the plan contains stages that declare
+    registry access (package-manager installs, pnpm/yarn through Corepack, or
+    a custom `install_command`), LingoPack automatically selects the
+    networked profile if platform/org/project policy permits it. Explicit
+    hardened profiles, repository-pinned hardened config, `--offline`,
+    `--network deny`, and policies with `allow_networked_builds = false`
+    still fail closed before those stages run.
 11. **Seatbelt profile breadth.** It allows process exec/fork, metadata reads,
     and read access to standard runtime directories for toolchains; a
     sufficiently creative exploit may leverage readable system files or
