@@ -1,0 +1,9 @@
+[application]
+name = "cmake-build-system-fixture"
+
+[artifacts]
+directory = "out"
+
+[start]
+command = "sh out/run"
+kind = "cli"

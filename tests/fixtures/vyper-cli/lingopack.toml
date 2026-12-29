@@ -1,0 +1,12 @@
+[application]
+name = "vyper-fixture"
+
+[build]
+command = "mkdir -p out && vyper hello.vy -f bytecode > out/hello.hex && vyper hello.vy -f abi > out/hello.json"
+
+[artifacts]
+directory = "out"
+
+[start]
+command = "cat out/hello.hex"
+kind = "cli"

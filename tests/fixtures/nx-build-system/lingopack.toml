@@ -1,0 +1,16 @@
+[application]
+name = "nx-build-system-fixture"
+
+[build]
+install_command = "mkdir -p .nx && chmod 700 .nx && npm install --no-save --ignore-scripts nx"
+
+[build.environment]
+NX_DAEMON = "false"
+NX_SOCKET_DIR = "${WORKSPACE}/.nx"
+
+[artifacts]
+directory = "out"
+
+[start]
+command = "sh out/run"
+kind = "cli"

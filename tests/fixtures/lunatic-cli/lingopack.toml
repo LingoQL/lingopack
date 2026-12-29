@@ -1,0 +1,12 @@
+[application]
+name = "lunatic-fixture"
+
+[build]
+command = "mkdir -p out && rustc --target wasm32-wasip1 main.rs -o out/app.wasm"
+
+[artifacts]
+directory = "out"
+
+[start]
+command = "lunatic run out/app.wasm"
+kind = "cli"

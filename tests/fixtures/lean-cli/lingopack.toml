@@ -1,0 +1,12 @@
+[application]
+name = "lean-fixture"
+
+[build]
+command = "lake build && mkdir -p out && cp .lake/build/bin/hello out/app"
+
+[artifacts]
+directory = "out"
+
+[start]
+command = "out/app"
+kind = "cli"

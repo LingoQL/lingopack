@@ -5,29 +5,29 @@ Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 
 ## Rust workspace
 
-`cargo test --workspace --all-targets` — **92 passed, 0 failed** (this includes
+`cargo test --workspace --all-targets` — **112 passed, 0 failed** (this includes
 the optional internal adapter crate, which is not part of the standalone CLI
 or published product surface).
 
 | Crate / area | Passed |
 |-------|-------:|
-| lingopack-artifacts | 7 |
+| lingopack-artifacts | 8 |
 | lingopack-benchmark | 3 |
-| lingopack-cache | 7 |
+| lingopack-cache | 12 |
 | lingopack-cli (unit) | 0 (covered by CLI smoke/harnesses) |
-| lingopack-core | 12 |
+| lingopack-core | 15 |
 | lingopack-detector | 2 |
 | lingopack-executor | 5 |
-| lingopack-ir | 6 |
+| lingopack-ir | 8 |
 | optional internal adapter (outside standalone CLI) | 4 |
 | lingopack-logging | 0 |
-| lingopack-planner | 6 |
+| lingopack-planner | 11 |
 | lingopack-policy | 8 |
 | lingopack-providers | 5 |
-| lingopack-sandbox | 9 |
-| lingopack-security | 15 |
+| lingopack-sandbox | 11 |
+| lingopack-security | 17 |
 | lingopack-toolchains | 3 |
-| **Total** | **92** |
+| **Total** | **112** |
 
 - `cargo fmt --all -- --check`: pass
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: pass
@@ -38,10 +38,9 @@ or published product surface).
 
 ## Public harnesses (macOS)
 
-- `python3 tests/run_e2e.py target/release/lingopack`: **22/22 passed**
-  build in Seatbelt + `lingopack verify` + runtime smoke. Rows: c, cpp,
-  custom-build, go, java, make-c, multi-service, node, perl, python, ruby,
-  rust, shell, static, swift, bash, zsh, tcl, zig, haskell, assembly, objective-c. Raw:
+- `python3 tests/run_e2e.py target/release/lingopack`: **92/92 passed**
+  build in Seatbelt + `lingopack verify` + runtime smoke (see
+  `language-compatibility.md` for the full fixture table). Raw:
   `e2e-evidence.json`.
 - `python3 tests/security/adversarial.py target/release/lingopack`: **11/11
   passed** with pinned Seatbelt backend. Raw: `security-test-evidence.json`.

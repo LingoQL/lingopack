@@ -1,57 +1,118 @@
 # Language compatibility — v0.0.1
 
-Evidence host: macOS arm64, real `sandbox-exec` backend. Harness:
-`tests/run_e2e.py` using the release CLI; raw results:
-[`e2e-evidence.json`](e2e-evidence.json); verification overlay:
-[`../tests/verified.json`](../tests/verified.json).
+Evidence host: macOS arm64, real `sandbox-exec` backend. Harness: `tests/run_e2e.py` using the release CLI; raw results: [`e2e-evidence.json`](e2e-evidence.json); verification overlay: [`../tests/verified.json`](../tests/verified.json).
 
-## End-to-end result: 18/18 fixtures passed
+## End-to-end result: 92/92 fixtures passed
 
-Each fixture was built in a fresh temporary cache/state/signing-key sandbox,
-verified with `lingopack verify`, and a representative artifact was executed.
+Each fixture was built in a fresh temporary cache/state/signing-key sandbox, verified with `lingopack verify`, and a representative artifact was executed. All 92 fixtures passed build + verification + runtime smoke on macOS arm64.
 
 | Fixture | Language/scenario | Record(s) marked integration-tested after pass |
 |---------|-------------------|-----------------------------------------------|
-| c-cli | C | `c` |
-| cpp-cli | C++ | `cpp` |
-| custom-build | custom `lingopack.toml` | (custom build engine, no catalog record) |
-| go-cli | Go (verified store 1.27.5) | `go` |
-| java-cli | Java (JDK 17) | `java` |
-| make-c | C + Makefile | `c` |
-| multi-service | Python + static nested roots | (multi-service engine) |
-| node-cli | JavaScript/Node.js | `javascript`, `nodejs` |
-| perl-cli | Perl | `perl` |
-| python-cli | Python | `python` |
-| ruby-cli | Ruby | `ruby` |
-| rust-cli | Rust | `rust` |
-| shell-cli | POSIX shell | `shell` |
-| static-site | static HTML/CSS | `html`, `css` |
-| swift-cli | Swift | `swift` |
-| bash-cli | Bash | `bash` |
-| zsh-cli | Zsh | `zsh` |
-| tcl-cli | Tcl | `tcl` |
+| ada-cli | ada | `ada` |
+| agda-cli | agda | `agda` |
+| assembly-cli | assembly | `assembly` |
+| autotools-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| bash-cli | bash | `bash` |
+| bazel-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| bun-cli | bun | `bun` |
+| c-cli | c | `c` |
+| cairo-cli | cairo | `cairo` |
+| clojure-cli | clojure | `clojure` |
+| cmake-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| cobol-cli | cobol | `cobol` |
+| common-lisp-cli | common-lisp | `common-lisp` |
+| cpp-cli | cpp | `cpp` |
+| crystal-cli | crystal | `crystal` |
+| custom-build | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| dart-cli | dart | `dart` |
+| deno-cli | deno | `deno` |
+| dlang-cli | dlang | `dlang` |
+| dotnet-cli | csharp, dotnet | `csharp`, `dotnet` |
+| elixir-cli | elixir | `elixir` |
+| elm-cli | elm | `elm` |
+| fish-cli | fish | `fish` |
+| flutter-site | flutter | `flutter` |
+| fortran-cli | fortran | `fortran` |
+| fsharp-cli | fsharp | `fsharp` |
+| gleam-cli | gleam | `gleam` |
+| go-cli | go | `go` |
+| godot-cli | gdscript | `gdscript` |
+| groovy-cli | groovy | `groovy` |
+| haskell-cli | haskell | `haskell` |
+| haxe-cli | haxe | `haxe` |
+| hugo-site | hugo | `hugo` |
+| idris2-cli | idris | `idris` |
+| java-cli | java | `java` |
+| jekyll-site | jekyll | `jekyll` |
+| julia-cli | julia | `julia` |
+| just-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| kotlin-cli | kotlin | `kotlin` |
+| lage-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| lean-cli | lean | `lean` |
+| lerna-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| lua-cli | lua | `lua` |
+| lunatic-cli | lunatic | `lunatic` |
+| make-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| make-c | c | `c` |
+| meson-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| move-cli | move | `move` |
+| multi-service | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| nim-cli | nim | `nim` |
+| ninja-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| node-cli | javascript, nodejs | `javascript`, `nodejs` |
+| nx-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| objective-c-cli | objective-c | `objective-c` |
+| ocaml-cli | ocaml | `ocaml` |
+| opencl-cli | opencl | `opencl` |
+| pascal-cli | pascal | `pascal` |
+| perl-cli | perl | `perl` |
+| php-cli | php | `php` |
+| please-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| powershell-cli | powershell | `powershell` |
+| prolog-cli | prolog | `prolog` |
+| purescript-cli | purescript | `purescript` |
+| python-cli | python | `python` |
+| r-cli | r | `r` |
+| racket-cli | racket | `racket` |
+| reasonml-cli | reasonml | `reasonml` |
+| rescript-cli | rescript | `rescript` |
+| ruby-cli | ruby | `ruby` |
+| rust-cli | rust | `rust` |
+| scala-cli | scala | `scala` |
+| scheme-cli | scheme | `scheme` |
+| scons-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| shell-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| shell-cli | shell | `shell` |
+| smalltalk-cli | smalltalk | `smalltalk` |
+| solidity-cli | solidity | `solidity` |
+| static-site | html, css | `html`, `css` |
+| staticfile-site | staticfile | `staticfile` |
+| swift-cli | swift | `swift` |
+| systemverilog-cli | systemverilog | `systemverilog` |
+| task-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| tcl-cli | tcl | `tcl` |
+| turborepo-build-system | custom build / orchestration fixture | — (custom/build-system/multi-service fixture) |
+| vbnet-cli | vbnet | `vbnet` |
+| verilog-cli | verilog | `verilog` |
+| vhdl-cli | vhdl | `vhdl` |
+| vyper-cli | vyper | `vyper` |
+| wasm-cli | wasm, wasi | `wasm`, `wasi` |
+| zig-cc-cli | zig-cc | `zig-cc` |
+| zig-cli | zig | `zig` |
+| zsh-cli | zsh | `zsh` |
 
-Total catalog records marked `integration-tested`: **17 of 81**.
+Total catalog records marked `integration-tested`: **78 of 81**.
 
-## What is still not run
+## What is not covered by a dedicated passing fixture
 
-The catalog contains 81 records (62 with detection/native providers, 81 with
-generic custom-build capability). The remaining 64 records were **not** run
-end-to-end because their compilers are not installed on this evidence host.
-This release does not claim support for them beyond detection/planning code:
+- **CUDA** — requires an NVIDIA GPU and `nvcc`; this host has no GPU. The OpenCL fixture only validates kernel syntax.
+- **TypeScript** — served by the Node provider (tested with `node-cli`); no dedicated TypeScript fixture.
+- **Delphi** — served by the Free Pascal provider (tested with `pascal-cli`); no dedicated Delphi fixture.
+- **Build-system adapters Buck2, Pants, Nix, Rush, and Earthly** — not verified end-to-end. Earthly is rejected by design (container-runtime socket); Rush fails on sandboxed `ps` process introspection; Buck2/Pants/Nix toolchains were not available/installable in this evidence environment.
 
-TypeScript (including `tsc` and third-party dependencies), Bun, Deno, PHP,
-Kotlin, Scala, Groovy, .NET (C#, F#, VB), Objective-C, Assembly, COBOL,
-Fortran, Pascal/Delphi, Scheme, Racket, Lua, PowerShell, Nim, D, Julia, R,
-OCaml, Clojure, Ada, Prolog, Smalltalk, Solidity, CUDA, Verilog/SystemVerilog,
-Hugo, Jekyll, Staticfile, pip/uv/poetry/pipenv dependency installs,
-npm/pnpm/yarn dependency installs, Maven/Gradle/Ant/SBT, CMake/Meson/Ninja/
-Bazel/Buck2/Pants/Please/SCons/Nix/Task/Just/Turbo/Nx/Lerna/Rush/Lage, Earthly
-(explicitly Unsupported), cross-compilation, and remote cache.
+## Additional toolchains installed for this evidence run
 
-TypeScript fixtures require `tsc` or network package installation; hardened
-mode denies network by default, and package-manager network fixtures were not
-executed.
+GNAT 16.1.0 (Alire toolchain), GHDL 6.1.0 (LLVM JIT), Vyper 0.4.3, Lean 4.37.1 (`lake 5.0.0`), Sui Move CLI 1.86.1, Lunatic 0.13.2, PureScript `purs` 0.15.17, Zig 0.17.1, CMake 4.5.2, Meson 1.13.1, Ninja 1.13.2, Bazel 9.4.0, SCons 4.11.1, Task 3.55.0, Just 1.60.0, Please 17.37.1, plus Turborepo/Nx/Lerna/Lage fetched via `npx`.
 
 ## Live toolchain downloads (macOS arm64)
 
@@ -61,5 +122,4 @@ executed.
 | `go@latest` | Installed Go 1.27.5 | `fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0` |
 | `go@1.22` | Clean failure: no matching release in current go.dev index | — |
 
-A Node build using the verified store instead of system Node succeeded with
-the same artifact digest. Go fixture built with the verified store.
+A Node build using the verified store instead of system Node succeeded with the same artifact digest. Go fixture built with the verified store.

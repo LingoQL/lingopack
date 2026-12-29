@@ -131,6 +131,9 @@ struct DeployArgs {
     /// Do not watch the deployment to completion
     #[arg(long)]
     no_watch: bool,
+    /// Environment variable passed to the deployed app as KEY=VALUE (repeatable)
+    #[arg(long = "env", value_name = "KEY=VALUE")]
+    environment: Vec<String>,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -196,6 +199,21 @@ struct PlanFlags {
     /// Build timeout in seconds
     #[arg(long)]
     timeout: Option<u64>,
+    /// Build-stage environment variable as KEY=VALUE (repeatable); values are redacted when LINGOPACK_SECRET_* env is set
+    #[arg(long = "env", value_name = "KEY=VALUE")]
+    environment: Vec<String>,
+    /// Build CPU cores (e.g. 2 or 1.5); capped by policy
+    #[arg(long)]
+    cpu: Option<f64>,
+    /// Build memory limit (e.g. 4GiB or 4096MiB); capped by policy
+    #[arg(long)]
+    memory: Option<String>,
+    /// Build process/thread limit; capped by policy
+    #[arg(long)]
+    pids_limit: Option<u32>,
+    /// Build disk scratch limit (e.g. 8GiB); capped by policy
+    #[arg(long)]
+    disk: Option<String>,
     /// Application name
     #[arg(long)]
     name: Option<String>,
@@ -580,6 +598,21 @@ fn request_from_flags(flags: &PlanFlags) -> Result<BuildRequest> {
     request.platform = flags.platform.clone();
     request.architecture = flags.architecture.clone();
     request.timeout_secs = flags.timeout;
+    request.resource_cpu = flags.cpu;
+    request.resource_memory = flags.memory.clone();
+    request.resource_pids_limit = flags.pids_limit;
+    request.resource_disk = flags.disk.clone();
+    for item in &flags.environment {
+        let Some((key, value)) = item.split_once('=') else {
+            return Err(LingoPackError::InvalidInput(format!(
+                "invalid --env '{item}': expected KEY=VALUE"
+            )));
+        };
+        lingopack_core::ids::validate_env_key(key)?;
+        request
+            .environment
+            .insert(key.to_string(), value.to_string());
+    }
     request.name = flags.name.clone();
     request.container_image = flags.image.clone();
     request.docker_tag = flags.docker_tag.clone();
@@ -3417,6 +3450,19 @@ fn cmd_deploy(args: DeployArgs) -> Result<i32> {
     }
     if args.is_static {
         deploy_args["is_static"] = json!(true);
+    }
+    if !args.environment.is_empty() {
+        let mut envs = Vec::new();
+        for item in &args.environment {
+            let Some((key, value)) = item.split_once('=') else {
+                return Err(LingoPackError::InvalidInput(format!(
+                    "invalid --env '{item}': expected KEY=VALUE"
+                )));
+            };
+            lingopack_core::ids::validate_env_key(key)?;
+            envs.push(json!({"key": key, "value": value}));
+        }
+        deploy_args["custom_envs"] = json!(envs);
     }
     let deployed = mcp_call(&agent, &endpoint, &key, "deploy_from_zip", deploy_args)?;
     let deployment_id = find_json_string(&deployed, "deployment_id")
