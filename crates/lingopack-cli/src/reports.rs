@@ -164,7 +164,7 @@ fn security_overview() -> Result<Value> {
             "allowed_profiles": effective.allowed_profiles, "allowed_backends": effective.allowed_backends,
             "resources": effective.resources, "allow_bare_metal": effective.allow_bare_metal,
             "filesystem": "workspace-only writes; read-only toolchain/system paths; no host home, PID, devices, or runtime socket",
-            "network": "deny by default; explicit --security-profile networked enables public network for the build",
+            "network": "deny by default for network-free builds; dependency-install and package-manager stages automatically use the networked profile when policy permits, and an explicit --security-profile networked enables public network",
             "secret_delivery": "ephemeral child environment from LINGOPACK_SECRET_*; never written to plans, caches, or artifacts",
         },
         "host_backends": backends,

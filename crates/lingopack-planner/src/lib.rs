@@ -10,8 +10,8 @@ use lingopack_core::digest::Digest;
 use lingopack_core::ids::sanitize_app_name;
 use lingopack_core::model::{
     validate_build_request, validate_provider_plan, ArtifactDraft, BackendKind, BuildRequest,
-    CommandDraft, Detection, EnvRequirement, NetworkPolicy, ProviderPlan, RuntimeKind, StageDraft,
-    StageKind, StageNetwork, ToolchainKind, ToolchainRequirement,
+    CommandDraft, Detection, EnvRequirement, ProviderPlan, RuntimeKind, SecurityProfile,
+    StageDraft, StageKind, StageNetwork, ToolchainKind, ToolchainRequirement,
 };
 use lingopack_core::{LingoPackError, Result, BUILD_PLAN_VERSION, PROVIDER_API_VERSION};
 use lingopack_detector::{inspect_source, supporting_detections, Inspection};
@@ -223,13 +223,7 @@ fn config_stage(
 }
 
 /// Apply repository build overrides to one provider plan before IR conversion.
-fn apply_build_config(
-    plan: &mut ProviderPlan,
-    config: &RepoConfig,
-    root: &str,
-    global_root: &str,
-    effective: &EffectivePolicy,
-) {
+fn apply_build_config(plan: &mut ProviderPlan, config: &RepoConfig, root: &str, global_root: &str) {
     let Some(build) = config.build.as_ref() else {
         if let Some(start) = &config.start {
             let _ = start;
@@ -252,11 +246,10 @@ fn apply_build_config(
                 global_root,
                 None,
             );
-            // Commands in an install stage frequently need package registries. The
-            // stage still obeys the effective profile; hardened builds fail closed.
-            if effective.network == NetworkPolicy::Deny {
-                install_stage.network = StageNetwork::None;
-            }
+            // Install commands frequently need package registries. The planner
+            // records the requirement; the policy evaluation below decides whether
+            // it can be satisfied (auto-networked) or must fail closed.
+            install_stage.network = StageNetwork::Registries;
             stages.push(install_stage);
         }
         let mut build_stage = config_stage(
@@ -295,11 +288,7 @@ fn apply_build_config(
                 .map(normalize_relative)
                 .unwrap_or_else(|| root.to_string());
             stage.environment.extend(build.environment.clone());
-            stage.network = if effective.network == NetworkPolicy::Deny {
-                StageNetwork::None
-            } else {
-                StageNetwork::Registries
-            };
+            stage.network = StageNetwork::Registries;
         } else if !plan.stages.iter().any(|s| s.id == "install") {
             let stage = config_stage(
                 "install",
@@ -601,6 +590,42 @@ fn add_stage_outputs(stage: &mut Stage, paths: &[String]) {
 }
 
 /// Plan a build without executing anything.
+fn auto_networked_policy(
+    policy_set: &PolicySet,
+    config: Option<&RepoConfig>,
+    request: &BuildRequest,
+    effective: &EffectivePolicy,
+) -> Result<Option<EffectivePolicy>> {
+    if request.security_profile.is_some()
+        || request.offline
+        || request
+            .network_override
+            .as_ref()
+            .is_some_and(|network| network.denies())
+        || !effective.allow_networked_builds
+        || !effective
+            .allowed_profiles
+            .contains(&SecurityProfile::Networked)
+    {
+        return Ok(None);
+    }
+    let repo_pins_hardened = config
+        .and_then(|config| config.security.as_ref())
+        .and_then(|security| security.profile)
+        == Some(SecurityProfile::Hardened);
+    if repo_pins_hardened {
+        return Ok(None);
+    }
+    let mut networked_request = PolicyRequest::from(request);
+    networked_request.cli_profile = Some(SecurityProfile::Networked);
+    let networked = policy_set.evaluate(config, &networked_request)?;
+    if networked.network.denies() {
+        return Ok(None);
+    }
+    Ok(Some(networked))
+}
+
+/// Plan a build without executing anything.
 pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
     validate_build_request(request)?;
     let source_dir = fs::canonicalize(&request.source_dir).map_err(|e| {
@@ -741,7 +766,6 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
                         cfg,
                         &detection.root,
                         &global_root_for(&detection.root),
-                        &effective,
                     );
                 }
             }
@@ -828,11 +852,7 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
                     .environment
                     .extend(tc.environment.clone().unwrap_or_default());
             }
-            stage.network = if effective.network == NetworkPolicy::Deny {
-                StageNetwork::None
-            } else {
-                StageNetwork::Registries
-            };
+            stage.network = StageNetwork::Registries;
             stage.cache.enabled = false;
             custom_plan.stages.push(stage);
             custom_deps.push("install".into());
@@ -953,6 +973,25 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
             framework: None,
         });
     }
+
+    // Dependency install and package-manager stages legitimately need registry
+    // access (pip, npm, cargo, go, pnpm/yarn through Corepack, ...). When the plan
+    // requires network and the operator did not explicitly pin a profile, apply
+    // the networked profile transparently if policy permits it. Explicit
+    // --security-profile hardened, repository-pinned hardened, --offline,
+    // --network deny and policies that forbid networked builds still fail closed.
+    let requires_network = built
+        .iter()
+        .flat_map(|item| item.plan.stages.iter())
+        .any(|stage| stage.network.requires_network());
+    let effective = if requires_network && effective.network.denies() {
+        match auto_networked_policy(&policy_set, config.as_ref(), request, &effective)? {
+            Some(networked) => networked,
+            None => effective,
+        }
+    } else {
+        effective
+    };
 
     let multiple = built.len() > 1;
     let unique_roots: BTreeSet<String> = built.iter().map(|b| b.detection.root.clone()).collect();
@@ -1420,6 +1459,7 @@ fn artifacts_unset(artifact: &ArtifactDraft) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lingopack_core::model::NetworkPolicy;
     use std::fs;
 
     fn write(root: &Path, rel: &str, content: &str) {
@@ -1466,6 +1506,73 @@ mod tests {
         assert_eq!(planned.plan.security.network, NetworkPolicy::Deny);
         assert!(planned.plan.cache.isolation == "tenant");
         assert!(planned.plan.validate().is_ok());
+    }
+
+    #[test]
+    fn dependency_install_auto_selects_networked_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "requirements.txt", "six==1.17.0\n");
+        write(dir.path(), "main.py", "print('hello')\n");
+        let planned = plan_build(&BuildRequest::new(dir.path())).unwrap();
+        assert_eq!(
+            planned.plan.security.profile,
+            lingopack_core::model::SecurityProfile::Networked
+        );
+        assert_eq!(planned.plan.security.network, NetworkPolicy::Allow);
+        assert!(planned
+            .plan
+            .stages
+            .iter()
+            .any(|stage| stage.requires_network()));
+    }
+
+    #[test]
+    fn explicit_hardened_profile_keeps_network_stages_fail_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "requirements.txt", "six==1.17.0\n");
+        write(dir.path(), "main.py", "print('hello')\n");
+        let mut request = BuildRequest::new(dir.path());
+        request.security_profile = Some(lingopack_core::model::SecurityProfile::Hardened);
+        let planned = plan_build(&request).unwrap();
+        assert_eq!(
+            planned.plan.security.profile,
+            lingopack_core::model::SecurityProfile::Hardened
+        );
+        assert_eq!(planned.plan.security.network, NetworkPolicy::Deny);
+        assert!(planned
+            .plan
+            .stages
+            .iter()
+            .any(|stage| stage.requires_network()));
+    }
+
+    #[test]
+    fn repository_pinned_hardened_profile_blocks_auto_networked() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "requirements.txt", "six==1.17.0\n");
+        write(dir.path(), "main.py", "print('hello')\n");
+        write(
+            dir.path(),
+            "lingopack.toml",
+            "[security]\nprofile = \"hardened\"\n",
+        );
+        let planned = plan_build(&BuildRequest::new(dir.path())).unwrap();
+        assert_eq!(
+            planned.plan.security.profile,
+            lingopack_core::model::SecurityProfile::Hardened
+        );
+        assert_eq!(planned.plan.security.network, NetworkPolicy::Deny);
+    }
+
+    #[test]
+    fn offline_mode_blocks_auto_networked() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "requirements.txt", "six==1.17.0\n");
+        write(dir.path(), "main.py", "print('hello')\n");
+        let mut request = BuildRequest::new(dir.path());
+        request.offline = true;
+        let planned = plan_build(&request).unwrap();
+        assert_eq!(planned.plan.security.network, NetworkPolicy::Deny);
     }
 
     #[test]

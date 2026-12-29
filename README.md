@@ -157,15 +157,15 @@ the installers print the same logo after installation. Every non-JSON
 version, app name, detected app type/framework and providers.
 
 `lingopack plan ./` succeeds even when the project has dependency-install
-stages that need network access. The plan prints a note naming those stages
-and shows the command to build with network:
-
-```bash
-lingopack build . --security-profile networked
-```
-
-Execution still fails closed under the default hardened profile if a stage
-needs network and you did not opt in.
+stages that need network access. When a plan contains stages that need
+registry access (pip/npm/cargo/go installs, pnpm/yarn through Corepack, or a
+custom `install_command`), LingoPack automatically applies the `networked`
+profile for the build when platform policy permits it — no extra flag is
+required. Builds with no network-requiring stages keep the hardened,
+network-denied default. An explicit `--security-profile hardened`, a
+repository-pinned hardened profile, `--offline`/`--network deny`, or a
+platform policy that disables networked builds still fail closed before such
+a stage runs.
 
 ### Every command
 
@@ -206,7 +206,7 @@ needs network and you did not opt in.
 | `--docker-tag <ref>` | Output image reference for Docker export (default `lingopack/<app>:<version>`). |
 | `--optimized` | Optimize the exported Docker image: slimmer runtime base, production env defaults (`NODE_ENV=production` / `PYTHONUNBUFFERED=1`), non-root-owned app files. Optional; `--optimzed` is accepted as an alias. |
 | `--format <list>` | Additional artifact formats: `directory`, `bundle`, `oci`, `docker`, `docker-daemon`, `static-directory`, `executable`. Repeat or comma-separate. |
-| `--security-profile hardened\|networked\|trusted-bare-metal` | Policy profile; hardened is default. |
+| `--security-profile hardened\|networked\|trusted-bare-metal` | Policy profile. Defaults to hardened; plans with registry-access stages (dependency installs, pnpm/yarn through Corepack, custom `install_command`) automatically select networked when policy permits. |
 | `--network deny\|allow` | Explicit network override for stages. |
 | `--cache enabled\|disabled`, `--no-cache`, `--cache-key <key>` | Cache controls. |
 | `--output <dir>`, `--progress auto\|plain\|none`, `--stats`, `--json`, `--verbose` | Output, progress, timing and diagnostics. |
@@ -446,10 +446,11 @@ What these numbers mean:
 
 ### Real dependency workloads (3 runs each)
 
-These fixtures install real third-party dependencies over the network using
-`--security-profile networked` (the install stage is network-enabled by the
-provider; the build itself still runs in the sandbox). Each artifact was run
-after building to prove the dependency is actually usable.
+These fixtures install real third-party dependencies over the network. The
+provider marks the install stage as network-requiring, so LingoPack selects
+the networked profile automatically when policy permits (no extra flag); the
+build itself still runs in the sandbox. Each artifact was run after building
+to prove the dependency is actually usable.
 
 | Fixture | Dependency | Cold median | Warm median | Runtime check |
 |---------|------------|------------:|------------:|---------------|
@@ -501,17 +502,20 @@ and caveats. Earlier v0.1.0 results are in git history.
 
 ## Security
 
-Default policy is hardened: network denied during builds, non-root execution,
-no-new-privileges, tenant-isolated signed cache, secret redaction and secret
-scanning before cache/artifact export. Repository config can only tighten
-policy; platform policy can be pinned with `--platform-policy`.
+Default policy is hardened: network denied during builds that do not require
+registries, non-root execution, no-new-privileges, tenant-isolated signed
+cache, secret redaction and secret scanning before cache/artifact export.
+Only stages that declare registry access (dependency installs and
+pnpm/yarn/Corepack) auto-select the networked profile, and only when policy
+permits. Repository config can only tighten policy; platform policy can be
+pinned with `--platform-policy`.
 
 | Check (executed against the real CLI) | Result |
 |---------------------------------------|--------|
 | Read host file outside workspace | Denied |
 | Write outside workspace | Denied |
 | Network connection in hardened mode | Denied |
-| Network with `--security-profile networked` | Allowed on Seatbelt and Docker |
+| Network when the networked profile is active (auto-selected for registry install stages, or explicit `--security-profile networked`) | Allowed on Seatbelt and Docker |
 | Secret in `LINGOPACK_SECRET_*` | Redacted in logs; artifact export blocked |
 | External symlink in source | Rejected |
 | Stage timeout | Process group killed, build failed |
@@ -531,7 +535,7 @@ and run container successfully; see `reports/docker-smoke-evidence.json`.
 |---|---|---|---|
 | Builds run in isolated container/sandbox | Yes: Docker container by default where available, or native sandbox | Yes: BuildKit containers | Yes: Docker build |
 | Hardened container flags on build steps (read-only rootfs, cap-drop ALL, no-new-privileges, PID/CPU/memory limits) | Yes (Docker backend) | No default: build step observed as uid=0(root); no CLI controls for these flags | No default: build step observed as uid=0(root); no CLI controls for these flags |
-| Network denied by default unless explicitly enabled | Yes: hardened profile; explicit `--security-profile networked` required | No: BuildKit build steps have network enabled; no deny-by-default switch | No: observed `NIX_NET=200` in build; no deny-by-default switch |
+| Network denied by default unless a stage needs registries | Yes: hardened default for network-free builds; only stages that declare registry access auto-select networked when policy permits | No: BuildKit build steps have network enabled; no deny-by-default switch | No: observed `NIX_NET=200` in build; no deny-by-default switch |
 | App-level signed cache with tenant/project namespaces | Yes: Ed25519-signed, namespace-bound cache; tamper/cross-tenant rejection tested | No: BuildKit cache-key/cache-from only; no signing or tenant binding | No: Docker/Nix cache and `--cache-key`/incremental cache image only; no signing |
 | SBOM (SPDX + CycloneDX) and signed provenance | Yes: generated per build and checked by verify | Not built in: CLI produces images only; no SBOM/signing command | Not built in: CLI produces images only; no SBOM/signing command |
 | Local artifact verification (`lingopack verify`) | Yes: checksums, Ed25519 signature, provenance, SBOM and consistency | No: no verify command | No: no verify command |
@@ -686,7 +690,7 @@ version = "1.0.0"
 
 [build]
 command = "make release"
-install_command = "make deps"   # optional; may need --security-profile networked
+install_command = "make deps"   # optional; runs with registry access when needed
 output_directory = "dist"       # optional; used by the runtime/artifact contract
 
 [artifacts]
@@ -697,10 +701,9 @@ command = "dist/my-service"
 kind = "cli"                    # or server, api, static-site, etc.
 ```
 
-This is also the Railpack-style escape hatch. The same fields LingoQL Deploy
-already passes to Railpack map directly:
+Compared with Railpack, the equivalent configuration fields map directly:
 
-| Railpack / LingoQL Deploy field | `lingopack.toml` |
+| Railpack field | `lingopack.toml` |
 |---------------------------------|--------------------|
 | `buildCommand` | `[build] command` |
 | `installCommand` | `[build] install_command` |
@@ -709,8 +712,9 @@ already passes to Railpack map directly:
 
 Projects using pnpm/yarn run those managers through Corepack inside the build
 container. Corepack may need to fetch the requested manager version on first
-use, so run such builds with `--security-profile networked` (the plan marks
-those stages as requiring the registries network).
+use, so the corresponding stage is marked as requiring registry access; the
+build automatically selects the networked profile when policy permits — no
+extra flag is needed. The same applies to dependency install stages.
 
 Custom toolchains and verified archives are covered in
 [examples/README.md](examples/README.md) and the [architecture docs](docs/architecture/overview.md).
