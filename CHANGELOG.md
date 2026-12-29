@@ -32,6 +32,16 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- E2E fixtures for Clojure, Pascal, OCaml, Solidity, Bun, Dart, Fish, Hugo,
+  Gleam, Crystal, Scheme, COBOL, Fortran, Verilog, Kotlin, Scala, Groovy and
+  Smalltalk. 47/47 fixtures now pass build + verify + runtime smoke; 46 catalog
+  records are integration-tested. Table providers create `.lingopack/out`
+  before compiling (fixes fpc, ocamlopt and solc); Clojure no longer requires
+  `lein`; Hugo uses `HUGO_CACHEDIR`; Scala creates `.lingopack/classes` and
+  runs through the Scala 3 `scala run --jar ... --main-class` entrypoint.
+- macOS Seatbelt networked builds can resolve system trust via
+  `com.apple.trustd.agent` (fixes rustls/TLS toolchains such as Gleam), read
+  system timezone data (Crystal), and allocate self-owned POSIX semaphores.
 - E2E fixtures for Assembly (arm64, syscall write), Objective-C, Lua, PHP, Nim,
   D (LDC2), Prolog (SWI-Prolog), Deno and Elixir. 29/29 fixtures now pass
   build + verify + runtime smoke; 28 catalog records are integration-tested.

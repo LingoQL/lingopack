@@ -1,0 +1,6 @@
+name = "gleam_fixture"
+version = "1.0.0"
+target = "javascript"
+
+[dependencies]
+gleam_stdlib = ">= 1.3.2 and < 2.0.0"

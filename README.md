@@ -595,36 +595,36 @@ bound to the namespace; copying an entry into another namespace is rejected.
 LingoPack ships **42 built-in providers** covering 80 language/framework labels
 plus universal custom builds. A provider being listed means detection and
 planning are built in; it is only claimed as integration-tested when a fixture
-has passed build + `lingopack verify` + runtime smoke (29 fixtures currently
+has passed build + `lingopack verify` + runtime smoke (47 fixtures currently
 pass; see the results table below). Unlisted providers are **not yet run E2E**
 and should be validated by you before relying on them.
 
 | Provider | Languages / frameworks | E2E fixture |
 |---|---|---|
 | `node` | JavaScript, TypeScript, Node.js | node-cli |
-| `bun` | JavaScript, TypeScript, Bun | not yet run E2E |
+| `bun` | JavaScript, TypeScript, Bun | bun-cli |
 | `deno` | TypeScript, JavaScript, Deno | deno-cli |
 | `python` | Python | python-cli |
 | `rust` | Rust | rust-cli |
 | `go` | Go | go-cli |
-| `jvm` | Java, Kotlin, Scala, Groovy | java-cli |
+| `jvm` | Java, Kotlin, Scala, Groovy | java-cli, kotlin-cli, scala-cli, groovy-cli |
 | `dotnet` | C#, .NET, F#, Visual Basic .NET | not yet run E2E |
 | `c` | C, C++, Assembly, Objective-C | c-cli, cpp-cli, make-c, assembly-cli, objective-c-cli |
 | `swift` | Swift | swift-cli |
 | `zig` | Zig | zig-cli |
-| `dart` | Dart, Flutter | not yet run E2E |
-| `crystal` | Crystal | not yet run E2E |
+| `dart` | Dart, Flutter | dart-cli (Dart; Flutter not yet run E2E) |
+| `crystal` | Crystal | crystal-cli |
 | `ruby` | Ruby | ruby-cli |
 | `php` | PHP | php-cli |
 | `elixir` | Elixir | elixir-cli |
-| `gleam` | Gleam | not yet run E2E |
+| `gleam` | Gleam | gleam-cli |
 | `haskell` | Haskell | haskell-cli |
-| `shell` | Shell, Bash, Zsh, Fish | shell-cli, bash-cli, zsh-cli |
-| `static` | HTML, CSS, JavaScript, Staticfile, Hugo, Jekyll | static-site, multi-service |
-| `cobol` | COBOL | not yet run E2E |
-| `fortran` | Fortran | not yet run E2E |
-| `pascal` | Pascal | not yet run E2E |
-| `scheme` | Scheme | not yet run E2E |
+| `shell` | Shell, Bash, Zsh, Fish | shell-cli, bash-cli, zsh-cli, fish-cli |
+| `static` | HTML, CSS, JavaScript, Staticfile, Hugo, Jekyll | static-site, multi-service, hugo-site (Jekyll not yet run E2E) |
+| `cobol` | COBOL | cobol-cli |
+| `fortran` | Fortran | fortran-cli |
+| `pascal` | Pascal | pascal-cli |
+| `scheme` | Scheme | scheme-cli |
 | `racket` | Racket | not yet run E2E |
 | `lua` | Lua | lua-cli |
 | `perl` | Perl | perl-cli |
@@ -634,14 +634,14 @@ and should be validated by you before relying on them.
 | `dlang` | D | dlang-cli |
 | `julia` | Julia | not yet run E2E |
 | `r` | R | not yet run E2E |
-| `ocaml` | OCaml | not yet run E2E |
-| `clojure` | Clojure | not yet run E2E |
+| `ocaml` | OCaml | ocaml-cli |
+| `clojure` | Clojure | clojure-cli |
 | `ada` | Ada | not yet run E2E |
 | `prolog` | Prolog | prolog-cli |
-| `smalltalk` | Smalltalk | not yet run E2E |
-| `solidity` | Solidity | not yet run E2E |
+| `smalltalk` | Smalltalk | smalltalk-cli |
+| `solidity` | Solidity | solidity-cli |
 | `cuda` | CUDA | not yet run E2E |
-| `verilog` | Verilog | not yet run E2E |
+| `verilog` | Verilog | verilog-cli |
 | `build-system` | CMake, Meson, Autotools, Ninja, Make, Bazel, Buck2, Pants, Please, SCons, Nix, Earthly, Task, Just, Turborepo, Nx, Lerna, Rush, Lage, Custom shell build | not yet run E2E |
 
 Run `lingopack providers list` for the live list and
@@ -673,13 +673,11 @@ Build, verify, and run custom projects with the same commands as built-ins:
 ### Not yet integration-tested
 
 The remaining catalog records are **not** claimed as tested in this release:
-Bun, Kotlin, Scala, Groovy, C#/.NET, F#/VB.NET, Dart/Flutter, Crystal,
-Gleam, Fish, PowerShell, Julia, R, OCaml, Clojure, Ada, Smalltalk, Solidity,
-CUDA, COBOL, Fortran, Pascal, Scheme, Racket, Zig frameworks beyond the plain
-Zig CLI, Hugo/Jekyll full-site builds, CMake/Meson/Bazel and other build-system
-providers. Their compilers are not installed on the evidence host (or their
-fixture was not run), so their status remains untested. Zig 0.17.1 and GHC
-9.14.1 were installed and verified for this release.
+C#/.NET, F#/VB.NET, Flutter, PowerShell, Julia, R, Ada, Racket, Zig frameworks
+beyond the plain Zig CLI, Jekyll full-site builds, CMake/Meson/Bazel and other
+build-system providers. Their compilers are not installed on the evidence host
+(or their fixture was not run), so their status remains untested. Zig 0.17.1 and
+GHC 9.14.1 were installed and verified for this release.
 
 ## Configuration example
 
