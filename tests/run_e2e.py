@@ -38,6 +38,8 @@ LANGUAGE_MAP = {
     "tcl-cli": ["tcl"],
     "zig-cli": ["zig"],
     "haskell-cli": ["haskell"],
+    "assembly-cli": ["assembly"],
+    "objective-c-cli": ["objective-c"],
 }
 
 def smoke(name, artifact, primary, env):
@@ -96,6 +98,12 @@ def smoke(name, artifact, primary, env):
     if name == "haskell-cli":
         code, out = run([str(artifact / primary)])
         return code == 0 and "hello from haskell fixture" in out, out
+    if name == "assembly-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from assembly fixture" in out, out
+    if name == "objective-c-cli":
+        code, out = run([str(artifact / primary)])
+        return code == 0 and "hello from objective-c fixture" in out, out
     if name == "custom-build":
         text = (artifact / "out" / "message.txt").read_text()
         return "hello from custom build fixture" in text, "read artifact/out/message.txt"

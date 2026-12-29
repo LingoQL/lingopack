@@ -1,9 +1,20 @@
 {
+  "assembly": {
+    "fixtures": [
+      "assembly-cli"
+    ],
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
   "bash": {
     "fixtures": [
       "bash-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -15,7 +26,7 @@
       "c-cli",
       "make-c"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -26,7 +37,7 @@
     "fixtures": [
       "cpp-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -37,7 +48,7 @@
     "fixtures": [
       "static-site"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -48,7 +59,7 @@
     "fixtures": [
       "go-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -59,7 +70,7 @@
     "fixtures": [
       "haskell-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -70,7 +81,7 @@
     "fixtures": [
       "static-site"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -81,7 +92,7 @@
     "fixtures": [
       "java-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -92,7 +103,7 @@
     "fixtures": [
       "node-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -103,7 +114,18 @@
     "fixtures": [
       "node-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
+    "maturity": "integration-tested",
+    "test_result": "passed",
+    "tested_platforms": [
+      "macos-arm64"
+    ]
+  },
+  "objective-c": {
+    "fixtures": [
+      "objective-c-cli"
+    ],
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -114,7 +136,7 @@
     "fixtures": [
       "perl-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -125,7 +147,7 @@
     "fixtures": [
       "python-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -136,7 +158,7 @@
     "fixtures": [
       "ruby-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -147,7 +169,7 @@
     "fixtures": [
       "rust-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -158,7 +180,7 @@
     "fixtures": [
       "shell-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -169,7 +191,7 @@
     "fixtures": [
       "swift-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -180,7 +202,7 @@
     "fixtures": [
       "tcl-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -191,7 +213,7 @@
     "fixtures": [
       "zig-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -202,7 +224,7 @@
     "fixtures": [
       "zsh-cli"
     ],
-    "last_verified": "2026-12-28",
+    "last_verified": "2026-12-29",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [

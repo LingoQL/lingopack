@@ -4,6 +4,15 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- E2E fixtures for Assembly (arm64, syscall write) and Objective-C (plain C
+  runtime). 22/22 fixtures now pass build + verify + runtime smoke; 21 catalog
+  records are integration-tested. Assembly builds use the clang integrated
+  assembler and no C dialect flag.
+
 ## [0.1.10] - 2026-12-28
 
 ### Added

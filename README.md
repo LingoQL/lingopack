@@ -602,7 +602,7 @@ and should be validated by you before relying on them.
 | `go` | Go | go-cli |
 | `jvm` | Java, Kotlin, Scala, Groovy | java-cli |
 | `dotnet` | C#, .NET, F#, Visual Basic .NET | not yet run E2E |
-| `c` | C, C++, Assembly, Objective-C | c-cli, cpp-cli, make-c |
+| `c` | C, C++, Assembly, Objective-C | c-cli, cpp-cli, make-c, assembly-cli, objective-c-cli |
 | `swift` | Swift | swift-cli |
 | `zig` | Zig | zig-cli |
 | `dart` | Dart, Flutter | not yet run E2E |
@@ -668,10 +668,9 @@ Build, verify, and run custom projects with the same commands as built-ins:
 The remaining catalog records are **not** claimed as tested in this release:
 Bun, Deno, Kotlin, Scala, Groovy, C#/.NET, F#/VB.NET, PHP, Dart/Flutter,
 Crystal, Elixir, Gleam, Fish, Lua, PowerShell, Nim, D, Julia, R, OCaml,
-Clojure, Ada, Prolog, Smalltalk, Solidity, CUDA, Objective-C, Assembly,
-COBOL, Fortran, Pascal, Scheme, Racket, Zig frameworks beyond the plain Zig
-CLI, Hugo/Jekyll full-site builds, CMake/Meson/Bazel and other build-system
-providers. Their compilers are not installed on the evidence host (or their
+Clojure, Ada, Prolog, Smalltalk, Solidity, CUDA, COBOL, Fortran, Pascal,
+Scheme, Racket, Zig frameworks beyond the plain Zig CLI, Hugo/Jekyll full-site
+builds, CMake/Meson/Bazel and other build-system providers. Their compilers are not installed on the evidence host (or their
 fixture was not run), so their status remains untested. Zig 0.17.1 and GHC
 9.14.1 were installed and verified for this release.
 
