@@ -31,6 +31,7 @@ hb = pathlib.Path("packaging/homebrew/lingopack.rb.tmpl").read_text()
 hb = hb.replace("__MACOS_ARM64_SHA256__", sha("aarch64-apple-darwin"))
 hb = hb.replace("__LINUX_X86_64_SHA256__", sha("x86_64-unknown-linux-gnu"))
 hb = hb.replace("__LINUX_ARM64_SHA256__", sha("aarch64-unknown-linux-gnu"))
+(out / "homebrew").mkdir(parents=True, exist_ok=True)
 (out / "homebrew" / "lingopack.rb").write_text(hb)
 for name in ["LingoQL.LingoPack.yaml", "LingoQL.LingoPack.installer.yaml", "LingoQL.LingoPack.locale.en-US.yaml"]:
     text = pathlib.Path("packaging/winget", name).read_text()
