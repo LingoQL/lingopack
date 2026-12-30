@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use lingopack_core::model::{
     ArtifactDraft, CommandDraft, Detection, ProviderPlan, RuntimeComponentDraft, RuntimeKind,
@@ -90,12 +90,19 @@ fn wildcard_match(pattern: &str, value: &str) -> bool {
     rec(&pattern_parts, &value_parts)
 }
 
-fn rust_binaries(
-    ctx: &RepoContext,
-    root: &str,
-) -> (Vec<String>, bool, bool, Vec<String>, Option<String>) {
+#[derive(Default)]
+struct RustBinaryDiscovery {
+    binaries: Vec<String>,
+    has_lib: bool,
+    has_deps: bool,
+    members: Vec<String>,
+    primary: Option<String>,
+    bin_packages: BTreeMap<String, String>,
+}
+
+fn rust_binaries(ctx: &RepoContext, root: &str) -> RustBinaryDiscovery {
     let Some(root_text) = ctx.read_at(root, "Cargo.toml") else {
-        return (Vec::new(), false, false, Vec::new(), None);
+        return RustBinaryDiscovery::default();
     };
     let root_crate = parse_cargo(&root_text);
     let mut binaries = BTreeSet::new();
@@ -104,6 +111,7 @@ fn rust_binaries(
     let mut members = Vec::new();
     let mut primary_name = root_crate.name.clone();
     let mut member_crates: Vec<(String, CargoCrate)> = Vec::new();
+    let mut bin_packages: BTreeMap<String, String> = BTreeMap::new();
     if root_crate.has_workspace {
         for member in &root_crate.workspace_members {
             for rel in ctx.rel_files(root) {
@@ -127,6 +135,9 @@ fn rust_binaries(
                             .unwrap_or_else(|| dir.rsplit('/').next().unwrap_or(dir).to_string());
                         for bin in &parsed.bins {
                             binaries.insert(bin.clone());
+                            bin_packages
+                                .entry(bin.clone())
+                                .or_insert_with(|| crate_name.clone());
                         }
                         // Default src/main.rs binary. An explicit [[bin]] target
                         // that already points at src/main.rs replaces this default
@@ -138,6 +149,9 @@ fn rust_binaries(
                             && ctx.has(root, &main_rel)
                         {
                             binaries.insert(crate_name.clone());
+                            bin_packages
+                                .entry(crate_name.clone())
+                                .or_insert_with(|| crate_name.clone());
                         }
                         has_lib |= parsed.has_lib;
                         has_deps |= parsed.has_dependencies;
@@ -154,6 +168,9 @@ fn rust_binaries(
     if let Some(name) = &root_crate.name {
         for bin in &root_crate.bins {
             binaries.insert(bin.clone());
+            bin_packages
+                .entry(bin.clone())
+                .or_insert_with(|| name.clone());
         }
         if root_crate.autobins
             && root_crate.bins.is_empty()
@@ -161,6 +178,9 @@ fn rust_binaries(
             && ctx.has(root, "src/main.rs")
         {
             binaries.insert(name.clone());
+            bin_packages
+                .entry(name.clone())
+                .or_insert_with(|| name.clone());
         }
         if root_crate.autobins {
             for rel in ctx.rel_files(root) {
@@ -170,6 +190,9 @@ fn rust_binaries(
                 {
                     if !stem.contains('/') {
                         binaries.insert(stem.to_string());
+                        bin_packages
+                            .entry(stem.to_string())
+                            .or_insert_with(|| name.clone());
                     }
                 }
             }
@@ -179,13 +202,14 @@ fn rust_binaries(
     // Do not treat a root helper binary as a second app when the root package owns it.
     let _ = member_crates;
     let has_bins = !binaries.is_empty();
-    (
-        binaries.into_iter().collect(),
-        has_lib || (root_crate.name.is_none() && !has_bins),
+    RustBinaryDiscovery {
+        binaries: binaries.into_iter().collect(),
+        has_lib: has_lib || (root_crate.name.is_none() && !has_bins),
         has_deps,
         members,
-        primary_name,
-    )
+        primary: primary_name,
+        bin_packages,
+    }
 }
 
 fn rust_source_looks_like_server(ctx: &RepoContext, root: &str, binaries: &[String]) -> bool {
@@ -226,7 +250,14 @@ impl Provider for RustProvider {
             return Vec::new();
         };
         let root_crate = parse_cargo(&text);
-        let (binaries, has_lib, has_deps, members, primary) = rust_binaries(ctx, root);
+        let RustBinaryDiscovery {
+            binaries,
+            has_lib,
+            has_deps,
+            members,
+            primary,
+            ..
+        } = rust_binaries(ctx, root);
         let mut evidence = vec!["Cargo.toml".to_string()];
         if ctx.has(root, "Cargo.lock") {
             evidence.push("Cargo.lock".into());
@@ -294,7 +325,12 @@ impl Provider for RustProvider {
             .unwrap_or_default();
         let has_workspace =
             root_crate.has_workspace || detection.metadata.contains_key("workspace_wide");
-        let (bins, _has_lib, has_deps, _members, _primary) = rust_binaries(ctx, root);
+        let RustBinaryDiscovery {
+            binaries: bins,
+            has_deps,
+            bin_packages,
+            ..
+        } = rust_binaries(ctx, root);
         let bins: Vec<String> = if bins.is_empty() {
             detection
                 .metadata
@@ -361,7 +397,29 @@ impl Provider for RustProvider {
         if lockfile {
             build_argv.push("--locked".into());
         }
-        if has_workspace {
+        // For workspaces, compile only the package(s) that own the discovered
+        // application binaries. `--workspace` builds unrelated members too;
+        // selecting packages/bins keeps the artifact identical while avoiding
+        // cold-build work on helper crates.
+        let targeted_workspace = has_workspace
+            && !bins.is_empty()
+            && bins.iter().all(|bin| bin_packages.contains_key(bin));
+        if targeted_workspace {
+            let mut packages: BTreeSet<String> = BTreeSet::new();
+            for bin in &bins {
+                if let Some(package) = bin_packages.get(bin) {
+                    packages.insert(package.clone());
+                }
+            }
+            for package in packages {
+                build_argv.push("--package".into());
+                build_argv.push(package);
+            }
+            for bin in &bins {
+                build_argv.push("--bin".into());
+                build_argv.push(bin.clone());
+            }
+        } else if has_workspace {
             build_argv.push("--workspace".into());
         }
         if offline_capable {
@@ -371,16 +429,25 @@ impl Provider for RustProvider {
         let mut build_stage =
             StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(refs)])
                 .with_desc(if has_workspace {
-                    "Compile the Cargo workspace in release mode"
+                    "Compile the Cargo workspace application targets in fast release mode"
                 } else {
-                    "Compile the Rust crate in release mode"
+                    "Compile the Rust crate in fast release mode"
                 })
                 .in_dir(root)
                 .env("CARGO_HOME", &format!("${{WORKSPACE}}/{cargo_home}"))
                 .env("CARGO_TARGET_DIR", &format!("${{WORKSPACE}}/{target_dir}"))
                 .env("CARGO_TERM_COLOR", "never")
                 .env("CARGO_PROFILE_RELEASE_STRIP", "symbols")
-                .env("CARGO_INCREMENTAL", "1")
+                // Cold-build speed profile: incremental compilation and
+                // release LTO add significant compile/cache-save overhead,
+                // while opt-level=2 and 256 codegen units still produce a
+                // production-optimized binary. Explicit --env/[build.environment]
+                // values can override these defaults.
+                .env("CARGO_INCREMENTAL", "0")
+                .env("CARGO_PROFILE_RELEASE_OPT_LEVEL", "2")
+                .env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "256")
+                .env("CARGO_PROFILE_RELEASE_DEBUG", "false")
+                .env("CARGO_PROFILE_RELEASE_LTO", "off")
                 .outputs(&[target_dir.as_str()])
                 .cache_paths(&[target_dir.as_str()]);
         build_stage.inputs = vec![global_root.clone()];
@@ -542,7 +609,21 @@ mod tests {
                 .environment
                 .get("CARGO_INCREMENTAL")
                 .map(String::as_str),
-            Some("1")
+            Some("0")
+        );
+        assert_eq!(
+            build
+                .environment
+                .get("CARGO_PROFILE_RELEASE_OPT_LEVEL")
+                .map(String::as_str),
+            Some("2")
+        );
+        assert_eq!(
+            build
+                .environment
+                .get("CARGO_PROFILE_RELEASE_CODEGEN_UNITS")
+                .map(String::as_str),
+            Some("256")
         );
         assert_eq!(
             install.environment.get("CARGO_HOME").map(String::as_str),
@@ -559,5 +640,47 @@ mod tests {
                 .map(String::as_str),
             Some("${WORKSPACE}/.lingopack/target")
         );
+    }
+
+    #[test]
+    fn workspace_build_selects_only_discovered_binary_packages() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "Cargo.toml",
+            "[workspace]\nresolver = \"2\"\nmembers = [\"crates/app\", \"crates/unused\"]\n",
+        );
+        write(
+            dir.path(),
+            "crates/app/Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[[bin]]\nname = \"rainbow\"\npath = \"src/main.rs\"\n",
+        );
+        write(
+            dir.path(),
+            "crates/app/src/main.rs",
+            "fn main() { println!(\"rainbow\"); }\n",
+        );
+        write(
+            dir.path(),
+            "crates/unused/Cargo.toml",
+            "[package]\nname = \"unused\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        );
+        write(
+            dir.path(),
+            "crates/unused/src/lib.rs",
+            "pub fn unused() {}\n",
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = RustProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = RustProvider.plan(&ctx, &detection).unwrap();
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        let argv = &build.commands[0].argv;
+        assert!(argv.windows(2).any(|pair| pair == ["--package", "app"]));
+        assert!(argv.windows(2).any(|pair| pair == ["--bin", "rainbow"]));
+        assert!(!argv.iter().any(|arg| arg == "--workspace"));
     }
 }

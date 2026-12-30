@@ -23,4 +23,5 @@ crates/*/tests/fixtures/**/dist
 !tests/fixtures/**/*.pem
 !crates/*/tests/fixtures/**/*.key
 /dist
-
+/_site
+**/__pycache__

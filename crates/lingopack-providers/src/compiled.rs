@@ -472,25 +472,30 @@ impl Provider for CProvider {
                 plan.toolchains.push(toolchain("ninja", &["ninja"], None));
             }
             "autotools" => {
+                let jobs = PARALLEL_JOBS_SHELL;
                 let script = if ctx.has(root, "configure") {
-                    "set -eu; chmod +x configure; ./configure --prefix=.lingopack/prefix; make; make install"
+                    format!("set -eu; chmod +x configure; ./configure --prefix=.lingopack/prefix; make -j{jobs}; make -j{jobs} install")
                 } else {
-                    "set -eu; autoreconf -fi; ./configure --prefix=.lingopack/prefix; make; make install"
+                    format!("set -eu; autoreconf -fi; ./configure --prefix=.lingopack/prefix; make -j{jobs}; make -j{jobs} install")
                 };
-                let build =
-                    StageDraft::new("build", StageKind::Build, vec![CommandDraft::shell(script)])
-                        .with_desc("Configure, compile, and install with Autotools")
-                        .in_dir(root);
+                let build = StageDraft::new(
+                    "build",
+                    StageKind::Build,
+                    vec![CommandDraft::shell(script.as_str())],
+                )
+                .with_desc("Configure, compile, and install with Autotools")
+                .in_dir(root);
                 stages.push(attach_inputs(build, ctx, root));
                 plan.toolchains
                     .push(toolchain("autotools", &["make"], None));
             }
             _ => {
                 // make
+                let jobs = PARALLEL_JOBS_SHELL;
                 let build = StageDraft::new(
                     "build",
                     StageKind::Build,
-                    vec![CommandDraft::argv(["make"])],
+                    vec![CommandDraft::shell(format!("exec make -j{jobs}"))],
                 )
                 .with_desc("Build with GNU Make")
                 .in_dir(root)

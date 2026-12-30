@@ -8,6 +8,11 @@ use lingopack_core::model::{
 };
 use serde_json::Value;
 
+/// POSIX-shell expression that resolves available CPU parallelism for build
+/// tools that default to single-threaded execution (GNU make, autotools, SCons).
+pub const PARALLEL_JOBS_SHELL: &str =
+    "$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)";
+
 /// Everything a provider may inspect. Providers are pure planners: they never
 /// execute commands, open sockets, or mutate the repository.
 #[derive(Clone, Copy)]

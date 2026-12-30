@@ -280,15 +280,16 @@ impl Provider for BuildSystemProvider {
             "autotools" => {
                 plan.toolchains = vec![toolchain("autotools", &["make", "autoreconf"], None)];
                 let prefix = ctx.global(root, ".lingopack/prefix");
+                let jobs = PARALLEL_JOBS_SHELL;
                 let script = if ctx.has(root, "configure") {
-                    "set -eu; ./configure --prefix=\"$PWD/.lingopack/prefix\"; make; make install"
+                    format!("set -eu; ./configure --prefix=\"$PWD/.lingopack/prefix\"; make -j{jobs}; make -j{jobs} install")
                 } else {
-                    "set -eu; autoreconf -fi; ./configure --prefix=\"$PWD/.lingopack/prefix\"; make; make install"
+                    format!("set -eu; autoreconf -fi; ./configure --prefix=\"$PWD/.lingopack/prefix\"; make -j{jobs}; make -j{jobs} install")
                 };
                 cache_paths.push(prefix.clone());
-                vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::shell(script)]).with_desc("Configure, build, and install with Autotools").outputs(&[prefix.as_str()]).cache_paths(&[prefix.as_str()]).incremental_cache_paths(&[prefix.as_str()]), ctx, root)]
+                vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::shell(script.as_str())]).with_desc("Configure, build, and install with Autotools").outputs(&[prefix.as_str()]).cache_paths(&[prefix.as_str()]).incremental_cache_paths(&[prefix.as_str()]), ctx, root)]
             }
-            "make" => { plan.toolchains = vec![toolchain("make", &["make"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["make"])]).with_desc("Build with Make"), ctx, root)] }
+            "make" => { let jobs = PARALLEL_JOBS_SHELL; plan.toolchains = vec![toolchain("make", &["make"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::shell(format!("exec make -j{jobs}"))]).with_desc("Build with Make"), ctx, root)] }
             "bazel" => {
                 plan.toolchains = vec![toolchain("bazel", &["bazel"], None)];
                 // Bazel's output_user_root contains absolute symlinks in its
@@ -328,7 +329,7 @@ impl Provider for BuildSystemProvider {
                 vec![attach_inputs(stage, ctx, root)]
             }
             "please" => { plan.toolchains = vec![toolchain("please", &["plz"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["plz", "build", "//..."])]).with_desc("Build Please targets").with_network(StageNetwork::Registries).incremental_cache_paths(&[ctx.global(root, "plz-out").as_str()]), ctx, root)] }
-            "scons" => { plan.toolchains = vec![toolchain("scons", &["scons"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["scons"])]).with_desc("Build with SCons").incremental_cache_paths(&[ctx.global(root, ".sconsign.dblite").as_str()]), ctx, root)] }
+            "scons" => { let jobs = PARALLEL_JOBS_SHELL; plan.toolchains = vec![toolchain("scons", &["scons"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::shell(format!("exec scons -j{jobs}"))]).with_desc("Build with SCons").incremental_cache_paths(&[ctx.global(root, ".sconsign.dblite").as_str()]), ctx, root)] }
             "nix" => {
                 plan.toolchains = vec![toolchain("nix", &["nix"], None)];
                 vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["nix", "build", "-o", ".lingopack/out", "."])]).with_desc("Build with Nix").with_network(StageNetwork::Registries), ctx, root)]

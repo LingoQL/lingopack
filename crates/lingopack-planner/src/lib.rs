@@ -2047,9 +2047,14 @@ mod tests {
             .plan
             .stages
             .iter()
-            .any(|s| s
-                .commands
-                .iter()
-                .any(|c| c.argv.first().map(String::as_str) == Some("make"))));
+            .any(
+                |s| s
+                    .commands
+                    .iter()
+                    .any(|c| c.argv.first().map(String::as_str) == Some("make")
+                        || c.shell
+                            .as_deref()
+                            .is_some_and(|shell| shell.contains("make -j")))
+            ));
     }
 }

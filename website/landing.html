@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LingoPack — Build anything. Anywhere.</title>
+<meta name="description" content="LingoPack turns any repository into a sandboxed, cached, reproducible build and deployable artifact — across 97 verified language fixtures.">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script>try{const t=localStorage.getItem('lp-theme');if(t)document.documentElement.dataset.theme=t;else if(window.matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.dataset.theme='dark';}catch(e){}</script>
+</head>
+<body class="landing-page">
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="index.html" aria-label="LingoPack home">
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 28 28" width="26" height="26" fill="none"><rect x="2" y="3" width="24" height="22" rx="6" stroke="currentColor" stroke-width="2"/><path d="M7 9.5h8M7 14h14M7 18.5h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="9.5" r="2" fill="currentColor"/></svg></span>
+      <span>Lingo<span class="brand-accent">Pack</span></span>
+    </a>
+    <nav class="top-nav" aria-label="Primary">
+      <a href="docs/getting-started.html">Docs</a>
+      <a href="docs/languages.html">Languages</a>
+      <a href="docs/caching.html">Caching</a>
+      <a href="docs/benchmarks.html">Benchmarks</a>
+      <a href="docs/build-confirmation.html">Build confirmation</a>
+    </nav>
+    <div class="header-actions">
+      <a class="search-open" href="docs/getting-started.html" aria-label="Open documentation"><span class="search-label">Explore docs</span><span>→</span></a>
+      <a class="github-btn" href="https://github.com/LingoQL/lingopack" target="_blank" rel="noopener" aria-label="LingoPack on GitHub"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.03c-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.33-1.76-1.33-1.76-1.09-.75.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.94 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6.01 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.62-2.81 5.63-5.48 5.93.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .5Z"/></svg></a>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle color theme"><span class="theme-sun">☀</span><span class="theme-moon">☾</span></button>
+    </div>
+  </div>
+</header>
+
+<section class="landing-hero">
+  <div class="hero-inner">
+    <div>
+      <span class="eyebrow">Universal build &amp; artifact engine · v0.0.1</span>
+      <h1 class="hero-title">Build anything.<br><span>Anywhere.</span></h1>
+      <p class="hero-sub">LingoPack auto-detects your project, plans a language-independent DAG, builds inside an isolated sandbox, and emits signed, verified artifacts or optimized container images — with cache reuse at every layer.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="docs/getting-started.html">Get started →</a>
+        <a class="btn btn-ghost" href="docs/complete-guide.html">Read the full docs</a>
+        <a class="btn btn-ghost" href="https://github.com/LingoQL/lingopack" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+      <div class="hero-install" aria-label="Install command">
+        <span class="prompt">$</span>
+        <code>curl -fsSL https://raw.githubusercontent.com/LingoQL/lingopack/main/install.sh | sh</code>
+      </div>
+    </div>
+    <div class="hero-terminal" aria-label="LingoPack example build output">
+      <div class="terminal-bar"><span class="terminal-dot"></span><span class="terminal-dot"></span><span class="terminal-dot"></span><span class="terminal-title">rainbow-ui — lingopack build . --format docker --optimized</span></div>
+      <pre><span class="t-dim">$</span> lingopack build . --format docker --optimized
+
+<span class="t-green">✔</span> Detected: server / Next.js · provider node
+<span class="t-green">✔</span> provision-package-manager   pnpm@11.22.0
+<span class="t-green">✔</span> install                   566 packages · cached
+<span class="t-green">✔</span> build                     next build · 57 routes
+<span class="t-green">✔</span> artifact                  signed · SBOM · provenance
+
+<span class="t-cyan">Image</span>   lingopack/rainbow-ui:latest
+<span class="t-cyan">Base</span>    node:26-bookworm-slim <span class="t-dim">(optimized)</span>
+<span class="t-cyan">Cache</span>   2 hits · 0 misses · incremental restored
+
+<span class="t-green">Build succeeded.</span> <span class="t-dim">warm image reuse: 1.9 s</span></pre>
+    </div>
+  </div>
+</section>
+<div class="hero-stats">
+  <div class="stats-grid">
+    <div class="stat"><strong>97 / 97</strong><span>end-to-end fixtures passing build + verify + runtime smoke</span></div>
+    <div class="stat"><strong>7 ecosystems</strong><span>real dependency workloads in native and Docker backends</span></div>
+    <div class="stat"><strong>4 cache layers</strong><span>L1 · shared filesystem L2 · signed HTTP/object-store L2 · builder layers</span></div>
+    <div class="stat"><strong>1 flag</strong><span><code>--build-confirmation</code> proves a project builds without exporting</span></div>
+  </div>
+</div>
+
+<section class="section">
+  <div class="section-head">
+    <div class="section-kicker">Why LingoPack</div>
+    <h2>One build engine for every language.</h2>
+    <p class="lead">Stop hand-writing per-repo Dockerfiles and fragile CI scripts. Declare nothing and get a plan; or use a fully typed <code>lingopack.toml</code> for complete control.</p>
+  </div>
+  <div class="cards">
+    <div class="card"><div class="card-icon">01</div><h3>Automatic detection</h3><p>42+ native and table providers cover Rust, Node/Next.js, Python, Go, JVM, .NET, C/C++, Swift, Zig, Deno, Bun, Elixir, Haskell, 97 fixed-device fixtures, and generic custom builds.</p><a class="card-link" href="docs/languages.html">Languages &amp; providers →</a></div>
+    <div class="card"><div class="card-icon">02</div><h3>Sandboxed execution</h3><p>Docker, macOS Seatbelt, Linux Bubblewrap, rootless OCI and opt-in microVM plumbing. Deny network by default, drop capabilities, read-only rootfs, bounded CPU/memory/PIDs/disk.</p><a class="card-link" href="docs/security-backends.html">Backends &amp; isolation →</a></div>
+    <div class="card"><div class="card-icon">03</div><h3>Content-addressed caching</h3><p>Signed tenant-isolated L1 cache, shared filesystem L2, signed HTTP/object-store L2, cross-project package download store, and project-specific prebuilt builder layers.</p><a class="card-link" href="docs/caching.html">Caching architecture →</a></div>
+    <div class="card"><div class="card-icon">04</div><h3>Incremental across languages</h3><p>Restores compiler caches only on a full stage miss — Next.js, Cargo, Go, Python, JVM, .NET, SwiftPM, Zig, Crystal, Nim, D, Fortran, Pascal, Clojure, Racket, Gleam, Deno, Bun and more.</p><a class="card-link" href="docs/caching.html#incremental-compiler-caches">Incremental builds →</a></div>
+    <div class="card"><div class="card-icon">05</div><h3>Verified artifacts</h3><p>Ed25519 signatures, SHA-256 checksums, SPDX &amp; CycloneDX SBOMs, SLSA-aligned provenance, reproducibility checks, and a deployment contract for every artifact.</p><a class="card-link" href="docs/artifacts.html">Artifact layout →</a></div>
+    <div class="card"><div class="card-icon">06</div><h3>Build confirmation</h3><p>Run every build stage to prove a project compiles, then stop without copying static output, building an image, pulling runtime base images, or signing artifacts.</p><a class="card-link" href="docs/build-confirmation.html">--build-confirmation →</a></div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div class="section-kicker">How it works</div>
+    <h2>From repository to verified artifact in four steps.</h2>
+  </div>
+  <div class="steps">
+    <div class="step"><h3>Detect</h3><p>Inspect files, manifests, lockfiles, first-party build commands, frameworks and nested service roots.</p></div>
+    <div class="step"><h3>Plan</h3><p>Produce a canonical BuildPlan IR: stages, inputs, outputs, cache paths, incremental paths, package stores, toolchains, resources, runtime and artifact contract.</p></div>
+    <div class="step"><h3>Build</h3><p>Snapshot the source, resolve toolchains and base images, run the read/write-aware DAG in an isolated sandbox, and refresh L1/L2 caches after each stage.</p></div>
+    <div class="step"><h3>Export</h3><p>Assemble a signed directory, bundle, static payload, OCI layout or optimized Docker image — or stop after stages with <code>--build-confirmation</code>.</p></div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div class="section-kicker">Caching</div>
+    <h2>Fast first builds. Nearly instant warm builds.</h2>
+    <p class="lead">Every stage has a content-addressed key that includes stage inputs, environment, toolchain fingerprint, policy and dependency-stage keys. Warm checks validate signed cache manifests and live Docker image/base IDs before reusing work.</p>
+  </div>
+  <div class="cache-diagram">
+    <div class="cache-node"><em>L1</em><b>Local tenant cache</b><span>Signed content-addressed entries, LRU/quota GC, secret scanning, same-tenant isolation.</span></div>
+    <div class="cache-node"><em>L2</em><b>Shared filesystem</b><span>Cross-worker cache on a shared mount; verified manifests and archives, L1 promotion.</span></div>
+    <div class="cache-node"><em>L2</em><b>HTTP / object store</b><span>Signed remote cache with trusted Ed25519 reader keys, streaming archives, optional bearer auth, disabled by <code>--offline</code>.</span></div>
+    <div class="cache-node"><em>Builder</em><b>Prebuilt builder layers</b><span><code>lingopack prewarm --layers</code> captures signed Docker layer images for every cacheable stage.</span></div>
+  </div>
+  <div class="split" style="margin-top:22px">
+    <div class="panel">
+      <h3>Cold-build speed across languages</h3>
+      <p class="muted" style="margin-top:0">LingoPack ships an 8-CPU default envelope, Cargo fast-release profile (opt-level 2, 256 codegen units, no incremental/LTO overhead), targeted Rust workspace binaries, parallel make/autotools/SCons/Maven/Gradle, and shared package download stores.</p>
+      <a class="card-link" href="docs/performance.html">Performance guide →</a>
+    </div>
+    <div class="panel">
+      <h3>Build confirmation &amp; delegated builds</h3>
+      <p class="muted" style="margin-top:0">Use <code>--build-confirmation</code> when a deploy agent only needs to know the project builds successfully; omit it when a real deploy needs an artifact or container image. Stage caches remain reusable.</p>
+      <a class="card-link" href="docs/build-confirmation.html">Build confirmation →</a>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div class="section-kicker">Languages &amp; ecosystems</div>
+    <h2>Bring any repository.</h2>
+    <p class="lead">Native providers with first-class cache, package-store and runtime support — backed by 97 reproducible end-to-end fixtures across Linux/macOS/native/Docker.</p>
+  </div>
+  <div class="chips">
+    <span class="chip">Rust / Cargo</span><span class="chip">JavaScript · TypeScript · Next.js</span><span class="chip">pnpm · npm · Yarn Classic/Berry</span><span class="chip">Bun</span><span class="chip">Deno</span><span class="chip">Python</span><span class="chip">Go</span><span class="chip">Java · Kotlin · Scala · Groovy</span><span class="chip">C# · F# · VB.NET</span><span class="chip">C · C++ · Objective-C</span><span class="chip">Swift</span><span class="chip">Zig</span><span class="chip">Dart · Flutter</span><span class="chip">Crystal</span><span class="chip">Ruby · Rails · Rack</span><span class="chip">PHP · Composer · Laravel</span><span class="chip">Elixir · Mix</span><span class="chip">Gleam</span><span class="chip">Haskell · Cabal/Stack</span><span class="chip">Nim · D · Fortran · Pascal</span><span class="chip">Clojure · Racket · OCaml</span><span class="chip">Julia · R · Lua · Perl</span><span class="chip">Ada · COBOL · Prolog</span><span class="chip">Hugo · Jekyll · static HTML</span><span class="chip">Custom builds &amp; 18 build-system adapters</span>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div class="section-kicker">Documentation</div>
+    <h2>Everything, documented.</h2>
+    <p class="lead">Deep guides, a full CLI reference, configuration examples, architecture, security, deployment, performance, and the complete user guide — all generated from this repository.</p>
+  </div>
+  <div class="docs-grid">
+    <a class="doc-card" href="docs/getting-started.html"><strong>Getting started</strong><span>Install, first build, verify, and choose the right build mode.</span></a>
+    <a class="doc-card" href="docs/cli.html"><strong>CLI reference</strong><span>Every command and flag, including build confirmation and JSON output.</span></a>
+    <a class="doc-card" href="docs/configuration.html"><strong>Configuration</strong><span>Annotated lingopack.toml, policies, resources, custom builds.</span></a>
+    <a class="doc-card" href="docs/caching.html"><strong>Caching &amp; incremental builds</strong><span>L1/L2/remote, shared package store, builder layers, cache keys.</span></a>
+    <a class="doc-card" href="docs/build-confirmation.html"><strong>Build confirmation</strong><span>Validate delegated pre-deploy builds without exporting artifacts.</span></a>
+    <a class="doc-card" href="docs/performance.html"><strong>Cold-build performance</strong><span>Rust fast-release profile, CPU defaults, parallelism, cache reuse.</span></a>
+    <a class="doc-card" href="docs/docker.html"><strong>Docker &amp; optimized images</strong><span>Builder vs runtime images, slim bases, retries, OCI/archives.</span></a>
+    <a class="doc-card" href="docs/integrations.html"><strong>LingoQL &amp; CI integrations</strong><span>Delegated builds, trusted identity, automation workflows.</span></a>
+    <a class="doc-card" href="docs/languages.html"><strong>Languages &amp; providers</strong><span>All supported ecosystems and the 97-fixture evidence matrix.</span></a>
+    <a class="doc-card" href="docs/architecture-overview.html"><strong>Architecture</strong><span>Crates, BuildPlan IR, executor, sandboxes, testing strategy.</span></a>
+    <a class="doc-card" href="docs/artifacts.html"><strong>Artifacts &amp; deployment</strong><span>Signed layouts, SBOM/provenance, static payloads, Docker exports.</span></a>
+    <a class="doc-card" href="docs/complete-guide.html"><strong>Complete guide</strong><span>The entire repository README as searchable docs.</span></a>
+  </div>
+</section>
+
+<div class="cta-band">
+  <div class="cta-inner">
+    <div><h2>Ship the build, not the build scripts.</h2><p>Install LingoPack and turn your repository into a verified artifact in one command.</p></div>
+    <div class="hero-cta" style="margin:0"><a class="btn btn-primary" href="docs/getting-started.html">Start building →</a><a class="btn btn-ghost" href="https://github.com/LingoQL/lingopack" target="_blank" rel="noopener">View source ↗</a></div>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div><a href="docs/getting-started.html">Docs</a><span class="footer-sep">·</span><a href="docs/cli.html">CLI</a><span class="footer-sep">·</span><a href="docs/benchmarks.html">Benchmarks</a><span class="footer-sep">·</span><a href="https://github.com/LingoQL/lingopack">GitHub</a><span class="footer-sep">·</span><a href="https://github.com/LingoQL/lingopack/releases">Releases</a></div>
+  <div class="footer-note">LingoPack — Build anything. Anywhere. Documentation site generated from the repository on GitHub Pages.</div>
+</footer>
+<script src="assets/site.js"></script>
+</body>
+</html>

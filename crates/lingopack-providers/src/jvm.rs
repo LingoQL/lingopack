@@ -484,7 +484,7 @@ impl Provider for JvmProvider {
                         "mvn".into()
                     }];
                     argv.extend(
-                        ["-B", "-DskipTests", "package"]
+                        ["-B", "-T", "1C", "-DskipTests", "package"]
                             .iter()
                             .map(|s| s.to_string()),
                     );
@@ -513,7 +513,7 @@ impl Provider for JvmProvider {
                         "gradle".into()
                     }];
                     argv.extend(
-                        ["build", "-x", "test", "--no-daemon"]
+                        ["build", "-x", "test", "--no-daemon", "--parallel"]
                             .iter()
                             .map(|s| s.to_string()),
                     );

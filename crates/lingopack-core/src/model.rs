@@ -1041,7 +1041,11 @@ pub struct ResourceLimits {
 }
 
 fn default_cpu_millis() -> u32 {
-    4000
+    // Match the standalone platform cap on an 8-core developer/CI worker so
+    // cold compiler builds (Cargo, make, Gradle, Next/Turbopack, etc.) use the
+    // full available CPU envelope by default. Users can still lower this with
+    // --cpu or [resources].
+    8000
 }
 fn default_memory_mib() -> u64 {
     8192

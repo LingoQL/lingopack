@@ -9,6 +9,9 @@ Rust 1.101, and updated benchmarks.
 
 [Report a bug](https://github.com/LingoQL/lingopack/issues) · [Release notes](CHANGELOG.md) · Apache-2.0
 
+**Documentation website:** <https://lingoql.github.io/lingopack/> — the full
+documentation site is generated from this repository (see `website/`).
+
 ## Install
 
 The installers verify the SHA-256 checksum from the release's
@@ -269,7 +272,7 @@ build stages, so they cannot affect outputs.
 
 CLI resource flags override `[resources]` for that build and are capped by the
 evaluated platform/organization policy; values above a cap are clamped, never
-allowed to weaken policy. Defaults are 4 CPU cores, 8 GiB memory, 4096 PIDs,
+allowed to weaken policy. Defaults are 8 CPU cores, 8 GiB memory, 4096 PIDs,
 16 GiB disk and 1800 seconds; `--timeout` remains an independent request-level
 override (capped at 3600 seconds by the default platform policy).
 
@@ -288,7 +291,7 @@ cached independently of application dependencies; deterministic fallbacks are
 pnpm 11.22.0, Yarn Classic 1.22.22 and Yarn Berry 4.19.0. Package-manager
 provisioning and dependency-install stages automatically use the networked
 profile when policy permits; build stages do not invoke Corepack. Default stage resources are sized for modern frameworks: **8 GiB
-memory, 4 CPUs, 4096 PIDs, 16 GiB disk, 4096 open files** (all still bounded by
+memory, 8 CPUs, 4096 PIDs, 16 GiB disk, 4096 open files** (all still bounded by
 platform policy caps; override with `[resources]` in `lingopack.toml`).
 
 Host `node_modules` and `.next` directories are excluded from the isolated source
@@ -303,6 +306,15 @@ defaults. Stage cache writes use fast compression for small entries and stored
 gzip blocks for very large outputs, support pnpm symlink targets longer than
 100 bytes, and artifact assembly reuses snapshot hashes instead of re-reading
 large trees; SBOM collection reads lockfiles only.
+
+Cold-build speed: the default 8-CPU envelope accelerates compilation across
+Cargo, Go, CMake/Meson/Ninja, JVM and Node/Turbopack builds; GNU Make,
+Autotools and SCons run parallel jobs, Maven uses `-T 1C`, Gradle uses
+`--parallel`, and Bundler uses `BUNDLE_JOBS=4`. The Rust provider uses a fast
+release profile (`CARGO_INCREMENTAL=0`, opt-level 2, 256 codegen units, LTO off,
+debug off — override with `[build.environment]`/`--env`) and targets only the
+workspace package(s)/binary target(s) it actually exports. Disabling release
+incremental compilation reduces both compile time and cache archive size.
 
 Incremental compiler/build caches are declared per provider and are not
 Next.js-specific: Node/Next.js/Bun/Deno web caches, Rust Cargo incremental

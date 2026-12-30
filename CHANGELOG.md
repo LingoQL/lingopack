@@ -13,6 +13,19 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Documentation website: `website/` contains a zero-dependency static site
+  generator, custom landing page, and 23 searchable documentation pages covering
+  getting started, CLI, configuration, languages, caching/incremental builds,
+  build confirmation, cold-build performance, Docker/optimized images, LingoQL
+  integrations, architecture, deployment, security, benchmarks and the full
+  README. `.github/workflows/pages.yml` publishes it to GitHub Pages at
+  https://lingoql.github.io/lingopack/.
+- Cold-build speedups across languages: default CPU envelope raised from 4 to
+  8 cores; Rust provider uses `CARGO_INCREMENTAL=0`, release opt-level 2,
+  256 codegen units, debug/LTO off, and builds only workspace packages owning
+  discovered binaries (`-p <pkg> --bin <bin>`) instead of every workspace
+  member; GNU Make/Autotools/SCons parallelize with `-j`; Maven adds `-T 1C`,
+  Gradle `--parallel`, Bundler `BUNDLE_JOBS=4`.
 - `lingopack build --build-confirmation` runs every build stage to prove the
   project compiles or static-generates successfully, then skips artifact
   assembly, static output copying, signing, container image creation/save and

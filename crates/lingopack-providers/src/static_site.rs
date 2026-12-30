@@ -290,6 +290,7 @@ impl Provider for StaticProvider {
                     "BUNDLE_USER_CACHE",
                     &format!("${{WORKSPACE}}/{bundle_cache}"),
                 )
+                .env("BUNDLE_JOBS", "4")
                 .env("BUNDLE_FROZEN", "true");
                 install.inputs = manifest_inputs(
                     ctx,

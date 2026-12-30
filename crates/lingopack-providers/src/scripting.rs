@@ -186,7 +186,7 @@ impl Provider for RubyProvider {
                 "BUNDLE_USER_CACHE",
                 &format!("${{WORKSPACE}}/{bundle_cache}"),
             )
-            .env("BUNDLE_JOBS", "2");
+            .env("BUNDLE_JOBS", "4");
             install.inputs = manifest_inputs(
                 ctx,
                 root,

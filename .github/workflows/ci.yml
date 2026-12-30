@@ -54,6 +54,9 @@ jobs:
       - name: All-language cache declaration audit (Linux)
         if: runner.os == 'Linux'
         run: python3 tests/cache_matrix.py --binary target/release/lingopack --output reports/all-language-cache-evidence.json
+      - name: Build documentation site (Linux)
+        if: runner.os == 'Linux'
+        run: python3 website/build.py --output _site
       - name: Validate Windows installer syntax
         if: runner.os == 'Windows'
         shell: pwsh
