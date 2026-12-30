@@ -20,9 +20,9 @@ See the residual-risk section in [the threat model](threat-model.md). Summary:
 - Bubblewrap was exercised by Linux GitHub Actions CI (workspace tests +
   adversarial harness); it is deny-only, so networked builds (including
   auto-networked registry install stages) fail closed. Rootless Podman OCI
-  execution was not exercised on this macOS development host; a Linux
-  integration test is present for normal/timeout/cancellation lifecycle
-  validation.
+  execution was not exercised on this macOS development host; Linux CI runs
+  normal/timeout/cancellation lifecycle validation with rootless Podman 5.7
+  and passes (CI run 52770909836).
 - OCI cancellation cleanup now uses a synchronous drop guard (`podman rm -f`).
 - Bare metal is not isolated.
 - Local signing keys are not protected by an HSM/KMS.

@@ -9,7 +9,7 @@ This ledger records the phases used to build LingoPack v0.0.1. It is a status do
 | 2 | Planner/config overrides/custom toolchains/multi-service | Complete, tested |
 | 3 | Policy engine, precedence, bare-metal authorization | Complete, tested |
 | 4 | Security primitives (paths, archives, secrets, snapshots) | Complete, tested |
-| 5 | Sandbox backends + bounded process runtime | Docker and Bubblewrap CI-exercised; macOS Seatbelt locally tested; Docker allowlist gateway smoke-tested; OCI has deterministic `podman rm -f` cleanup guard + Linux-gated lifecycle test pending execution on Linux; Firecracker host lifecycle + ext4 workspace disk + shipped vsock guest agent implemented, KVM runtime validation pending on Linux; bare-metal trusted gate |
+| 5 | Sandbox backends + bounded process runtime | Docker and Bubblewrap CI-exercised; macOS Seatbelt locally tested; Docker allowlist gateway smoke-tested; OCI has deterministic `podman rm -f` cleanup guard and passes Linux CI rootless Podman normal/timeout/cancellation lifecycle validation (run 52770909836); Firecracker host lifecycle + ext4 workspace disk + shipped vsock guest agent implemented, workspace-disk round-trip passes Linux CI, KVM runtime validation pending on Linux; bare-metal trusted gate |
 | 6 | Toolchains (verified Node/Go downloads, bundles, resolution) | Complete for verified built-in toolchains; expand coverage later |
 | 7 | Cache (identity, keys, signed CAS, GC, verify/repair, secret scan) | Complete: L1, shared filesystem L2, signed remote L2, package store, builder layers, incremental caches |
 | 8 | Artifacts (seal, SBOM, provenance, signing, bundle, OCI, verify, reproducibility) | Complete and tested; formal SLSA certification not claimed |

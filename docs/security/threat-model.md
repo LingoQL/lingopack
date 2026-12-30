@@ -49,7 +49,8 @@ adversary may tamper with cache or artifact files at rest.
    for fail-closed/availability and configuration; a Linux integration test
    (`rootless_oci_normal_timeout_and_cancel_cleanup`, enabled with
    `LINGOPACK_OCI_INTEGRATION=1`) covers normal, timeout and cancellation
-   cleanup, but it has not been executed on this macOS development host.
+   cleanup. Rootless Podman 5.7 on Linux GitHub Actions CI passes that test
+   (CI run 52770909836); it is not executable on macOS development hosts.
 3. **OCI cleanup guard.** OCI containers use a synchronous `Drop` cleanup
    guard that runs `podman rm -f <name>` on normal exit, timeout and dropped
    async futures, in addition to `--rm`. This is unit-tested; operators should

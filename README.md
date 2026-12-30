@@ -582,7 +582,7 @@ Build failures print suggested next commands (for example `--verbose --keep-work
   projects). `LINGOPACK_CONTAINER_IMAGE` sets the same override.
 - **Use the native sandbox explicitly** with `--backend sandbox-exec` (macOS)
   or `--backend bubblewrap` (Linux).
-- **Firecracker is opt-in** via `--backend microvm`. The backend builds a per-run ext4 workspace disk from the build workspace, boots Firecracker with no network device, mounts the rootfs read-only, runs the stage through the shipped `guest-init` vsock protocol, and extracts the workspace disk back after completion or timeout. It requires a Linux host with `/dev/kvm`, `mke2fs`/`debugfs` from e2fsprogs, and an operator-provisioned kernel and rootfs containing the guest agent (`LINGOPACK_MICROVM_GUEST_AGENT=v1`). When any prerequisite is absent it fails closed; it does not affect default builds. The host and guest code paths are implemented, but this macOS-based development environment cannot execute KVM microVMs, so their runtime lifecycle is not runtime-validated here.
+- **Firecracker is opt-in** via `--backend microvm`. The backend builds a per-run ext4 workspace disk from the build workspace, boots Firecracker with no network device, mounts the rootfs read-only, runs the stage through the shipped `guest-init` vsock protocol, and extracts the workspace disk back after completion or timeout. It requires a Linux host with `/dev/kvm`, `mke2fs`/`debugfs` from e2fsprogs, and an operator-provisioned kernel and rootfs containing the guest agent (`LINGOPACK_MICROVM_GUEST_AGENT=v1`). When any prerequisite is absent it fails closed; it does not affect default builds. The workspace-disk round-trip passes Linux CI, but this macOS-based development environment cannot execute KVM microVMs, so the boot/stage lifecycle is not yet runtime-validated on KVM.
 
 ### Base images and `--image`
 
@@ -1083,8 +1083,10 @@ untrusted builds with `--backend bare-metal` or `trusted-bare-metal`.
 
 macOS Seatbelt: 11/11 adversarial checks passed. Linux CI runs the same harness
 on Bubblewrap (11/11, with explicit networked builds failing closed because
-Bubblewrap is deny-only). Docker smoke test: build, image export, `docker load`,
-and run container successfully; see `reports/docker-smoke-evidence.json`.
+Bubblewrap is deny-only). Linux CI also validates rootless Podman OCI normal
+execution plus timeout and cancellation cleanup (CI run 52770909836). Docker
+smoke test: build, image export, `docker load`, and run container successfully;
+see `reports/docker-smoke-evidence.json`.
 
 ### How LingoPack compares on security
 

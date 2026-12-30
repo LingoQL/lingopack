@@ -43,7 +43,7 @@ Incremental cache keys use the same plan/stage/toolchain/environment scope and r
 | Docker | Read-only rootfs, cap-drop ALL, no-new-privileges, PID/memory/CPU/file limits, workspace-only rw bind mount, no Docker socket | `--network none`, bridge, or host-controlled allowlist gateway | Linux containers via Docker Desktop VM (macOS/Windows) or Docker Engine (Linux). |
 | macOS Seatbelt | OS process sandbox, workspace-only writes, read allowlist | Deny or explicit allow | Native macOS arm64/x86_64; `--backend sandbox-exec`. |
 | Bubblewrap | Rootless user + mount namespaces | Deny only | Linux CI native backend; networked builds fail closed. |
-| Rootless Podman OCI | Container namespaces, non-root UID, read-only rootfs | none/bridge (allowlist fails closed) | Requires rootless Podman on Linux; synchronous `podman rm -f` cleanup guard on normal exit, timeout and cancellation. |
+| Rootless Podman OCI | Container namespaces, non-root UID, read-only rootfs | none/bridge (allowlist fails closed) | Requires rootless Podman on Linux; synchronous `podman rm -f` cleanup guard on normal exit, timeout and cancellation; normal/timeout/cancellation lifecycle passes Linux CI with rootless Podman 5.7. |
 | MicroVM | Firecracker microVM, dedicated kernel, no network device | Deny only | Requires Linux with KVM, e2fsprogs (`mke2fs`/`debugfs`), and an operator-provisioned kernel/rootfs containing the `guest-init` agent (`LINGOPACK_MICROVM_GUEST_AGENT=v1`); fails closed when not provisioned. |
 | Bare metal | Trusted Unix only | Operator authorization | Explicit opt-in, never default. |
 

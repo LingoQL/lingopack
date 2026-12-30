@@ -26,9 +26,10 @@ The [changelog](CHANGELOG.md) and [feature matrix](FEATURE_MATRIX.md) record the
   blocking, validate-once/resolved-IP connection to prevent DNS rebinding, proxy override, audit log)
   are implemented and Docker smoke-tested. Remaining: TLS SNI policy, HTTPS-level redirects beyond
   gateway enforcement, per-stage allowlist overrides, and allowlist enforcement on OCI/microVM backends.
-- Rootless OCI cleanup now has a synchronous `podman rm -f` drop guard, unit coverage, and a
-  Linux-gated normal/timeout/cancellation lifecycle test. Remaining: run that test and concurrent/
-  resource-limit/network validation on Linux CI or a target rootless Podman host.
+- Rootless OCI cleanup has a synchronous `podman rm -f` drop guard and Linux CI validation of
+  normal execution, timeout cleanup, and cancellation cleanup with rootless Podman 5.7 (CI run
+  52770909836). Remaining: concurrent execution, resource-limit, and networked OCI validation on
+  additional target Linux distributions.
 - Expand the Linux adversarial suite across Docker, Bubblewrap, and OCI backends, verifying host safety
   and cleanup as well as build failure behavior.
 - Broaden networked dependency-install integration tests (npm/pnpm/Yarn, pip/uv/Poetry, and others)
