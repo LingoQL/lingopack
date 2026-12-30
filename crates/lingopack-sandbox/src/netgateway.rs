@@ -27,10 +27,13 @@ const GATEWAY_ALIAS: &str = "lingopack-gateway";
 const GATEWAY_PORT: u16 = 8080;
 
 const GATEWAY_SCRIPT: &str = r#"#!/usr/bin/env python3
-import argparse, asyncio, datetime, ipaddress, json, socket, sys
+import argparse, asyncio, datetime, ipaddress, json, socket, sys, time
 
 MAX_HEADER = 65536
 CONNECTION_TIMEOUT = 15
+SNI_MAX = 16384
+SNI_TIMEOUT = 3
+DNS_COUNTER_MAX = 10 ** 9
 METADATA_BLOCK = [ipaddress.ip_network(x) for x in (
     '169.254.0.0/16', 'fd00:ec2::254/128', '100.100.100.200/32', '100.64.0.0/10',
     '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
@@ -181,6 +184,191 @@ async def read_headers_bounded(reader, limit):
         if len(data) > limit:
             return bytes(data), -1
 
+def parse_server_name_list(ext_data):
+    """Return the first host_name from a TLS server_name extension payload."""
+    if len(ext_data) < 2:
+        return None
+    claimed = 2 + int.from_bytes(ext_data[:2], 'big')
+    if claimed > len(ext_data):
+        return None
+    cursor = 2
+    while cursor + 3 <= claimed:
+        name_type = ext_data[cursor]
+        name_len = int.from_bytes(ext_data[cursor + 1:cursor + 3], 'big')
+        if cursor + 3 + name_len > claimed:
+            return None
+        name = ext_data[cursor + 3:cursor + 3 + name_len]
+        if name_type == 0 and name:
+            try:
+                text = name.decode('ascii')
+            except UnicodeDecodeError:
+                return None
+            if text:
+                return text.lower().rstrip('.')
+        cursor += 3 + name_len
+    return None
+
+def tls_client_hello_sni(data):
+    """Extract the SNI host name from the first TLS ClientHello record.
+
+    Returns the normalized SNI (lowercased, trailing dot stripped) or None
+    when the data does not start with a TLS handshake record, is not a
+    ClientHello, or carries no parseable host_name server_name entry.
+    Malformed lengths never raise; they yield None (fail closed upstream).
+    """
+    if len(data) < 5 or data[0] != 0x16:
+        return None
+    record_len = int.from_bytes(data[3:5], 'big')
+    hello = data[5:5 + record_len]
+    if len(hello) < 4 or hello[0] != 0x01:
+        return None
+    handshake_len = int.from_bytes(hello[1:4], 'big')
+    body = hello[4:4 + handshake_len]
+    if len(body) < 38:  # legacy_version(2) + random(32) + session(1) + suites(2) + compression(1)
+        return None
+    pos = 34
+    sid_len = body[pos]
+    pos += 1 + sid_len
+    if pos + 2 > len(body):
+        return None
+    suites_len = int.from_bytes(body[pos:pos + 2], 'big')
+    pos += 2 + suites_len
+    if pos + 1 > len(body):
+        return None
+    comp_len = body[pos]
+    pos += 1 + comp_len
+    if pos + 2 > len(body):
+        return None
+    ext_len = int.from_bytes(body[pos:pos + 2], 'big')
+    pos += 2
+    end = min(pos + ext_len, len(body))
+    while pos + 4 <= end:
+        ext_type = int.from_bytes(body[pos:pos + 2], 'big')
+        ext_size = int.from_bytes(body[pos + 2:pos + 4], 'big')
+        ext_data = body[pos + 4:pos + 4 + ext_size]
+        if ext_type == 0:
+            sni = parse_server_name_list(ext_data)
+            if sni is not None:
+                return sni
+        pos += 4 + ext_size
+    return None
+
+def sni_matches_target(sni, target_host):
+    """Case-insensitive SNI-to-CONNECT-host equality with optional trailing dot."""
+    if sni is None:
+        return False
+    return sni.strip().lower().rstrip('.') == target_host.strip().lower().rstrip('.')
+
+def is_ip_literal(host):
+    try:
+        ipaddress.ip_address(host.strip())
+        return True
+    except ValueError:
+        return False
+
+async def read_client_prefix(reader):
+    """Read the client's first tunnel bytes after CONNECT (bounded).
+
+    Enough bytes to parse the first TLS record (up to SNI_MAX) are read with
+    a short overall deadline so a silent or trickling client cannot stall the
+    handler. Timeouts and EOF return whatever was buffered; callers treat an
+    empty prefix as a non-TLS tunnel and a partial 0x16 record as an
+    unparseable (therefore failing) ClientHello.
+    """
+    data = bytearray()
+    deadline = time.monotonic() + SNI_TIMEOUT
+    try:
+        while len(data) < 5:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            chunk = await asyncio.wait_for(reader.read(5 - len(data)), timeout=remaining)
+            if not chunk:
+                break
+            data.extend(chunk)
+        if len(data) < 5 or data[0] != 0x16:
+            return bytes(data)
+        record_len = int.from_bytes(data[3:5], 'big')
+        if record_len > SNI_MAX:
+            return bytes(data)
+        while len(data) < 5 + record_len and len(data) < SNI_MAX:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            want = min(4096, 5 + record_len - len(data))
+            chunk = await asyncio.wait_for(reader.read(want), timeout=remaining)
+            if not chunk:
+                break
+            data.extend(chunk)
+    except (asyncio.TimeoutError, ConnectionError, OSError):
+        pass
+    return bytes(data)
+
+# Optional DNS sinkhole: every query on UDP/TCP port 53 is answered with a
+# minimal well-formed REFUSED response. Nothing is ever forwarded and query
+# names are never logged; only a bounded query counter is printed.
+SINKHOLE_STATS = {'udp': 0, 'tcp': 0}
+SINKHOLE_UDP = None
+SINKHOLE_TCP = None
+
+def sinkhole_bump(kind):
+    if SINKHOLE_STATS[kind] < DNS_COUNTER_MAX:
+        SINKHOLE_STATS[kind] += 1
+
+def dns_refused_reply(transaction_id):
+    """Minimal well-formed DNS response: same ID, QR=1, RD=1, REFUSED, no answers."""
+    flags = 0x8000 | 0x0100 | 0x0005
+    return transaction_id[:2] + flags.to_bytes(2, 'big') + b'\x00' * 8
+
+class DnsSinkholeUdp(asyncio.DatagramProtocol):
+    def __init__(self):
+        self.transport = None
+    def connection_made(self, transport):
+        self.transport = transport
+    def datagram_received(self, data, addr):
+        sinkhole_bump('udp')
+        try:
+            if self.transport is not None and len(data) >= 2:
+                self.transport.sendto(dns_refused_reply(data), addr)
+        except Exception:
+            pass
+
+async def dns_tcp_handle(reader, writer):
+    sinkhole_bump('tcp')
+    try:
+        head = await asyncio.wait_for(reader.read(4), timeout=5)
+        transaction_id = head[2:4] if len(head) >= 4 else b'\x00\x00'
+        reply = dns_refused_reply(transaction_id)
+        writer.write(len(reply).to_bytes(2, 'big') + reply)
+        await writer.drain()
+    except Exception:
+        pass
+    finally:
+        try: writer.close()
+        except Exception: pass
+
+async def sinkhole_stats_printer():
+    last = time.monotonic()
+    while True:
+        await asyncio.sleep(60)
+        now = time.monotonic()
+        print(json.dumps({'action': 'sinkhole', 'udp_queries': SINKHOLE_STATS['udp'],
+                          'tcp_queries': SINKHOLE_STATS['tcp'],
+                          'seconds': int(now - last)}, sort_keys=True), flush=True)
+        last = now
+
+async def start_dns_sinkhole():
+    """Bind UDP and TCP DNS listeners on port 53; raises OSError on failure."""
+    global SINKHOLE_UDP, SINKHOLE_TCP
+    loop = asyncio.get_running_loop()
+    SINKHOLE_UDP, _ = await loop.create_datagram_endpoint(
+        DnsSinkholeUdp, local_addr=('0.0.0.0', 53))
+    SINKHOLE_TCP = await asyncio.start_server(dns_tcp_handle, '0.0.0.0', 53)
+    asyncio.create_task(SINKHOLE_TCP.serve_forever())
+    asyncio.create_task(sinkhole_stats_printer())
+    print(json.dumps({'action': 'start', 'sinkhole': 'dns', 'udp': True, 'tcp': True},
+                     sort_keys=True), flush=True)
+
 class Proxy:
     def __init__(self, policy, audit_path, max_bytes=0, audit_fail_closed=False):
         self.policy = policy
@@ -235,10 +423,37 @@ class Proxy:
                     writer.close()
                     return
                 remote, ip = await asyncio.to_thread(connect_public, host, port)
-                self.audit({'action':'allow','host':host,'port':port,'resolved_ip':ip,'method':'CONNECT'})
+                record = {'action':'allow','host':host,'port':port,'resolved_ip':ip,'method':'CONNECT'}
                 writer.write(b'HTTP/1.1 200 Connection Established\r\n\r\n')
                 await writer.drain()
-                await self.relay(reader, writer, remote, self.max_bytes)
+                prefix = await read_client_prefix(reader)
+                if prefix[:1] == b'\x16':
+                    sni = tls_client_hello_sni(prefix)
+                    if is_ip_literal(host):
+                        # An IP-literal CONNECT target cannot be mapped to a
+                        # vhost; observe the SNI for audit but do not enforce.
+                        if sni is not None:
+                            record['sni_observed'] = sni
+                    else:
+                        expected = host.strip().lower().rstrip('.')
+                        if sni is not None:
+                            record['sni'] = sni
+                        if not sni_matches_target(sni, host):
+                            await self.reject_tunnel(
+                                writer, remote,
+                                {'action':'deny','host':host,'port':port,
+                                 'reason':'TLS SNI mismatch','sni':sni,'expected_sni':expected})
+                            return
+                        denial = self.policy.allowed_host(sni, port)
+                        if denial:
+                            await self.reject_tunnel(
+                                writer, remote,
+                                {'action':'deny','host':host,'port':port,
+                                 'reason':'TLS SNI mismatch','sni':sni,'expected_sni':expected,
+                                 'policy_reason':denial})
+                            return
+                self.audit(record)
+                await self.relay(reader, writer, remote, self.max_bytes, prefix=prefix)
                 return
             # Plain HTTP proxy request with absolute-form URI.
             from urllib.parse import urlsplit
@@ -284,7 +499,18 @@ class Proxy:
                 pass
             try: writer.close()
             except Exception: pass
-    async def relay(self, reader, writer, remote, max_bytes=0):
+    async def reject_tunnel(self, writer, remote, record):
+        self.audit(record)
+        try:
+            writer.write(b'HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+            await writer.drain()
+        except Exception:
+            pass
+        try: remote.close()
+        except Exception: pass
+        try: writer.close()
+        except Exception: pass
+    async def relay(self, reader, writer, remote, max_bytes=0, prefix=b''):
         async def from_socket(remote_sock):
             total = 0
             try:
@@ -300,10 +526,15 @@ class Proxy:
                 pass
         async def to_socket(remote_sock):
             total = 0
+            pending = prefix
             try:
                 while True:
-                    data = await reader.read(65536)
-                    if not data: break
+                    if pending:
+                        data = pending
+                        pending = b''
+                    else:
+                        data = await reader.read(65536)
+                        if not data: break
                     total += len(data)
                     if max_bytes and total > max_bytes:
                         break
@@ -331,7 +562,15 @@ async def main():
     parser.add_argument('--allow', action='append', default=[])
     parser.add_argument('--max-bytes', type=int, default=0)
     parser.add_argument('--audit-fail-closed', action='store_true')
+    parser.add_argument('--dns-sinkhole', action='store_true',
+                        help='answer every DNS query on UDP/TCP port 53 with REFUSED')
     args = parser.parse_args()
+    if args.dns_sinkhole:
+        try:
+            await start_dns_sinkhole()
+        except OSError as exc:
+            print('dns sinkhole startup failed: %s' % exc, file=sys.stderr, flush=True)
+            raise SystemExit(1)
     policy = Policy(args.allow)
     proxy = Proxy(policy, args.audit, args.max_bytes, args.audit_fail_closed)
     server = await asyncio.start_server(proxy.handle, '0.0.0.0', args.port)
@@ -369,6 +608,8 @@ impl Drop for CleanupGuard {
 
 pub struct GatewaySetup {
     pub network: String,
+    gateway_ip: Option<String>,
+    dns_sinkhole: bool,
     audit_path: PathBuf,
     _guard: CleanupGuard,
 }
@@ -396,6 +637,26 @@ impl GatewaySetup {
             values.push((key.to_string(), String::new()));
         }
         values
+    }
+    /// Docker run flags that point the build container's resolver at the
+    /// gateway sinkhole while keeping the `lingopack-gateway` alias
+    /// resolvable through /etc/hosts (the embedded DNS server is replaced
+    /// when --dns is given). Empty when the sinkhole is disabled.
+    pub fn dns_args(&self) -> Vec<String> {
+        if !self.dns_sinkhole {
+            return Vec::new();
+        }
+        let Some(ip) = &self.gateway_ip else {
+            return Vec::new();
+        };
+        vec![
+            "--dns".into(),
+            ip.clone(),
+            "--dns-option".into(),
+            "ndots:1".into(),
+            "--add-host".into(),
+            format!("{GATEWAY_ALIAS}:{ip}"),
+        ]
     }
     pub fn audit_path(&self) -> &Path {
         &self.audit_path
@@ -445,6 +706,9 @@ pub fn start_gateway(
         ));
     }
     ensure_image(GATEWAY_IMAGE, ImagePullPolicy::Missing)?;
+    let sinkhole = std::env::var("LINGOPACK_EGRESS_DNS_SINKHOLE")
+        .map(|value| matches!(value.as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false);
     let suffix = uuid::Uuid::new_v4().simple().to_string();
     let suffix = &suffix[..12];
     let gateway = format!("{GATEWAY_NAME_PREFIX}{suffix}");
@@ -488,6 +752,13 @@ pub fn start_gateway(
         gateway.clone(),
         "--cap-drop".into(),
         "ALL".into(),
+    ]);
+    if sinkhole {
+        // The DNS sinkhole listener must bind port 53; everything else in
+        // the gateway container stays fully capability-dropped.
+        run_args.extend(["--cap-add".into(), "NET_BIND_SERVICE".into()]);
+    }
+    run_args.extend([
         "--security-opt".into(),
         "no-new-privileges:true".into(),
         "--read-only".into(),
@@ -524,6 +795,9 @@ pub fn start_gateway(
         "--audit".into(),
         "/audit/egress-audit.jsonl".into(),
     ]);
+    if sinkhole {
+        run_args.push("--dns-sinkhole".into());
+    }
     if std::env::var("LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED")
         .map(|value| matches!(value.as_str(), "1" | "true" | "yes" | "on"))
         .unwrap_or(false)
@@ -551,6 +825,22 @@ pub fn start_gateway(
         gateway.clone(),
     ];
     run_docker(docker, &connect_args, "network connect")?;
+    // With the sinkhole enabled the build container's resolver is pointed at
+    // this gateway container, so we need its address on the internal network.
+    let gateway_ip = if sinkhole {
+        let format = format!("{{{{range $net, $cfg := .NetworkSettings.Networks}}}}{{{{if eq $net \"{network}\"}}}}{{{{$cfg.IPAddress}}}}{{{{end}}}}{{{{end}}}}");
+        let ip = run_docker(
+            docker,
+            &["inspect".into(), "--format".into(), format, gateway.clone()],
+            "inspect gateway ip",
+        )?;
+        if !ip.parse::<IpAddr>().is_ok() {
+            return Err(LingoPackError::Backend(format!("gateway container has no usable IP address on the internal network (docker inspect returned '{ip}')")));
+        }
+        Some(ip)
+    } else {
+        None
+    };
     // Wait for the proxy listener before starting the untrusted build.
     let mut ready = false;
     for _ in 0..50 {
@@ -572,13 +862,22 @@ pub fn start_gateway(
         thread::sleep(Duration::from_millis(100));
     }
     if !ready {
-        return Err(LingoPackError::Backend(
-            "network egress gateway did not become ready".into(),
-        ));
+        let detail = run_docker(
+            docker,
+            &["logs".into(), "--tail".into(), "5".into(), gateway.clone()],
+            "gateway logs",
+        )
+        .map(|log| format!(" (gateway logs: {log})"))
+        .unwrap_or_default();
+        return Err(LingoPackError::Backend(format!(
+            "network egress gateway did not become ready{detail}"
+        )));
     }
     let _ = audit;
     Ok(GatewaySetup {
         network,
+        gateway_ip,
+        dns_sinkhole: sinkhole,
         audit_path: audit,
         _guard: guard,
     })
@@ -679,7 +978,9 @@ pub fn validate_allowlist_entry(entry: &str) -> std::result::Result<(), String> 
 
 #[cfg(test)]
 mod tests {
-    use super::validate_allowlist_entry;
+    use std::process::Command;
+
+    use super::{validate_allowlist_entry, GATEWAY_SCRIPT};
 
     #[test]
     fn allowlist_entry_validation_accepts_supported_forms() {
@@ -722,5 +1023,271 @@ mod tests {
         ] {
             assert!(validate_allowlist_entry(entry).is_err(), "{entry}");
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Gateway script (embedded Python) unit tests. The script is written to
+    // a temp file and exercised with python3; tests skip when python3 is
+    // not installed.
+    // ------------------------------------------------------------------
+
+    fn python3_available() -> bool {
+        Command::new("python3")
+            .arg("--version")
+            .output()
+            .map(|output| output.status.success())
+            .unwrap_or(false)
+    }
+
+    const PY_DRIVER: &str = concat!(
+        "import sys, json\n",
+        "path, func, raw = sys.argv[1], sys.argv[2], sys.argv[3]\n",
+        "ns = {}\n",
+        "exec(compile(open(path, 'rb').read(), path, 'exec'), ns)\n",
+        "args = json.loads(raw)\n",
+        "def convert(value):\n",
+        "    if isinstance(value, str) and value.startswith('hex:'):\n",
+        "        return bytes.fromhex(value[4:])\n",
+        "    return value\n",
+        "print(repr(ns[func](*[convert(a) for a in args])))\n",
+    );
+
+    fn run_gateway_script(func: &str, args_json: &str) -> String {
+        let temp = tempfile::tempdir().expect("create temp dir");
+        let script = temp.path().join("gateway.py");
+        std::fs::write(&script, GATEWAY_SCRIPT).expect("write gateway script");
+        let output = Command::new("python3")
+            .arg("-c")
+            .arg(PY_DRIVER)
+            .arg(&script)
+            .arg(func)
+            .arg(args_json)
+            .output()
+            .expect("run python3 driver");
+        assert!(
+            output.status.success(),
+            "python driver failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    }
+
+    fn hex_bytes(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn u16be(value: usize) -> [u8; 2] {
+        [(value >> 8) as u8, (value & 0xff) as u8]
+    }
+
+    fn u24be(value: usize) -> [u8; 3] {
+        [
+            (value >> 16) as u8,
+            ((value >> 8) & 0xff) as u8,
+            (value & 0xff) as u8,
+        ]
+    }
+
+    fn tls_extension(ext_type: usize, payload: &[u8]) -> Vec<u8> {
+        let mut ext = Vec::new();
+        ext.extend_from_slice(&u16be(ext_type));
+        ext.extend_from_slice(&u16be(payload.len()));
+        ext.extend_from_slice(payload);
+        ext
+    }
+
+    fn sni_extension(name: &str) -> Vec<u8> {
+        let mut entry = vec![0u8];
+        entry.extend_from_slice(&u16be(name.len()));
+        entry.extend_from_slice(name.as_bytes());
+        let mut list = Vec::new();
+        list.extend_from_slice(&u16be(entry.len()));
+        list.extend_from_slice(&entry);
+        tls_extension(0, &list)
+    }
+
+    fn server_name_with_entry(name_type: u8, name: &[u8]) -> Vec<u8> {
+        let mut entry = vec![name_type];
+        entry.extend_from_slice(&u16be(name.len()));
+        entry.extend_from_slice(name);
+        let mut list = Vec::new();
+        list.extend_from_slice(&u16be(entry.len()));
+        list.extend_from_slice(&entry);
+        tls_extension(0, &list)
+    }
+
+    /// Minimal TLS 1.3 ClientHello record with the given extensions.
+    fn client_hello(extensions: &[u8]) -> Vec<u8> {
+        let mut body = Vec::new();
+        body.extend_from_slice(&u16be(0x0303)); // legacy version
+        body.extend_from_slice(&[0u8; 32]); // random
+        body.push(0); // session id length
+        body.extend_from_slice(&u16be(2)); // cipher suites length
+        body.extend_from_slice(&u16be(0x1301)); // TLS_AES_128_GCM_SHA256
+        body.push(1); // compression methods length
+        body.push(0); // null
+        body.extend_from_slice(&u16be(extensions.len()));
+        body.extend_from_slice(extensions);
+        let mut hello = vec![0x01u8];
+        hello.extend_from_slice(&u24be(body.len()));
+        hello.extend_from_slice(&body);
+        let mut record = vec![0x16u8, 0x03, 0x01];
+        record.extend_from_slice(&u16be(hello.len()));
+        record.extend_from_slice(&hello);
+        record
+    }
+
+    #[test]
+    fn gateway_script_extracts_sni_from_valid_client_hellos() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        let supported_groups = tls_extension(0x000a, &[0x00, 0x02, 0x00, 0x1d]);
+        let cases: &[(&[u8], Option<&str>)] = &[
+            (
+                &client_hello(&sni_extension("example.com")),
+                Some("example.com"),
+            ),
+            (
+                &client_hello(
+                    &[supported_groups.clone(), sni_extension("WWW.Example.COM.")].concat(),
+                ),
+                Some("www.example.com"),
+            ),
+            (
+                &client_hello(&sni_extension("a.b-c.example.com")),
+                Some("a.b-c.example.com"),
+            ),
+            (&client_hello(&[]), None),
+            (&client_hello(&supported_groups), None),
+        ];
+        for (payload, expected) in cases {
+            let got = run_gateway_script(
+                "tls_client_hello_sni",
+                &format!(r#"["hex:{}"]"#, hex_bytes(payload)),
+            );
+            let want = match expected {
+                Some(name) => format!("'{name}'"),
+                None => "None".to_string(),
+            };
+            assert_eq!(got, want, "payload {}", hex_bytes(payload));
+        }
+    }
+
+    #[test]
+    fn gateway_script_sni_parser_rejects_malformed_client_hellos() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        let mut payloads: Vec<Vec<u8>> = Vec::new();
+        let valid = client_hello(&sni_extension("example.com"));
+        for cut in 1..valid.len() {
+            payloads.push(valid[..cut].to_vec());
+        }
+        let mut wrong_type = valid.clone();
+        wrong_type[0] = 0x17; // application data record, not a handshake
+        payloads.push(wrong_type);
+        let mut wrong_handshake = valid.clone();
+        wrong_handshake[5] = 0x02; // not a ClientHello message
+        payloads.push(wrong_handshake);
+        payloads.push(b"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n".to_vec());
+        payloads.push(client_hello(&server_name_with_entry(1, b"ignore")));
+        payloads.push(client_hello(&server_name_with_entry(0, b"")));
+        payloads.push(client_hello(&server_name_with_entry(0, &[0xc3, 0xa9])));
+        for payload in &payloads {
+            let got = run_gateway_script(
+                "tls_client_hello_sni",
+                &format!(r#"["hex:{}"]"#, hex_bytes(payload)),
+            );
+            assert_eq!(got, "None", "payload {}", hex_bytes(payload));
+        }
+    }
+
+    #[test]
+    fn gateway_script_sni_target_matching_rules() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        let cases: &[(&str, Option<&str>, bool)] = &[
+            ("example.com", Some("example.com"), true),
+            ("example.com", Some("EXAMPLE.COM"), true),
+            ("example.com", Some("example.com."), true),
+            ("example.com.", Some("Example.COM."), true),
+            ("example.com", Some("www.example.com"), false),
+            ("example.com", None, false),
+            ("example.com", Some(""), false),
+            ("example.com", Some("evil.example.com"), false),
+        ];
+        for (target, sni, expected) in cases {
+            let sni_json = match sni {
+                Some(name) => format!("{name:?}"),
+                None => "null".to_string(),
+            };
+            let args = format!(r#"[{sni_json}, "{target}"]"#);
+            let got = run_gateway_script("sni_matches_target", &args);
+            assert_eq!(
+                got,
+                if *expected { "True" } else { "False" },
+                "{target} {sni:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn gateway_script_detects_ip_literal_hosts() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        for (host, expected) in [
+            ("1.1.1.1", true),
+            ("8.8.8.8", true),
+            ("2606:4700:4700::1111", true),
+            ("[::1]", false),
+            ("example.com", false),
+            ("192.168.1.1", true),
+            ("", false),
+        ] {
+            let got = run_gateway_script("is_ip_literal", &format!(r#"["{host}"]"#));
+            assert_eq!(got, if expected { "True" } else { "False" }, "{host}");
+        }
+    }
+
+    #[test]
+    fn gateway_script_dns_refused_reply_is_minimal_and_well_formed() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        let got = run_gateway_script("dns_refused_reply", r#"["hex:cafe"]"#);
+        assert_eq!(
+            got,
+            "b'\\xca\\xfe\\x81\\x05\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00'"
+        );
+    }
+
+    #[test]
+    fn gateway_script_is_valid_python() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        let temp = tempfile::tempdir().expect("create temp dir");
+        let script = temp.path().join("gateway.py");
+        std::fs::write(&script, GATEWAY_SCRIPT).expect("write gateway script");
+        let output = Command::new("python3")
+            .arg("-m")
+            .arg("py_compile")
+            .arg(&script)
+            .output()
+            .expect("run py_compile");
+        assert!(
+            output.status.success(),
+            "py_compile failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 }

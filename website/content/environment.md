@@ -261,8 +261,11 @@ These variables are primarily for release builds, CI, and development and are no
 | `LINGOPACK_SIGNING_SERVICE_URL`, `LINGOPACK_SIGNING_TOKEN` | unset | Enable remote artifact signing at export when both are set; partial configuration is an error, both unset keeps local Ed25519 signing. |
 | `LINGOPACK_SIGNING_AUDIT_FILE` | unset | JSONL audit trail for sign/rotate/revoke/retire decisions. |
 | `LINGOPACK_SIGNING_AUDIT_FAIL_CLOSED` | unset | Set to `1` to fail mutating signing requests closed with 503 after an audit write failure. |
+| `LINGOPACK_SIGNING_TLS_CERT`, `LINGOPACK_SIGNING_TLS_KEY` | unset | PEM certificate/key enabling built-in HTTPS on the signing service. |
+| `LINGOPACK_SIGNING_CA_CERT` | system roots | Optional PEM CA trusted by the signing client and the artifact remote-signing path. | Set to `1` to fail mutating signing requests closed with 503 after an audit write failure. |
 | `LINGOPACK_EGRESS_MAX_BYTES` | unset | Optional per-connection byte budget in each direction for the Docker allowlist gateway. |
 | `LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED` | unset | Set to `1` so the gateway returns 503 for new requests after its egress audit log becomes unwritable. |
+| `LINGOPACK_EGRESS_DNS_SINKHOLE` | unset | Set to `1` to bind an always-REFUSED DNS sinkhole on the gateway (UDP+TCP port 53) and route the build container upstream DNS to it, blocking DNS-label exfiltration while the proxy still resolves allowlisted names itself. | Set to `1` so the gateway returns 503 for new requests after its egress audit log becomes unwritable. |
 | `LINGOPACK_OTEL_TRACES_FILE`, `LINGOPACK_OTEL_METRICS_FILE` | unset | Optional OTLP JSON-compatible trace/metric file exporters; disabled by default and best-effort. |
 
 ## See also

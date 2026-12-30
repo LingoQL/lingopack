@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::auth::{verify_token, verify_token_ed25519, TokenClaims, TokenRole};
-use crate::quota::{RateLimitConfig, RateLimiter};
+use crate::quota::RateLimitConfig;
 use crate::{
     now_ms, Coordinator, CoordinatorError, JobRecord, JobRequest, JobResult, WorkerCapabilities,
     DEFAULT_TENANT,
@@ -135,7 +135,6 @@ impl ServerOptions {
 struct ServerState {
     coordinator: Arc<Coordinator>,
     options: ServerOptions,
-    limiter: RateLimiter,
 }
 
 struct HttpResponse {
@@ -187,7 +186,6 @@ pub fn serve(
     let state = Arc::new(ServerState {
         coordinator,
         options,
-        limiter: RateLimiter::new(),
     });
     for stream in listener.incoming() {
         let Ok(stream) = stream else {
@@ -480,14 +478,20 @@ fn handle_request(
     };
     if !matches!(&state.options.auth, AuthMode::InsecureDev) {
         let keys = rate_limit_keys(&principal);
-        if let Err(retry_after_seconds) =
-            state
-                .limiter
-                .check(&keys, now_ms(), &state.options.rate_limit)
-        {
-            return HttpResponse::from_error(&CoordinatorError::RateLimited {
-                retry_after_seconds,
-            });
+        let limit = state.coordinator.rate_limit_check(
+            &keys,
+            state.options.rate_limit.max_requests,
+            state.options.rate_limit.window_seconds,
+            now_ms(),
+        );
+        match limit {
+            Ok(Some(retry_after_seconds)) => {
+                return HttpResponse::from_error(&CoordinatorError::RateLimited {
+                    retry_after_seconds,
+                });
+            }
+            Ok(None) => {}
+            Err(error) => return HttpResponse::from_error(&error),
         }
     }
     if principal.claims.single_use {

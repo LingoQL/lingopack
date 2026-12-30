@@ -4,9 +4,10 @@
 //! The server is a small blocking HTTP/1.1 implementation (one std thread per
 //! connection, bounded request size and read timeout) so it has no dependency
 //! on a heavyweight async web framework. It must be bound to loopback by
-//! default; terminate TLS at a reverse proxy (or tunnel) for remote workers.
-//! Built-in TLS is intentionally not implemented (no TLS stack in the
-//! workspace dependencies); see the crate README for the deployment contract.
+//! default. Built-in TLS (rustls) can be enabled with a PEM certificate and
+//! key; a non-loopback bind requires built-in TLS or an explicit opt-in to a
+//! TLS-terminating reverse proxy. See the crate README for the deployment
+//! contract.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
@@ -18,6 +19,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use lingopack_core::{LingoPackError, Result};
+use rustls::ServerConfig;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -53,6 +55,9 @@ pub struct ServiceConfig {
     /// When true, a failed audit write trips the service and mutating
     /// signing/administration requests start failing closed with 503.
     pub audit_fail_closed: bool,
+    /// Built-in TLS configuration. When set, every accepted connection is
+    /// served as HTTPS; when unset, connections are plain HTTP.
+    pub tls: Option<Arc<ServerConfig>>,
 }
 
 impl Default for ServiceConfig {
@@ -67,6 +72,7 @@ impl Default for ServiceConfig {
             access_log: true,
             audit_file: None,
             audit_fail_closed: false,
+            tls: None,
         }
     }
 }
@@ -849,13 +855,22 @@ impl SigningService {
 
     /// Accept connections on a blocking std listener until the process exits.
     /// One thread per connection; each connection handles a single request.
+    /// When ServiceConfig.tls is configured, accepted TCP streams are wrapped
+    /// in a rustls StreamOwned and served as HTTPS; otherwise they are served
+    /// as plain HTTP.
     pub fn serve(self: Arc<Self>, listener: TcpListener) -> Result<()> {
+        let tls = self.config.tls.clone();
         for stream in listener.incoming() {
             match stream {
                 Ok(stream) => {
                     let service = Arc::clone(&self);
+                    let tls = tls.clone();
                     std::thread::spawn(move || {
-                        if let Err(error) = handle_connection(stream, &service) {
+                        let result = match tls.as_ref() {
+                            Some(tls) => handle_tls_connection(stream, tls, &service),
+                            None => handle_connection(stream, &service),
+                        };
+                        if let Err(error) = result {
                             if service.config.access_log {
                                 eprintln!("{SERVICE_NAME}: connection error: {error}");
                             }
@@ -1017,6 +1032,8 @@ fn find_header_end(buffer: &[u8]) -> Option<usize> {
         .map(|position| position + 4)
 }
 
+/// Serve one plain HTTP connection: apply socket timeouts, capture the peer
+/// IP, then run the request/response cycle over the raw stream.
 fn handle_connection(
     mut stream: TcpStream,
     service: &SigningService,
@@ -1032,7 +1049,51 @@ fn handle_connection(
         .ok()
         .map(|address| address.ip().to_string())
         .unwrap_or_else(|| "unknown".into());
-    let request = match read_request(&mut stream, service, &peer) {
+    handle_stream(&mut stream, service, &peer, "http")
+}
+
+/// Serve one HTTPS connection: apply socket timeouts, capture the peer IP,
+/// wrap the stream in a rustls StreamOwned, complete the handshake, then run
+/// the request/response cycle over the TLS stream.
+fn handle_tls_connection(
+    stream: TcpStream,
+    tls: &Arc<ServerConfig>,
+    service: &SigningService,
+) -> std::result::Result<(), String> {
+    stream
+        .set_read_timeout(Some(Duration::from_secs(READ_TIMEOUT_SECS)))
+        .ok();
+    stream
+        .set_write_timeout(Some(Duration::from_secs(WRITE_TIMEOUT_SECS)))
+        .ok();
+    let peer = stream
+        .peer_addr()
+        .ok()
+        .map(|address| address.ip().to_string())
+        .unwrap_or_else(|| "unknown".into());
+    let connection = rustls::ServerConnection::new(Arc::clone(tls))
+        .map_err(|error| format!("TLS setup failed: {error}"))?;
+    let mut tls_stream = rustls::StreamOwned::new(connection, stream);
+    // Drive the handshake to completion up front so handshake failures
+    // (protocol mismatch, timeouts) surface as connection errors instead of
+    // confusing request parse failures.
+    while tls_stream.conn.is_handshaking() {
+        tls_stream
+            .conn
+            .complete_io(&mut tls_stream.sock)
+            .map_err(|error| format!("TLS handshake failed: {error}"))?;
+    }
+    handle_stream(&mut tls_stream, service, &peer, "https")
+}
+
+/// Run one HTTP/1.1 request/response cycle over a generic stream.
+fn handle_stream<S: Read + Write>(
+    mut stream: &mut S,
+    service: &SigningService,
+    peer: &str,
+    scheme: &str,
+) -> std::result::Result<(), String> {
+    let request = match read_request(&mut stream, service, peer) {
         Ok(request) => request,
         Err(error) => {
             let response = error.into_response();
@@ -1043,15 +1104,15 @@ fn handle_connection(
     let response = service.handle(&request);
     if service.config.access_log {
         eprintln!(
-            "{SERVICE_NAME}: {} {} -> {}",
+            "{SERVICE_NAME}: {scheme} {} {} -> {}",
             request.method, request.path, response.status
         );
     }
     write_response(&mut stream, &response).map_err(|error| error.to_string())
 }
 
-fn read_request(
-    stream: &mut TcpStream,
+fn read_request<S: Read>(
+    stream: &mut S,
     service: &SigningService,
     peer: &str,
 ) -> std::result::Result<HttpRequest, HttpError> {
@@ -1143,7 +1204,7 @@ fn read_request(
     })
 }
 
-fn write_response(stream: &mut TcpStream, response: &HttpResponse) -> std::io::Result<()> {
+fn write_response<S: Write>(stream: &mut S, response: &HttpResponse) -> std::io::Result<()> {
     let mut head = format!(
         "HTTP/1.1 {} {}\r\n",
         response.status,
@@ -1182,18 +1243,23 @@ fn reason_phrase(status: u16) -> &'static str {
     }
 }
 
-/// Parse a listen address, refusing non-loopback binds unless explicitly
-/// allowed. Operators exposing the service remotely must terminate TLS at a
+/// Parse a listen address, refusing non-loopback binds unless built-in TLS is
+/// enabled or the bind is explicitly allowed. Operators exposing the service
+/// remotely must serve TLS directly (built-in TLS) or terminate TLS at a
 /// reverse proxy and set allow_non_loopback.
-pub fn bind_listener(bind: &str, allow_non_loopback: bool) -> Result<TcpListener> {
+pub fn bind_listener(
+    bind: &str,
+    allow_non_loopback: bool,
+    tls_enabled: bool,
+) -> Result<TcpListener> {
     let address: std::net::SocketAddr = bind.parse().map_err(|_| {
         LingoPackError::InvalidInput(format!(
             "invalid signing service bind address '{bind}' (expected host:port)"
         ))
     })?;
-    if !address.ip().is_loopback() && !allow_non_loopback {
+    if !address.ip().is_loopback() && !allow_non_loopback && !tls_enabled {
         return Err(LingoPackError::InvalidInput(format!(
-            "refusing to bind non-loopback address {address} without --allow-non-loopback; terminate TLS at a reverse proxy and opt in explicitly"
+            "refusing to bind non-loopback address {address} without built-in TLS or --allow-non-loopback; pass --tls-cert/--tls-key or terminate TLS at a reverse proxy and opt in explicitly"
         )));
     }
     TcpListener::bind(address).map_err(|error| {
@@ -1211,7 +1277,7 @@ pub fn request_peer_ip(request: &HttpRequest) -> Option<IpAddr> {
 
 #[cfg(test)]
 mod tests {
-    use super::RateLimiter;
+    use super::{bind_listener, RateLimiter};
 
     #[test]
     fn rate_limiter_counts_per_key_in_fixed_windows() {
@@ -1232,5 +1298,14 @@ mod tests {
         for _ in 0..100 {
             assert!(limiter.check_at("subject:a", 1000).is_ok());
         }
+    }
+
+    #[test]
+    fn non_loopback_bind_requires_tls_or_opt_in() {
+        let error = bind_listener("0.0.0.0:0", false, false).unwrap_err();
+        assert!(error.to_string().contains("non-loopback"), "{error}");
+        assert!(bind_listener("0.0.0.0:0", true, false).is_ok());
+        assert!(bind_listener("0.0.0.0:0", false, true).is_ok());
+        assert!(bind_listener("127.0.0.1:0", false, false).is_ok());
     }
 }

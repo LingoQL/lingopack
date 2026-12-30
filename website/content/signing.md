@@ -40,9 +40,14 @@ Revoked, unknown or expired keys, unknown builders, missing source/policy claims
 - The service uses short-lived HMAC bearer tokens with actions/tenant binding, per-subject rate limiting and a loopback-by-default bind. Non-loopback binds require explicit `--allow-non-loopback`.
 - Sign/rotate/revoke/retire decisions append a JSONL audit record when `LINGOPACK_SIGNING_AUDIT_FILE` is set; with `LINGOPACK_SIGNING_AUDIT_FAIL_CLOSED=1`, a failed audit write trips the service and subsequent mutating requests return 503.
 
+## Transport security
+
+`lingopack signing serve` supports built-in HTTPS with `--tls-cert`/`--tls-key` (env `LINGOPACK_SIGNING_TLS_CERT`/`LINGOPACK_SIGNING_TLS_KEY`); non-loopback binds require TLS or the explicit `--allow-non-loopback` behind a trusted terminator. Clients and the artifact remote-signing path accept a custom CA through `--ca-cert` / `LINGOPACK_SIGNING_CA_CERT` (verification is never disabled). mTLS client certificates are not implemented yet.
+
 ## Current limitations
 
-- Built-in TLS is not implemented for the signing service; place it behind a TLS reverse proxy, SSH tunnel or private overlay, and do not expose it on untrusted networks.
+
+- mTLS client certificates are not implemented; one listener serves either plain HTTP or TLS (no dual-port mode). For strongest service-to-service identity terminate mutual TLS at a reverse proxy or pin client identities through scoped tokens plus trust policies.
 - File-backed keys are not an HSM/KMS; the KMS bridge is the operator integration point.
 - Token revocation is by short TTL or rotating the shared HMAC secret; there is no token denylist or distributed rate limiter.
 - The audit trail is a local append-only JSONL file; use a monitored volume and the fail-closed switch for durable audit posture.

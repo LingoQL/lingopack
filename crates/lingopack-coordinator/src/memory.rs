@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use crate::quota::{self, QuotaConfig};
+use crate::quota::{self, QuotaConfig, RateLimitConfig, RateLimiter};
 use crate::{
     active_worker_jobs, apply_cancel, apply_complete, apply_fail, apply_renew,
     choose_lease_candidate, expire_job_if_due, grant_lease, validate_job_request,
@@ -28,6 +28,7 @@ fn expire_locked(state: &mut MemoryState, now: u64) {
 pub(crate) struct MemoryBackend {
     state: Mutex<MemoryState>,
     quota: QuotaConfig,
+    limiter: RateLimiter,
 }
 
 impl MemoryBackend {
@@ -35,6 +36,7 @@ impl MemoryBackend {
         Self {
             state: Mutex::new(MemoryState::default()),
             quota,
+            limiter: RateLimiter::new(),
         }
     }
 
@@ -323,7 +325,62 @@ impl Backend for MemoryBackend {
         Ok(true)
     }
 
+    fn rate_limit_check(
+        &self,
+        keys: &[String],
+        max_requests: u32,
+        window_seconds: u64,
+        now_ms: u64,
+    ) -> Result<Option<u64>> {
+        let config = RateLimitConfig {
+            max_requests,
+            window_seconds,
+        };
+        match self.limiter.check(keys, now_ms, &config) {
+            Ok(()) => Ok(None),
+            Err(retry_after_seconds) => Ok(Some(retry_after_seconds)),
+        }
+    }
+
     fn quota_config(&self) -> &QuotaConfig {
         &self.quota
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memory_backend_rate_limits_shared_keys() {
+        let backend = MemoryBackend::new(QuotaConfig::default());
+        let keys = vec!["k1".to_string(), "k2".to_string()];
+        for _ in 0..2 {
+            assert_eq!(backend.rate_limit_check(&keys, 2, 60, 1_000).unwrap(), None);
+        }
+        let wait = backend
+            .rate_limit_check(&keys, 2, 60, 1_000)
+            .unwrap()
+            .unwrap();
+        assert!((1..=60).contains(&wait), "retry_after={wait}");
+        // A rejection records nothing, and unrelated keys stay independent.
+        assert_eq!(
+            backend
+                .rate_limit_check(&["k3".to_string()], 2, 60, 1_000)
+                .unwrap(),
+            None
+        );
+        // After the window rolls over the buckets clear.
+        assert_eq!(
+            backend.rate_limit_check(&keys, 2, 60, 61_001).unwrap(),
+            None
+        );
+        // Disabled limits never block.
+        assert_eq!(
+            backend.rate_limit_check(&keys, 0, 60, 61_001).unwrap(),
+            None
+        );
+        assert_eq!(backend.rate_limit_check(&keys, 2, 0, 61_001).unwrap(), None);
+        assert_eq!(backend.rate_limit_check(&[], 2, 60, 61_001).unwrap(), None);
     }
 }

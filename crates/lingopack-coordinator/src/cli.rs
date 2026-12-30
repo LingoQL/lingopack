@@ -14,6 +14,7 @@ use crate::auth::{
     self, admin_claims, client_claims, decode_unverified, worker_claims, TokenClaims, TokenRole,
 };
 use crate::client;
+use crate::postgres::{postgres_sslmode, PostgresSslMode};
 use crate::quota::{QuotaConfig, RateLimitConfig};
 use crate::{now_ms, serve, AuthConfig, AuthMode, Coordinator, ServerOptions};
 
@@ -71,7 +72,10 @@ struct ServeArgs {
     /// PEM private key for HTTPS (default: LINGOPACK_COORDINATOR_TLS_KEY)
     #[arg(long, env = "LINGOPACK_COORDINATOR_TLS_KEY")]
     tls_key: Option<PathBuf>,
-    /// PostgreSQL URL; selects the persistent backend (default: LINGOPACK_COORDINATOR_DATABASE_URL)
+    /// PostgreSQL URL; selects the persistent backend. sslmode=require,
+    /// sslmode=verify-ca or sslmode=verify-full enables TLS with system roots
+    /// and hostname verification; sslmode=disable or no sslmode is plaintext
+    /// (default: LINGOPACK_COORDINATOR_DATABASE_URL)
     #[arg(
         long,
         env = "LINGOPACK_COORDINATOR_DATABASE_URL",
@@ -412,15 +416,29 @@ fn database_host(url: &str) -> String {
     host_port.split(':').next().unwrap_or("").to_string()
 }
 
-/// Fail closed on PostgreSQL URLs the NoTls client cannot secure. Local
-/// loopback and Unix-socket URLs are allowed by default; remote hosts require
-/// the explicit insecure opt-in until database-link TLS is implemented.
+/// Fail closed on PostgreSQL URLs that would connect without TLS.
+///
+/// URLs with `sslmode=require`, `sslmode=verify-ca` or
+/// `sslmode=verify-full` connect through the native-tls client (system
+/// roots, certificate and hostname verification) and always pass.
+/// `sslmode=prefer` and `sslmode=allow` are rejected outright because
+/// they may silently downgrade to plaintext. Plaintext URLs (no sslmode or
+/// `sslmode=disable`) keep the NoTls rules: local loopback and Unix-socket
+/// URLs are allowed by default, remote hosts require the explicit insecure
+/// opt-in.
 fn database_url_guardrail(url: &str, allow_insecure: bool) -> Result<(), String> {
-    if url.to_ascii_lowercase().contains("sslmode=") {
-        return Err(
-            "sslmode is not yet supported by the coordinator PostgreSQL client (NoTls); use a trusted local/private link, local socket, or a TLS tunnel instead"
-                .into(),
-        );
+    let sslmode = postgres_sslmode(url)?;
+    match sslmode {
+        Some(
+            PostgresSslMode::Require | PostgresSslMode::VerifyCa | PostgresSslMode::VerifyFull,
+        ) => return Ok(()),
+        Some(PostgresSslMode::Prefer) | Some(PostgresSslMode::Allow) => {
+            return Err(
+                "sslmode=prefer and sslmode=allow are not supported by the coordinator PostgreSQL client: use sslmode=require or sslmode=verify-full (TLS with certificate and hostname verification) or sslmode=disable (plaintext)"
+                    .into(),
+            );
+        }
+        Some(PostgresSslMode::Disable) | None => {}
     }
     let host = database_host(url);
     let local = host.eq_ignore_ascii_case("localhost")
@@ -430,7 +448,7 @@ fn database_url_guardrail(url: &str, allow_insecure: bool) -> Result<(), String>
         || host.starts_with('/');
     if !local && !allow_insecure {
         return Err(format!(
-            "refusing plaintext NoTls connection to non-local PostgreSQL host '{host}': use a local/private transport or pass --allow-insecure-database / LINGOPACK_COORDINATOR_ALLOW_INSECURE_DATABASE=1 deliberately"
+            "refusing plaintext NoTls connection to non-local PostgreSQL host '{host}': use sslmode=require or sslmode=verify-full for TLS, a local/private transport, or pass --allow-insecure-database / LINGOPACK_COORDINATOR_ALLOW_INSECURE_DATABASE=1 deliberately"
         ));
     }
     if !local {
@@ -1153,17 +1171,54 @@ mod tests {
             error.contains("NoTls") && error.contains("db.internal"),
             "{error}"
         );
+        // prefer/allow fail closed with guidance toward TLS or explicit plaintext.
         let error = database_url_guardrail(
-            "postgres://db.internal:5432/lingopack?sslmode=require",
+            "postgres://db.internal:5432/lingopack?sslmode=prefer",
             false,
         )
         .unwrap_err();
-        assert!(error.contains("sslmode"), "{error}");
+        assert!(
+            error.contains("sslmode=prefer")
+                && error.contains("verify-full")
+                && error.contains("disable"),
+            "{error}"
+        );
+        let error =
+            database_url_guardrail("postgres://db.internal:5432/lingopack?sslmode=allow", false)
+                .unwrap_err();
+        assert!(error.contains("sslmode=allow"), "{error}");
+        // Unknown sslmode values fail closed as well.
+        let error = database_url_guardrail(
+            "postgres://db.internal:5432/lingopack?sslmode=invented",
+            false,
+        )
+        .unwrap_err();
+        assert!(error.contains("unsupported sslmode"), "{error}");
+        // Explicit plaintext still obeys the NoTls host rule.
+        let error = database_url_guardrail(
+            "postgres://db.internal:5432/lingopack?sslmode=disable",
+            false,
+        )
+        .unwrap_err();
+        assert!(error.contains("NoTls"), "{error}");
         // Local loopback and Unix-socket URLs remain allowed without the flag.
         database_url_guardrail("postgres://127.0.0.1:5432/lingopack", false).unwrap();
         database_url_guardrail("/var/run/postgresql", false).unwrap();
         // Explicit opt-out is accepted for remote hosts.
         database_url_guardrail("postgres://db.internal:5432/lingopack", true).unwrap();
+        database_url_guardrail(
+            "postgres://db.internal:5432/lingopack?sslmode=disable",
+            true,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn tls_sslmode_urls_pass_the_database_guardrail() {
+        for mode in ["require", "verify-ca", "verify-full"] {
+            let url = format!("postgres://user:pass@db.internal:5432/lingopack?sslmode={mode}");
+            database_url_guardrail(&url, false).unwrap_or_else(|error| panic!("{url}: {error}"));
+        }
     }
 
     #[test]

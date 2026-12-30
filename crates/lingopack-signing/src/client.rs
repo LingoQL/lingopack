@@ -1,6 +1,11 @@
 //! Blocking HTTP client for the signing service, used by artifact export.
+//!
+//! HTTPS always verifies the server certificate. A custom PEM CA bundle can
+//! be supplied (e.g. for a self-signed or private-CA signing service); it
+//! replaces the default trust roots, and verification can never be disabled.
 
 use std::fmt;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use lingopack_core::{LingoPackError, Result};
@@ -15,15 +20,20 @@ use crate::keys::{validate_key_record, KeyRecord};
 pub const ENV_SERVICE_URL: &str = "LINGOPACK_SIGNING_SERVICE_URL";
 pub const ENV_TOKEN: &str = "LINGOPACK_SIGNING_TOKEN";
 pub const ENV_TENANT: &str = "LINGOPACK_SIGNING_TENANT";
+pub const ENV_CA_CERT: &str = "LINGOPACK_SIGNING_CA_CERT";
 const DEFAULT_TIMEOUT_SECS: u64 = 30;
 
 /// Remote signing configuration: where the service is, the short-lived bearer
-/// token, and an optional tenant override.
+/// token, and an optional tenant override. A PEM CA bundle can pin the
+/// service TLS certificate when it is signed by a private CA.
 #[derive(Clone)]
 pub struct RemoteSigningConfig {
     pub service_url: String,
     pub token: String,
     pub tenant: Option<String>,
+    /// PEM CA certificate bundle used to verify the service TLS certificate.
+    /// HTTPS verification is never disabled.
+    pub ca_cert: Option<PathBuf>,
 }
 
 impl fmt::Debug for RemoteSigningConfig {
@@ -32,6 +42,7 @@ impl fmt::Debug for RemoteSigningConfig {
             .field("service_url", &self.service_url)
             .field("token", &"[REDACTED]")
             .field("tenant", &self.tenant)
+            .field("ca_cert", &self.ca_cert)
             .finish()
     }
 }
@@ -56,12 +67,14 @@ impl RemoteSigningConfig {
             .ok()
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty());
+        let ca_cert = std::env::var_os(ENV_CA_CERT).map(PathBuf::from);
         match (url, token) {
             (None, None) => Ok(None),
             (Some(service_url), Some(token)) => Ok(Some(Self {
                 service_url: normalize_service_url(&service_url)?,
                 token,
                 tenant,
+                ca_cert,
             })),
             (Some(_), None) => Err(LingoPackError::InvalidInput(format!(
                 "{ENV_SERVICE_URL} is set but {ENV_TOKEN} is missing; set both to use remote signing or unset both to use the local signing key"
@@ -73,7 +86,7 @@ impl RemoteSigningConfig {
     }
 
     pub fn client(&self) -> Result<SigningClient> {
-        SigningClient::new(&self.service_url, &self.token)
+        SigningClient::new_with_ca(&self.service_url, &self.token, self.ca_cert.as_deref())
     }
 }
 
@@ -96,15 +109,56 @@ impl fmt::Debug for SigningClient {
 
 impl SigningClient {
     pub fn new(service_url: &str, token: &str) -> Result<Self> {
+        Self::new_with_ca(service_url, token, None)
+    }
+
+    /// Build a client that verifies the service TLS certificate against the
+    /// given PEM CA bundle (replacing the default trust roots). Verification
+    /// is never disabled.
+    pub fn new_with_ca(service_url: &str, token: &str, ca_cert: Option<&Path>) -> Result<Self> {
         if token.trim().is_empty() {
             return Err(LingoPackError::InvalidInput(
                 "signing bearer token must not be empty".into(),
             ));
         }
         let base_url = normalize_service_url(service_url)?;
+        let mut tls = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::Rustls)
+            .unversioned_rustls_crypto_provider(crate::tls::ring_crypto_provider());
+        if let Some(path) = ca_cert {
+            let pem = std::fs::read(path).map_err(|error| {
+                LingoPackError::InvalidInput(format!(
+                    "cannot read CA certificate {}: {error}",
+                    path.display()
+                ))
+            })?;
+            let mut certificates: Vec<ureq::tls::Certificate> = Vec::new();
+            for item in ureq::tls::parse_pem(&pem) {
+                match item {
+                    Ok(ureq::tls::PemItem::Certificate(certificate)) => {
+                        certificates.push(certificate)
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        return Err(LingoPackError::InvalidInput(format!(
+                            "cannot parse CA certificate {}: {error}",
+                            path.display()
+                        )));
+                    }
+                }
+            }
+            if certificates.is_empty() {
+                return Err(LingoPackError::InvalidInput(format!(
+                    "CA certificate {} contains no certificates",
+                    path.display()
+                )));
+            }
+            tls = tls.root_certs(ureq::tls::RootCerts::new_with_certs(&certificates));
+        }
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(DEFAULT_TIMEOUT_SECS)))
             .http_status_as_error(false)
+            .tls_config(tls.build())
             .build()
             .new_agent();
         Ok(Self {

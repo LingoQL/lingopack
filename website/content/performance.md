@@ -39,6 +39,7 @@ Or use `--build-confirmation`, `--cpu 8`, or warm caches via `lingopack prewarm 
 ## Node.js, Next.js, npm, pnpm, Yarn, Bun, and Deno
 
 - **Host-aware CPU budget (up to 8 cores)** lets Turbopack/Next workers and Node builds use available cores; the Node heap ceiling is derived from the memory budget (`NODE_OPTIONS=--max-old-space-size=<25%>`).
+- **Lifecycle-safe installs:** dependency install stages set `HUSKY=0` so `prepare` git-hook scripts (which expect a git checkout) do not abort builds running from a source snapshot; `CI=true` is already set.
 - **Node worker caps for tight memory:** `CIRCLE_NODE_TOTAL` is derived from the CPU budget (capped at 2 workers under <=2 GiB memory); under <=2 GiB, `RAYON_NUM_THREADS=1` and `TURBO_TASKS_AVAILABLE_PARALLELISM=1` prevent worker fan-out from exhausting memory. Explicit `--env` or `[build.environment]` values win.
 - **Fresh registry settings:** npm and pnpm install stages default to five retries with a 1–5 second backoff, network concurrency 32, and npm `maxsockets=32`; override `npm_config_*` / `pnpm_config_*` via `[build.environment]` or `--env`.
 - **Package-manager provisioning is separate and cached:** pnpm and Yarn install into `.lingopack/home/node-pm` in a stage with empty source inputs, so source edits do not reinstall managers. Dependency installs are manifest-narrowed and use lockfile/package-store caches.
@@ -57,7 +58,7 @@ Or use `--build-confirmation`, `--cpu 8`, or warm caches via `lingopack prewarm 
 
 - **Native parallelism:** `go build` uses Go's default CPU parallelism under the host-aware CPU envelope; set `GOMAXPROCS` in `[build.environment]` or `--env` to cap it.
 - **Persistent compiler/module caches:** `GOCACHE` is restored as an incremental cache, and `GOMODCACHE` is a cache/package store for locked projects.
-- **Trimmed, stripped binaries:** Go builds run with `-trimpath`, `-buildvcs=false`, and `-ldflags=-s -w -buildid=`; pure-Go projects disable CGo with `CGO_ENABLED=0`.
+- **Trimmed, stripped binaries:** Go builds run with `-trimpath`, `-buildvcs=false`, and `-ldflags=-s -w -buildid=`. CGo now follows the toolchain default (official Go builder images ship a C compiler), so CGo-dependent applications such as `mattn/go-sqlite3` build and run correctly; operators that want portable `CGO_ENABLED=0` binaries can set `--env CGO_ENABLED=0` explicitly.
 
 ## C, C++, Objective-C, CMake, Meson, Ninja, Make, Autotools, and SCons
 

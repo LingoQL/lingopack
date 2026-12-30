@@ -9,7 +9,7 @@ use lingopack_signing::TokenVerifier;
 use serde_json::Value;
 
 const BIN: &str = env!("CARGO_BIN_EXE_lingopack-signing-service");
-const SCRUB_ENV: [&str; 7] = [
+const SCRUB_ENV: [&str; 10] = [
     "LINGOPACK_SIGNING_KEYRING_DIR",
     "LINGOPACK_SIGNING_KMS_COMMAND",
     "LINGOPACK_SIGNING_TOKEN_SECRET_FILE",
@@ -17,6 +17,9 @@ const SCRUB_ENV: [&str; 7] = [
     "LINGOPACK_SIGNING_TENANT",
     "LINGOPACK_SIGNING_BIND",
     "LINGOPACK_SIGNING_SERVICE_URL",
+    "LINGOPACK_SIGNING_TLS_CERT",
+    "LINGOPACK_SIGNING_TLS_KEY",
+    "LINGOPACK_SIGNING_CA_CERT",
 ];
 
 fn command(args: &[&str]) -> std::process::Output {
@@ -219,7 +222,7 @@ fn cli_manages_keys_and_tokens_and_verifies_attestations() {
 }
 
 #[test]
-fn cli_serve_refuses_insecure_bind_and_unsupported_tls() {
+fn cli_serve_refuses_insecure_bind_and_incomplete_tls_config() {
     let dir = tempfile::tempdir().unwrap();
     let keyring = dir.path().join("keyring");
     let secret_file = dir.path().join("token.secret");
@@ -241,19 +244,37 @@ fn cli_serve_refuses_insecure_bind_and_unsupported_tls() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("non-loopback"));
 
+    // One TLS file without the other is refused.
     let output = command(&[
         "--keyring",
         keyring.to_str().unwrap(),
         "serve",
         "--tls-cert",
         "/tmp/cert.pem",
-        "--tls-key",
-        "/tmp/key.pem",
         "--token-secret-file",
         secret_file.to_str().unwrap(),
     ]);
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("TLS"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("requires both --tls-cert and --tls-key"),
+        "{stderr}"
+    );
+
+    // Both set but unreadable fails at certificate load time.
+    let output = command(&[
+        "--keyring",
+        keyring.to_str().unwrap(),
+        "serve",
+        "--tls-cert",
+        "/tmp/missing-cert.pem",
+        "--tls-key",
+        "/tmp/missing-key.pem",
+        "--token-secret-file",
+        secret_file.to_str().unwrap(),
+    ]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot read TLS certificate"));
 }
 
 #[test]
@@ -324,4 +345,65 @@ fn cli_serve_serves_the_http_api_on_an_ephemeral_loopback_port() {
     let _ = child.kill();
     let _ = child.wait();
     assert!(healthy, "serve did not answer /v1/health at {base}");
+}
+
+#[test]
+fn cli_serve_serves_https_with_builtin_tls_and_a_custom_ca_client() {
+    let dir = tempfile::tempdir().unwrap();
+    let keyring = dir.path().join("keyring");
+    let secret_file = dir.path().join("token.secret");
+    let secret_value = "cli-test-token-secret-0123456789abcdef-64-bytes-long";
+    std::fs::write(&secret_file, secret_value).unwrap();
+    let (cert, key, ca) = write_self_signed_tls_files(dir.path());
+
+    let mut child = Command::new(BIN)
+        .env_remove("LINGOPACK_SIGNING_TLS_CERT")
+        .env_remove("LINGOPACK_SIGNING_TLS_KEY")
+        .args([
+            "--keyring",
+            keyring.to_str().unwrap(),
+            "serve",
+            "--bind",
+            "127.0.0.1:0",
+            "--tls-cert",
+            cert.to_str().unwrap(),
+            "--tls-key",
+            key.to_str().unwrap(),
+            "--token-secret-file",
+            secret_file.to_str().unwrap(),
+            "--quiet",
+        ])
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stderr = child.stderr.take().unwrap();
+    let reader = BufReader::new(stderr);
+    let mut base = None;
+    for line in reader.lines() {
+        let line = line.unwrap();
+        if let Some(index) = line.find("https://") {
+            let url = line[index..].split_whitespace().next().unwrap();
+            base = Some(url.trim_end_matches(')').to_string());
+            break;
+        }
+    }
+    let base = base.expect("serve did not print its HTTPS listen URL");
+    assert!(base.starts_with("https://"), "{base}");
+
+    let client = lingopack_signing::SigningClient::new_with_ca(&base, "probe", Some(&ca)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(45);
+    let mut healthy = false;
+    while Instant::now() < deadline {
+        if client.health().is_ok() {
+            healthy = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(
+        healthy,
+        "serve did not answer /v1/health over HTTPS at {base}"
+    );
 }

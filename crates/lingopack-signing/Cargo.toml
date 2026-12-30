@@ -27,11 +27,14 @@ chrono = { workspace = true }
 uuid = { workspace = true }
 getrandom = { workspace = true }
 ed25519-dalek = { workspace = true }
-ureq = { workspace = true }
+ureq = { version = "3.6", default-features = false, features = ["json", "gzip", "rustls-no-provider", "rustls-webpki-roots"] }
 clap = { workspace = true }
 fs2 = { workspace = true }
 thiserror = { workspace = true }
 zeroize = { workspace = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2"
 
 [dev-dependencies]
 tempfile = { workspace = true }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }

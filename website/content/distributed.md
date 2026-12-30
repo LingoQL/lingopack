@@ -48,7 +48,7 @@ Set `--database-url` or `LINGOPACK_COORDINATOR_DATABASE_URL` to select PostgreSQ
 
 Submit, lease acquisition, expiry requeue, completion and idempotency claims run in transactions with row locks and per-tenant advisory locks, so several coordinator processes can share one database without duplicate active leases. Coordinator restarts retain workers, jobs, attempts, lease generations and immutable results. A background reaper expires leases every `--reaper-interval-ms` / `LINGOPACK_COORDINATOR_REAPER_INTERVAL_MS` (default 5000 ms; `0` disables), bounding dead-worker recovery in addition to lazy expiry on API calls.
 
-**Database transport guardrail:** the PostgreSQL client currently uses `NoTls`, so startup fails closed for non-local hosts and for any URL containing `sslmode=`. Local loopback/Unix-socket URLs work by default; a remote host requires the deliberate `--allow-insecure-database` / `LINGOPACK_COORDINATOR_ALLOW_INSECURE_DATABASE=1` opt-out (with a loud warning), or use a TLS tunnel/private link.
+**Database transport:** PostgreSQL URLs support `sslmode=require`, `verify-ca` and `verify-full` through a system-rooted native-tls connector with hostname verification enabled (`verify-ca` is intentionally stricter than libpq). `disable`/absent keeps the `NoTls` path, which fails closed for non-local hosts unless `--allow-insecure-database` / `LINGOPACK_COORDINATOR_ALLOW_INSECURE_DATABASE=1` is set; `prefer`/`allow` and unknown modes are rejected at startup. `tests/coordinator/chaos_smoke.sh` additionally kills a coordinator mid-lease and proves replacement leases, fencing and full-restart result persistence.
 
 ## Tenant quotas, abuse controls and rate limits
 
@@ -69,7 +69,7 @@ Submit, lease acquisition, expiry requeue, completion and idempotency claims run
 }
 ```
 
-Zero disables an individual limit. Submission enforces queue depth and per-job resource caps; leasing enforces per-tenant concurrent job count and aggregate active CPU/memory/disk; renew/complete fail a job whose elapsed lease time exceeds `max_execution_ms` with `429`. Fixed-window request rate limiting applies per token/tenant or worker identity (`--rate-limit-max` / `LINGOPACK_COORDINATOR_RATE_LIMIT_MAX`, `--rate-limit-window-seconds` / `LINGOPACK_COORDINATOR_RATE_LIMIT_WINDOW_SECONDS`); `/healthz` is exempt and 429 responses include `Retry-After`.
+Zero disables an individual limit. Submission enforces queue depth and per-job resource caps; leasing enforces per-tenant concurrent job count and aggregate active CPU/memory/disk; renew/complete fail a job whose elapsed lease time exceeds `max_execution_ms` with `429`. Fixed-window request rate limiting applies per token/tenant or worker identity (`--rate-limit-max` / `LINGOPACK_COORDINATOR_RATE_LIMIT_MAX`, `--rate-limit-window-seconds` / `LINGOPACK_COORDINATOR_RATE_LIMIT_WINDOW_SECONDS`). With the PostgreSQL backend the limits are enforced cluster-wide through an atomic per-key window table; with the in-memory backend they are per instance. `/healthz` is exempt and 429 responses include `Retry-After`.
 
 Error responses are `{"error":"...","code":"..."}` with codes `invalid_request` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404), `conflict` (409), `payload_too_large` (413), `quota_exceeded`/`rate_limited` (429) and `internal_error` (500).
 
@@ -93,6 +93,6 @@ Both jobs must succeed and publish matching artifact digests and plan digests; a
 
 - Coordinator state in memory is single-process; use PostgreSQL for HA and restart recovery.
 - Postgres lease selection evaluates non-terminal jobs/workers in memory per decision after locking; adequate for small/medium queues, not a high-throughput scheduler yet.
-- Fixed-window rate limiting is per coordinator instance (not shared across HA replicas); use the `lp2` Ed25519 mode to separate minting from verification, and a shared revocation/tunnel policy until a cluster-wide limiter ships.
+- Rate limiting is shared cluster-wide only in Postgres mode (in-memory mode remains per instance); use the `lp2` Ed25519 mode to separate minting from verification. Cross-host partition/clock-skew chaos tests have not yet run (the local two-process chaos script does).
 - No artifact transfer service: workers must share access to artifacts or publish them to your store; the coordinator stores result metadata/digests.
 - The coordinator schedules builds; it is not a sandbox itself. Workers must still run LingoPack with an appropriate hardened backend.

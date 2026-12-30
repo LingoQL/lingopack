@@ -46,15 +46,19 @@ which backends were exercised on which hosts.
   optional per-entry port restrictions, bounded request headers, private and
   metadata range blocking, validated resolved-IP connections and JSONL audit
   logs with optional fail-closed mode and per-connection byte budgets). OCI,
-  Seatbelt, Bubblewrap and microVM fail closed for allowlist policies. TLS
-  SNI/payload is not inspected, DNS exfiltration protection relies on Docker
-  internal-network topology, and no OS host firewall is shipped.
+  Seatbelt, Bubblewrap and microVM fail closed for allowlist policies. HTTPS
+  tunnels require the TLS ClientHello SNI to match the CONNECT hostname and
+  allowlist, an opt-in DNS sinkhole (`LINGOPACK_EGRESS_DNS_SINKHOLE=1`) removes
+  DNS-label exfiltration, and DNS enforcement otherwise relies on Docker
+  internal-network topology; no OS host firewall is shipped.
 - Optional cosign integration invokes the operator-supplied `cosign sign-blob`
   command with ambient OIDC credentials; the local stub-binary flow is tested,
   but a live Fulcio/Rekor OIDC signing flow is not validated in repository
-  evidence. Default Ed25519 signatures are local-key signatures that consumers
-  must distribute and pin themselves. There is no managed KMS/HSM, revocation
-  or transparency-log service in this release.
+  evidence. Default Ed25519 signatures are local-key signatures, and the remote
+  signing service supports built-in rustls HTTPS (`--tls-cert`/`--tls-key`) plus
+  client CA pinning via `LINGOPACK_SIGNING_CA_CERT`; mTLS client certificates are
+  not implemented. There is no managed KMS/HSM, revocation or transparency-log
+  service in this release.
 - The distributed coordinator requires signed bearer credentials and supports
   symmetric HMAC or asymmetric Ed25519 tokens, Postgres-backed state with a
   fail-closed NoTls guardrail, lease-generation fencing, a background reaper

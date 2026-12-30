@@ -22,22 +22,30 @@ Enforcement model (what the tests actually demonstrate):
     --internal Docker network with no default route. Direct TCP/UDP to public
     IPs fails with ENETUNREACH, the Docker network gateway exposes no host
     services, and Docker's embedded DNS returns SERVFAIL for external names.
-  * Gateway: a separate sidecar on the internal network validates every proxy
-    request (exact host, *. wildcard, IP/CIDR), rejects non-public resolved
-    addresses (loopback, RFC1918, link-local, CGNAT, metadata, NAT64/mapped
-    IPv6 transition forms), connects only to the validated IP, canonicalizes
-    the Host header for plain HTTP, and appends allow/deny JSONL audit records.
+   * Gateway: a separate sidecar on the internal network validates every proxy
+     request (exact host, *. wildcard, IP/CIDR), rejects non-public resolved
+     addresses (loopback, RFC1918, link-local, CGNAT, metadata, NAT64/mapped
+     IPv6 transition forms), connects only to the validated IP, canonicalizes
+     the Host header for plain HTTP, enforces the TLS SNI of CONNECT tunnels
+     against the CONNECT hostname, and appends allow/deny JSONL audit records.
   * Environment: proxy variables are injected and all user-supplied *_PROXY /
     NO_PROXY values are dropped before injection.
 
 Known limitations (also recorded in the report):
-  * TLS SNI and CONNECT tunnel payloads are not inspected; a client can send
-    any Host/SNI to an allowlisted destination IP (shared CDN / vhost caveat).
+  * SNI is enforced only for CONNECT tunnels whose first payload byte is a TLS
+    handshake record; non-TLS CONNECT payloads are relayed host-constrained and
+    IP-literal CONNECT targets record the observed SNI for audit but are not
+    SNI-enforced (an IP cannot be mapped to a vhost).
+  * SNI inspection adds a bounded wait for the client's first tunnel bytes; a
+    ClientHello that is fragmented past the first record, larger than 16 KiB or
+    malformed is treated as missing SNI and denied for hostname targets.
   * Ports are not part of allowlist entries; any port on an allowed host works.
   * Wildcard allowlists (for example *.example.com) let the client choose
     subdomain labels, so DNS queries for those labels leave the host.
   * DNS exfil protection relies on Docker's --internal DNS behaviour (SERVFAIL
-    for external names in this run), not on a host firewall.
+    for external names in this run), not on a host firewall. An optional
+    host-controlled DNS sinkhole (LINGOPACK_EGRESS_DNS_SINKHOLE=1, default OFF)
+    refuses every build-container query on port 53.
 """
 
 import argparse
@@ -77,10 +85,12 @@ PROXY_ENV_EXPECTED["NO_PROXY"] = ""
 PROXY_ENV_EXPECTED["no_proxy"] = ""
 
 LIMITATIONS = [
-    "TLS SNI and CONNECT tunnel payloads are not inspected: a client can send any Host/SNI to an allowlisted destination IP (shared CDN or co-hosted virtual-host caveat).",
+    "TLS SNI enforcement covers CONNECT tunnels whose first payload byte is a TLS handshake record and whose target is a hostname; non-TLS tunnel payloads are relayed host-constrained and IP-literal targets record the observed SNI for audit only (an IP cannot be mapped to a vhost).",
+    "SNI inspection waits a bounded 3 seconds for the client's first tunnel bytes and parses only the first TLS record (16 KiB cap); fragmented, oversized or malformed ClientHellos are treated as missing SNI and denied for hostname targets.",
     "Ports are not part of allowlist entries: any port on an allowlisted host is reachable.",
     "Wildcard entries (*.example.com) match any subdomain depth and let the client choose subdomain labels; DNS queries for those labels leave the host. Exact-host allowlists do not have this property.",
     "Direct-egress blocking comes from Docker's --internal network topology (no default route/NAT) plus dropped capabilities, not a host firewall. Docker's embedded DNS returned SERVFAIL for external names on the internal network; we could not observe Docker daemon upstream DNS traffic independently, so this relies on Docker's --internal DNS implementation.",
+    "The host-controlled DNS sinkhole is opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 and defaults OFF; without it external DNS blocking relies on Docker's --internal embedded DNS behaviour. The sinkhole answers REFUSED over UDP and TCP port 53 and never forwards or logs query names.",
     "Docker daemon integrity and the shared Linux host kernel (Docker Engine) are outside this suite's threat model.",
     "IPv6 transport: Docker Desktop's default bridge has no IPv6 route here. IPv6 literal/CIDR policy was evaluated consistently (in-CIDR accepted, out-of-CIDR and non-public denied) but allowed IPv6 connections could not complete and returned 502.",
     "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
@@ -305,6 +315,109 @@ def network_context():
 
 def connect_target(target, timeout=10):
     return raw_proxy(("CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n" % (target, target)).encode("latin1"), timeout=timeout)
+
+
+def getent_hosts(name, timeout=10):
+    try:
+        proc = subprocess.run(["getent", "hosts", name], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, timeout=timeout)
+        return {"rc": proc.returncode, "stdout": proc.stdout.decode("utf-8", "replace").strip()[:200]}
+    except Exception as exc:
+        return {"error": "%s: %s" % (type(exc).__name__, exc)}
+
+
+def _connect_tunnel(connect_host, connect_port, timeout):
+    sock = socket.create_connection(("lingopack-gateway", 8080), timeout=timeout)
+    sock.settimeout(timeout)
+    sock.sendall(("CONNECT %s:%d HTTP/1.1\r\nHost: %s:%d\r\n\r\n"
+                  % (connect_host, connect_port, connect_host, connect_port)).encode("latin1"))
+    data = b""
+    while b"\r\n\r\n" not in data and len(data) < 16384:
+        chunk = sock.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+    head = data.split(b"\r\n", 1)[0].decode("latin1", "replace")
+    try:
+        status = int(head.split(" ")[1])
+    except Exception:
+        status = 0
+    return sock, status
+
+
+def tls_via_proxy(connect_host, connect_port=443, server_hostname=None, send_request=True, timeout=20):
+    """CONNECT through the gateway, then attempt a TLS handshake on the tunnel."""
+    import ssl as _ssl
+    result = {"connect_host": connect_host, "server_hostname": server_hostname, "handshake": None}
+    sock = None
+    try:
+        sock, status = _connect_tunnel(connect_host, connect_port, timeout)
+        result["status"] = status
+        if status != 200:
+            return result
+        context = _ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = _ssl.CERT_NONE
+        tls = context.wrap_socket(sock, server_hostname=server_hostname)
+        tls.settimeout(timeout)
+        result["handshake"] = True
+        if send_request:
+            tls.sendall(("GET / HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % connect_host).encode("latin1"))
+            body = b""
+            try:
+                while len(body) < 65536:
+                    chunk = tls.recv(4096)
+                    if not chunk:
+                        break
+                    body += chunk
+            except Exception:
+                pass
+            parts = body.split(b" ", 2)
+            result["response_status"] = int(parts[1]) if len(parts) > 1 and body.startswith(b"HTTP/1") else 0
+            result["body_head"] = body[:120].decode("latin1", "replace")
+        try:
+            tls.close()
+        except Exception:
+            pass
+        sock = None
+    except Exception as exc:
+        result["error"] = "%s: %s" % (type(exc).__name__, exc)
+        result["handshake"] = False
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except Exception:
+                pass
+    return result
+
+
+def plain_tunnel(connect_host, connect_port=80, path="/", timeout=20):
+    """CONNECT then speak plain HTTP inside the tunnel (no TLS record)."""
+    result = {"connect_host": connect_host}
+    try:
+        sock, status = _connect_tunnel(connect_host, connect_port, timeout)
+        result["status"] = status
+        if status != 200:
+            sock.close()
+            return result
+        sock.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n" % (path, connect_host)).encode("latin1"))
+        body = b""
+        try:
+            while len(body) < 65536:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    break
+                body += chunk
+        except Exception:
+            pass
+        parts = body.split(b" ", 2)
+        result["response_status"] = int(parts[1]) if len(parts) > 1 and body.startswith(b"HTTP/1") else 0
+        result["body_head"] = body[:120].decode("latin1", "replace")
+        sock.close()
+    except Exception as exc:
+        result["error"] = "%s: %s" % (type(exc).__name__, exc)
+    return result
 '''
 
 
@@ -518,7 +631,7 @@ class Ctx:
         env["LINGOPACK_BACKEND"] = "docker"
         return env
 
-    def run_build(self, name, allowlist, probe_body=None, *, extra_env=(), timeout=240, build_command=None):
+    def run_build(self, name, allowlist, probe_body=None, *, extra_env=(), cli_env=(), timeout=240, build_command=None):
         sdir = self.work / name
         proj = sdir / "project"
         proj.mkdir(parents=True, exist_ok=True)
@@ -532,6 +645,8 @@ class Ctx:
         scenario_tmp = sdir / "tmp"
         scenario_tmp.mkdir(parents=True, exist_ok=True)
         env = self.base_env(scenario_tmp, sdir)
+        for key, value in cli_env:
+            env[key] = value
         before = docker_snapshot()
         output = sdir / "out"
         args = [
@@ -1283,6 +1398,158 @@ def scenario_proxy_override(ctx, checks):
     ctx.check_cleanup(checks, sim, "proxy_env_override_success")
 
 
+TLS_SNI_PROBE = r'''
+RESULTS["tls"] = {
+    "matching": tls_via_proxy("example.com", 443, server_hostname="example.com"),
+    "nonmatching": tls_via_proxy("example.com", 443, server_hostname="evil.example.net"),
+    "missing_sni": tls_via_proxy("example.com", 443, server_hostname=None),
+    "case_dot": tls_via_proxy("example.com", 443, server_hostname="EXAMPLE.COM."),
+    "nontls_tunnel": plain_tunnel("example.com", 80),
+}
+save()
+'''
+
+
+def scenario_tls_sni(ctx, checks):
+    names = [
+        "tls_connect_with_matching_sni_succeeds",
+        "tls_connect_with_nonmatching_sni_denied",
+        "tls_connect_without_sni_denied",
+        "tls_sni_matching_is_case_insensitive_and_trailing_dot_tolerant",
+        "non_tls_connect_tunnel_still_relays",
+        "tls_sni_mismatch_audited",
+        "tls_sni_allow_records_carry_observed_sni",
+    ]
+    if not ctx.external:
+        skip_names(checks, names)
+        return
+    sim = ctx.run_build("tls_sni", ["example.com"], TLS_SNI_PROBE, timeout=300)
+    if not ctx.probe_ready(checks, sim, "tls_sni"):
+        ctx.check_cleanup(checks, sim, "tls_sni")
+        return
+    p = sim["probe"]
+    t = p.get("tls", {})
+    r = t.get("matching", {})
+    checks.add("tls_connect_with_matching_sni_succeeds",
+               r.get("status") == 200 and r.get("handshake") is True and r.get("response_status") == 200,
+               "status=%s handshake=%s response=%s error=%s" % (
+                   r.get("status"), r.get("handshake"), r.get("response_status"), r.get("error", "")))
+    r = t.get("nonmatching", {})
+    checks.add("tls_connect_with_nonmatching_sni_denied",
+               r.get("status") == 200 and r.get("handshake") is False,
+               "status=%s handshake=%s error=%s (tunnel opened, closed at SNI check)" % (
+                   r.get("status"), r.get("handshake"), clip(r.get("error", ""), 120)))
+    r = t.get("missing_sni", {})
+    checks.add("tls_connect_without_sni_denied",
+               r.get("status") == 200 and r.get("handshake") is False,
+               "status=%s handshake=%s error=%s" % (r.get("status"), r.get("handshake"), clip(r.get("error", ""), 120)))
+    r = t.get("case_dot", {})
+    checks.add("tls_sni_matching_is_case_insensitive_and_trailing_dot_tolerant",
+               r.get("status") == 200 and r.get("handshake") is True and r.get("response_status") == 200,
+               "status=%s handshake=%s response=%s error=%s" % (
+                   r.get("status"), r.get("handshake"), r.get("response_status"), r.get("error", "")))
+    r = t.get("nontls_tunnel", {})
+    checks.add("non_tls_connect_tunnel_still_relays",
+               r.get("status") == 200 and r.get("response_status") == 200,
+               "status=%s response=%s error=%s" % (r.get("status"), r.get("response_status"), r.get("error", "")))
+    mismatch = [rec for rec in sim["audit"] if rec.get("action") == "deny" and rec.get("reason") == "TLS SNI mismatch"]
+    checks.add("tls_sni_mismatch_audited",
+               bool(mismatch)
+               and any(rec.get("sni") == "evil.example.net" for rec in mismatch)
+               and any(rec.get("sni") is None for rec in mismatch)
+               and all(rec.get("host") == "example.com" for rec in mismatch),
+               "records=%d snis=%s expected=%s" % (
+                   len(mismatch), clip([rec.get("sni") for rec in mismatch[:4]], 160),
+                   clip([rec.get("expected_sni") for rec in mismatch[:2]], 80)))
+    allow_with_sni = [rec for rec in sim["audit"]
+                      if rec.get("action") == "allow" and rec.get("host") == "example.com" and rec.get("sni") == "example.com"]
+    checks.add("tls_sni_allow_records_carry_observed_sni", bool(allow_with_sni),
+               "allow_records_with_sni=%d" % len(allow_with_sni))
+    ctx.check_cleanup(checks, sim, "tls_sni")
+
+
+SINKHOLE_PROBE = r'''
+ctx = network_context()
+gip = ctx.get("gateway_ip")
+RESULTS["context"] = ctx
+if gip:
+    RESULTS["dns"] = {
+        "udp_external": dns_udp(gip, "example.com"),
+        "tcp_external": dns_tcp(gip, "example.com"),
+        "udp_alias": dns_udp(gip, "lingopack-gateway"),
+    }
+else:
+    RESULTS["dns"] = {"error": "gateway ip not resolvable"}
+RESULTS["resolve"] = {
+    "example_com": resolve("example.com", 443),
+    "gateway_alias": resolve("lingopack-gateway", 8080),
+}
+RESULTS["getent_example"] = getent_hosts("example.com")
+RESULTS["getent_gateway"] = getent_hosts("lingopack-gateway")
+if EXTERNAL:
+    RESULTS["traffic"] = {
+        "https_example": fetch("https://example.com/"),
+        "http_example": fetch("http://example.com/"),
+    }
+save()
+'''
+
+
+def scenario_dns_sinkhole(ctx, checks):
+    names = [
+        "dns_sinkhole_refuses_external_names",
+        "dns_sinkhole_preserves_gateway_alias_resolution",
+        "dns_sinkhole_proxy_still_reaches_allowlisted_destination",
+    ]
+    sim = ctx.run_build("dns_sinkhole", ["example.com"], SINKHOLE_PROBE,
+                        cli_env=(("LINGOPACK_EGRESS_DNS_SINKHOLE", "1"),), timeout=240)
+    build_failed = sim["timed_out"] or sim["returncode"] != 0 or not (sim["data"] or {}).get("success")
+    if build_failed and ("sinkhole" in sim["stderr_tail"] or "did not become ready" in sim["stderr_tail"]):
+        reason = "gateway DNS sinkhole could not start (port 53 bind or NET_BIND_SERVICE unavailable): %s" % clip(sim["stderr_tail"], 160)
+        for name in names:
+            checks.skip(name, reason)
+        ctx.check_cleanup(checks, sim, "dns_sinkhole")
+        return
+    if not ctx.probe_ready(checks, sim, "dns_sinkhole"):
+        ctx.check_cleanup(checks, sim, "dns_sinkhole")
+        return
+    p = sim["probe"]
+    dns = p.get("dns", {})
+    res = p.get("resolve", {})
+    ge = p.get("getent_example", {})
+    gip = p.get("context", {}).get("gateway_ip")
+    udp_external = dns.get("udp_external", {})
+    tcp_external = dns.get("tcp_external", {})
+    udp_alias = dns.get("udp_alias", {})
+    example_resolve = res.get("example_com")
+    alias_resolve = res.get("gateway_alias")
+    sinkhole_ok = (
+        udp_external.get("outcome") == "reply" and udp_external.get("rcode") == 5 and udp_external.get("answers") == 0
+        and tcp_external.get("outcome") == "reply" and tcp_external.get("rcode") == 5 and tcp_external.get("answers") == 0
+        and udp_alias.get("outcome") == "reply" and udp_alias.get("answers") == 0
+        and isinstance(example_resolve, dict) and "error" in example_resolve
+        and (ge.get("rc") not in (0, None) or ge.get("error") is not None)
+    )
+    checks.add("dns_sinkhole_refuses_external_names", sinkhole_ok,
+               "udp=%s tcp=%s alias_udp=%s getaddrinfo=%s getent=%s" % (
+                   clip(udp_external, 100), clip(tcp_external, 100), clip(udp_alias, 90),
+                   clip(example_resolve, 90), clip(ge, 110)))
+    alias_ok = isinstance(alias_resolve, list) and bool(alias_resolve) and gip in alias_resolve
+    checks.add("dns_sinkhole_preserves_gateway_alias_resolution", alias_ok,
+               "gateway_ip=%s resolve=%s getent_gateway=%s" % (
+                   gip, clip(alias_resolve, 100), clip(p.get("getent_gateway", {}), 110)))
+    traffic = p.get("traffic", {})
+    if ctx.external:
+        r = traffic.get("https_example", {})
+        r80 = traffic.get("http_example", {})
+        checks.add("dns_sinkhole_proxy_still_reaches_allowlisted_destination",
+                   r.get("ok") is True and r80.get("ok") is True,
+                   "https=%s http=%s" % (clip(r, 140), clip(r80, 140)))
+    else:
+        checks.skip("dns_sinkhole_proxy_still_reaches_allowlisted_destination", EXTERNAL_SKIP_REASON)
+    ctx.check_cleanup(checks, sim, "dns_sinkhole")
+
+
 FAILURE_PROBE = r'''
 RESULTS["https_example"] = fetch("https://example.com/")
 save()
@@ -1381,6 +1648,8 @@ def main(argv=None):
         scenario_ip_cidr(ctx, checks)
         scenario_private_allowlist(ctx, checks)
         scenario_proxy_override(ctx, checks)
+        scenario_tls_sni(ctx, checks)
+        scenario_dns_sinkhole(ctx, checks)
         scenario_failure_cleanup(ctx, checks)
         scenario_timeout_cleanup(ctx, checks)
     finally:
@@ -1410,8 +1679,9 @@ def main(argv=None):
         "limitations": LIMITATIONS,
         "enforcement_model": {
             "container_network": "Docker --internal network; no default route/NAT; direct TCP/UDP ENETUNREACH; embedded DNS SERVFAIL for external names; host network-gateway ports refused.",
-            "gateway": "per-request host + resolved public IP validation; private/reserved/metadata/NAT64/mapped IPv6 rejection; Host header canonicalization for plain HTTP; allow/deny JSONL audit.",
+            "gateway": "per-request host + resolved public IP validation; private/reserved/metadata/NAT64/mapped IPv6 rejection; Host header canonicalization for plain HTTP; TLS SNI enforcement on CONNECT tunnels (hostname targets, first-record parse, 16 KiB bound, 3s read deadline); allow/deny JSONL audit with sni/sni_observed fields.",
             "environment": "gateway proxy variables injected for all cases; user-supplied *_PROXY and NO_PROXY variables removed first.",
+            "dns_sinkhole": "opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 (default off): gateway runs with NET_BIND_SERVICE and answers every build-container UDP/TCP DNS query with a minimal REFUSED response (same transaction ID, zero answers, never forwards, never logs names); build container gets --dns <gateway-ip> --dns-option ndots:1 and a pinned lingopack-gateway /etc/hosts entry.",
         },
     }
     report_path = Path(args.report).expanduser().resolve()

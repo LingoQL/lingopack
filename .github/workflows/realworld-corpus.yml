@@ -1,0 +1,37 @@
+name: Real-world application corpus
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 0'
+
+permissions:
+  contents: read
+
+jobs:
+  corpus:
+    name: Run pinned real-world corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: |
+          RUST_TOOLCHAIN="$(grep '^channel = ' rust-toolchain.toml | head -n1 | cut -d'"' -f2)"
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+          rustc --version
+      - name: Build release CLI
+        run: cargo build --release --locked -p lingopack-cli
+      - name: Run corpus harness
+        run: python3 tests/realworld/run_corpus.py --binary target/release/lingopack --json tests/realworld/reports/corpus-ci.json --refresh
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: realworld-corpus-evidence
+          path: tests/realworld/reports/corpus-ci.json
+          if-no-files-found: ignore
