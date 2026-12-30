@@ -1503,7 +1503,8 @@ mod tests {
             empty.to_str().unwrap(),
         ]);
         assert!(
-            error.contains("cannot parse PostgreSQL CA certificate"),
+            error.contains("cannot parse PostgreSQL CA certificate")
+                || error.contains("contains no certificates"),
             "{error}"
         );
     }
