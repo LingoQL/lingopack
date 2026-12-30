@@ -15,16 +15,17 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install Rust 1.101.0
+      - name: Install pinned Rust toolchain
         run: |
-          rustup toolchain install 1.101.0 --profile minimal --no-self-update
-          rustup default 1.101.0
+          RUST_TOOLCHAIN="$(grep '^channel = ' rust-toolchain.toml | head -n1 | cut -d'"' -f2)"
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
       - name: Build lingopack and install competing tools
         run: |
           cargo build --release -p lingopack-cli --locked
           curl -sSfL https://raw.githubusercontent.com/railwayapp/railpack/main/install.sh | sh -s -- -y || true
           curl -sSfL https://raw.githubusercontent.com/railwayapp/nixpacks/v1.41.0/install.sh | bash || true
-          docker pull node:22-bookworm || true
+          docker pull "$(python3 scripts/upgrade.py image NODE_IMAGE)" || true
       - name: Run benchmarks
         run: |
           target/release/lingopack benchmark run --fixtures tests/fixtures/node-cli --output benchmarks/results/ci-lingopack-node.json --runs 3 --modes cold,warm --json || true

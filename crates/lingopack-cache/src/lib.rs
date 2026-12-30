@@ -571,6 +571,59 @@ impl CacheStore {
         Ok(file)
     }
 
+    /// Check that an entry's signed manifest, namespace/trust/policy/toolchain
+    /// metadata, paths, and archive metadata are valid without extracting the
+    /// archive or hashing its full payload. Callers that use this for an
+    /// image-reuse preflight still verify the referenced container image and
+    /// base image IDs independently; the cache archive itself is not read.
+    pub fn has_valid_entry(&self, key: &Digest) -> Result<bool> {
+        let entry = self.entry_dir(key);
+        if !entry.is_dir() {
+            return Ok(false);
+        }
+        let _pin = self.pin_entry(key)?;
+        let manifest_bytes = match fs::read(entry.join("manifest.json")) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        let manifest: CacheEntryManifest = match serde_json::from_slice(&manifest_bytes) {
+            Ok(manifest) => manifest,
+            Err(_) => return Ok(false),
+        };
+        let signature = match fs::read_to_string(entry.join("manifest.sig")) {
+            Ok(signature) => signature,
+            Err(_) => return Ok(false),
+        };
+        let signing_key = load_or_create_signing_key(&self.root)?;
+        if verify_manifest(&signing_key, &manifest, &signature).is_err() {
+            return Ok(false);
+        }
+        if manifest.format_version != CACHE_FORMAT_VERSION
+            || manifest.namespace != self.namespace
+            || manifest.key != *key
+            || manifest.trust_domain != self.identity.trust_domain
+            || manifest.policy_version != self.identity.policy_version
+            || manifest.toolchain_fingerprint != self.identity.toolchain_identity
+            || !manifest.secrets_checked
+        {
+            return Ok(false);
+        }
+        for path in &manifest.paths {
+            if validate_cache_path(path).is_err() {
+                return Ok(false);
+            }
+        }
+        let archive = entry.join("entry.tar.gz");
+        let metadata = match fs::symlink_metadata(&archive) {
+            Ok(metadata) => metadata,
+            Err(_) => return Ok(false),
+        };
+        Ok(metadata.is_file()
+            && !metadata.file_type().is_symlink()
+            && metadata.len() == manifest.archive_size)
+    }
+
     /// Verify and restore an entry. Any integrity, signature, namespace, trust
     /// domain, or policy mismatch is rejected without touching the workspace.
     pub fn get(&self, key: &Digest, workspace: &Path) -> Result<CacheGetResult> {
@@ -1984,6 +2037,54 @@ mod tests {
             std::path::PathBuf::from("../../node_modules/pkg")
         );
         assert!(!target_ws.path().join("node_modules").exists());
+    }
+
+    #[test]
+    fn preflight_entry_validation_accepts_valid_and_rejects_tampering() {
+        let root = tempfile::tempdir().unwrap();
+        let store = CacheStore::open(root.path(), identity("tenant-preflight"), 64).unwrap();
+        let workspace = tempfile::tempdir().unwrap();
+        write(workspace.path(), "dist/app.txt", b"ok");
+        let key = Digest::sha256(b"preflight-key");
+        assert_eq!(
+            store
+                .put(
+                    &key,
+                    workspace.path(),
+                    &["dist".into()],
+                    &SecretRedactor::new(),
+                    "toolchains-v1"
+                )
+                .unwrap(),
+            CachePutResult::Stored
+        );
+        assert!(store.has_valid_entry(&key).unwrap());
+        // Tampering with the signed manifest must fail the preflight check.
+        let manifest_path = store.entry_dir(&key).join("manifest.json");
+        let manifest = fs::read_to_string(&manifest_path).unwrap();
+        fs::write(
+            &manifest_path,
+            manifest.replace("toolchains-v1", "toolchains-v2"),
+        )
+        .unwrap();
+        assert!(!store.has_valid_entry(&key).unwrap());
+        // Remove the entry and store a fresh one; a missing archive must fail.
+        fs::remove_dir_all(store.entry_dir(&key)).unwrap();
+        let key2 = Digest::sha256(b"preflight-key-2");
+        assert_eq!(
+            store
+                .put(
+                    &key2,
+                    workspace.path(),
+                    &["dist".into()],
+                    &SecretRedactor::new(),
+                    "toolchains-v1"
+                )
+                .unwrap(),
+            CachePutResult::Stored
+        );
+        fs::remove_file(store.entry_dir(&key2).join("entry.tar.gz")).unwrap();
+        assert!(!store.has_valid_entry(&key2).unwrap());
     }
 
     use proptest::prelude::*;

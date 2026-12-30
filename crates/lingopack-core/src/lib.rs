@@ -9,6 +9,7 @@ pub mod coverage;
 pub mod digest;
 pub mod error;
 pub mod ids;
+pub mod images;
 pub mod model;
 pub mod path;
 pub mod version;

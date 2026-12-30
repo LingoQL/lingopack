@@ -707,30 +707,35 @@ pub struct CacheIdentityInput {
 /// export for a provider language. Users can override it with `--image` or
 /// `LINGOPACK_CONTAINER_IMAGE`.
 pub fn default_container_image(language: &str, provider_id: &str) -> String {
+    use crate::images::{
+        BUN_IMAGE, DENO_IMAGE, DOTNET_IMAGE, ELIXIR_IMAGE, GCC_IMAGE, GO_IMAGE, HASKELL_IMAGE,
+        JVM_IMAGE, NODE_IMAGE, PHP_IMAGE, PYTHON_IMAGE, RUBY_IMAGE, RUST_IMAGE, SWIFT_IMAGE,
+        UBUNTU_IMAGE,
+    };
     let key = format!(
         "{} {}",
         language.to_ascii_lowercase(),
         provider_id.to_ascii_lowercase()
     );
     if key.contains("bun") {
-        return "oven/bun:1-debian".into();
+        return BUN_IMAGE.into();
     }
     if key.contains("deno") {
-        return "denoland/deno:debian".into();
+        return DENO_IMAGE.into();
     }
     if key.contains("typescript") || key.contains("javascript") || key.contains("node") {
         // Node 26 removed bundled Corepack; Node 24 is the newest LTS whose
         // official image still provides `corepack` for the pnpm/yarn stages.
-        return "node:24-bookworm".into();
+        return NODE_IMAGE.into();
     }
     if key.contains("python") {
-        return "python:3.14-bookworm".into();
+        return PYTHON_IMAGE.into();
     }
     if key.contains("rust") {
-        return "rust:1-bookworm".into();
+        return RUST_IMAGE.into();
     }
     if key.contains("golang") || key.contains("go ") || key.ends_with(" go") {
-        return "golang:1-bookworm".into();
+        return GO_IMAGE.into();
     }
     if key.contains("java")
         || key.contains("kotlin")
@@ -738,29 +743,29 @@ pub fn default_container_image(language: &str, provider_id: &str) -> String {
         || key.contains("groovy")
         || key.contains("jvm")
     {
-        return "eclipse-temurin:25-jdk".into();
+        return JVM_IMAGE.into();
     }
     if key.contains("dotnet")
         || key.contains("csharp")
         || key.contains("fsharp")
         || key.contains("vbnet")
     {
-        return "mcr.microsoft.com/dotnet/sdk:10.0".into();
+        return DOTNET_IMAGE.into();
     }
     if key.contains("swift") {
-        return "swift:6.2-bookworm".into();
+        return SWIFT_IMAGE.into();
     }
     if key.contains("ruby") {
-        return "ruby:4-bookworm".into();
+        return RUBY_IMAGE.into();
     }
     if key.contains("php") {
-        return "php:8.5-cli-bookworm".into();
+        return PHP_IMAGE.into();
     }
     if key.contains("elixir") {
-        return "elixir:1.20".into();
+        return ELIXIR_IMAGE.into();
     }
     if key.contains("haskell") {
-        return "haskell:9.14-bookworm".into();
+        return HASKELL_IMAGE.into();
     }
     if key.contains("c++")
         || key.contains(" cpp")
@@ -769,9 +774,9 @@ pub fn default_container_image(language: &str, provider_id: &str) -> String {
         || key.contains("assembly")
         || key.contains("objective-c")
     {
-        return "gcc:15-bookworm".into();
+        return GCC_IMAGE.into();
     }
-    "ubuntu:26.04".into()
+    UBUNTU_IMAGE.into()
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

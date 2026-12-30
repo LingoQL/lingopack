@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "notes": "Source of truth for default builder/runtime images and automated upgrade policies. crates/lingopack-core/src/images.rs is generated from this file by scripts/upgrade.py.",
+  "images": [
+    {
+      "const": "BUN_IMAGE",
+      "value": "oven/bun:1-debian",
+      "registry": "dockerhub",
+      "repository": "oven/bun",
+      "candidate_regex": "^(\\d+)-debian$"
+    },
+    {
+      "const": "DENO_IMAGE",
+      "value": "denoland/deno:debian",
+      "registry": "dockerhub",
+      "repository": "denoland/deno",
+      "candidate_regex": null
+    },
+    {
+      "const": "NODE_IMAGE",
+      "value": "node:24-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/node",
+      "candidate_regex": "^(\\d+)-bookworm$",
+      "max_major": 24,
+      "note": "Node 26+ official images removed bundled Corepack; keep on newest LTS with Corepack until pnpm/yarn provisioning is Corepack-independent."
+    },
+    {
+      "const": "NODE_OPTIMIZED_IMAGE",
+      "value": "node:24-bookworm-slim",
+      "registry": "dockerhub",
+      "repository": "library/node",
+      "candidate_regex": "^(\\d+)-bookworm-slim$",
+      "max_major": 24,
+      "note": "Must track NODE_IMAGE major because runtime uses Corepack from the image."
+    },
+    {
+      "const": "PYTHON_IMAGE",
+      "value": "python:3.15-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/python",
+      "candidate_regex": "^(\\d+)\\.(\\d+)-bookworm$"
+    },
+    {
+      "const": "PYTHON_OPTIMIZED_IMAGE",
+      "value": "python:3.15-slim-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/python",
+      "candidate_regex": "^(\\d+)\\.(\\d+)-slim-bookworm$"
+    },
+    {
+      "const": "RUST_IMAGE",
+      "value": "rust:1-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/rust",
+      "candidate_regex": "^(\\d+)-bookworm$"
+    },
+    {
+      "const": "GO_IMAGE",
+      "value": "golang:1-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/golang",
+      "candidate_regex": "^(\\d+)-bookworm$"
+    },
+    {
+      "const": "JVM_IMAGE",
+      "value": "eclipse-temurin:27-jdk",
+      "registry": "dockerhub",
+      "repository": "library/eclipse-temurin",
+      "candidate_regex": "^(\\d+)-jdk$"
+    },
+    {
+      "const": "JVM_OPTIMIZED_IMAGE",
+      "value": "eclipse-temurin:27-jre",
+      "registry": "dockerhub",
+      "repository": "library/eclipse-temurin",
+      "candidate_regex": "^(\\d+)-jre$"
+    },
+    {
+      "const": "DOTNET_IMAGE",
+      "value": "mcr.microsoft.com/dotnet/sdk:11.0",
+      "registry": "mcr",
+      "repository": "dotnet/sdk",
+      "candidate_regex": "^(\\d+)\\.0$"
+    },
+    {
+      "const": "SWIFT_IMAGE",
+      "value": "swift:6.4-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/swift",
+      "candidate_regex": "^(\\d+)\\.(\\d+)-bookworm$"
+    },
+    {
+      "const": "RUBY_IMAGE",
+      "value": "ruby:4-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/ruby",
+      "candidate_regex": "^(\\d+)-bookworm$"
+    },
+    {
+      "const": "RUBY_OPTIMIZED_IMAGE",
+      "value": "ruby:4-slim-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/ruby",
+      "candidate_regex": "^(\\d+)-slim-bookworm$"
+    },
+    {
+      "const": "PHP_IMAGE",
+      "value": "php:8.6-cli-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/php",
+      "candidate_regex": "^(\\d+)\\.(\\d+)-cli-bookworm$"
+    },
+    {
+      "const": "ELIXIR_IMAGE",
+      "value": "elixir:1.20",
+      "registry": "dockerhub",
+      "repository": "library/elixir",
+      "candidate_regex": "^(\\d+)\\.(\\d+)$"
+    },
+    {
+      "const": "HASKELL_IMAGE",
+      "value": "haskell:9.14-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/haskell",
+      "candidate_regex": "^(\\d+)\\.(\\d+)-bookworm$"
+    },
+    {
+      "const": "GCC_IMAGE",
+      "value": "gcc:15-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/gcc",
+      "candidate_regex": "^(\\d+)-bookworm$"
+    },
+    {
+      "const": "UBUNTU_IMAGE",
+      "value": "ubuntu:27.04",
+      "registry": "dockerhub",
+      "repository": "library/ubuntu",
+      "candidate_regex": "^(\\d+)\\.04$"
+    },
+    {
+      "const": "STATIC_IMAGE",
+      "value": "nginx:stable-alpine",
+      "registry": "dockerhub",
+      "repository": "library/nginx",
+      "candidate_regex": null
+    },
+    {
+      "const": "DEBIAN_OPTIMIZED_IMAGE",
+      "value": "debian:trixie-slim",
+      "registry": "dockerhub",
+      "repository": "library/debian",
+      "candidate_regex": null
+    }
+  ]
+}

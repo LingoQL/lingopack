@@ -4,6 +4,11 @@ All notable changes to LingoPack are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions use [Semantic Versioning](https://semver.org/).
 
+## Automated upgrade — 2026-12-30
+
+- Default base images updated: python:3.14-bookworm → python:3.15-bookworm, python:3.14-slim-bookworm → python:3.15-slim-bookworm, eclipse-temurin:25-jdk → eclipse-temurin:27-jdk, eclipse-temurin:25-jre → eclipse-temurin:27-jre, mcr.microsoft.com/dotnet/sdk:10.0 → mcr.microsoft.com/dotnet/sdk:11.0, swift:6.2-bookworm → swift:6.4-bookworm, php:8.5-cli-bookworm → php:8.6-cli-bookworm, ubuntu:26.04 → ubuntu:27.04.
+- Latest upstream resources checked: Node.js v26.15.1, Go go1.27.5.
+
 ## [Unreleased]
 
 ### Added
@@ -20,10 +25,10 @@ versions use [Semantic Versioning](https://semver.org/).
   4.1 s to 1.6 s (build stage 19.6 s to 13.7 s), while the full stage remained
   a miss and `.next` was rebuilt. The shared-L2 path was also verified with a
   fresh local L1 (install cache hit and incremental cache restored from L2).
-- Current LTS/stable default base images (Node 24, Python 3.14, Java 25, .NET
-  10, Ruby 4, PHP 8.5, Swift 6.2, Elixir 1.20, Haskell 9.14, GCC 15, Ubuntu
-  26.04, nginx stable-alpine), including fixes for previously nonexistent
-  Elixir and Haskell tags. Node stays on 24 LTS because Node 26 removed
+- Current stable default base images refreshed by the upgrade tooling (Node 24,
+  Python 3.15, Java 27, .NET 11, Ruby 4, PHP 8.6, Swift 6.4, Elixir 1.20,
+  Haskell 9.14, GCC 15, Ubuntu 27.04, nginx stable-alpine), including fixes for
+  previously nonexistent Elixir and Haskell tags. Node stays on 24 LTS because Node 26 removed
   bundled Corepack used by pnpm/yarn stages. Added `--image-pull
   missing|always|never` / `LINGOPACK_IMAGE_PULL`; Docker image preparation now
   happens before cache identity computation, so refreshed image IDs invalidate
@@ -39,6 +44,28 @@ versions use [Semantic Versioning](https://semver.org/).
   `benchmarks/fixtures/next-mini`, `benchmarks/run_incremental.py`.
 
 ### Changed
+
+- Stage/image preflight fast path: image-only warm builds verify signed stage
+  manifests and live Docker image/base IDs, then reuse the existing image
+  without extracting stage caches or rerunning stages (Node CLI warm image build
+  10.2 s → 0.5 s locally). Falls back to full restore/build on any miss or
+  mismatch; applies to every language/provider.
+- Automated upgrade tooling and manual GitHub workflow
+  (`scripts/upgrade.py`, `tools/upgrade-config.json`,
+  `.github/workflows/upgrade.yml`): refreshes Rust pins, `Cargo.lock`, and
+  latest stable base-image tags, runs Rust/Docker/language-matrix validation,
+  records `reports/upgrade-report.md`, and publishes only after all checks pass.
+  Generated image constants live in `crates/lingopack-core/src/images.rs`.
+- Removed remaining hardcoded Rust/image pins from CI workflows and Docker
+  tests; they now read `rust-toolchain.toml` / `tools/upgrade-config.json`.
+- Docker build stages now preserve the base image's own `PATH` (for example
+  `/opt/java/openjdk/bin` in `eclipse-temurin`) instead of forcing a fixed
+  Debian path. This fixes `javac`/other image-provided tools being missing in
+  Docker builds for Java and other images with custom toolchain paths, across
+  all languages, and keeps the hardened container environment unchanged.
+- Latest defaults refreshed by upgrade tooling: Python 3.15, Java 27, .NET
+  11, Swift 6.4, PHP 8.6, Ubuntu 27.04; Docker readiness
+  with Python 3.15 and a Java 27 `javac` build verified locally.
 
 - Stage cache fingerprints now hash **every ordinary build environment
   value** (plan, toolchain, stage, and command env) instead of filtering names

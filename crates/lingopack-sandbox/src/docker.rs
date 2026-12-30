@@ -28,6 +28,31 @@ fn probe_output(program: &Path, args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
+/// Preserve the image's own PATH (for example `/opt/java/openjdk/bin` in
+/// eclipse-temurin or ghcup directories in Haskell images) instead of forcing
+/// a host-independent fixed Debian path. Falls back to the conventional path
+/// only for images that do not declare PATH.
+fn image_default_path(program: &Path, image: &str) -> String {
+    let configured = probe_output(
+        program,
+        &[
+            "image",
+            "inspect",
+            image,
+            "--format",
+            "{{range .Config.Env}}{{println .}}{{end}}",
+        ],
+    )
+    .and_then(|env| {
+        env.lines()
+            .find_map(|line| line.strip_prefix("PATH=").map(str::trim))
+            .filter(|path| !path.is_empty())
+            .map(str::to_string)
+    });
+    configured
+        .unwrap_or_else(|| "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into())
+}
+
 fn security_options(program: &Path) -> String {
     probe_output(program, &["info", "--format", "{{json .SecurityOptions}}"])
         .unwrap_or_default()
@@ -101,7 +126,7 @@ fn image_name(spec: &SandboxSpec) -> String {
         .clone()
         .or_else(|| std::env::var("LINGOPACK_CONTAINER_IMAGE").ok())
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "ubuntu:26.04".into())
+        .unwrap_or_else(|| lingopack_core::images::UBUNTU_IMAGE.into())
 }
 
 /// How `ensure_image` treats a locally cached mutable tag. Mutable tags such
@@ -309,10 +334,7 @@ impl ExecutionBackend for DockerBackend {
                 value.replace(concat!("$", "{WORKSPACE}"), "/workspace"),
             ));
         }
-        container_env.push((
-            "PATH".into(),
-            "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into(),
-        ));
+        container_env.push(("PATH".into(), image_default_path(&docker, &image)));
         container_env.push(("HOME".into(), "/workspace/.lingopack/home".into()));
         container_env.push(("TMPDIR".into(), "/workspace/.lingopack/tmp".into()));
         container_env.push(("TMP".into(), "/workspace/.lingopack/tmp".into()));

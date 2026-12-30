@@ -87,7 +87,7 @@ fn image_name(spec: &SandboxSpec) -> String {
         .clone()
         .or_else(|| std::env::var("LINGOPACK_OCI_IMAGE").ok())
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "docker.io/library/ubuntu:26.04".into())
+        .unwrap_or_else(|| format!("docker.io/library/{}", lingopack_core::images::UBUNTU_IMAGE))
 }
 
 fn docker_host_paths(spec: &SandboxSpec) -> Vec<(PathBuf, String)> {

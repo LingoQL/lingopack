@@ -826,7 +826,7 @@ async fn cmd_prewarm(args: PrewarmArgs) -> Result<i32> {
         ] {
             images.push(default_container_image(language, provider));
         }
-        images.push("nginx:stable-alpine".into());
+        images.push(lingopack_core::images::STATIC_IMAGE.into());
         images.sort();
         images.dedup();
         images

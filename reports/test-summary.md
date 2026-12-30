@@ -5,7 +5,7 @@ Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 
 ## Rust workspace
 
-`cargo test --workspace --all-targets` — **125 passed, 0 failed** (this includes
+`cargo test --workspace --all-targets` — **126 passed, 0 failed** (this includes
 the optional internal adapter crate, which is not part of the standalone CLI
 or published product surface).
 
@@ -13,7 +13,7 @@ or published product surface).
 |-------|-------:|
 | lingopack-artifacts | 10 |
 | lingopack-benchmark | 3 |
-| lingopack-cache | 14 |
+| lingopack-cache | 15 |
 | lingopack-cli (unit) | 0 (covered by CLI smoke/harnesses) |
 | lingopack-core | 15 |
 | lingopack-detector | 2 |
@@ -27,7 +27,7 @@ or published product surface).
 | lingopack-sandbox | 12 |
 | lingopack-security | 18 |
 | lingopack-toolchains | 3 |
-| **Total** | **125** |
+| **Total** | **126** |
 
 - `cargo fmt --all -- --check`: pass
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: pass
@@ -54,7 +54,7 @@ or published product surface).
   extracted from `/app`; static directory artifact payload checked. Raw:
   `docker-readiness-evidence.json`.
   Re-run 2026-12-30 on the updated defaults: **12/12 passed** with
-  `node:24-bookworm`, `python:3.14-bookworm`, and `nginx:stable-alpine`
+  `node:24-bookworm`, `python:3.15-bookworm`, and `nginx:stable-alpine`
   (fresh `reports/docker-readiness-evidence.json`).
 - `lingopack doctor --security --json`: resolved default backend `docker`;
   Docker live probe passed (workspace write allowed, outside sentinel read
@@ -85,9 +85,9 @@ or published product surface).
   node-http standard 1,615,194,727 B → optimized 346,030,612 B (-78.6%),
   python-http 1,465,711,054 B → 210,828,638 B (-85.6%); both run and return
   HTTP 200 on port 3000. Raw: `docker-optimization-evidence.json`.
-  Re-run 2026-12-30 with `node:24-bookworm-slim` / `python:3.14-slim-bookworm`:
+  Re-run 2026-12-30 with `node:24-bookworm-slim` / `python:3.15-slim-bookworm`:
   **2/2 passed**; node-http 1,621,365,113 B → 349,615,258 B (-78.4%),
-  python-http 1,479,908,708 B → 209,174,858 B (-85.9%); both returned
+  python-http 1,490,590,497 B → 212,794,898 B (-85.7%); both returned
   `hello from node http` / `hello from python http`.
 
 ## Cold/warm benchmark verification
@@ -157,9 +157,25 @@ or published product surface).
   --image node:24-bookworm` pulls and reports ready. Current default tags were
   checked against the registries; Node 26 was rejected as the default because
   the official image has no Corepack (`NO_COREPACK`) while Node 24 does.
-- `cargo test --workspace --all-targets`: 125 passed; `cargo fmt --all --
+- `cargo test --workspace --all-targets`: 126 passed; `cargo fmt --all --
   --check` and `cargo clippy --workspace --all-targets --all-features -- -D
   warnings`: pass.
+
+## Image-only fast path, upgrade tooling, and latest defaults (2026-12-30)
+
+- Image-only warm build on Node CLI (`--format docker-daemon --optimized`,
+  same cache): cold 4,828 ms (build miss) → warm 509 ms with 1 cache hit and
+  zero cache bytes extracted. Log shows the all-stage manifest + live image/base
+  ID preflight; image ID unchanged. Unit coverage for preflight validation in
+  `lingopack-cache` rejects tampered manifests/missing archives.
+- `python3 scripts/upgrade.py selftest` passed; `check`/`apply` queried Rust
+  stable, Docker Hub, MCR, nodejs.org, and go.dev. Image defaults refreshed to
+  Python 3.15, Java 27, .NET 11, Swift 6.4, PHP 8.6, Ubuntu 27.04; Node held at
+  24 with visible blocked candidates 25/26 due Corepack removal.
+- Docker readiness **12/12** with `node:24-bookworm` + `python:3.15-bookworm` +
+  `nginx:stable-alpine`; optimized checks **2/2** with `python:3.15-slim-bookworm`;
+  language-matrix fixture groups run in the automated upgrade workflow before
+  any release is published.
 
 ## Cache verification (Docker backend, Node dependency workload)
 

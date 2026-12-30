@@ -408,6 +408,10 @@ Build failures print suggested next commands (for example `--verbose --keep-work
   container with a read-only root filesystem, all capabilities dropped,
   `no-new-privileges`, memory/CPU/PID/file limits, only the workspace bind
   mounted read-write, and no host Docker socket inside the container.
+  Container stages keep the base image's own `PATH` (and inherit its other
+  environment defaults), so language toolchains such as
+  `/opt/java/openjdk/bin` are available while host `PATH`/`HOME` are never
+  leaked into the build.
 - **Without Docker**, macOS falls back to the Seatbelt sandbox and Linux falls
   back to Bubblewrap (or rootless Podman OCI if configured). Windows requires
   Docker.
@@ -424,9 +428,9 @@ Build failures print suggested next commands (for example `--verbose --keep-work
   ```
 
   Without `--image`, LingoPack picks an official image for the detected
-  language (for example `node:24-bookworm`, `python:3.14-bookworm`,
-  `rust:1-bookworm`, `golang:1-bookworm`, `eclipse-temurin:25-jdk`,
-  `gcc:15-bookworm`, `ruby:4-bookworm`, or `ubuntu:26.04` for generic
+  language (for example `node:24-bookworm`, `python:3.15-bookworm`,
+  `rust:1-bookworm`, `golang:1-bookworm`, `eclipse-temurin:27-jdk`,
+  `gcc:15-bookworm`, `ruby:4-bookworm`, or `ubuntu:27.04` for generic
   projects). `LINGOPACK_CONTAINER_IMAGE` sets the same override.
 - **Use the native sandbox explicitly** with `--backend sandbox-exec` (macOS)
   or `--backend bubblewrap` (Linux).
@@ -446,19 +450,19 @@ registry. It selects an official per-language base automatically:
 | Node / JavaScript / TypeScript | `node:24-bookworm` |
 | Bun | `oven/bun:1-debian` |
 | Deno | `denoland/deno:debian` |
-| Python | `python:3.14-bookworm` |
+| Python | `python:3.15-bookworm` |
 | Rust | `rust:1-bookworm` |
 | Go | `golang:1-bookworm` |
-| Java / Kotlin / Scala / Groovy | `eclipse-temurin:25-jdk` |
-| .NET / C# / F# / VB.NET | `mcr.microsoft.com/dotnet/sdk:10.0` |
-| Swift | `swift:6.2-bookworm` |
+| Java / Kotlin / Scala / Groovy | `eclipse-temurin:27-jdk` |
+| .NET / C# / F# / VB.NET | `mcr.microsoft.com/dotnet/sdk:11.0` |
+| Swift | `swift:6.4-bookworm` |
 | Ruby | `ruby:4-bookworm` |
-| PHP | `php:8.5-cli-bookworm` |
+| PHP | `php:8.6-cli-bookworm` |
 | Elixir | `elixir:1.20` |
 | Haskell | `haskell:9.14-bookworm` |
 | C / C++ / Objective-C / Assembly | `gcc:15-bookworm` |
 | Static sites (image export) | `nginx:stable-alpine` |
-| Other / generic | `ubuntu:26.04` |
+| Other / generic | `ubuntu:27.04` |
 
 You normally pass **no image flag at all**. LingoPack detects the project
 type and uses the appropriate default. If that image is not on the machine
@@ -564,9 +568,9 @@ Pass **`--optimized`** with a Docker image export to produce a smaller runtime i
 | Project | Standard runtime base | Optimized runtime base |
 |---------|------------------------|------------------------|
 | Node / JavaScript / TypeScript | `node:24-bookworm` | `node:24-bookworm-slim` |
-| Python | `python:3.14-bookworm` | `python:3.14-slim-bookworm` |
+| Python | `python:3.15-bookworm` | `python:3.15-slim-bookworm` |
 | Ruby | `ruby:4-bookworm` | `ruby:4-slim-bookworm` |
-| Java (JVM) | `eclipse-temurin:25-jdk` | `eclipse-temurin:25-jre` |
+| Java (JVM) | `eclipse-temurin:27-jdk` | `eclipse-temurin:27-jre` |
 | Rust / Go / C / C++ / Zig | compiler/toolchain image | `debian:trixie-slim` |
 | Static sites | `nginx:stable-alpine` | `nginx:stable-alpine` (already minimal) |
 
@@ -587,14 +591,37 @@ Measured on this host (real builds, real container run/HTTP probe, 2/2 checks pa
 
 | Fixture | Standard image | Optimized image | Size reduction |
 |---|---:|---:|---:|
-| node-http | 1,615,194,727 B | 346,030,612 B | **78.6%** |
-| python-http | 1,465,711,054 B | 210,828,638 B | **85.6%** |
+| node-http | 1,621,365,113 B | 349,615,258 B | **78.4%** |
+| python-http | 1,490,590,497 B | 212,794,898 B | **85.7%** |
 
 Both optimized images built, loaded, ran and answered HTTP on port 3000. Evidence:
 [`reports/docker-optimization-evidence.json`](reports/docker-optimization-evidence.json);
 harness: [`tests/docker_optimized.py`](tests/docker_optimized.py). Smaller images
 pull/start faster in practice; absolute runtime performance still depends on
 the application and host, so no universal performance guarantee is claimed.
+
+**Why `--optimized` is opt-in, not the default.** It reduces image size/CVE
+surface and adds production env defaults, but it changes the runtime base from
+the toolchain image to a slim/JRE image. Apps that need OS libraries or tools
+present only in the full build image (compilers at runtime, native shared
+libraries, browser/ffmpeg packages, or additional global tools) can break;
+`NODE_ENV=production`, `PYTHONUNBUFFERED=1`, etc. can change application
+behavior. Build stages still use the full hardened image in both modes, and
+the runtime user is UID 65532 regardless. Defaulting optimization would require
+per-provider runtime compatibility tests and an explicit opt-out; for now it
+is a deliberate opt-in. Optimized runtime bases are currently mapped for
+Node/Python/Ruby/JVM/Rust/Go/C/Zig/static; other providers keep their selected
+image even when the flag is set.
+
+**Can every image be capped at 200 MB?** No, not without changing application
+semantics. The base image is only part of the picture: package trees, compiled
+output, static assets, and required native binaries dominate size. For example
+rainbow-ui's optimized image is dominated by application `node_modules` and
+Next.js output, not the OS layer; dropping files blindly to meet a 200 MB cap
+would remove dependencies the app needs at runtime. Practical reductions are
+production-only dependency pruning, framework standalone output, removing
+source maps/build-only files, and smaller/distroless base images — each must
+be validated for the specific app. A universal hard cap is not offered.
 
 ### Static sites: export built files for S3 or any object store
 
@@ -634,7 +661,7 @@ you the raw files to upload.
 The container readiness harness tests all of these paths:
 
 ```bash
-docker pull node:24-bookworm python:3.14-bookworm nginx:stable-alpine
+docker pull node:24-bookworm python:3.15-bookworm nginx:stable-alpine
 python3 tests/docker_readiness.py target/release/lingopack
 ```
 
@@ -889,6 +916,15 @@ entries remain isolated per local user/project and signed.
   `cache.incremental_paths`) that do not overlap each other or any explicit
   read path of the other stage. Stages with undeclared writes or broad root
   writes remain on the conservative disjoint-working-directory rule.
+- **Image-only warm fast path (all languages).** For `--format docker` or
+  `--format docker-daemon` without `--output`, if every stage key has a valid
+  signed cache manifest and the previously built image plus its base image are
+  still present in Docker with matching IDs, LingoPack reuses the image
+  without extracting stage caches or rerunning stages. A Node CLI warm image
+  build dropped from 10.2 s to about 0.5 s on the evidence host. Any missing/
+  invalid manifest, image, or base ID falls back to normal cache restore and
+  build; cache archives used only for this preflight are not extracted, while
+  image/config identity is verified by Docker.
 
 Next.js incremental benchmark: `python3 benchmarks/run_incremental.py
 --binary target/release/lingopack --backend docker` runs a cold build, a warm
@@ -1107,6 +1143,13 @@ use, so the corresponding stage is marked as requiring registry access; the
 build automatically selects the networked profile when policy permits — no
 extra flag is needed. The same applies to dependency install stages.
 
+Node 26 removed bundled Corepack from the official image. npm-only projects can
+use `--image node:26-bookworm` today; projects using pnpm/yarn need Corepack, so
+the default remains Node 24 LTS until the provider provisions pnpm/yarn without
+Corepack (for example from the npm-published Corepack package or a pinned
+standalone manager). Running a pnpm/yarn build on a Corepack-less Node image
+fails during the install stage with a missing `corepack` executable.
+
 Custom toolchains and verified archives are covered in
 [examples/README.md](examples/README.md) and the [architecture docs](docs/architecture/overview.md).
 
@@ -1124,6 +1167,32 @@ python3 tests/run_e2e.py target/release/lingopack
 python3 tests/security/adversarial.py target/release/lingopack
 python3 tests/docker_smoke.py target/release/lingopack node:24-bookworm
 ```
+
+### Automated dependency, toolchain, and base-image upgrades
+
+`tools/upgrade-config.json` is the source of truth for default builder and
+optimized runtime images; `crates/lingopack-core/src/images.rs` is generated
+from it. The upgrade tooling checks the latest Rust stable channel, updates
+`rust-toolchain.toml`/workspace MSRV and workflow pins, refreshes `Cargo.lock`,
+checks every configured image tag against Docker Hub/MCR, regenerates image
+constants/docs, and records a report in `reports/upgrade-report.md` plus a
+CHANGELOG section. Policy can hold back incompatible majors (Node is currently
+capped at 24 because Node 25+ removed Corepack).
+
+```bash
+python3 scripts/upgrade.py check          # dry run: show available upgrades
+python3 scripts/upgrade.py apply          # update files (run tests afterwards)
+python3 scripts/upgrade.py selftest
+```
+
+The manual **Automated Upgrade** GitHub workflow (`.github/workflows/upgrade.yml`)
+runs `apply`, then Rust format/clippy/tests/release build, security and Docker
+smoke/readiness/optimized harnesses, a pnpm/Corepack Next.js Docker smoke, and
+the full language-matrix fixture groups. Only if every job passes does it merge
+its automatically created PR, tag the next semantic version, and let the
+release workflow publish the new version; the generated upgrade report and
+CHANGELOG section describe what changed. No upgrade is published on a test
+failure.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md),
 [SUPPORT.md](SUPPORT.md), and the [reports](reports/) directory for actual test

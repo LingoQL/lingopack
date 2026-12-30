@@ -2,6 +2,11 @@ name: Language Matrix
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        required: false
+        type: string
   schedule:
     - cron: "23 4 * * 1"
 
@@ -41,10 +46,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install Rust 1.101.0
+          ref: ${{ inputs.ref || github.ref }}
+      - name: Install pinned Rust toolchain
         run: |
-          rustup toolchain install 1.101.0 --profile minimal --no-self-update
-          rustup default 1.101.0
+          RUST_TOOLCHAIN="$(grep '^channel = ' rust-toolchain.toml | head -n1 | cut -d'"' -f2)"
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
       - name: Install fixture toolchains
         run: ${{ matrix.setup }}
       - name: Build lingopack
