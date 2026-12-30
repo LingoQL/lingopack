@@ -408,10 +408,13 @@ Build failures print suggested next commands (for example `--verbose --keep-work
   container with a read-only root filesystem, all capabilities dropped,
   `no-new-privileges`, memory/CPU/PID/file limits, only the workspace bind
   mounted read-write, and no host Docker socket inside the container.
-  Container stages keep the base image's own `PATH` (and inherit its other
-  environment defaults), so language toolchains such as
-  `/opt/java/openjdk/bin` are available while host `PATH`/`HOME` are never
-  leaked into the build.
+  Container stages keep the base image's own `PATH` and all plan/stage
+  environment variables (for example `CARGO_HOME`, `RUSTUP_HOME`, `GOPATH`,
+  `GOCACHE`, `NUGET_PACKAGES`, `BUNDLE_PATH`, `MIX_HOME`, `PUB_CACHE`), so
+  language toolchains such as `/opt/java/openjdk/bin` and `/usr/local/cargo/bin`
+  are found and workspace-local dependency caches work on read-only rootfs.
+  Only host-identity/sandbox variables (`HOME`, temp dirs, locale) are replaced
+  with container-side values; host `PATH`/`HOME` are never leaked into the build.
 - **Without Docker**, macOS falls back to the Seatbelt sandbox and Linux falls
   back to Bubblewrap (or rootless Podman OCI if configured). Windows requires
   Docker.
@@ -453,11 +456,13 @@ registry. It selects an official per-language base automatically:
 | Python | `python:3.15-bookworm` |
 | Rust | `rust:1-bookworm` |
 | Go | `golang:1-bookworm` |
-| Java / Kotlin / Scala / Groovy | `eclipse-temurin:27-jdk` |
+| Java / Kotlin / Scala | `eclipse-temurin:27-jdk` |
+| Groovy | `groovy:6.0` |
 | .NET / C# / F# / VB.NET | `mcr.microsoft.com/dotnet/sdk:11.0` |
 | Swift | `swift:6.4-bookworm` |
 | Ruby | `ruby:4-bookworm` |
 | PHP | `php:8.6-cli-bookworm` |
+| Perl | `perl:5-bookworm` |
 | Elixir | `elixir:1.20` |
 | Haskell | `haskell:9.14-bookworm` |
 | C / C++ / Objective-C / Assembly | `gcc:15-bookworm` |
@@ -1221,7 +1226,15 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 python3 tests/run_e2e.py target/release/lingopack
 python3 tests/security/adversarial.py target/release/lingopack
 python3 tests/docker_smoke.py target/release/lingopack node:24-bookworm
+python3 tests/docker_language_matrix.py --binary target/release/lingopack
 ```
+
+`docker_language_matrix.py` builds and (for CLI fixtures) runs offline one
+fixture for every official-image language: Node, Bun, Deno, Python, Rust
+(including a dependency-fetch fixture), Go, Java, .NET/F#/VB.NET, Swift, Ruby,
+PHP, Elixir, Haskell, C, C++, Groovy, Perl, and static/nginx. The manual
+Automated Upgrade workflow runs it in per-language groups before publishing so
+Docker PATH/environment/cache regressions are caught across languages.
 
 ### Automated dependency, toolchain, and base-image upgrades
 

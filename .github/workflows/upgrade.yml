@@ -114,6 +114,57 @@ jobs:
           docker rm -f lp-upgrade-pnpm-smoke >/dev/null 2>&1 || true
           docker rmi -f lp-upgrade-pnpm-smoke:latest >/dev/null 2>&1 || true
 
+  docker-language-matrix:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: node
+            fixtures: "node-cli"
+          - group: bun-deno
+            fixtures: "bun-cli,deno-cli"
+          - group: python
+            fixtures: "python-cli"
+          - group: rust
+            fixtures: "rust-cli,rust-deps"
+          - group: go
+            fixtures: "go-cli"
+          - group: java-c
+            fixtures: "java-cli,c-cli,cpp-cli"
+          - group: dotnet
+            fixtures: "dotnet-cli,fsharp-cli,vbnet-cli"
+          - group: swift
+            fixtures: "swift-cli"
+          - group: elixir
+            fixtures: "elixir-cli"
+          - group: haskell
+            fixtures: "haskell-cli"
+          - group: scripting
+            fixtures: "ruby-cli,php-cli,groovy-cli,perl-cli"
+          - group: static
+            fixtures: "static-site"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.prepare.outputs.branch }}
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: |
+          RUST_TOOLCHAIN="$(grep '^channel = ' rust-toolchain.toml | head -n1 | cut -d'"' -f2)"
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Build lingopack
+        run: cargo build --release -p lingopack-cli --locked
+      - name: Docker language smoke matrix (${{ matrix.group }})
+        run: |
+          python3 tests/docker_language_matrix.py \
+            --binary target/release/lingopack \
+            --fixtures "${{ matrix.fixtures }}" \
+            --output "reports/docker-language-matrix-${{ matrix.group }}.json"
+
   language-tests:
     needs: prepare
     if: needs.prepare.outputs.changed == 'true'
@@ -122,7 +173,7 @@ jobs:
       ref: ${{ needs.prepare.outputs.branch }}
 
   publish:
-    needs: [prepare, rust-and-docker-tests, language-tests]
+    needs: [prepare, rust-and-docker-tests, docker-language-matrix, language-tests]
     if: needs.prepare.outputs.changed == 'true'
     runs-on: ubuntu-latest
     permissions:

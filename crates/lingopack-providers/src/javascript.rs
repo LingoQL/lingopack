@@ -1127,6 +1127,16 @@ impl Provider for BunProvider {
             ],
             auto_discover: false,
         };
+        if install_needed {
+            // Generic artifact collection prunes heavy node_modules by
+            // default; Bun runtime dependencies are required to run the
+            // installed entrypoint, so opt them back in explicitly (matching
+            // the Node and Deno providers).
+            let node_modules = ctx.global(root, "node_modules");
+            if !artifact.include.contains(&node_modules) {
+                artifact.include.push(node_modules);
+            }
+        }
         let mut build_outputs: Vec<String> = Vec::new();
         let build_argv: Vec<String> =
             if let Some(static_name) = framework.filter(|f| is_static_framework(Some(f))) {
