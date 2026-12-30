@@ -465,13 +465,15 @@ fn env_with_secrets_and_base(
     env.entry("LANG".into()).or_insert_with(|| "C.UTF-8".into());
     env.entry("LC_ALL".into())
         .or_insert_with(|| "C.UTF-8".into());
-    // Rustup shims need the host's read-only toolchain directory explicitly
-    // because HOME inside the sandbox is the private workspace home.
-    if !env.contains_key("RUSTUP_HOME") {
-        if let Some(home) = std::env::var_os("HOME") {
-            let rustup = PathBuf::from(home).join(".rustup");
-            if rustup.is_dir() {
-                env.insert("RUSTUP_HOME".into(), rustup.to_string_lossy().to_string());
+    if ctx.actual_backend != BackendKind::Docker {
+        // Rustup shims need the host's read-only toolchain directory explicitly
+        // because HOME inside the native sandbox is the private workspace home.
+        if !env.contains_key("RUSTUP_HOME") {
+            if let Some(home) = std::env::var_os("HOME") {
+                let rustup = PathBuf::from(home).join(".rustup");
+                if rustup.is_dir() {
+                    env.insert("RUSTUP_HOME".into(), rustup.to_string_lossy().to_string());
+                }
             }
         }
     }
@@ -483,16 +485,23 @@ fn env_with_secrets_and_base(
         env.entry("PYTHONHASHSEED".into())
             .or_insert_with(|| "0".into());
     }
-    // Path prefix from verified toolchains first, then the operator's host PATH.
-    let host_path = std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into());
-    let mut path_entries: Vec<PathBuf> = ctx.toolchains.path_prefix.clone();
-    path_entries.extend(std::env::split_paths(&host_path));
-    env.insert(
-        "PATH".into(),
-        std::env::join_paths(path_entries)
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or(host_path),
-    );
+    // Native sandboxes need the verified toolchain prefix followed by the
+    // operator's host PATH. Docker stages must keep the image's own PATH (or
+    // an explicit plan/stage PATH): overwriting it with the host PATH breaks
+    // images whose toolchains live only in the container (for example
+    // /opt/java/openjdk/bin in eclipse-temurin).
+    if ctx.actual_backend != BackendKind::Docker {
+        let host_path =
+            std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into());
+        let mut path_entries: Vec<PathBuf> = ctx.toolchains.path_prefix.clone();
+        path_entries.extend(std::env::split_paths(&host_path));
+        env.insert(
+            "PATH".into(),
+            std::env::join_paths(path_entries)
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or(host_path),
+        );
+    }
     // Ephemeral secret delivery: values are only placed in the child process environment.
     for (key, value) in &ctx.secret_vars {
         env.insert(key.clone(), value.clone());
@@ -982,16 +991,20 @@ fn explicit_container_image(request: &BuildRequest) -> bool {
 /// the user has not pinned an explicit base, choose a slim runtime image
 /// instead of the full compiler/toolchain build image.
 pub(crate) fn optimized_runtime_image(plan: &BuildPlan, selected: &str) -> String {
+    use lingopack_core::images::{
+        DEBIAN_OPTIMIZED_IMAGE, JVM_OPTIMIZED_IMAGE, NODE_OPTIMIZED_IMAGE, PYTHON_OPTIMIZED_IMAGE,
+        RUBY_OPTIMIZED_IMAGE,
+    };
     if plan.runtime.kind == lingopack_core::model::RuntimeKind::StaticSite {
         return selected.to_string();
     }
     let provider = plan.providers.first().map(|p| p.id.as_str()).unwrap_or("");
     match provider {
-        "node" => "node:24-bookworm-slim".into(),
-        "python" => "python:3.14-slim-bookworm".into(),
-        "ruby" => "ruby:4-slim-bookworm".into(),
-        "jvm" => "eclipse-temurin:25-jre".into(),
-        "rust" | "go" | "c" | "zig" => "debian:trixie-slim".into(),
+        "node" => NODE_OPTIMIZED_IMAGE.into(),
+        "python" => PYTHON_OPTIMIZED_IMAGE.into(),
+        "ruby" => RUBY_OPTIMIZED_IMAGE.into(),
+        "jvm" => JVM_OPTIMIZED_IMAGE.into(),
+        "rust" | "go" | "c" | "zig" => DEBIAN_OPTIMIZED_IMAGE.into(),
         _ => selected.to_string(),
     }
 }
@@ -1013,7 +1026,7 @@ pub fn selected_container_image(plan: &BuildPlan, request: &BuildRequest) -> Str
         return image;
     }
     if plan.runtime.kind == lingopack_core::model::RuntimeKind::StaticSite {
-        return "nginx:stable-alpine".into();
+        return lingopack_core::images::STATIC_IMAGE.into();
     }
     let (language, provider) = plan
         .providers
@@ -1466,7 +1479,6 @@ async fn execute_inner(
     let layers = execution_layers(&plan.stages)?;
     let stage_by_id: BTreeMap<&str, &Stage> =
         plan.stages.iter().map(|s| (s.id.as_str(), s)).collect();
-    let mut completed_keys: BTreeMap<String, Digest> = BTreeMap::new();
     let mut stage_order: BTreeMap<String, usize> = plan
         .stages
         .iter()
@@ -1474,6 +1486,105 @@ async fn execute_inner(
         .map(|(i, s)| (s.id.clone(), i))
         .collect();
     let mut all_results: Vec<StageResult> = Vec::new();
+    // Stage keys depend only on the plan, source inputs, toolchain, and
+    // dependency keys, so compute every key up front. This enables an
+    // all-cache-hit image-only fast path that avoids extracting gigabytes of
+    // stage caches only to reuse an identical Docker image.
+    let mut stage_keys: BTreeMap<String, Digest> = BTreeMap::new();
+    {
+        let mut dependency_keys: BTreeMap<String, Digest> = BTreeMap::new();
+        for stage in &plan.stages {
+            let key = make_stage_key(
+                &plan,
+                &stage_plan_digest,
+                stage,
+                &dependency_keys,
+                &toolchains.fingerprint,
+                &initial_manifest,
+            )?;
+            dependency_keys.insert(stage.id.clone(), key);
+            stage_keys.insert(stage.id.clone(), key);
+        }
+    }
+    let image_only = !options.output_requested
+        && plan.runtime.kind != RuntimeKind::StaticSite
+        && !plan.artifact.formats.is_empty()
+        && plan
+            .artifact
+            .formats
+            .iter()
+            .all(|format| matches!(format.as_str(), "docker" | "docker-daemon"));
+    let mut fast_image: Option<ExportResult> = None;
+    if image_only
+        && context.cache_reuse_allowed
+        && !plan.stages.is_empty()
+        && plan.stages.iter().all(|stage| stage.cache.enabled)
+    {
+        if let Some(store) = context.cache.as_ref() {
+            let mut all_entries_valid = true;
+            for stage in &plan.stages {
+                match store.has_valid_entry(&stage_keys[&stage.id]) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        all_entries_valid = false;
+                        break;
+                    }
+                    Err(error) => {
+                        logger.warn(
+                            "cache_preflight_warning",
+                            Some(&stage.id),
+                            &format!("could not preflight cached stage: {error}"),
+                        );
+                        all_entries_valid = false;
+                        break;
+                    }
+                }
+            }
+            if all_entries_valid {
+                let preflight = ExportOptions {
+                    build_id: options.build_id.clone(),
+                    output_dir: options.output_dir.clone(),
+                    base_image: Some(if request.optimized && !explicit_container_image(request) {
+                        optimized_runtime_image(&plan, &selected_container_image(&plan, request))
+                    } else {
+                        selected_container_image(&plan, request)
+                    }),
+                    docker_tag: request.docker_tag.clone(),
+                    optimized: request.optimized,
+                    reuse_image_key: Some(stage_plan_digest.to_hex()),
+                    allow_image_reuse: true,
+                    ..ExportOptions::default()
+                };
+                if let Some(export) =
+                    lingopack_artifacts::try_reuse_container_image(&plan, &preflight)
+                {
+                    for stage in &plan.stages {
+                        all_results.push(StageResult {
+                            id: stage.id.clone(),
+                            status: "succeeded".into(),
+                            duration_ms: 0,
+                            cache: "hit".into(),
+                            exit_code: Some(0),
+                            cache_key: Some(stage_keys[&stage.id].to_string()),
+                            backend: Some(actual_backend),
+                        });
+                    }
+                    update_cache_summary(&cache_summary, |summary| {
+                        summary.hits += plan.stages.len() as u64;
+                    });
+                    logger.info(
+                        "image_cache_fast_path",
+                        None,
+                        &format!(
+                            "all {} stage cache entries are valid and the cached container image matches; reused image without restoring stage caches or rerunning stages",
+                            plan.stages.len()
+                        ),
+                    );
+                    fast_image = Some(export);
+                }
+            }
+        }
+    }
     let max_parallel_host = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(2)
@@ -1481,107 +1592,93 @@ async fn execute_inner(
     let cpu_slots = ((plan.resources.cpu_millis / 1000).max(1)) as usize;
     let memory_slots = ((plan.resources.memory_mib / 128).max(1)) as usize;
 
-    for layer in &layers {
-        if options.cancel.is_cancelled() {
-            return Err(LingoPackError::Cancelled);
-        }
-        let stages: Vec<&Stage> = layer
-            .iter()
-            .filter_map(|id| stage_by_id.get(id.as_str()).copied())
-            .collect();
-        let mut keys: BTreeMap<String, Digest> = BTreeMap::new();
-        for stage in &stages {
-            keys.insert(
-                stage.id.clone(),
-                make_stage_key(
-                    &plan,
-                    &stage_plan_digest,
-                    stage,
-                    &completed_keys,
-                    &toolchains.fingerprint,
-                    &initial_manifest,
-                )?,
-            );
-        }
-        let concurrency = if stages.len() > 1 && layer_can_run_concurrently(&stages) {
-            stages
-                .len()
-                .min(max_parallel_host)
-                .min(cpu_slots)
-                .min(memory_slots)
-                .max(1)
-        } else {
-            1
-        };
-        let stage_resources = ResourceLimits {
-            cpu_millis: (plan.resources.cpu_millis / concurrency as u32).max(250),
-            memory_mib: (plan.resources.memory_mib / concurrency as u64).max(128),
-            ..plan.resources.clone()
-        };
-        let mut layer_results: Vec<StageResult> = Vec::new();
-        if concurrency <= 1 {
-            for stage in &stages {
-                let key = keys[&stage.id];
-                let result = execute_one_stage(
-                    context.clone(),
-                    (*stage).clone(),
-                    key,
-                    stage_resources.clone(),
-                )
-                .await?;
-                layer_results.push(result);
+    if fast_image.is_none() {
+        for layer in &layers {
+            if options.cancel.is_cancelled() {
+                return Err(LingoPackError::Cancelled);
             }
-        } else {
-            let mut join_set = tokio::task::JoinSet::new();
-            for stage in &stages {
-                let ctx = context.clone();
-                let stage = (*stage).clone();
-                let key = keys[&stage.id];
-                let resources = stage_resources.clone();
-                join_set.spawn(async move {
-                    let id = stage.id.clone();
-                    let result = execute_one_stage(ctx, stage, key, resources).await;
-                    (id, result)
-                });
-            }
-            let mut failure: Option<LingoPackError> = None;
-            while let Some(joined) = join_set.join_next().await {
-                match joined {
-                    Ok((_, Ok(result))) => layer_results.push(result),
-                    Ok((_, Err(error))) => {
-                        failure = Some(error);
-                        join_set.abort_all();
-                        break;
-                    }
-                    Err(join_error) => {
-                        failure = Some(LingoPackError::Other(format!(
-                            "stage task failed: {join_error}"
-                        )));
-                        join_set.abort_all();
-                        break;
+            let stages: Vec<&Stage> = layer
+                .iter()
+                .filter_map(|id| stage_by_id.get(id.as_str()).copied())
+                .collect();
+            let concurrency = if stages.len() > 1 && layer_can_run_concurrently(&stages) {
+                stages
+                    .len()
+                    .min(max_parallel_host)
+                    .min(cpu_slots)
+                    .min(memory_slots)
+                    .max(1)
+            } else {
+                1
+            };
+            let stage_resources = ResourceLimits {
+                cpu_millis: (plan.resources.cpu_millis / concurrency as u32).max(250),
+                memory_mib: (plan.resources.memory_mib / concurrency as u64).max(128),
+                ..plan.resources.clone()
+            };
+            let mut layer_results: Vec<StageResult> = Vec::new();
+            if concurrency <= 1 {
+                for stage in &stages {
+                    let key = stage_keys[&stage.id];
+                    let result = execute_one_stage(
+                        context.clone(),
+                        (*stage).clone(),
+                        key,
+                        stage_resources.clone(),
+                    )
+                    .await?;
+                    layer_results.push(result);
+                }
+            } else {
+                let mut join_set = tokio::task::JoinSet::new();
+                for stage in &stages {
+                    let ctx = context.clone();
+                    let stage = (*stage).clone();
+                    let key = stage_keys[&stage.id];
+                    let resources = stage_resources.clone();
+                    join_set.spawn(async move {
+                        let id = stage.id.clone();
+                        let result = execute_one_stage(ctx, stage, key, resources).await;
+                        (id, result)
+                    });
+                }
+                let mut failure: Option<LingoPackError> = None;
+                while let Some(joined) = join_set.join_next().await {
+                    match joined {
+                        Ok((_, Ok(result))) => layer_results.push(result),
+                        Ok((_, Err(error))) => {
+                            failure = Some(error);
+                            join_set.abort_all();
+                            break;
+                        }
+                        Err(join_error) => {
+                            failure = Some(LingoPackError::Other(format!(
+                                "stage task failed: {join_error}"
+                            )));
+                            join_set.abort_all();
+                            break;
+                        }
                     }
                 }
+                if let Some(error) = failure {
+                    return Err(error);
+                }
+                layer_results.sort_by_key(|result| {
+                    stage_order.get(&result.id).copied().unwrap_or(usize::MAX)
+                });
             }
-            if let Some(error) = failure {
-                return Err(error);
+            for result in &layer_results {
+                logger.info(
+                    "stage_finished",
+                    Some(&result.id),
+                    &format!(
+                        "stage '{}' {} in {} ms (cache: {})",
+                        result.id, result.status, result.duration_ms, result.cache
+                    ),
+                );
             }
-            layer_results
-                .sort_by_key(|result| stage_order.get(&result.id).copied().unwrap_or(usize::MAX));
+            all_results.extend(layer_results);
         }
-        for stage in &stages {
-            completed_keys.insert(stage.id.clone(), keys[&stage.id]);
-        }
-        for result in &layer_results {
-            logger.info(
-                "stage_finished",
-                Some(&result.id),
-                &format!(
-                    "stage '{}' {} in {} ms (cache: {})",
-                    result.id, result.status, result.duration_ms, result.cache
-                ),
-            );
-        }
-        all_results.extend(layer_results);
     }
     all_results.sort_by_key(|result| stage_order.get(&result.id).copied().unwrap_or(usize::MAX));
     let _ = &mut stage_order;
@@ -1673,15 +1770,9 @@ async fn execute_inner(
                 .collect()
         }),
     };
-    let image_only = !options.output_requested
-        && plan.runtime.kind != RuntimeKind::StaticSite
-        && !plan.artifact.formats.is_empty()
-        && plan
-            .artifact
-            .formats
-            .iter()
-            .all(|format| matches!(format.as_str(), "docker" | "docker-daemon"));
-    let export = if image_only {
+    let export = if let Some(export) = fast_image {
+        export
+    } else if image_only {
         logger.info(
             "image_export",
             None,

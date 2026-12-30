@@ -1495,7 +1495,7 @@ fn container_base_image(plan: &BuildPlan, options: &ExportOptions) -> String {
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| {
             if plan.runtime.kind == RuntimeKind::StaticSite {
-                "nginx:stable-alpine".to_string()
+                lingopack_core::images::STATIC_IMAGE.to_string()
             } else {
                 let (language, provider) = plan
                     .providers
@@ -1616,6 +1616,39 @@ fn write_container_image_cache(path: &Path, result: &ExportResult) {
     }
 }
 
+/// Return an already-built container image result when every stage was a cache
+/// hit on a previous build, the recorded result belongs to this exact stage
+/// graph/image settings, and both the image and base image are still present
+/// in the Docker daemon. This never builds or modifies an image.
+pub fn try_reuse_container_image(
+    plan: &BuildPlan,
+    options: &ExportOptions,
+) -> Option<ExportResult> {
+    if !options.allow_image_reuse {
+        return None;
+    }
+    let base = container_base_image(plan, options);
+    let image_ref = container_image_ref(plan, options);
+    let path = container_image_cache_path(plan, options, &base, &image_ref)?;
+    let cached: ExportResult = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
+    let image = cached.image.as_ref()?;
+    if image.image_ref != image_ref
+        || image.base_image != base
+        || image.optimized != options.optimized
+        || image.image_id.is_empty()
+        || image.base_image_id.is_empty()
+    {
+        return None;
+    }
+    let image_present = docker_image_id(&image_ref).as_deref() == Some(image.image_id.as_str());
+    let base_present = docker_image_id(&base).as_deref() == Some(image.base_image_id.as_str());
+    if image_present && base_present {
+        Some(cached)
+    } else {
+        None
+    }
+}
+
 /// fast path for container-only builds: build/tag the Docker image without
 /// creating a `lingopack-output` directory, artifact tarball, SBOM bundle or
 /// checksum/signature pass. `--output DIR` opts back into the full file export.
@@ -1628,22 +1661,8 @@ pub fn export_container_image(
     let base = container_base_image(plan, options);
     let image_ref = container_image_ref(plan, options);
     let cache_path = container_image_cache_path(plan, options, &base, &image_ref);
-    if options.allow_image_reuse {
-        if let Some(path) = &cache_path {
-            if let Ok(text) = fs::read_to_string(path) {
-                if let Ok(cached) = serde_json::from_str::<ExportResult>(&text) {
-                    if let Some(image) = &cached.image {
-                        let image_present =
-                            docker_image_id(&image_ref).as_deref() == Some(image.image_id.as_str());
-                        let base_present =
-                            docker_image_id(&base).as_deref() == Some(image.base_image_id.as_str());
-                        if image_present && base_present {
-                            return Ok(cached);
-                        }
-                    }
-                }
-            }
-        }
+    if let Some(cached) = try_reuse_container_image(plan, options) {
+        return Ok(cached);
     }
     let stable_context = options.container_context_key.as_ref().and_then(|key| {
         oci::docker_cache_root().map(|root| root.join("container-context").join(key))

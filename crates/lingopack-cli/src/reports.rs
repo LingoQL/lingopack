@@ -443,7 +443,7 @@ async fn sandbox_live_probe() -> std::result::Result<(), String> {
         image: if backend == BackendKind::Docker {
             Some(
                 std::env::var("LINGOPACK_CONTAINER_IMAGE")
-                    .unwrap_or_else(|_| "ubuntu:26.04".into()),
+                    .unwrap_or_else(|_| lingopack_core::images::UBUNTU_IMAGE.into()),
             )
         } else {
             None
@@ -660,7 +660,7 @@ pub async fn run_doctor(args: &DoctorArgs) -> Result<i32> {
         let remediation = if backend.kind == BackendKind::BareMetal && backend.available {
             Some("Only for explicitly trusted workloads: set LINGOPACK_BARE_METAL_AUTHORIZED=1, use --security-profile trusted-bare-metal --backend bare-metal, and a platform policy allowing bare metal.")
         } else if !backend.available && backend.kind == BackendKind::Docker {
-            Some("Install and start Docker Desktop (Windows/macOS) or Docker Engine (Linux), then verify 'docker info'. Pull the image used for builds, e.g. 'docker pull node:24-bookworm' or 'docker pull ubuntu:26.04'.")
+            Some("Install and start Docker Desktop (Windows/macOS) or Docker Engine (Linux), then verify 'docker info'. Run 'lingopack prewarm' to pull the base image used for builds.")
         } else if !backend.available && backend.kind == BackendKind::Oci {
             Some("Linux: install rootless podman and pre-pull a pinned image; macOS: use sandbox-exec or a Linux worker.")
         } else if !backend.available && backend.kind == BackendKind::MicroVm {

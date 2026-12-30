@@ -12,7 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "target" / "release" / "lingopack"
-IMAGE = sys.argv[2] if len(sys.argv) > 2 else "node:24-bookworm"
+IMAGES = {e["const"]: e["value"] for e in json.loads((ROOT / "tools/upgrade-config.json").read_text(encoding="utf-8"))["images"]}
+IMAGE = sys.argv[2] if len(sys.argv) > 2 else IMAGES["NODE_IMAGE"]
 REPORT = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else ROOT / "reports" / "docker-smoke-evidence.json"
 
 def main():

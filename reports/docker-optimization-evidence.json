@@ -27,24 +27,24 @@
     },
     {
       "fixture": "python-http",
-      "expected_optimized_base": "python:3.14-slim-bookworm",
+      "expected_optimized_base": "python:3.15-slim-bookworm",
       "standard": {
         "tag": "lp-opt-python-http-standard:latest",
         "success": true,
-        "base_image": "python:3.14-bookworm",
-        "image_size_bytes": 1479908708,
+        "base_image": "python:3.15-bookworm",
+        "image_size_bytes": 1490590497,
         "optimized": false
       },
       "optimized": {
         "tag": "lp-opt-python-http-optimized:latest",
         "success": true,
-        "base_image": "python:3.14-slim-bookworm",
-        "image_size_bytes": 209174858,
+        "base_image": "python:3.15-slim-bookworm",
+        "image_size_bytes": 212794898,
         "optimized": true
       },
       "optimized_runtime_probe": "GET -> 'hello from python http' state=running exit=0",
-      "size_reduction_bytes": 1270733850,
-      "size_reduction_percent": 85.9,
+      "size_reduction_bytes": 1277795599,
+      "size_reduction_percent": 85.7,
       "passed": true
     }
   ]

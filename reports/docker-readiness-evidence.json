@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T23:52:29.948309+00:00",
+  "generated_at": "2026-12-30T00:18:49.289183+00:00",
   "binary": "$REPO/target/release/lingopack",
   "total": 12,
   "passed": 12,
@@ -32,17 +32,17 @@
     {
       "name": "node_http_image_run_and_probe",
       "passed": true,
-      "evidence": "GET http://127.0.0.1:61487/ -> 'hello from node http'; state=running exit=0"
+      "evidence": "GET http://127.0.0.1:52705/ -> 'hello from node http'; state=running exit=0"
     },
     {
       "name": "python_http_daemon_tag_build",
       "passed": true,
-      "evidence": "exit=0 image=demo-python-http-test:latest base=python:3.14-bookworm"
+      "evidence": "exit=0 image=demo-python-http-test:latest base=python:3.15-bookworm"
     },
     {
       "name": "python_http_image_run_and_probe",
       "passed": true,
-      "evidence": "GET http://127.0.0.1:61558/ -> 'hello from python http'; state=running exit=0"
+      "evidence": "GET http://127.0.0.1:52822/ -> 'hello from python http'; state=running exit=0"
     },
     {
       "name": "static_site_nginx_image_build",
@@ -52,7 +52,7 @@
     {
       "name": "static_site_image_run_and_probe",
       "passed": true,
-      "evidence": "GET http://127.0.0.1:61622/ -> '<!doctype html>\\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>LingoPack static fixture</title><link rel=\"stylesheet\" href=\"style.css\"></head>\\n<body><h1>Hel'; state=running exit=0"
+      "evidence": "GET http://127.0.0.1:52847/ -> '<!doctype html>\\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>LingoPack static fixture</title><link rel=\"stylesheet\" href=\"style.css\"></head>\\n<body><h1>Hel'; state=running exit=0"
     },
     {
       "name": "static_site_files_exportable_for_object_storage",
