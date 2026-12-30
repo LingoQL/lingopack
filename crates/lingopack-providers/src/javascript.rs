@@ -1133,6 +1133,7 @@ impl Provider for NodeProvider {
             ctx.global(root, ".astro"),
             ctx.global(root, ".svelte-kit"),
             ctx.global(root, ".nuxt"),
+            ctx.global(root, ".angular"),
         ];
 
         let has_install_output = install_needed || ctx.exists_on_disk(root, "node_modules");
@@ -1483,6 +1484,7 @@ impl Provider for NodeProvider {
                     ctx.global(root, ".astro"),
                     ctx.global(root, ".svelte-kit"),
                     ctx.global(root, ".nuxt"),
+                    ctx.global(root, ".angular"),
                 ];
             } else {
                 artifact.include = vec![global_root.clone()];
@@ -1563,6 +1565,8 @@ impl Provider for NodeProvider {
                 ctx.global(root, ".astro"),
                 ctx.global(root, ".svelte-kit"),
                 ctx.global(root, ".nuxt"),
+                ctx.global(root, ".angular/cache"),
+                ctx.global(root, "tsconfig.tsbuildinfo"),
             ];
             if framework == Some("Next.js") {
                 // The compiled `.next` output itself remains owned by the
@@ -1768,6 +1772,9 @@ impl Provider for BunProvider {
                     vec!["bunx".into(), "vite".into(), "build".into()]
                 }
             } else if scripts.contains_key("build") {
+                for candidate in ["dist", "build", "out", "public", ".output", ".next"] {
+                    build_outputs.push(ctx.global(root, candidate));
+                }
                 pm_run_argv("bun", None, "build")
             } else {
                 vec!["true".into()]
@@ -1792,8 +1799,14 @@ impl Provider for BunProvider {
                 ctx.global(root, ".astro"),
                 ctx.global(root, ".svelte-kit"),
                 ctx.global(root, ".nuxt"),
+                ctx.global(root, ".angular/cache"),
+                ctx.global(root, "tsconfig.tsbuildinfo"),
             ];
             plan.cache_paths.extend(build_outputs);
+        } else if build_argv.len() == 1 && build_argv[0] == "true" {
+            // Plain Bun CLI without a build script: cache the successful
+            // no-op validation result so warm builds skip the stage.
+            build_stage.cache.enabled = true;
         } else {
             build_stage.cache.enabled = false;
         }
@@ -1945,6 +1958,7 @@ impl Provider for DenoProvider {
         let global_root = ctx.global(root, ".");
         let mut deps = Vec::new();
         let deno_cache = ".lingopack/home/.cache/deno";
+        let deno_cache_abs = ctx.global(root, deno_cache);
         if ctx.has(root, "deno.lock") {
             let node_modules = ctx.global(root, "node_modules");
             let mut stage = install_stage(
@@ -1953,8 +1967,9 @@ impl Provider for DenoProvider {
                 &["deno", "install", "--frozen"],
                 root,
             )
-            .outputs(&[node_modules.as_str()])
-            .cache_paths(&[node_modules.as_str()]);
+            .outputs(&[node_modules.as_str(), deno_cache_abs.as_str()])
+            .cache_paths(&[node_modules.as_str(), deno_cache_abs.as_str()])
+            .incremental_cache_paths(&[deno_cache_abs.as_str()]);
             stage.inputs = manifest_inputs(
                 ctx,
                 root,
@@ -1989,7 +2004,16 @@ impl Provider for DenoProvider {
                 .in_dir(root);
         build_stage.inputs = vec![global_root.clone()];
         build_stage.depends_on = deps;
-        build_stage.cache.enabled = false;
+        build_stage.cache.enabled = true;
+        build_stage.cache.incremental_paths = vec![deno_cache_abs.clone()];
+        if tasks.contains_key("build") {
+            let mut outputs = Vec::new();
+            for candidate in ["dist", "build", "out", "public", "_site"] {
+                outputs.push(ctx.global(root, candidate));
+            }
+            build_stage.outputs = outputs.clone();
+            build_stage.cache.paths = outputs;
+        }
         build_stage
             .environment
             .insert("DENO_DIR".into(), format!("${{WORKSPACE}}/{deno_cache}"));

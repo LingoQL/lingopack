@@ -1,0 +1,2653 @@
+{
+  "generated_at": "2026-12-30T11:38:15.822653+00:00",
+  "binary": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/target/release/lingopack",
+  "manifest": "/Users/emenikesamuel/Documents/LingoQL/LingoPack/tests/docker_fixture_manifest.json",
+  "total": 97,
+  "planned": 97,
+  "failed": 0,
+  "fixtures_with_incremental_paths": 37,
+  "fixtures_with_package_store": 5,
+  "fixtures_with_cacheable_stage": 95,
+  "package_store_scopes": [
+    "bun",
+    "gleam",
+    "node",
+    "pub"
+  ],
+  "failures": [],
+  "results": [
+    {
+      "fixture": "ada-cli",
+      "providers": [
+        "ada"
+      ],
+      "languages": [
+        "Ada"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "agda-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "assembly-cli",
+      "providers": [
+        "c"
+      ],
+      "languages": [
+        "Assembly"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out/app"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "autotools-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Autotools"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/prefix",
+            "out"
+          ],
+          "incremental_paths": [
+            ".lingopack/prefix"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "bash-cli",
+      "providers": [
+        "shell"
+      ],
+      "languages": [
+        "Bash"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "bazel-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Bazel"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": false,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "buck2-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Buck2"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "buck-out"
+          ],
+          "incremental_paths": [
+            "buck-out"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "bun-cli",
+      "providers": [
+        "bun"
+      ],
+      "languages": [
+        "JavaScript"
+      ],
+      "stages": [
+        {
+          "id": "install",
+          "kind": "install",
+          "cache_enabled": true,
+          "cache_paths": [
+            "node_modules"
+          ],
+          "incremental_paths": [],
+          "package_store": {
+            "bun": [
+              ".lingopack/home/.bun/install/cache"
+            ]
+          },
+          "inputs": [
+            "bun.lock",
+            "package.json"
+          ]
+        },
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "c-cli",
+      "providers": [
+        "c"
+      ],
+      "languages": [
+        "C"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out/app"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "cairo-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "clojure-cli",
+      "providers": [
+        "clojure"
+      ],
+      "languages": [
+        "Clojure"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [
+            ".cpcache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "cmake-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "CMake"
+      ],
+      "stages": [
+        {
+          "id": "configure",
+          "kind": "prepare",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/cmake-build"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        },
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/cmake-build",
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "cobol-cli",
+      "providers": [
+        "cobol"
+      ],
+      "languages": [
+        "COBOL"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "common-lisp-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "cpp-cli",
+      "providers": [
+        "c"
+      ],
+      "languages": [
+        "C++"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out/app"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "crystal-cli",
+      "providers": [
+        "crystal"
+      ],
+      "languages": [
+        "Crystal"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/crystal-cache",
+            "bin/crystal_fixture"
+          ],
+          "incremental_paths": [
+            ".lingopack/crystal-cache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "dart-cli",
+      "providers": [
+        "dart"
+      ],
+      "languages": [
+        "Dart"
+      ],
+      "stages": [
+        {
+          "id": "install",
+          "kind": "install",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/pub-cache",
+            "pubspec.lock"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "pubspec.yaml"
+          ]
+        },
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out/app"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "delphi-cli",
+      "providers": [
+        "pascal"
+      ],
+      "languages": [
+        "Pascal"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/fpc-cache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "deno-cli",
+      "providers": [
+        "deno"
+      ],
+      "languages": [
+        "TypeScript"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [
+            ".lingopack/home/.cache/deno"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "dlang-cli",
+      "providers": [
+        "dlang"
+      ],
+      "languages": [
+        "D"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/d-obj"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "dotnet-cli",
+      "providers": [
+        "dotnet"
+      ],
+      "languages": [
+        "C#"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/nuget",
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/nuget",
+            "obj"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "elixir-cli",
+      "providers": [
+        "elixir"
+      ],
+      "languages": [
+        "Elixir"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "elm-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "install",
+          "kind": "install",
+          "cache_enabled": false,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        },
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "fish-cli",
+      "providers": [
+        "shell"
+      ],
+      "languages": [
+        "Fish"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "flutter-site",
+      "providers": [
+        "dart"
+      ],
+      "languages": [
+        "Dart",
+        "Flutter",
+        "HTML"
+      ],
+      "stages": [
+        {
+          "id": "install",
+          "kind": "install",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/pub-cache",
+            "pubspec.lock"
+          ],
+          "incremental_paths": [],
+          "package_store": {
+            "pub": [
+              ".lingopack/pub-cache"
+            ]
+          },
+          "inputs": [
+            "pubspec.lock",
+            "pubspec.yaml"
+          ]
+        },
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "build/web"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "fortran-cli",
+      "providers": [
+        "fortran"
+      ],
+      "languages": [
+        "Fortran"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/fortran-mod"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "fsharp-cli",
+      "providers": [
+        "dotnet"
+      ],
+      "languages": [
+        "F#"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/nuget",
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/nuget",
+            "obj"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "gleam-cli",
+      "providers": [
+        "gleam"
+      ],
+      "languages": [
+        "Gleam"
+      ],
+      "stages": [
+        {
+          "id": "install",
+          "kind": "install",
+          "cache_enabled": true,
+          "cache_paths": [
+            "build/packages"
+          ],
+          "incremental_paths": [],
+          "package_store": {
+            "gleam": [
+              "build/packages"
+            ]
+          },
+          "inputs": [
+            "gleam.toml",
+            "manifest.toml"
+          ]
+        },
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "build"
+          ],
+          "incremental_paths": [
+            "build"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "go-cli",
+      "providers": [
+        "go"
+      ],
+      "languages": [
+        "Go"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/gocache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "godot-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "groovy-cli",
+      "providers": [
+        "jvm"
+      ],
+      "languages": [
+        "Groovy"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/classes",
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/classes",
+            ".lingopack/out"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "haskell-cli",
+      "providers": [
+        "haskell"
+      ],
+      "languages": [
+        "Haskell"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/out"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "haxe-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "hugo-site",
+      "providers": [
+        "static"
+      ],
+      "languages": [
+        "HTML",
+        "Hugo"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/hugo-cache",
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/hugo-cache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "idris2-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "java-cli",
+      "providers": [
+        "jvm"
+      ],
+      "languages": [
+        "Java"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/classes",
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/classes",
+            ".lingopack/out"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "jekyll-site",
+      "providers": [
+        "static"
+      ],
+      "languages": [
+        "HTML",
+        "Jekyll"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".jekyll-cache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "julia-cli",
+      "providers": [
+        "julia"
+      ],
+      "languages": [
+        "Julia"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "just-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Just"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "kotlin-cli",
+      "providers": [
+        "jvm"
+      ],
+      "languages": [
+        "Kotlin"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/classes",
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/classes",
+            ".lingopack/out"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "lage-build-system",
+      "providers": [
+        "build-system",
+        "node"
+      ],
+      "languages": [
+        "Lage",
+        "JavaScript"
+      ],
+      "stages": [
+        {
+          "id": "build-system-root-install",
+          "kind": "install",
+          "cache_enabled": false,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        },
+        {
+          "id": "build-system-root-build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [
+            ".lage",
+            "node_modules/.cache"
+          ],
+          "package_store": {
+            "node": [
+              ".lingopack/home/.npm"
+            ]
+          },
+          "inputs": [
+            "."
+          ]
+        },
+        {
+          "id": "node-packages-app-build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "packages/app/build",
+            "packages/app/dist",
+            "packages/app/out",
+            "packages/app/public"
+          ],
+          "incremental_paths": [
+            "packages/app/.angular/cache",
+            "packages/app/.astro",
+            "packages/app/.nuxt",
+            "packages/app/.parcel-cache",
+            "packages/app/.svelte-kit",
+            "packages/app/.turbo",
+            "packages/app/node_modules/.cache",
+            "packages/app/node_modules/.vite",
+            "packages/app/tsconfig.tsbuildinfo"
+          ],
+          "package_store": {},
+          "inputs": [
+            "packages/app"
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "lean-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "lerna-build-system",
+      "providers": [
+        "build-system",
+        "node"
+      ],
+      "languages": [
+        "Lerna",
+        "JavaScript"
+      ],
+      "stages": [
+        {
+          "id": "build-system-root-build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [
+            ".nx/cache",
+            "node_modules/.cache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        },
+        {
+          "id": "node-packages-app-build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "packages/app/build",
+            "packages/app/dist",
+            "packages/app/out",
+            "packages/app/public"
+          ],
+          "incremental_paths": [
+            "packages/app/.angular/cache",
+            "packages/app/.astro",
+            "packages/app/.nuxt",
+            "packages/app/.parcel-cache",
+            "packages/app/.svelte-kit",
+            "packages/app/.turbo",
+            "packages/app/node_modules/.cache",
+            "packages/app/node_modules/.vite",
+            "packages/app/tsconfig.tsbuildinfo"
+          ],
+          "package_store": {},
+          "inputs": [
+            "packages/app"
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "lua-cli",
+      "providers": [
+        "lua"
+      ],
+      "languages": [
+        "Lua"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "lunatic-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build",
+        "Rust"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "make-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Make"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "make-c",
+      "providers": [
+        "c"
+      ],
+      "languages": [
+        "C"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": false,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "meson-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Meson"
+      ],
+      "stages": [
+        {
+          "id": "configure",
+          "kind": "prepare",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/meson-build"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        },
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/meson-build",
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "move-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "install",
+          "kind": "install",
+          "cache_enabled": false,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        },
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "multi-service",
+      "providers": [
+        "python",
+        "static"
+      ],
+      "languages": [
+        "Python",
+        "HTML"
+      ],
+      "stages": [
+        {
+          "id": "python-services-api-build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [
+            "services/api/.lingopack/pycache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "services/api"
+          ]
+        },
+        {
+          "id": "static-services-web-build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "services/web"
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "nim-cli",
+      "providers": [
+        "nim"
+      ],
+      "languages": [
+        "Nim"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/nimcache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "ninja-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Ninja"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [
+            ".ninja_deps",
+            ".ninja_log"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "node-cli",
+      "providers": [
+        "node"
+      ],
+      "languages": [
+        "JavaScript"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "nx-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Nx"
+      ],
+      "stages": [
+        {
+          "id": "install",
+          "kind": "install",
+          "cache_enabled": false,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        },
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [
+            ".nx/cache",
+            "node_modules/.cache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "objective-c-cli",
+      "providers": [
+        "c"
+      ],
+      "languages": [
+        "Objective-C"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out/app"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "ocaml-cli",
+      "providers": [
+        "ocaml"
+      ],
+      "languages": [
+        "OCaml"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "opencl-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "pants-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Pants"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "dist"
+          ],
+          "incremental_paths": [
+            "dist"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "pascal-cli",
+      "providers": [
+        "pascal"
+      ],
+      "languages": [
+        "Pascal"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/fpc-cache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "perl-cli",
+      "providers": [
+        "perl"
+      ],
+      "languages": [
+        "Perl"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "php-cli",
+      "providers": [
+        "php"
+      ],
+      "languages": [
+        "PHP"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "please-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Please"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "plz-out/gen/out/run"
+          ],
+          "incremental_paths": [
+            "plz-out"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "powershell-cli",
+      "providers": [
+        "powershell"
+      ],
+      "languages": [
+        "PowerShell"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "prolog-cli",
+      "providers": [
+        "prolog"
+      ],
+      "languages": [
+        "Prolog"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "purescript-cli",
+      "providers": [
+        "static"
+      ],
+      "languages": [
+        "JavaScript"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "python-cli",
+      "providers": [
+        "python"
+      ],
+      "languages": [
+        "Python"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [
+            ".lingopack/pycache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "r-cli",
+      "providers": [
+        "r"
+      ],
+      "languages": [
+        "R"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "racket-cli",
+      "providers": [
+        "racket"
+      ],
+      "languages": [
+        "Racket"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [
+            "compiled"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "reasonml-cli",
+      "providers": [
+        "ocaml"
+      ],
+      "languages": [
+        "OCaml"
+      ],
+      "stages": [
+        {
+          "id": "install",
+          "kind": "install",
+          "cache_enabled": false,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        },
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "rescript-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "ruby-cli",
+      "providers": [
+        "ruby"
+      ],
+      "languages": [
+        "Ruby"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "rush-build-system",
+      "providers": [
+        "build-system",
+        "node"
+      ],
+      "languages": [
+        "Rush",
+        "JavaScript"
+      ],
+      "stages": [
+        {
+          "id": "build-system-root-build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [
+            "common/temp/node_modules/.cache",
+            "common/temp/pnpm-store"
+          ],
+          "package_store": {
+            "node": [
+              ".lingopack/home/.cache/pnpm/store"
+            ]
+          },
+          "inputs": [
+            "."
+          ]
+        },
+        {
+          "id": "node-apps-app-build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "apps/app/out/run"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "apps/app"
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "rust-cli",
+      "providers": [
+        "rust"
+      ],
+      "languages": [
+        "Rust"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/target"
+          ],
+          "incremental_paths": [
+            ".lingopack/target"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "scala-cli",
+      "providers": [
+        "jvm"
+      ],
+      "languages": [
+        "Scala"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/classes",
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/classes",
+            ".lingopack/out"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "scheme-cli",
+      "providers": [
+        "scheme"
+      ],
+      "languages": [
+        "Scheme"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "scons-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "SCons"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [
+            ".sconsign.dblite"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "shell-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Custom shell build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "shell-cli",
+      "providers": [
+        "shell"
+      ],
+      "languages": [
+        "Shell"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "smalltalk-cli",
+      "providers": [
+        "smalltalk"
+      ],
+      "languages": [
+        "Smalltalk"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "solidity-cli",
+      "providers": [
+        "solidity"
+      ],
+      "languages": [
+        "Solidity"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "static-site",
+      "providers": [
+        "static"
+      ],
+      "languages": [
+        "CSS",
+        "HTML"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "staticfile-site",
+      "providers": [
+        "static"
+      ],
+      "languages": [
+        "Staticfile"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "swift-cli",
+      "providers": [
+        "swift"
+      ],
+      "languages": [
+        "Swift"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out/app"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "systemverilog-cli",
+      "providers": [
+        "verilog"
+      ],
+      "languages": [
+        "Verilog"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "task-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Task"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "tcl-cli",
+      "providers": [
+        "tcl"
+      ],
+      "languages": [
+        "Tcl"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "turborepo-build-system",
+      "providers": [
+        "build-system"
+      ],
+      "languages": [
+        "Turborepo"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [
+            ".turbo",
+            "node_modules/.cache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "typescript-cli",
+      "providers": [
+        "node"
+      ],
+      "languages": [
+        "TypeScript"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "build",
+            "dist",
+            "out",
+            "public"
+          ],
+          "incremental_paths": [
+            ".angular/cache",
+            ".astro",
+            ".nuxt",
+            ".parcel-cache",
+            ".svelte-kit",
+            ".turbo",
+            "node_modules/.cache",
+            "node_modules/.vite",
+            "tsconfig.tsbuildinfo"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "vbnet-cli",
+      "providers": [
+        "dotnet"
+      ],
+      "languages": [
+        "Visual Basic .NET"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/nuget",
+            ".lingopack/out"
+          ],
+          "incremental_paths": [
+            ".lingopack/nuget",
+            "obj"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "verilog-cli",
+      "providers": [
+        "verilog"
+      ],
+      "languages": [
+        "Verilog"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "vhdl-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "vyper-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "wasm-cli",
+      "providers": [
+        "custom-build"
+      ],
+      "languages": [
+        "Custom build",
+        "Rust"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "zig-cc-cli",
+      "providers": [
+        "custom-toolchain"
+      ],
+      "languages": [
+        "C",
+        "Custom toolchain"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            "out"
+          ],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "zig-cli",
+      "providers": [
+        "zig"
+      ],
+      "languages": [
+        "Zig"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [
+            ".lingopack/out/app"
+          ],
+          "incremental_paths": [
+            ".lingopack/zig-global-cache",
+            ".zig-cache"
+          ],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    },
+    {
+      "fixture": "zsh-cli",
+      "providers": [
+        "shell"
+      ],
+      "languages": [
+        "Zsh"
+      ],
+      "stages": [
+        {
+          "id": "build",
+          "kind": "build",
+          "cache_enabled": true,
+          "cache_paths": [],
+          "incremental_paths": [],
+          "package_store": {},
+          "inputs": [
+            "."
+          ]
+        }
+      ]
+    }
+  ]
+}

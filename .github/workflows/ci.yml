@@ -51,6 +51,9 @@ jobs:
         run: |
           export LINGOPACK_VERIFIED_EVIDENCE="$(cat tests/verified.json)"
           cargo build --workspace --release --locked
+      - name: All-language cache declaration audit (Linux)
+        if: runner.os == 'Linux'
+        run: python3 tests/cache_matrix.py --binary target/release/lingopack --output reports/all-language-cache-evidence.json
       - name: Validate Windows installer syntax
         if: runner.os == 'Windows'
         shell: pwsh

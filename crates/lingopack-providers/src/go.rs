@@ -306,6 +306,13 @@ impl Provider for GoProvider {
         if go_locked {
             build_stage = build_stage.package_store_paths("go", &[modcache.as_str()]);
         }
+        if mains.is_empty() || detection.kind == RuntimeKind::Library {
+            // `go build ./...` for a library-only module creates no
+            // `.lingopack/out` directory; caching a missing path would never
+            // store a successful entry. Cache the validation result instead.
+            build_stage.outputs.clear();
+            build_stage.cache.paths.clear();
+        }
         plan.stages.push(build_stage);
         plan.cache_paths.push(out_dir.clone());
         let kind = detection.kind;

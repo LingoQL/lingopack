@@ -13,6 +13,37 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- All-language cache conformance pass: incremental cache keys now include
+  dependency-stage keys (lockfile changes invalidate restored compiler state),
+  and stage-cache plan digests ignore source-derived detection evidence so
+  adding/removing a source file no longer rotates every install/build key.
+- Relocatable Python bytecode incremental cache using checked-hash `.pyc`
+  headers under `.lingopack/pycache` (no absolute `PYTHONPYCACHEPREFIX` paths).
+- Incremental cache declarations extended to Nim (`nimcache`), D (`-od`),
+  Fortran (`-J` module dir), Pascal (`-FU` unit cache), Clojure (`.cpcache`),
+  Racket (`compiled`), JVM native compilers, Crystal compiler cache, Deno
+  (`DENO_DIR`), Bun server output candidates, TypeScript `tsbuildinfo` and
+  Angular `.angular/cache`, SwiftPM caches, Zig local/global caches and direct
+  GHC output; validation-only table languages (Lua, PowerShell, R) cache
+  successful checks. Julia now installs into a workspace depot with package
+  store support; Gleam caches the real `build/packages` tree instead of an
+  ignored env path; Bundler/Jekyll use `BUNDLE_USER_CACHE` plus a shared
+  package store; Crystal/Shards, SwiftPM and Zig declare package stores;
+  .NET solution builds discover every project's `obj` tree; Go library-only
+  builds cache a validation result instead of a missing output path.
+- Correctness fix: CMake/Meson no longer restore the whole path-dependent build
+  directory as incremental state across fresh temporary workspaces (which
+  could restore a CMakeCache with old absolute paths); they retain full stage
+  caching. Build-system orchestrator caches now include Lage, Turbo and Rush
+  lockfile handling, and Autotools caches its staged prefix.
+- Added `tests/cache_matrix.py`, an all-97-fixture planning-level cache
+  declaration audit; final matrix: 97/97 planned, 0 failed, 37 fixture plans
+  with incremental paths, 95/97 cacheable (Bazel and C Make intentionally
+  opt out), and package-store coverage across all lockfile-aware ecosystems.
+  Added `tests/incremental_matrix.py`: 17/17 representative language fixtures
+  (Nim, D, Fortran, Pascal, Clojure, Racket, Gleam, Python, Go, Rust, Java,
+  Kotlin, Groovy, .NET, Crystal, Zig and Deno) pass cold/warm/source-edit
+  builds with an L1 incremental-restore event and a fresh build-stage run.
 - Rust workspace binary discovery no longer emits a phantom default
   package-name binary when an explicit \`[[bin]]\` target already claims
   \`src/main.rs\` (and respects \`autobins = false\`). This fixes multi-service
@@ -43,8 +74,8 @@ versions use [Semantic Versioning](https://semver.org/).
   and in Docker (cold/warm/source-edit/runtime offline).
 - Cross-language incremental cache coverage: every provider now declares
   language-appropriate compiler/build caches (Node/web including Next.js,
-  Rust Cargo, Go GOCACHE, Python bytecode, JVM Maven/Gradle/SBT, .NET, CMake/
-  Meson/Ninja/SCons/Please/Buck2/Pants, Swift, Zig, Dart, Elixir, Gleam,
+  Rust Cargo, Go GOCACHE, Python bytecode, JVM Maven/Gradle/SBT, .NET,
+  Ninja/SCons/Please/Buck2/Pants, Swift, Zig, Elixir, Gleam,
   Haskell, Hugo/Jekyll), with narrowed manifest/lockfile install inputs,
   corrected artifact write-set attribution, and stricter DAG read/write
   conflict checks for undeclared-write stages. Bazel stages explicitly opt out

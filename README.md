@@ -305,10 +305,18 @@ large trees; SBOM collection reads lockfiles only.
 
 Incremental compiler/build caches are declared per provider and are not
 Next.js-specific: Node/Next.js/Bun/Deno web caches, Rust Cargo incremental
-targets, Go `GOCACHE`, Python bytecode cache, JVM Maven/Gradle/SBT caches,
-.NET `obj`/NuGet, CMake/Meson/Ninja/SCons/Please/Buck2/Pants outputs,
-Swift `.build`, Zig `.zig-cache`, Dart `.dart_tool`, Elixir/Gleam/Haskell
-builds, Hugo/Jekyll caches and more flow through the same L1/L2 mechanism. On a
+targets, Go `GOCACHE`, Python checked-hash bytecode cache, JVM native/Maven/
+Gradle/SBT caches, .NET `obj`/NuGet, Ninja/SCons/Please/Buck2/Pants outputs,
+Swift `.build` plus SwiftPM cache, Zig local and global caches, Crystal
+compiler cache, Elixir/Gleam/Haskell builds, Clojure
+`.cpcache`, Racket `compiled`, Nim nimcache, D/Fortran/Pascal compiler caches,
+Hugo/Jekyll caches and more flow through the same L1/L2 mechanism. CMake and
+Meson and Dart/Flutter keep full stage caching, but do not restore their
+path-dependent build state (CMakeCache and `.dart_tool/package_config.json`
+contain absolute temporary workspace paths) across fresh temporary
+workspaces; Dart/Flutter regenerate `.dart_tool` with an offline `pub get`
+from the cached pub store. Bazel opts out of stage caching for absolute-symlink
+safety. On a
 full stage-cache miss (for example after editing application source) LingoPack
 restores only the stage's declared incremental paths, runs the build, and
 refreshes the snapshot after success; compiled outputs are still rebuilt and
@@ -316,6 +324,15 @@ incremental paths are excluded from exported artifacts. In a small Next.js
 16.4.6 fixture an edit-build restored `.next/cache` and reduced compile time
 from 4.1 s to 1.6 s (build stage 19.6 s to 13.7 s); this is a cache reuse
 optimization, not a full shared build.
+
+Incremental cache keys include the resolved keys of all dependency stages, so
+changing a lockfile invalidates restored compiler state instead of mixing it
+with stale dependency artifacts. Run `python3 tests/cache_matrix.py --binary
+target/release/lingopack` to audit cache declarations for all 97 fixed-device
+fixtures and write `reports/all-language-cache-evidence.json`. Run
+`python3 tests/incremental_matrix.py --binary target/release/lingopack` to build
+17 representative language fixtures cold/warm/source-edit and assert a fresh
+build-stage run with an L1 incremental-cache restore.
 
 For Node builds, LingoPack derives the V8 heap ceiling automatically from the
 effective memory budget (`--memory`, `[resources] memory`, or the 8 GiB default):
