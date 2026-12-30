@@ -9,6 +9,7 @@
 5. **Execute DAG** — group stages into dependency layers. Stages in the same layer run concurrently only when their declared write sets are disjoint and no stage reads another’s writes; otherwise they serialize conservatively.
 6. **Cache** — lookup full stage key in L1 → shared filesystem L2 → signed remote/object-store L2; on a hit restore declared cache paths and skip the command. On a miss, restore incremental compiler paths, seed package stores, run commands, scan/write full and incremental cache entries to L1/L2, and mirror package downloads to the shared store.
 7. **Export** — unless `--build-confirmation` is set, assemble artifacts/metadata/SBOMs/provenance/signatures and requested formats (directory, static-directory, bundle, OCI, Docker archive/daemon image). Image-only warm path validates all stage entries plus cached image/base IDs and reuses the image without extracting caches or running stages.
+8. **Record telemetry** — every execution/record carries measured phase/stage/cache/export timings, per-stage spans and per-tenant accounting; optional OTLP JSON trace/metric files can be written via `LINGOPACK_OTEL_TRACES_FILE`/`LINGOPACK_OTEL_METRICS_FILE`. See [Observability & accounting](observability.html).
 
 ## BuildPlan IR
 

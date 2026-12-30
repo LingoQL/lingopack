@@ -34,6 +34,9 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
 use walkdir::WalkDir;
 
+pub mod telemetry;
+pub use telemetry::*;
+
 struct CancelInner {
     flag: AtomicBool,
     notify: Notify,
@@ -107,6 +110,14 @@ pub struct ExecuteOptions {
     /// images for completed install/prepare stages (used by prewarm --layers).
     pub prewarm_builder_layers: bool,
     pub cancel: CancelToken,
+    /// Optional wall-clock time at which this request entered the build queue.
+    /// When set, telemetry reports `accounting.queue_wait_ms`; when unset the
+    /// wait time is omitted (never estimated).
+    pub queued_at: Option<chrono::DateTime<Utc>>,
+    /// Optional duration of the caller's planning phase (for example
+    /// `plan_build` plus policy evaluation). Copied unchanged into
+    /// `telemetry.planning_duration_ms`; `None` means it was not measured.
+    pub planning_duration_ms: Option<u64>,
 }
 
 impl ExecuteOptions {
@@ -121,6 +132,8 @@ impl ExecuteOptions {
             build_confirmation: false,
             prewarm_builder_layers: false,
             cancel: CancelToken::new(),
+            queued_at: None,
+            planning_duration_ms: None,
         }
     }
 }
@@ -154,6 +167,10 @@ pub struct BuildExecution {
     pub workspace_path: Option<PathBuf>,
     pub source_modified: Vec<String>,
     pub events: Vec<lingopack_logging::LogEvent>,
+    /// Observability and per-tenant accounting summary. Additive: older JSON
+    /// without this field deserializes to the default (empty) telemetry.
+    #[serde(default)]
+    pub telemetry: BuildTelemetry,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -174,6 +191,10 @@ pub struct BuildRecord {
     pub stages: Vec<StageResult>,
     #[serde(default)]
     pub toolchain_fingerprint: String,
+    /// Observability and per-tenant accounting summary. Additive: older JSON
+    /// without this field deserializes to the default (empty) telemetry.
+    #[serde(default)]
+    pub telemetry: BuildTelemetry,
 }
 
 pub fn state_dir() -> PathBuf {
@@ -244,6 +265,12 @@ struct StageContext {
     actual_backend: BackendKind,
     /// Selected image for the Docker backend (None for native backends).
     container_image: Option<String>,
+    /// `Instant` at the start of the build, used to place span offsets.
+    build_started: Instant,
+    /// Deterministic trace id for this execution.
+    trace_id: String,
+    /// Per-stage span collector shared across concurrent stage tasks.
+    telemetry: Arc<Mutex<telemetry::TelemetryCollector>>,
 }
 
 /// Apply the native backend's automatically injected runtime environment. The
@@ -1127,18 +1154,91 @@ async fn execute_one_stage(
     incremental_key: Option<Digest>,
     resources: ResourceLimits,
 ) -> Result<StageResult> {
+    let started = Instant::now();
+    let start_offset_ms = ctx.build_started.elapsed().as_millis() as u64;
+    let stage_id = stage.id.clone();
+    let stage_kind = stage.kind;
+    let effective_cpu_millis = resources.cpu_millis;
+    let effective_memory_mib = resources.memory_mib;
+    let mut trace = telemetry::StageTelemetryTrace::default();
+    let result = execute_one_stage_inner(
+        ctx.clone(),
+        stage,
+        key,
+        incremental_key,
+        resources,
+        started,
+        &mut trace,
+    )
+    .await;
+    let status = match &result {
+        Ok(result) => result.status.clone(),
+        Err(LingoPackError::Cancelled) => "cancelled".to_string(),
+        Err(_) => "failed".to_string(),
+    };
+    let duration_ms = result
+        .as_ref()
+        .map(|result| result.duration_ms)
+        .unwrap_or_else(|_| started.elapsed().as_millis() as u64);
+    let cache = result
+        .as_ref()
+        .map(|result| result.cache.clone())
+        .unwrap_or_else(|_| trace.cache_state.clone());
+    let span = telemetry::StageSpan {
+        span_id: telemetry::derive_span_id(&ctx.trace_id, &format!("stage:{stage_id}")),
+        stage_id: stage_id.clone(),
+        kind: stage_kind,
+        status,
+        duration_ms,
+        cache,
+        cache_layer: trace.cache_layer.clone(),
+        cache_key: result
+            .as_ref()
+            .ok()
+            .and_then(|result| result.cache_key.clone()),
+        backend: Some(ctx.actual_backend),
+        start_offset_ms,
+        cache_lookup_ms: trace.cache_lookup_ms,
+        cache_restore_ms: trace.cache_restore_ms,
+        cache_write_ms: trace.cache_write_ms,
+        incremental_cache_hit: trace.incremental_cache_hit,
+        effective_cpu_millis,
+        effective_memory_mib,
+    };
+    if let Ok(mut collector) = ctx.telemetry.lock() {
+        collector.stage_spans.insert(stage_id, span);
+    }
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn execute_one_stage_inner(
+    ctx: Arc<StageContext>,
+    stage: Stage,
+    key: Digest,
+    incremental_key: Option<Digest>,
+    resources: ResourceLimits,
+    started: Instant,
+    trace: &mut telemetry::StageTelemetryTrace,
+) -> Result<StageResult> {
     if ctx.cancel.is_cancelled() {
         return Err(LingoPackError::Cancelled);
     }
-    let started = Instant::now();
     // A stage with no output paths can still cache a successful result
     // (syntax checks, no-op build stages) so warm builds skip that work.
     let cacheable = stage.cache.enabled;
     let mut cache_state = "disabled".to_string();
     if cacheable && ctx.cache_reuse_allowed {
         if ctx.cache.is_some() {
-            match cache_lookup(&ctx, &key, &stage.id)? {
+            let lookup_started = Instant::now();
+            let lookup = cache_lookup(&ctx, &key, &stage.id);
+            let lookup_ms = lookup_started.elapsed().as_millis() as u64;
+            trace.cache_lookup_ms = trace.cache_lookup_ms.saturating_add(lookup_ms);
+            match lookup? {
                 Some((bytes, layer)) => {
+                    trace.cache_restore_ms = trace.cache_restore_ms.saturating_add(lookup_ms);
+                    trace.cache_layer = Some(layer.to_string());
+                    trace.cache_state = "hit".into();
                     update_cache_summary(&ctx.cache_summary, |s| {
                         s.hits += 1;
                         s.bytes_restored += bytes;
@@ -1172,6 +1272,7 @@ async fn execute_one_stage(
                 None => {
                     update_cache_summary(&ctx.cache_summary, |s| s.misses += 1);
                     cache_state = "miss".into();
+                    trace.cache_state = "miss".into();
                 }
             }
         }
@@ -1181,6 +1282,9 @@ async fn execute_one_stage(
     if !cacheable {
         cache_state = "disabled".into();
     }
+    if trace.cache_state.is_empty() {
+        trace.cache_state = cache_state.clone();
+    }
     if stage.requires_network() && ctx.plan.security.network.denies() {
         return Err(LingoPackError::Policy(format!(
             "stage '{}' requires network access but the effective network policy is deny; dependency-install stages select the networked profile automatically when policy allows, but this build used an explicit hardened profile, --offline/--network deny, or a policy that forbids networked builds",
@@ -1189,7 +1293,13 @@ async fn execute_one_stage(
     }
     if cacheable && ctx.cache_reuse_allowed && cache_state != "hit" {
         if let Some(ikey) = &incremental_key {
-            if let Some((bytes, layer)) = cache_lookup(&ctx, ikey, &stage.id)? {
+            let lookup_started = Instant::now();
+            let lookup = cache_lookup(&ctx, ikey, &stage.id);
+            let lookup_ms = lookup_started.elapsed().as_millis() as u64;
+            trace.cache_lookup_ms = trace.cache_lookup_ms.saturating_add(lookup_ms);
+            if let Some((bytes, layer)) = lookup? {
+                trace.cache_restore_ms = trace.cache_restore_ms.saturating_add(lookup_ms);
+                trace.incremental_cache_hit = true;
                 let mut fields = BTreeMap::new();
                 fields.insert(
                     "layer".to_string(),
@@ -1356,9 +1466,13 @@ async fn execute_one_stage(
 
     if cacheable && ctx.cache_reuse_allowed {
         if let Some(ikey) = &incremental_key {
-            if let Err(error) =
-                cache_write(&ctx, ikey, &stage.cache.incremental_paths, &stage.id, false)
-            {
+            let write_started = Instant::now();
+            let write_result =
+                cache_write(&ctx, ikey, &stage.cache.incremental_paths, &stage.id, false);
+            trace.cache_write_ms = trace
+                .cache_write_ms
+                .saturating_add(write_started.elapsed().as_millis() as u64);
+            if let Err(error) = write_result {
                 ctx.logger.warn(
                     "incremental_cache_warning",
                     Some(&stage.id),
@@ -1367,7 +1481,12 @@ async fn execute_one_stage(
             }
         }
         if cache_state != "hit" {
-            let stored_bytes = cache_write(&ctx, &key, &stage.cache.paths, &stage.id, true)?;
+            let write_started = Instant::now();
+            let write_result = cache_write(&ctx, &key, &stage.cache.paths, &stage.id, true);
+            trace.cache_write_ms = trace
+                .cache_write_ms
+                .saturating_add(write_started.elapsed().as_millis() as u64);
+            let stored_bytes = write_result?;
             if stored_bytes > 0 {
                 update_cache_summary(&ctx.cache_summary, |s| s.bytes_stored += stored_bytes);
             }
@@ -1821,6 +1940,16 @@ async fn execute_inner(
 ) -> Result<BuildExecution> {
     let started_at = Utc::now();
     let start_instant = Instant::now();
+    let mut snapshot_duration_ms: u64 = 0;
+    let mut snapshot_start_offset_ms: Option<u64> = None;
+    let mut snapshot_materialized = false;
+    let mut cache_preflight_duration_ms: u64 = 0;
+    let mut cache_preflight_entries: u64 = 0;
+    let mut fast_export_duration_ms: u64 = 0;
+    let mut fast_export_start_offset_ms: Option<u64> = None;
+    let mut stage_max_concurrency: u64 = 0;
+    let mut export_duration_ms: u64 = 0;
+    let mut export_start_offset_ms: Option<u64> = None;
     plan.validate()?;
     let source_dir = fs::canonicalize(&request.source_dir).map_err(|e| {
         LingoPackError::InvalidInput(format!(
@@ -1849,7 +1978,14 @@ async fn execute_inner(
     let mut manifest_for_build = if options.build_confirmation {
         None
     } else {
+        if snapshot_start_offset_ms.is_none() {
+            snapshot_start_offset_ms = Some(start_instant.elapsed().as_millis() as u64);
+        }
+        let snapshot_started = Instant::now();
         let manifest = snapshot_source_tree(&source_dir, &workspace, &snapshot_options)?;
+        snapshot_duration_ms =
+            snapshot_duration_ms.saturating_add(snapshot_started.elapsed().as_millis() as u64);
+        snapshot_materialized = true;
         if manifest.tree_digest != plan.source.tree_digest {
             return Err(LingoPackError::Security(format!("source tree changed since planning (plan {}, snapshot {}); refusing to build a stale plan", plan.source.tree_digest, manifest.tree_digest)));
         }
@@ -1873,6 +2009,10 @@ async fn execute_inner(
                 e
             },
         )?;
+    let egress_observer = telemetry::EgressAuditObserver::new(
+        &state_dir(),
+        telemetry::egress_audit_applicable(actual_backend, &plan.security.network),
+    );
     let docker_image = selected_container_image(&plan, request);
     let toolchain_offline = request.offline || plan.security.network != NetworkPolicy::Allow;
     if actual_backend == BackendKind::Docker {
@@ -1940,6 +2080,17 @@ async fn execute_inner(
     );
 
     let plan_digest = plan.plan_digest()?;
+    let (trace_id, root_span_id) =
+        telemetry::build_trace_context(&options.build_id, &plan_digest.to_hex());
+    let effective_tenant_id = if let Some(claims) = &request.cache_identity {
+        claims.organization_id.clone()
+    } else {
+        request
+            .tenant_id
+            .clone()
+            .or_else(|| std::env::var("LINGOPACK_TENANT_ID").ok())
+            .unwrap_or_else(current_local_tenant)
+    };
     let stage_plan_digest = stage_cache_plan_digest(&plan)?;
     let cache_summary = Arc::new(Mutex::new(CacheSummary::default()));
     let (cache_store, shared_cache) = if plan.cache.enabled && plan.cache.reuse_allowed {
@@ -1956,11 +2107,7 @@ async fn execute_inner(
                 plan.security.policy_version,
             )?
         } else {
-            let tenant = request
-                .tenant_id
-                .clone()
-                .or_else(|| std::env::var("LINGOPACK_TENANT_ID").ok())
-                .unwrap_or_else(current_local_tenant);
+            let tenant = effective_tenant_id.clone();
             let service_scope = plan.cache.scope.clone().unwrap_or_else(|| "default".into());
             // Include the canonical project path in the project identity so two
             // local projects with the same application name never share a
@@ -2041,6 +2188,9 @@ async fn execute_inner(
     } else {
         (None, None)
     };
+    let cache_namespace = cache_store
+        .as_ref()
+        .map(|store| store.namespace().to_string());
     let remote_cache = if plan.cache.enabled && plan.cache.reuse_allowed && !request.offline {
         remote_cache_from_env(&logger)
     } else {
@@ -2177,7 +2327,13 @@ async fn execute_inner(
     let allowed_read_paths = compute_allowed_read_paths(&store, &toolchains);
 
     if manifest_for_build.is_none() {
+        if snapshot_start_offset_ms.is_none() {
+            snapshot_start_offset_ms = Some(start_instant.elapsed().as_millis() as u64);
+        }
+        let snapshot_started = Instant::now();
         let scanned = scan_source_tree(&source_dir, &snapshot_options)?;
+        snapshot_duration_ms =
+            snapshot_duration_ms.saturating_add(snapshot_started.elapsed().as_millis() as u64);
         if scanned.tree_digest != plan.source.tree_digest {
             return Err(LingoPackError::Security(format!("source tree changed since planning (plan {}, snapshot {}); refusing to build a stale plan", plan.source.tree_digest, scanned.tree_digest)));
         }
@@ -2214,6 +2370,9 @@ async fn execute_inner(
         } else {
             None
         },
+        build_started: start_instant,
+        trace_id: trace_id.clone(),
+        telemetry: Arc::new(Mutex::new(telemetry::TelemetryCollector::default())),
     });
     let layers = execution_layers(&plan.stages)?;
     let stage_by_id: BTreeMap<&str, &Stage> =
@@ -2231,6 +2390,7 @@ async fn execute_inner(
     // stage caches only to reuse an identical Docker image.
     let mut stage_keys: BTreeMap<String, Digest> = BTreeMap::new();
     let mut stage_incremental_keys: BTreeMap<String, Digest> = BTreeMap::new();
+    let stage_key_planning_started = Instant::now();
     {
         let mut dependency_keys: BTreeMap<String, Digest> = BTreeMap::new();
         for stage in &plan.stages {
@@ -2267,6 +2427,7 @@ async fn execute_inner(
             stage_keys.insert(stage.id.clone(), key);
         }
     }
+    let stage_key_planning_duration_ms = stage_key_planning_started.elapsed().as_millis() as u64;
     let image_reuse_key = container_image_reuse_key(&stage_keys);
     let image_only = !options.build_confirmation
         && !options.output_requested
@@ -2284,8 +2445,10 @@ async fn execute_inner(
         && plan.stages.iter().all(|stage| stage.cache.enabled)
     {
         if let Some(store) = context.cache.as_ref() {
+            let preflight_started = Instant::now();
             let mut all_entries_valid = true;
             for stage in &plan.stages {
+                cache_preflight_entries = cache_preflight_entries.saturating_add(1);
                 match store.has_valid_entry(&stage_keys[&stage.id]) {
                     Ok(true) => {}
                     Ok(false) => {
@@ -2303,6 +2466,8 @@ async fn execute_inner(
                     }
                 }
             }
+            cache_preflight_duration_ms = cache_preflight_duration_ms
+                .saturating_add(preflight_started.elapsed().as_millis() as u64);
             if all_entries_valid {
                 let preflight = ExportOptions {
                     build_id: options.build_id.clone(),
@@ -2314,9 +2479,15 @@ async fn execute_inner(
                     allow_image_reuse: true,
                     ..ExportOptions::default()
                 };
-                if let Some(export) =
-                    lingopack_artifacts::try_reuse_container_image(&plan, &preflight)
-                {
+                let reuse_start_offset_ms = start_instant.elapsed().as_millis() as u64;
+                let reuse_started = Instant::now();
+                let reused = lingopack_artifacts::try_reuse_container_image(&plan, &preflight);
+                let reuse_ms = reuse_started.elapsed().as_millis() as u64;
+                if let Some(export) = reused {
+                    fast_export_duration_ms = fast_export_duration_ms.saturating_add(reuse_ms);
+                    if fast_export_start_offset_ms.is_none() {
+                        fast_export_start_offset_ms = Some(reuse_start_offset_ms);
+                    }
                     for stage in &plan.stages {
                         all_results.push(StageResult {
                             id: stage.id.clone(),
@@ -2358,8 +2529,10 @@ async fn execute_inner(
         && plan.stages.iter().all(|stage| stage.cache.enabled)
     {
         if let Some(store) = context.cache.as_ref() {
+            let preflight_started = Instant::now();
             let mut all_entries_valid = true;
             for stage in &plan.stages {
+                cache_preflight_entries = cache_preflight_entries.saturating_add(1);
                 match store.has_valid_entry(&stage_keys[&stage.id]) {
                     Ok(true) => {}
                     Ok(false) => {
@@ -2377,6 +2550,8 @@ async fn execute_inner(
                     }
                 }
             }
+            cache_preflight_duration_ms = cache_preflight_duration_ms
+                .saturating_add(preflight_started.elapsed().as_millis() as u64);
             if all_entries_valid {
                 for stage in &plan.stages {
                     all_results.push(StageResult {
@@ -2407,7 +2582,11 @@ async fn execute_inner(
     if options.build_confirmation && !confirmation_fast_path {
         // Fast path missed: materialize and independently verify the private
         // workspace before executing any stage.
+        let snapshot_started = Instant::now();
         let copied = snapshot_source_tree(&source_dir, &workspace, &snapshot_options)?;
+        snapshot_duration_ms =
+            snapshot_duration_ms.saturating_add(snapshot_started.elapsed().as_millis() as u64);
+        snapshot_materialized = true;
         if copied.tree_digest != plan.source.tree_digest {
             return Err(LingoPackError::Security(format!("source tree changed since planning (plan {}, snapshot {}); refusing to build a stale plan", plan.source.tree_digest, copied.tree_digest)));
         }
@@ -2422,8 +2601,10 @@ async fn execute_inner(
     let cpu_slots = ((plan.resources.cpu_millis / 1000).max(1)) as usize;
     let memory_slots = ((plan.resources.memory_mib / 128).max(1)) as usize;
 
+    let pre_stage_elapsed_ms = start_instant.elapsed().as_millis() as u64;
+    let stage_phase_started = Instant::now();
     if fast_image.is_none() && !confirmation_fast_path {
-        for layer in &layers {
+        for (layer_index, layer) in layers.iter().enumerate() {
             if options.cancel.is_cancelled() {
                 return Err(LingoPackError::Cancelled);
             }
@@ -2446,6 +2627,29 @@ async fn execute_inner(
                 memory_mib: (plan.resources.memory_mib / concurrency as u64).max(128),
                 ..plan.resources.clone()
             };
+            stage_max_concurrency = stage_max_concurrency.max(concurrency as u64);
+            let mut layer_fields = BTreeMap::new();
+            layer_fields.insert("layer_index".to_string(), serde_json::json!(layer_index));
+            layer_fields.insert("stage_count".to_string(), serde_json::json!(stages.len()));
+            layer_fields.insert("concurrency".to_string(), serde_json::json!(concurrency));
+            layer_fields.insert(
+                "cpu_millis".to_string(),
+                serde_json::json!(stage_resources.cpu_millis),
+            );
+            layer_fields.insert(
+                "memory_mib".to_string(),
+                serde_json::json!(stage_resources.memory_mib),
+            );
+            logger.emit(
+                "debug",
+                "stage_layer_scheduled",
+                None,
+                &format!(
+                    "executing stage layer {layer_index} with {} stage(s) at concurrency {concurrency}",
+                    stages.len()
+                ),
+                layer_fields,
+            );
             let mut layer_results: Vec<StageResult> = Vec::new();
             if concurrency <= 1 {
                 for stage in &stages {
@@ -2513,6 +2717,12 @@ async fn execute_inner(
             all_results.extend(layer_results);
         }
     }
+    let stage_phase_duration_ms = if fast_image.is_some() || confirmation_fast_path {
+        0
+    } else {
+        stage_phase_started.elapsed().as_millis() as u64
+    };
+    let network_accounting = egress_observer.finish();
     all_results.sort_by_key(|result| stage_order.get(&result.id).copied().unwrap_or(usize::MAX));
     let _ = &mut stage_order;
     if options.prewarm_builder_layers && actual_backend == BackendKind::Docker {
@@ -2560,6 +2770,7 @@ async fn execute_inner(
         }
     }
 
+    let integrity_check_started = Instant::now();
     let modified_source = if confirmation_fast_path
         || (!all_results.is_empty() && all_results.iter().all(|result| result.cache == "hit"))
     {
@@ -2570,6 +2781,7 @@ async fn execute_inner(
     } else {
         modified_source_inputs(&initial_manifest, &workspace, &plan.stages)
     };
+    let integrity_check_duration_ms = integrity_check_started.elapsed().as_millis() as u64;
     if !modified_source.is_empty() {
         if request.reproducible {
             return Err(LingoPackError::Security(format!(
@@ -2652,6 +2864,8 @@ async fn execute_inner(
                 .collect()
         }),
     };
+    let export_block_start_offset_ms = start_instant.elapsed().as_millis() as u64;
+    let export_started = Instant::now();
     let export = if options.build_confirmation {
         logger.info(
             "build_confirmation",
@@ -2676,6 +2890,116 @@ async fn execute_inner(
         );
         export_artifacts(&plan, &workspace, &export_options)?
     };
+    if !options.build_confirmation {
+        export_duration_ms = export_duration_ms
+            .saturating_add(fast_export_duration_ms)
+            .saturating_add(export_started.elapsed().as_millis() as u64);
+        if export_start_offset_ms.is_none() {
+            export_start_offset_ms =
+                fast_export_start_offset_ms.or(Some(export_block_start_offset_ms));
+        }
+    }
+
+    let observed_stage_spans = context
+        .telemetry
+        .lock()
+        .map(|collector| collector.stage_spans.clone())
+        .unwrap_or_default();
+    let stage_spans: Vec<StageSpan> = all_results
+        .iter()
+        .map(|result| {
+            if let Some(span) = observed_stage_spans.get(&result.id) {
+                return span.clone();
+            }
+            // Fast paths add stage results without running execute_one_stage;
+            // synthesize the equivalent span from the existing result.
+            let stage = stage_by_id.get(result.id.as_str()).copied();
+            StageSpan {
+                span_id: telemetry::derive_span_id(&trace_id, &format!("stage:{}", result.id)),
+                stage_id: result.id.clone(),
+                kind: stage.map(|stage| stage.kind).unwrap_or_default(),
+                status: result.status.clone(),
+                duration_ms: result.duration_ms,
+                cache: result.cache.clone(),
+                cache_layer: Some("l1".to_string()),
+                cache_key: result.cache_key.clone(),
+                backend: result.backend.or(Some(actual_backend)),
+                start_offset_ms: 0,
+                cache_lookup_ms: 0,
+                cache_restore_ms: 0,
+                cache_write_ms: 0,
+                incremental_cache_hit: false,
+                effective_cpu_millis: plan.resources.cpu_millis,
+                effective_memory_mib: plan.resources.memory_mib,
+            }
+        })
+        .collect();
+    let usage = telemetry::billed_usage(&stage_spans);
+    let (artifact_output_bytes, artifact_output_files, container_image_bytes) =
+        telemetry::artifact_output_accounting(&export);
+    let queue_wait_ms = options.queued_at.as_ref().map(|queued_at| {
+        let started_ms = started_at.timestamp_millis();
+        let queued_ms = queued_at.timestamp_millis();
+        started_ms.saturating_sub(queued_ms).max(0) as u64
+    });
+    let total_duration_ms = start_instant.elapsed().as_millis() as u64;
+    let started_at_unix_ms = started_at.timestamp_millis().max(0) as u64;
+    let finished_at_unix_ms = started_at_unix_ms.saturating_add(total_duration_ms);
+    let build_telemetry = BuildTelemetry {
+        schema_version: telemetry::TELEMETRY_SCHEMA_VERSION,
+        trace_id: trace_id.clone(),
+        span_id: root_span_id.clone(),
+        build_id: options.build_id.clone(),
+        backend: actual_backend,
+        build_confirmation: options.build_confirmation,
+        plan_digest: plan_digest.to_hex(),
+        source_digest: plan.source.tree_digest.to_hex(),
+        started_at_unix_ms,
+        finished_at_unix_ms,
+        total_duration_ms,
+        planning_duration_ms: options.planning_duration_ms,
+        preparation_duration_ms: pre_stage_elapsed_ms.saturating_sub(snapshot_duration_ms),
+        snapshot_duration_ms,
+        snapshot_start_offset_ms,
+        stage_planning_duration_ms: stage_key_planning_duration_ms,
+        stage_duration_ms: stage_phase_duration_ms,
+        stage_layers: layers.len() as u64,
+        stage_max_concurrency,
+        integrity_check_duration_ms,
+        export_duration_ms,
+        export_start_offset_ms,
+        cache: CacheTelemetry {
+            lookup_duration_ms: stage_spans.iter().map(|span| span.cache_lookup_ms).sum(),
+            restore_duration_ms: stage_spans.iter().map(|span| span.cache_restore_ms).sum(),
+            write_duration_ms: stage_spans.iter().map(|span| span.cache_write_ms).sum(),
+            preflight_duration_ms: cache_preflight_duration_ms,
+            preflight_entries: cache_preflight_entries,
+            hits: cache_summary_snapshot.hits,
+            misses: cache_summary_snapshot.misses,
+        },
+        stages: stage_spans,
+        accounting: TenantAccounting {
+            tenant_id: effective_tenant_id.clone(),
+            namespace: cache_namespace.clone(),
+            billed_cpu_millis_seconds: usage.cpu_millis_seconds,
+            billed_memory_mib_seconds: usage.memory_mib_seconds,
+            billed_stage_duration_ms: usage.stage_duration_ms,
+            disk: DiskAccounting {
+                source_snapshot_bytes: initial_manifest.total_bytes,
+                source_snapshot_files: initial_manifest.file_count,
+                snapshot_materialized,
+                artifact_output_bytes,
+                artifact_output_files,
+                container_image_bytes,
+            },
+            cache: CacheAccounting {
+                bytes_restored: cache_summary_snapshot.bytes_restored,
+                bytes_written: cache_summary_snapshot.bytes_stored,
+            },
+            network: network_accounting,
+            queue_wait_ms,
+        },
+    };
 
     let mut record_request = request.clone();
     record_request.source_dir = source_dir.clone();
@@ -2689,11 +3013,12 @@ async fn execute_inner(
         plan_digest,
         artifact_digest: export.artifact_digest,
         source_digest: plan.source.tree_digest,
-        duration_ms: start_instant.elapsed().as_millis() as u64,
+        duration_ms: total_duration_ms,
         backend: actual_backend,
         cache: cache_summary_snapshot.clone(),
         stages: all_results.clone(),
         toolchain_fingerprint: toolchains.fingerprint.clone(),
+        telemetry: build_telemetry.clone(),
     };
     if let Err(error) = save_build_record(&record, options.state_dir.as_deref()) {
         logger.warn(
@@ -2701,6 +3026,100 @@ async fn execute_inner(
             None,
             &format!("could not save reproducibility build record: {error}"),
         );
+    }
+
+    let mut telemetry_fields = BTreeMap::new();
+    telemetry_fields.insert(
+        "trace_id".to_string(),
+        serde_json::Value::String(build_telemetry.trace_id.clone()),
+    );
+    telemetry_fields.insert(
+        "total_duration_ms".to_string(),
+        serde_json::json!(build_telemetry.total_duration_ms),
+    );
+    telemetry_fields.insert(
+        "snapshot_duration_ms".to_string(),
+        serde_json::json!(build_telemetry.snapshot_duration_ms),
+    );
+    telemetry_fields.insert(
+        "stage_duration_ms".to_string(),
+        serde_json::json!(build_telemetry.stage_duration_ms),
+    );
+    telemetry_fields.insert(
+        "export_duration_ms".to_string(),
+        serde_json::json!(build_telemetry.export_duration_ms),
+    );
+    telemetry_fields.insert(
+        "cache_lookup_duration_ms".to_string(),
+        serde_json::json!(build_telemetry.cache.lookup_duration_ms),
+    );
+    telemetry_fields.insert(
+        "cache_restore_duration_ms".to_string(),
+        serde_json::json!(build_telemetry.cache.restore_duration_ms),
+    );
+    telemetry_fields.insert(
+        "cache_write_duration_ms".to_string(),
+        serde_json::json!(build_telemetry.cache.write_duration_ms),
+    );
+    telemetry_fields.insert(
+        "stage_count".to_string(),
+        serde_json::json!(build_telemetry.stages.len()),
+    );
+    telemetry_fields.insert(
+        "billed_cpu_millis_seconds".to_string(),
+        serde_json::json!(build_telemetry.accounting.billed_cpu_millis_seconds),
+    );
+    telemetry_fields.insert(
+        "billed_memory_mib_seconds".to_string(),
+        serde_json::json!(build_telemetry.accounting.billed_memory_mib_seconds),
+    );
+    logger.emit(
+        "debug",
+        "build_telemetry",
+        None,
+        "build telemetry and accounting recorded",
+        telemetry_fields,
+    );
+    if let Some(wait) = queue_wait_ms {
+        let mut queue_fields = BTreeMap::new();
+        queue_fields.insert("queue_wait_ms".to_string(), serde_json::json!(wait));
+        logger.emit(
+            "debug",
+            "queue_wait",
+            None,
+            &format!("request waited {wait} ms in the queue before execution"),
+            queue_fields,
+        );
+    }
+    let otel_outcome = telemetry::export_otel_telemetry_from_env(&build_telemetry);
+    if otel_outcome.enabled {
+        let mut otel_fields = BTreeMap::new();
+        otel_fields.insert(
+            "traces_written".to_string(),
+            serde_json::json!(otel_outcome.traces_written),
+        );
+        otel_fields.insert(
+            "metrics_written".to_string(),
+            serde_json::json!(otel_outcome.metrics_written),
+        );
+        otel_fields.insert("errors".to_string(), serde_json::json!(otel_outcome.errors));
+        if otel_outcome.errors > 0 {
+            logger.emit(
+                "warn",
+                "otel_export_warning",
+                None,
+                "OpenTelemetry telemetry export failed; the build result is unaffected",
+                otel_fields,
+            );
+        } else {
+            logger.emit(
+                "debug",
+                "otel_export",
+                None,
+                "exported OpenTelemetry-compatible trace and metric telemetry",
+                otel_fields,
+            );
+        }
     }
 
     let workspace_path = if options.keep_workspace {
@@ -2714,7 +3133,7 @@ async fn execute_inner(
     } else {
         None
     };
-    let duration_ms = start_instant.elapsed().as_millis() as u64;
+    let duration_ms = total_duration_ms;
     let summary = if options.build_confirmation {
         "build confirmation succeeded (no artifact or container image exported)".to_string()
     } else if let Some(image) = &export.image {
@@ -2750,6 +3169,7 @@ async fn execute_inner(
         workspace_path,
         source_modified: modified_source,
         events: logger.events(),
+        telemetry: build_telemetry,
     })
 }
 
@@ -3085,6 +3505,49 @@ mod end_to_end_tests {
                 .any(|event| event.event == "build_confirmation_fast_path"),
             "confirmation fast path should be logged"
         );
+        let fast_telemetry = &second.telemetry;
+        assert!(fast_telemetry.build_confirmation);
+        assert_eq!(fast_telemetry.stage_max_concurrency, 0);
+        assert_eq!(fast_telemetry.stage_duration_ms, 0);
+        assert_eq!(fast_telemetry.export_duration_ms, 0);
+        assert!(fast_telemetry.snapshot_start_offset_ms.is_some());
+        assert_eq!(fast_telemetry.stages.len(), second.stage_results.len());
+        assert!(fast_telemetry.stages.iter().all(|span| {
+            span.cache == "hit"
+                && span.duration_ms == 0
+                && span.cache_layer.as_deref() == Some("l1")
+        }));
+        assert!(fast_telemetry.cache.preflight_entries >= fast_telemetry.stages.len() as u64);
+        assert_eq!(
+            fast_telemetry.cache.hits,
+            fast_telemetry.stages.len() as u64
+        );
+        assert_eq!(fast_telemetry.accounting.billed_cpu_millis_seconds, 0);
+        assert_eq!(fast_telemetry.accounting.billed_memory_mib_seconds, 0);
+        assert_eq!(fast_telemetry.accounting.billed_stage_duration_ms, 0);
+        assert_eq!(fast_telemetry.accounting.cache.bytes_restored, 0);
+        assert!(fast_telemetry
+            .accounting
+            .disk
+            .artifact_output_bytes
+            .is_none());
+        assert!(fast_telemetry
+            .accounting
+            .disk
+            .artifact_output_files
+            .is_none());
+        assert_eq!(
+            fast_telemetry.accounting.disk.source_snapshot_bytes,
+            first.telemetry.accounting.disk.source_snapshot_bytes
+        );
+        assert!(fast_telemetry
+            .stages
+            .iter()
+            .all(|span| span.effective_cpu_millis == planned.plan.resources.cpu_millis));
+        assert!(second
+            .events
+            .iter()
+            .any(|event| event.event == "build_telemetry"));
         let kept = second.workspace_path.expect("workspace should be kept");
         assert!(
             !kept.join("workspace/dist/out.txt").exists(),
@@ -3457,5 +3920,240 @@ mod end_to_end_tests {
         let mut two_stages = stage_a.clone();
         two_stages.insert("extra".into(), Digest::sha256(b"extra"));
         assert_ne!(key_a, container_image_reuse_key(&two_stages));
+    }
+
+    #[tokio::test]
+    async fn build_telemetry_and_accounting_are_recorded_end_to_end() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(
+            project.path().join("lingopack.toml"),
+            "[build]\ncommand = \"mkdir -p dist && printf built > dist/out.txt\"\n\n[artifacts]\ndirectory = \"dist\"\n\n[start]\ncommand = \"./dist/out.txt\"\nkind = \"cli\"\n",
+        )
+        .unwrap();
+        fs::write(project.path().join("main.sh"), "#!/bin/sh\necho hi\n").unwrap();
+        let mut request = BuildRequest::new(project.path());
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
+        request.tenant_id = Some("tenant-telemetry".into());
+        request
+            .environment
+            .insert("API_TOKEN".into(), "super-secret-telemetry-value".into());
+        let planned = plan_build(&request).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let state_dir = scratch.path().join("state");
+        let mut options = ExecuteOptions::new(scratch.path().join("out"));
+        options.build_id = "telemetry-build-1".into();
+        options.cache_root = Some(scratch.path().join("cache"));
+        options.state_dir = Some(state_dir.clone());
+        let first = execute_build(&planned.plan, &request, &options)
+            .await
+            .unwrap();
+
+        let recorded = &first.telemetry;
+        assert_eq!(
+            recorded.schema_version,
+            crate::telemetry::TELEMETRY_SCHEMA_VERSION
+        );
+        assert_eq!(recorded.build_id, options.build_id);
+        assert!(!recorded.build_confirmation);
+        assert_eq!(recorded.trace_id.len(), 32);
+        assert_eq!(recorded.span_id.len(), 16);
+        assert!(recorded
+            .trace_id
+            .chars()
+            .all(|character| character.is_ascii_hexdigit()));
+        assert_eq!(
+            recorded.trace_id,
+            crate::telemetry::build_trace_context(&options.build_id, &first.plan_digest.to_hex()).0
+        );
+        assert_eq!(recorded.total_duration_ms, first.duration_ms);
+        assert!(recorded.total_duration_ms > 0);
+        assert_eq!(recorded.stages.len(), first.stage_results.len());
+        assert_eq!(recorded.stages.len(), planned.plan.stages.len());
+        assert_eq!(recorded.stage_layers, 1);
+        assert_eq!(recorded.stage_max_concurrency, 1);
+        assert!(recorded.snapshot_start_offset_ms.is_some());
+        assert!(recorded.snapshot_duration_ms <= recorded.total_duration_ms);
+        assert!(recorded.stage_planning_duration_ms <= recorded.total_duration_ms);
+        assert!(recorded.export_duration_ms <= recorded.total_duration_ms);
+        assert!(recorded.export_start_offset_ms.is_some());
+        assert!(recorded.preparation_duration_ms <= recorded.total_duration_ms);
+        assert_eq!(recorded.planning_duration_ms, None);
+        assert_eq!(recorded.accounting.queue_wait_ms, None);
+        assert!(recorded.accounting.network.is_empty());
+        assert_eq!(recorded.accounting.tenant_id, "tenant-telemetry");
+        assert!(recorded
+            .accounting
+            .namespace
+            .as_deref()
+            .map(|namespace| namespace.starts_with("ns-"))
+            .unwrap_or(false));
+        assert_eq!(recorded.stages[0].stage_id, first.stage_results[0].id);
+        for (span, result) in recorded.stages.iter().zip(first.stage_results.iter()) {
+            assert_eq!(span.stage_id, result.id);
+            assert_eq!(span.status, result.status);
+            assert_eq!(span.duration_ms, result.duration_ms);
+            assert_eq!(span.cache, result.cache);
+            assert_eq!(span.backend, result.backend);
+            let stage_kind = planned
+                .plan
+                .stages
+                .iter()
+                .find(|stage| stage.id == span.stage_id)
+                .unwrap()
+                .kind;
+            assert_eq!(span.kind, stage_kind);
+            assert_eq!(span.effective_cpu_millis, planned.plan.resources.cpu_millis);
+            assert_eq!(span.effective_memory_mib, planned.plan.resources.memory_mib);
+            assert!(span.start_offset_ms <= recorded.total_duration_ms);
+        }
+        assert!(first
+            .stage_results
+            .iter()
+            .any(|result| result.cache == "miss"));
+        let expected_billing = crate::telemetry::billed_usage(&recorded.stages);
+        assert_eq!(
+            recorded.accounting.billed_cpu_millis_seconds,
+            expected_billing.cpu_millis_seconds
+        );
+        assert_eq!(
+            recorded.accounting.billed_memory_mib_seconds,
+            expected_billing.memory_mib_seconds
+        );
+        assert_eq!(
+            recorded.accounting.billed_stage_duration_ms,
+            expected_billing.stage_duration_ms
+        );
+        assert!(recorded.accounting.disk.source_snapshot_bytes > 0);
+        assert!(recorded.accounting.disk.source_snapshot_files >= 2);
+        assert!(recorded.accounting.disk.snapshot_materialized);
+        assert!(recorded.accounting.disk.artifact_output_bytes.unwrap_or(0) > 0);
+        assert!(recorded.accounting.disk.artifact_output_files.unwrap_or(0) > 0);
+        assert_eq!(
+            recorded.accounting.cache.bytes_restored,
+            first.cache.bytes_restored
+        );
+        assert_eq!(
+            recorded.accounting.cache.bytes_written,
+            first.cache.bytes_stored
+        );
+        assert!(recorded.accounting.cache.bytes_written > 0);
+        assert!(first
+            .events
+            .iter()
+            .any(|event| event.event == "build_telemetry"));
+        assert!(first
+            .events
+            .iter()
+            .any(|event| event.event == "stage_layer_scheduled"));
+
+        // The record on disk carries the same telemetry and still round-trips
+        // after removing the new field, matching records written before it existed.
+        let saved = load_build_record("telemetry-build-1", Some(&state_dir)).unwrap();
+        assert_eq!(saved.telemetry, first.telemetry);
+        assert_eq!(saved.duration_ms, first.duration_ms);
+        let mut legacy_record: serde_json::Value = serde_json::from_slice(
+            &fs::read(state_dir.join("builds/telemetry-build-1.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(legacy_record.get("telemetry").is_some());
+        legacy_record.as_object_mut().unwrap().remove("telemetry");
+        let restored: BuildRecord = serde_json::from_value(legacy_record).unwrap();
+        assert_eq!(restored.telemetry, BuildTelemetry::default());
+        assert_eq!(restored.build_id, "telemetry-build-1");
+        let mut legacy_execution = serde_json::to_value(&first).unwrap();
+        legacy_execution
+            .as_object_mut()
+            .unwrap()
+            .remove("telemetry");
+        let restored_execution: BuildExecution = serde_json::from_value(legacy_execution).unwrap();
+        assert_eq!(restored_execution.telemetry, BuildTelemetry::default());
+        assert_eq!(restored_execution.build_id, first.build_id);
+        let telemetry_round_trip: BuildTelemetry =
+            serde_json::from_str(&serde_json::to_string(recorded).unwrap()).unwrap();
+        assert_eq!(&telemetry_round_trip, recorded);
+
+        // Telemetry and exported OTLP JSON must not contain request env secrets
+        // or local filesystem paths.
+        let telemetry_json = serde_json::to_string(recorded).unwrap();
+        let trace_json =
+            serde_json::to_string(&crate::telemetry::otlp_trace_request(recorded)).unwrap();
+        let metrics_json =
+            serde_json::to_string(&crate::telemetry::otlp_metrics_request(recorded)).unwrap();
+        for payload in [&telemetry_json, &trace_json, &metrics_json] {
+            assert!(!payload.contains("super-secret-telemetry-value"));
+            assert!(!payload.contains(&project.path().to_string_lossy().to_string()));
+            assert!(!payload.contains(&scratch.path().to_string_lossy().to_string()));
+            assert!(!payload.contains(&state_dir.to_string_lossy().to_string()));
+            assert!(!payload.contains("API_TOKEN"));
+        }
+        let otel_dir = scratch.path().join("otel");
+        let outcome = crate::telemetry::export_otel_telemetry(
+            recorded,
+            &crate::telemetry::OtelExporterConfig {
+                traces_file: Some(otel_dir.join("traces.json")),
+                metrics_file: Some(otel_dir.join("metrics.json")),
+            },
+        );
+        assert!(outcome.enabled && outcome.traces_written && outcome.metrics_written);
+        for file in ["traces.json", "metrics.json"] {
+            let raw = fs::read_to_string(otel_dir.join(file)).unwrap();
+            assert!(!raw.contains("super-secret-telemetry-value"));
+            assert!(!raw.contains(&project.path().to_string_lossy().to_string()));
+            let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            assert!(parsed.is_object());
+        }
+
+        // A second build with the same inputs reuses identical cache keys and
+        // produces the same artifact digest; queue wait + caller planning time
+        // are only reported when the caller supplies them.
+        let mut second_options = options.clone();
+        second_options.build_id = "telemetry-build-2".into();
+        second_options.output_dir = scratch.path().join("out2");
+        second_options.planning_duration_ms = Some(37);
+        second_options.queued_at = Some(Utc::now() - chrono::Duration::milliseconds(250));
+        let second = execute_build(&planned.plan, &request, &second_options)
+            .await
+            .unwrap();
+        assert!(second
+            .stage_results
+            .iter()
+            .all(|result| result.cache == "hit"));
+        assert_eq!(
+            second.stage_results[0].cache_key,
+            first.stage_results[0].cache_key
+        );
+        assert_eq!(first.artifact_digest, second.artifact_digest);
+        let second_telemetry = &second.telemetry;
+        assert_eq!(second_telemetry.planning_duration_ms, Some(37));
+        assert!(second_telemetry.accounting.queue_wait_ms.unwrap() >= 250);
+        assert!(second
+            .events
+            .iter()
+            .any(|event| event.event == "queue_wait"));
+        assert_eq!(
+            second_telemetry.cache.hits,
+            second.stage_results.len() as u64
+        );
+        assert_eq!(
+            second_telemetry.accounting.cache.bytes_restored,
+            second.cache.bytes_restored
+        );
+        assert!(second_telemetry
+            .stages
+            .iter()
+            .all(|span| span.cache == "hit" && span.cache_layer.as_deref() == Some("l1")));
+        let second_billing = crate::telemetry::billed_usage(&second_telemetry.stages);
+        assert_eq!(
+            second_telemetry.accounting.billed_cpu_millis_seconds,
+            second_billing.cpu_millis_seconds
+        );
+        assert_eq!(
+            second_telemetry.accounting.billed_memory_mib_seconds,
+            second_billing.memory_mib_seconds
+        );
     }
 }

@@ -19,7 +19,9 @@ use fs2::FileExt;
 use lingopack_core::digest::{Digest, DigestWriter};
 use lingopack_core::path::validate_relative_path;
 use lingopack_core::{LingoPackError, Result, CACHE_FORMAT_VERSION};
-use lingopack_security::{extract_tar_gz, ExtractionLimits, SecretRedactor};
+use lingopack_security::{
+    extract_tar_gz_with_policy, ExtractionLimits, ExtractionPolicy, SecretRedactor,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as Sha2Digest, Sha256};
 use walkdir::WalkDir;
@@ -234,6 +236,7 @@ fn self_noop() -> &'static str {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct CacheEntryManifest {
     pub format_version: u32,
     pub namespace: String,
@@ -597,41 +600,165 @@ fn verify_manifest_bytes_with_keys(
     Err(security("cache manifest signature verification failed"))
 }
 
+const MAX_LOCAL_MANIFEST_BYTES: u64 = 1024 * 1024;
+const MAX_LOCAL_SIGNATURE_BYTES: u64 = 16 * 1024;
+const MAX_MANIFEST_PATHS: usize = 100_000;
+const CACHE_EXTRACTION_MAX_ENTRIES: usize = 1_000_000;
+const CACHE_EXTRACTION_MAX_TOTAL_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+const CACHE_EXTRACTION_MAX_FILE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+const CACHE_EXTRACTION_MAX_STREAM_BYTES: u64 = 16 * 1024 * 1024 * 1024 + 1024 * 1024 * 1024;
+
+fn cache_extraction_limits() -> ExtractionLimits {
+    ExtractionLimits {
+        max_entries: CACHE_EXTRACTION_MAX_ENTRIES,
+        max_total_bytes: CACHE_EXTRACTION_MAX_TOTAL_BYTES,
+        max_file_bytes: CACHE_EXTRACTION_MAX_FILE_BYTES,
+        max_path_length: 1024,
+        max_symlink_target_bytes: 4096,
+        max_stream_bytes: CACHE_EXTRACTION_MAX_STREAM_BYTES,
+    }
+}
+
+/// Read a cache metadata file without following symlinks and without reading
+/// more than `max` bytes. Manifest/signature files are attacker-influenced.
+fn read_regular_bounded(path: &Path, max: u64) -> io::Result<Vec<u8>> {
+    let metadata = fs::symlink_metadata(path)?;
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "not a regular file",
+        ));
+    }
+    let file = File::open(path)?;
+    let mut bytes = Vec::with_capacity(metadata.len().min(max) as usize);
+    file.take(max.saturating_add(1)).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "file exceeds the configured size limit",
+        ));
+    }
+    Ok(bytes)
+}
+
 fn validate_cache_path(path: &str) -> Result<()> {
     validate_relative_path(path, false)?;
-    if path == ".git" || path.starts_with(".git/") {
+    let mut components = path.split('/');
+    let first = components.next().unwrap_or("");
+    if first.eq_ignore_ascii_case(".git") {
         return Err(security("VCS metadata cannot be cached"));
     }
-    if path == ".lingopack/cache" || path.starts_with(".lingopack/cache/") {
+    if first.eq_ignore_ascii_case(".lingopack")
+        && components
+            .next()
+            .is_some_and(|part| part.eq_ignore_ascii_case("cache"))
+    {
         return Err(security("internal cache directories cannot be cached"));
+    }
+    for component in path.split('/') {
+        if component.len() > 255 {
+            return Err(security(
+                "cache path contains a component longer than 255 bytes",
+            ));
+        }
+        #[cfg(windows)]
+        {
+            if component.ends_with('.') || component.ends_with(' ') {
+                return Err(security(format!(
+                    "cache path '{path}' contains a component ending in a dot or space"
+                )));
+            }
+            if is_windows_reserved_component(component) {
+                return Err(security(format!(
+                    "cache path '{path}' uses a reserved device name"
+                )));
+            }
+        }
     }
     Ok(())
 }
 
-fn remove_existing_path(workspace: &Path, relative: &str) -> Result<()> {
-    validate_cache_path(relative)?;
-    let workspace = lingopack_security::canonical_root(workspace)?;
-    let mut parts: Vec<&str> = relative.split('/').collect();
-    let leaf = parts.pop().ok_or_else(|| security("empty cache path"))?;
-    let parent_rel = if parts.is_empty() {
-        ".".to_string()
-    } else {
-        parts.join("/")
-    };
-    let parent = lingopack_security::ensure_safe_dir(&workspace, &parent_rel)?;
-    let target = parent.join(leaf);
-    match fs::symlink_metadata(&target) {
-        Ok(metadata) => {
-            if metadata.is_dir() && !metadata.file_type().is_symlink() {
-                fs::remove_dir_all(&target)?;
-            } else {
-                fs::remove_file(&target)?;
+#[cfg(windows)]
+fn is_windows_reserved_component(component: &str) -> bool {
+    let stem = component.split('.').next().unwrap_or(component);
+    let upper = stem.to_ascii_uppercase();
+    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (upper.len() == 4
+            && (upper.starts_with("COM") || upper.starts_with("LPT"))
+            && matches!(upper.as_bytes()[3], b'1'..=b'9'))
+}
+
+/// Holds the workspace's existing manifest paths in a hidden sibling backup
+/// while a cache entry is extracted. If verification or extraction fails, the
+/// original paths are moved back so a rejected entry never disturbs the
+/// workspace. The backup name matches the snapshot exclusion prefix so an
+/// interrupted restore cannot poison a subsequent source snapshot.
+struct RestoreBackup {
+    root: PathBuf,
+    moves: Vec<(PathBuf, PathBuf)>,
+}
+
+impl RestoreBackup {
+    fn new(workspace: &Path) -> Self {
+        Self {
+            root: workspace.join(format!(".lingopack-backup-cache-{}", unique_suffix())),
+            moves: Vec::new(),
+        }
+    }
+
+    fn stage_existing(&mut self, workspace: &Path, relative: &str) -> Result<()> {
+        validate_cache_path(relative)?;
+        let mut parts: Vec<&str> = relative.split('/').collect();
+        let leaf = parts.pop().ok_or_else(|| security("empty cache path"))?;
+        let mut parent = workspace.to_path_buf();
+        for component in &parts {
+            parent.push(component);
+            match fs::symlink_metadata(&parent) {
+                Ok(metadata) => {
+                    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+                        return Err(security(format!(
+                            "cache restore path component '{}' is not a safe directory",
+                            parent.display()
+                        )));
+                    }
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+                Err(error) => return Err(error.into()),
             }
         }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e.into()),
+        let target = parent.join(leaf);
+        match fs::symlink_metadata(&target) {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error.into()),
+        }
+        let backup_path = self.root.join(relative);
+        if let Some(backup_parent) = backup_path.parent() {
+            fs::create_dir_all(backup_parent)?;
+        }
+        fs::rename(&target, &backup_path).map_err(|error| {
+            security(format!(
+                "cannot stage existing cache path '{relative}' for restore: {error}"
+            ))
+        })?;
+        self.moves.push((target, backup_path));
+        Ok(())
     }
-    Ok(())
+
+    fn rollback(&mut self) {
+        for (original, backup) in self.moves.drain(..).rev() {
+            if let Some(parent) = original.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let _ = fs::rename(&backup, &original);
+        }
+        let _ = fs::remove_dir_all(&self.root);
+    }
+
+    fn commit(&mut self) {
+        self.moves.clear();
+        let _ = fs::remove_dir_all(&self.root);
+    }
 }
 
 impl CacheStore {
@@ -738,37 +865,29 @@ impl CacheStore {
             return Ok(false);
         }
         let _pin = self.pin_entry(key)?;
-        let manifest_bytes = match fs::read(entry.join("manifest.json")) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-            Err(error) => return Err(error.into()),
-        };
+        let manifest_bytes =
+            match read_regular_bounded(&entry.join("manifest.json"), MAX_LOCAL_MANIFEST_BYTES) {
+                Ok(bytes) => bytes,
+                Err(_) => return Ok(false),
+            };
         let manifest: CacheEntryManifest = match serde_json::from_slice(&manifest_bytes) {
             Ok(manifest) => manifest,
             Err(_) => return Ok(false),
         };
-        let signature = match fs::read_to_string(entry.join("manifest.sig")) {
-            Ok(signature) => signature,
-            Err(_) => return Ok(false),
-        };
+        let signature =
+            match read_regular_bounded(&entry.join("manifest.sig"), MAX_LOCAL_SIGNATURE_BYTES) {
+                Ok(bytes) => match String::from_utf8(bytes) {
+                    Ok(signature) => signature,
+                    Err(_) => return Ok(false),
+                },
+                Err(_) => return Ok(false),
+            };
         let signing_key = load_or_create_signing_key(&self.root)?;
         if verify_manifest(&signing_key, &manifest, &signature).is_err() {
             return Ok(false);
         }
-        if manifest.format_version != CACHE_FORMAT_VERSION
-            || manifest.namespace != self.namespace
-            || manifest.key != *key
-            || manifest.trust_domain != self.identity.trust_domain
-            || manifest.policy_version != self.identity.policy_version
-            || manifest.toolchain_fingerprint != self.identity.toolchain_identity
-            || !manifest.secrets_checked
-        {
+        if self.manifest_rejection(key, &manifest).is_some() {
             return Ok(false);
-        }
-        for path in &manifest.paths {
-            if validate_cache_path(path).is_err() {
-                return Ok(false);
-            }
         }
         let archive = entry.join("entry.tar.gz");
         let metadata = match fs::symlink_metadata(&archive) {
@@ -807,6 +926,27 @@ impl CacheStore {
         if !manifest.secrets_checked {
             return Some("cache entry lacks a secrets-check assertion".into());
         }
+        if manifest.created_at.is_empty()
+            || manifest.created_at.len() > 64
+            || chrono::DateTime::parse_from_rfc3339(&manifest.created_at).is_err()
+        {
+            return Some("cache entry has an invalid creation timestamp".into());
+        }
+        if manifest.archive_size == 0 || manifest.archive_size > CACHE_EXTRACTION_MAX_STREAM_BYTES {
+            return Some("cache entry archive size is outside the supported range".into());
+        }
+        if manifest.entry_count > CACHE_EXTRACTION_MAX_ENTRIES as u64 {
+            return Some("cache entry declares too many entries".into());
+        }
+        if manifest.uncompressed_bytes > CACHE_EXTRACTION_MAX_TOTAL_BYTES {
+            return Some("cache entry declares more uncompressed bytes than supported".into());
+        }
+        if manifest.paths.len() > MAX_MANIFEST_PATHS {
+            return Some("cache entry declares too many paths".into());
+        }
+        if !manifest.paths.windows(2).all(|pair| pair[0] < pair[1]) {
+            return Some("cache manifest paths are not sorted and unique".into());
+        }
         for path in &manifest.paths {
             if let Err(e) = validate_cache_path(path) {
                 return Some(format!("cache manifest contains an unsafe path: {e}"));
@@ -821,30 +961,38 @@ impl CacheStore {
         archive_path: &Path,
         workspace: &Path,
     ) -> Result<CacheGetResult> {
-        // Do not modify the workspace until all entry checks have succeeded in memory.
         let workspace_root = lingopack_security::canonical_root(workspace)?;
+        // Hold the existing manifest paths aside so a rejected archive restores
+        // the workspace byte-for-byte instead of leaving it partly overwritten.
+        let mut backup = RestoreBackup::new(&workspace_root);
         for path in &manifest.paths {
-            if let Err(e) = remove_existing_path(&workspace_root, path) {
+            if let Err(error) = backup.stage_existing(&workspace_root, path) {
+                backup.rollback();
                 return Ok(CacheGetResult::Rejected {
-                    reason: format!("cannot prepare workspace for restore: {e}"),
+                    reason: format!("cannot prepare workspace for restore: {error}"),
                 });
             }
         }
-        let limits = ExtractionLimits {
-            max_entries: 1_000_000,
-            max_total_bytes: 16 * 1024 * 1024 * 1024,
-            max_file_bytes: 8 * 1024 * 1024 * 1024,
-            max_path_length: 1024,
-            max_symlink_target_bytes: 4096,
+        let limits = cache_extraction_limits();
+        let policy = ExtractionPolicy {
+            allowed_roots: Some(manifest.paths.clone()),
+            expected_entries: Some(manifest.entry_count),
+            expected_total_bytes: Some(manifest.uncompressed_bytes),
         };
-        match extract_tar_gz(archive_path, &workspace_root, &limits) {
-            Ok(_) => Ok(CacheGetResult::Hit {
-                paths: manifest.paths.clone(),
-                bytes: manifest.archive_size,
-            }),
-            Err(e) => Ok(CacheGetResult::Rejected {
-                reason: format!("cache archive failed safe extraction: {e}"),
-            }),
+        match extract_tar_gz_with_policy(archive_path, &workspace_root, &limits, &policy) {
+            Ok(_) => {
+                backup.commit();
+                Ok(CacheGetResult::Hit {
+                    paths: manifest.paths.clone(),
+                    bytes: manifest.archive_size,
+                })
+            }
+            Err(error) => {
+                backup.rollback();
+                Ok(CacheGetResult::Rejected {
+                    reason: format!("cache archive failed safe extraction: {error}"),
+                })
+            }
         }
     }
 
@@ -862,8 +1010,10 @@ impl CacheStore {
         if self.verify_entry_dir(key, &entry).is_err() {
             return Ok(None);
         }
-        let manifest: CacheEntryManifest =
-            serde_json::from_slice(&fs::read(entry.join("manifest.json"))?)?;
+        let manifest: CacheEntryManifest = serde_json::from_slice(&read_regular_bounded(
+            &entry.join("manifest.json"),
+            MAX_LOCAL_MANIFEST_BYTES,
+        )?)?;
         if let Some(reason) = self.manifest_rejection(key, &manifest) {
             return Err(security(reason));
         }
@@ -879,10 +1029,14 @@ impl CacheStore {
         let manifest_path = entry.join("manifest.json");
         let signature_path = entry.join("manifest.sig");
         let archive_path = entry.join("entry.tar.gz");
-        let manifest_bytes = match fs::read(&manifest_path) {
+        let manifest_bytes = match read_regular_bounded(&manifest_path, MAX_LOCAL_MANIFEST_BYTES) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(CacheGetResult::Miss),
-            Err(e) => return Err(e.into()),
+            Err(e) => {
+                return Ok(CacheGetResult::Rejected {
+                    reason: format!("cache manifest is unreadable or invalid: {e}"),
+                })
+            }
         };
         let manifest: CacheEntryManifest = match serde_json::from_slice(&manifest_bytes) {
             Ok(manifest) => manifest,
@@ -892,11 +1046,14 @@ impl CacheStore {
                 })
             }
         };
-        let signature = match fs::read_to_string(&signature_path) {
-            Ok(sig) => sig,
-            Err(_) => {
+        let signature = match read_regular_bounded(&signature_path, MAX_LOCAL_SIGNATURE_BYTES)
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+        {
+            Some(sig) => sig,
+            None => {
                 return Ok(CacheGetResult::Rejected {
-                    reason: "cache manifest signature is missing".into(),
+                    reason: "cache manifest signature is missing or invalid".into(),
                 })
             }
         };
@@ -954,6 +1111,11 @@ impl CacheStore {
         toolchain_fingerprint: &str,
     ) -> Result<CachePutResult> {
         let workspace = lingopack_security::canonical_root(workspace)?;
+        if toolchain_fingerprint != self.identity.toolchain_identity {
+            return Err(security(format!(
+                "cache entry toolchain fingerprint '{toolchain_fingerprint}' does not match the cache identity"
+            )));
+        }
         let mut normalized: Vec<String> = paths
             .iter()
             .map(|p| p.trim_start_matches("./").trim_end_matches('/').to_string())
@@ -1167,19 +1329,32 @@ impl CacheStore {
     }
 
     fn verify_entry_dir(&self, key: &Digest, entry: &Path) -> Result<()> {
-        let manifest: CacheEntryManifest =
-            serde_json::from_slice(&fs::read(entry.join("manifest.json"))?)?;
-        let signature = fs::read_to_string(entry.join("manifest.sig"))?;
+        let manifest_bytes =
+            read_regular_bounded(&entry.join("manifest.json"), MAX_LOCAL_MANIFEST_BYTES)
+                .map_err(|e| security(format!("cache manifest is unreadable or invalid: {e}")))?;
+        let manifest: CacheEntryManifest = serde_json::from_slice(&manifest_bytes)
+            .map_err(|e| security(format!("cache manifest is not valid JSON: {e}")))?;
+        let signature_bytes =
+            read_regular_bounded(&entry.join("manifest.sig"), MAX_LOCAL_SIGNATURE_BYTES).map_err(
+                |e| {
+                    security(format!(
+                        "cache manifest signature is unreadable or invalid: {e}"
+                    ))
+                },
+            )?;
+        let signature = String::from_utf8(signature_bytes)
+            .map_err(|_| security("cache manifest signature is not valid UTF-8"))?;
         let signing_key = load_or_create_signing_key(&self.root)?;
         verify_manifest(&signing_key, &manifest, &signature)?;
-        if manifest.namespace != self.namespace
-            || manifest.key != *key
-            || manifest.trust_domain != self.identity.trust_domain
-            || manifest.policy_version != self.identity.policy_version
-        {
-            return Err(security("cache metadata does not match tenant identity"));
+        if let Some(reason) = self.manifest_rejection(key, &manifest) {
+            return Err(security(reason));
         }
-        let (digest, size) = sha256_file(&entry.join("entry.tar.gz"))?;
+        let archive = entry.join("entry.tar.gz");
+        let metadata = fs::symlink_metadata(&archive)?;
+        if !metadata.is_file() || metadata.file_type().is_symlink() {
+            return Err(security("cache archive is not a regular file"));
+        }
+        let (digest, size) = sha256_file(&archive)?;
         if digest != manifest.archive_sha256 || size != manifest.archive_size {
             return Err(security("cache archive integrity check failed"));
         }
@@ -1254,13 +1429,14 @@ impl CacheStore {
                 continue;
             };
             let manifest_path = entry.path().join("manifest.json");
-            let manifest: CacheEntryManifest = match fs::read(&manifest_path)
-                .ok()
-                .and_then(|b| serde_json::from_slice(&b).ok())
-            {
-                Some(m) => m,
-                None => continue,
-            };
+            let manifest: CacheEntryManifest =
+                match read_regular_bounded(&manifest_path, MAX_LOCAL_MANIFEST_BYTES)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice(&b).ok())
+                {
+                    Some(m) => m,
+                    None => continue,
+                };
             out.push((key, entry.path(), manifest));
         }
         Ok(out)
@@ -2409,6 +2585,609 @@ mod tests {
             prop_assert_eq!(&key1, &key2);
             fp.stage_id.push('x');
             prop_assert_ne!(key1, compute_stage_cache_key(&fp));
+        }
+    }
+
+    // ---- Adversarial cache manifest and restore hardening tests ----
+
+    struct SavedEntry {
+        manifest: CacheEntryManifest,
+        manifest_bytes: Vec<u8>,
+        signature: String,
+        archive: Vec<u8>,
+    }
+
+    fn save_entry(store: &CacheStore, key: &Digest) -> SavedEntry {
+        let entry = store.entry_dir(key);
+        SavedEntry {
+            manifest: serde_json::from_slice(&fs::read(entry.join("manifest.json")).unwrap())
+                .unwrap(),
+            manifest_bytes: fs::read(entry.join("manifest.json")).unwrap(),
+            signature: fs::read_to_string(entry.join("manifest.sig")).unwrap(),
+            archive: fs::read(entry.join("entry.tar.gz")).unwrap(),
+        }
+    }
+
+    fn restore_saved_entry(store: &CacheStore, key: &Digest, saved: &SavedEntry) {
+        let entry = store.entry_dir(key);
+        fs::write(entry.join("manifest.json"), &saved.manifest_bytes).unwrap();
+        fs::write(entry.join("manifest.sig"), &saved.signature).unwrap();
+        fs::write(entry.join("entry.tar.gz"), &saved.archive).unwrap();
+    }
+
+    fn write_signed_manifest(store: &CacheStore, key: &Digest, manifest: &CacheEntryManifest) {
+        let signing_key = load_or_create_signing_key(store.root()).unwrap();
+        let signature = sign_manifest(&signing_key, manifest).unwrap();
+        let entry = store.entry_dir(key);
+        fs::write(
+            entry.join("manifest.json"),
+            serde_json::to_vec_pretty(manifest).unwrap(),
+        )
+        .unwrap();
+        fs::write(entry.join("manifest.sig"), signature).unwrap();
+    }
+
+    fn cache_tree_state(root: &Path) -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        for entry in WalkDir::new(root).follow_links(false).sort_by_file_name() {
+            let entry = entry.unwrap();
+            if entry.path() == root {
+                continue;
+            }
+            let rel = entry
+                .path()
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            let metadata = fs::symlink_metadata(entry.path()).unwrap();
+            let state = if metadata.file_type().is_symlink() {
+                format!(
+                    "symlink:{}",
+                    fs::read_link(entry.path()).unwrap().to_string_lossy()
+                )
+            } else if metadata.is_dir() {
+                "dir".to_string()
+            } else {
+                format!(
+                    "file:{}",
+                    Digest::sha256(fs::read(entry.path()).unwrap()).to_hex()
+                )
+            };
+            out.insert(rel, state);
+        }
+        out
+    }
+
+    fn gzip_tar(build: impl FnOnce(&mut tar::Builder<Vec<u8>>)) -> Vec<u8> {
+        use flate2::write::GzEncoder;
+        use flate2::Compression;
+        use std::io::Write as _;
+        let mut builder = tar::Builder::new(Vec::new());
+        build(&mut builder);
+        let tar = builder.into_inner().unwrap();
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&tar).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    fn append_tar_file(builder: &mut tar::Builder<Vec<u8>>, name: &str, data: &[u8]) {
+        let mut h = tar::Header::new_gnu();
+        h.set_size(data.len() as u64);
+        h.set_mode(0o644);
+        h.set_entry_type(tar::EntryType::Regular);
+        builder.append_data(&mut h, name, data).unwrap();
+    }
+
+    #[cfg(unix)]
+    fn append_tar_symlink(builder: &mut tar::Builder<Vec<u8>>, name: &str, target: &str) {
+        let mut h = tar::Header::new_gnu();
+        h.set_entry_type(tar::EntryType::Symlink);
+        h.set_size(0);
+        h.set_mode(0o777);
+        h.set_link_name(target).unwrap();
+        builder.append_data(&mut h, name, io::empty()).unwrap();
+    }
+
+    fn append_raw_tar(builder: &mut tar::Builder<Vec<u8>>, name: &str, data: &[u8]) {
+        let mut h = tar::Header::new_gnu();
+        h.set_size(data.len() as u64);
+        h.set_mode(0o644);
+        h.set_entry_type(tar::EntryType::Regular);
+        let bytes = name.as_bytes();
+        assert!(bytes.len() < 100);
+        {
+            let gnu = h.as_gnu_mut().unwrap();
+            gnu.name.fill(0);
+            gnu.name[..bytes.len()].copy_from_slice(bytes);
+        }
+        h.set_cksum();
+        builder.append(&h, data).unwrap();
+    }
+
+    fn install_valid_entry(store: &CacheStore, key: &Digest) -> tempfile::TempDir {
+        let workspace = tempfile::tempdir().unwrap();
+        write(workspace.path(), "dist/app.txt", b"fresh");
+        assert_eq!(
+            store
+                .put(
+                    key,
+                    workspace.path(),
+                    &["dist".into()],
+                    &SecretRedactor::new(),
+                    "toolchains-v1",
+                )
+                .unwrap(),
+            CachePutResult::Stored
+        );
+        workspace
+    }
+
+    #[test]
+    fn cache_manifest_parsing_is_fail_closed() {
+        let root = tempfile::tempdir().unwrap();
+        let store = CacheStore::open(root.path(), identity("tenant-a"), 64).unwrap();
+        let key = Digest::sha256(b"manifest-parsing");
+        let _source = install_valid_entry(&store, &key);
+        let saved = save_entry(&store, &key);
+        let outer = tempfile::tempdir().unwrap();
+        let target = outer.path().join("workspace");
+        fs::create_dir(&target).unwrap();
+        write(&target, "dist/app.txt", b"old");
+        write(&target, "keep.txt", b"keep");
+        let before = cache_tree_state(&target);
+        let entry = store.entry_dir(&key);
+
+        let assert_rejected = |label: &str| {
+            let result = store.get(&key, &target).unwrap();
+            assert!(
+                matches!(result, CacheGetResult::Rejected { .. }),
+                "{label}: expected rejection, got {result:?}"
+            );
+            assert_eq!(
+                cache_tree_state(&target),
+                before,
+                "{label}: workspace changed"
+            );
+            assert!(
+                !store.has_valid_entry(&key).unwrap(),
+                "{label}: preflight accepted entry"
+            );
+        };
+
+        fs::write(entry.join("manifest.json"), b"{ not valid json").unwrap();
+        assert_rejected("malformed manifest");
+
+        fs::write(
+            entry.join("manifest.json"),
+            &saved.manifest_bytes[..saved.manifest_bytes.len() / 2],
+        )
+        .unwrap();
+        assert_rejected("truncated manifest");
+
+        let mut with_unknown: serde_json::Value =
+            serde_json::from_slice(&saved.manifest_bytes).unwrap();
+        with_unknown["unexpected_extension"] = serde_json::json!({"x": 1});
+        fs::write(
+            entry.join("manifest.json"),
+            serde_json::to_vec_pretty(&with_unknown).unwrap(),
+        )
+        .unwrap();
+        assert!(
+            serde_json::from_slice::<CacheEntryManifest>(
+                &fs::read(entry.join("manifest.json")).unwrap()
+            )
+            .is_err(),
+            "unknown manifest fields must be rejected"
+        );
+        assert_rejected("unknown manifest field");
+
+        fs::write(
+            entry.join("manifest.json"),
+            vec![b' '; (MAX_LOCAL_MANIFEST_BYTES + 1) as usize],
+        )
+        .unwrap();
+        assert_rejected("oversized manifest");
+
+        restore_saved_entry(&store, &key, &saved);
+        fs::write(
+            entry.join("manifest.sig"),
+            vec![b'a'; (MAX_LOCAL_SIGNATURE_BYTES + 1) as usize],
+        )
+        .unwrap();
+        assert_rejected("oversized signature");
+
+        restore_saved_entry(&store, &key, &saved);
+        let mut signature = saved.signature.clone();
+        let replacement = if signature.starts_with('0') { '1' } else { '0' };
+        signature.replace_range(..1, &replacement.to_string());
+        fs::write(entry.join("manifest.sig"), signature).unwrap();
+        assert_rejected("tampered signature");
+
+        restore_saved_entry(&store, &key, &saved);
+        fs::remove_file(entry.join("manifest.sig")).unwrap();
+        assert_rejected("missing signature");
+
+        restore_saved_entry(&store, &key, &saved);
+        let verified = store.verify().unwrap();
+        assert_eq!(verified.corrupt, Vec::<String>::new());
+        assert!(matches!(
+            store.get(&key, &target).unwrap(),
+            CacheGetResult::Hit { .. }
+        ));
+    }
+
+    #[test]
+    fn cache_manifest_binds_identity_metadata_and_oversized_values() {
+        let root = tempfile::tempdir().unwrap();
+        let store = CacheStore::open(root.path(), identity("tenant-bind"), 64).unwrap();
+        let key = Digest::sha256(b"binding");
+        let _source = install_valid_entry(&store, &key);
+        let saved = save_entry(&store, &key);
+        let outer = tempfile::tempdir().unwrap();
+        let target = outer.path().join("workspace");
+        fs::create_dir(&target).unwrap();
+        write(&target, "dist/app.txt", b"old");
+        write(&target, "keep.txt", b"keep");
+        let before = cache_tree_state(&target);
+
+        let assert_variant =
+            |label: &str, manifest: &CacheEntryManifest, expected: &str, corrupt: bool| {
+                write_signed_manifest(&store, &key, manifest);
+                match store.get(&key, &target).unwrap() {
+                    CacheGetResult::Rejected { reason } => assert!(
+                        reason.contains(expected),
+                        "{label}: {reason:?} did not contain {expected:?}"
+                    ),
+                    other => panic!("{label}: expected rejection, got {other:?}"),
+                }
+                assert_eq!(
+                    cache_tree_state(&target),
+                    before,
+                    "{label}: workspace changed"
+                );
+                assert!(
+                    !store.has_valid_entry(&key).unwrap(),
+                    "{label}: preflight accepted"
+                );
+                if corrupt {
+                    let report = store.verify().unwrap();
+                    assert!(
+                        report.corrupt.iter().any(|entry| entry == &key.to_hex()),
+                        "{label}: verify did not report corrupt entry: {report:?}"
+                    );
+                }
+                restore_saved_entry(&store, &key, &saved);
+            };
+
+        let mut m = saved.manifest.clone();
+        m.format_version = CACHE_FORMAT_VERSION.wrapping_add(1);
+        assert_variant("format version", &m, "format version", true);
+        let mut m = saved.manifest.clone();
+        m.namespace = format!("{}-other", store.namespace());
+        assert_variant("namespace", &m, "namespace", true);
+        let mut m = saved.manifest.clone();
+        m.key = Digest::sha256(b"other-key");
+        assert_variant("key", &m, "key mismatch", true);
+        let mut m = saved.manifest.clone();
+        m.trust_domain = "other-domain".into();
+        assert_variant("trust domain", &m, "trust domain", true);
+        let mut m = saved.manifest.clone();
+        m.policy_version = Digest::sha256(b"other-policy");
+        assert_variant("policy version", &m, "policy version", true);
+        let mut m = saved.manifest.clone();
+        m.toolchain_fingerprint = "other-toolchain".into();
+        assert_variant("toolchain", &m, "toolchain identity", true);
+        let mut m = saved.manifest.clone();
+        m.secrets_checked = false;
+        assert_variant("secrets checked", &m, "secrets-check", true);
+        let mut m = saved.manifest.clone();
+        m.created_at = "yesterday".into();
+        assert_variant("timestamp", &m, "timestamp", true);
+        let mut m = saved.manifest.clone();
+        m.created_at = "2".repeat(128);
+        assert_variant("oversized timestamp", &m, "timestamp", true);
+        let mut m = saved.manifest.clone();
+        m.paths = vec!["../dist".into()];
+        assert_variant("unsafe path", &m, "unsafe path", true);
+        let mut m = saved.manifest.clone();
+        m.paths = vec!["dist".into(), "dist".into()];
+        assert_variant("duplicate path", &m, "sorted and unique", true);
+        let mut m = saved.manifest.clone();
+        m.entry_count = CACHE_EXTRACTION_MAX_ENTRIES as u64 + 1;
+        assert_variant("entry count", &m, "too many entries", true);
+        let mut m = saved.manifest.clone();
+        m.uncompressed_bytes = CACHE_EXTRACTION_MAX_TOTAL_BYTES + 1;
+        assert_variant("uncompressed bytes", &m, "uncompressed", true);
+        let mut m = saved.manifest.clone();
+        m.archive_size = 0;
+        assert_variant("zero archive size", &m, "archive size", true);
+        let mut m = saved.manifest.clone();
+        m.archive_size = u64::MAX;
+        assert_variant("huge archive size", &m, "archive size", true);
+
+        let mut huge_paths = saved.manifest.clone();
+        huge_paths.paths = (0..=MAX_MANIFEST_PATHS)
+            .map(|index| format!("path-{index}"))
+            .collect();
+        let reason = store.manifest_rejection(&key, &huge_paths).unwrap();
+        assert!(reason.contains("too many paths"), "{reason}");
+
+        // Toolchain identity is bound at put time, not only at restore time.
+        let wrong_key = Digest::sha256(b"wrong-fingerprint");
+        let workspace = tempfile::tempdir().unwrap();
+        write(workspace.path(), "dist/x.txt", b"x");
+        let error = store
+            .put(
+                &wrong_key,
+                workspace.path(),
+                &["dist".into()],
+                &SecretRedactor::new(),
+                "different-toolchain",
+            )
+            .unwrap_err();
+        assert!(error.to_string().contains("toolchain"), "{error}");
+        assert!(!store.entry_dir(&wrong_key).exists());
+    }
+
+    #[test]
+    fn manifest_signature_binds_exact_bytes_and_fields() {
+        let root = tempfile::tempdir().unwrap();
+        let store = CacheStore::open(root.path(), identity("tenant-sig"), 64).unwrap();
+        let key = Digest::sha256(b"signature-binding");
+        let _source = install_valid_entry(&store, &key);
+        let manifest = save_entry(&store, &key).manifest;
+        let signing_key = SigningKey::from_bytes(&[7u8; 32]);
+        let verifying = signing_key.verifying_key();
+        let raw = serde_json::to_vec(&manifest).unwrap();
+        let signature = hex::encode(signing_key.sign(&raw).to_bytes());
+        assert!(verify_manifest_bytes_with_keys(&[verifying], &raw, &signature).is_ok());
+        assert!(verify_manifest(&signing_key, &manifest, &signature).is_ok());
+
+        let mut extra_whitespace = raw.clone();
+        extra_whitespace.push(b' ');
+        assert!(
+            verify_manifest_bytes_with_keys(&[verifying], &extra_whitespace, &signature).is_err()
+        );
+
+        let mut unknown: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+        unknown["injected"] = serde_json::json!(true);
+        let unknown_bytes = serde_json::to_vec(&unknown).unwrap();
+        assert!(verify_manifest_bytes_with_keys(&[verifying], &unknown_bytes, &signature).is_err());
+        assert!(serde_json::from_slice::<CacheEntryManifest>(&unknown_bytes).is_err());
+
+        let mut changed: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+        changed["namespace"] = serde_json::json!("other-namespace");
+        let changed_bytes = serde_json::to_vec(&changed).unwrap();
+        assert!(verify_manifest_bytes_with_keys(&[verifying], &changed_bytes, &signature).is_err());
+
+        let other_verifying = SigningKey::from_bytes(&[8u8; 32]).verifying_key();
+        assert!(verify_manifest_bytes_with_keys(&[other_verifying], &raw, &signature).is_err());
+        assert!(verify_manifest_bytes_with_keys(&[], &raw, &signature).is_err());
+        assert!(verify_manifest_bytes_with_keys(&[verifying], &raw, "not-hex").is_err());
+        assert!(verify_manifest_bytes_with_keys(&[verifying], &raw, "00").is_err());
+    }
+
+    fn install_archive_and_manifest(
+        store: &CacheStore,
+        key: &Digest,
+        manifest: &CacheEntryManifest,
+        archive: &[u8],
+    ) {
+        let entry = store.entry_dir(key);
+        fs::write(entry.join("entry.tar.gz"), archive).unwrap();
+        write_signed_manifest(store, key, manifest);
+    }
+
+    #[test]
+    fn signed_malicious_cache_archives_are_rejected_transactionally() {
+        let root = tempfile::tempdir().unwrap();
+        let store = CacheStore::open(root.path(), identity("tenant-malicious"), 64).unwrap();
+        let key = Digest::sha256(b"malicious-signed-archive");
+        let _source = install_valid_entry(&store, &key);
+        let saved = save_entry(&store, &key);
+        let outer = tempfile::tempdir().unwrap();
+        let target = outer.path().join("workspace");
+        fs::create_dir(&target).unwrap();
+        write(&target, "dist/app.txt", b"old");
+        write(&target, "keep.txt", b"keep");
+        #[cfg(unix)]
+        let outside = tempfile::tempdir().unwrap();
+        #[cfg(unix)]
+        {
+            fs::write(outside.path().join("secret.txt"), b"secret").unwrap();
+            std::os::unix::fs::symlink(outside.path(), target.join("linkout")).unwrap();
+        }
+        let before = cache_tree_state(&target);
+
+        let make_manifest = |archive: &[u8], entries: u64, bytes: u64| {
+            let mut manifest = saved.manifest.clone();
+            manifest.archive_sha256 = Digest::sha256(archive);
+            manifest.archive_size = archive.len() as u64;
+            manifest.entry_count = entries;
+            manifest.uncompressed_bytes = bytes;
+            manifest
+        };
+
+        // Path traversal inside a correctly signed archive.
+        let traversal = gzip_tar(|builder| {
+            append_tar_file(builder, "dist/ok.txt", b"ok");
+            append_raw_tar(builder, "../escape", b"evil");
+        });
+        let manifest = make_manifest(&traversal, 2, 6);
+        install_archive_and_manifest(&store, &key, &manifest, &traversal);
+        match store.get(&key, &target).unwrap() {
+            CacheGetResult::Rejected { reason } => {
+                assert!(reason.contains("traversal"), "{reason}")
+            }
+            other => panic!("expected rejection, got {other:?}"),
+        }
+        assert_eq!(cache_tree_state(&target), before);
+        assert!(!outer.path().join("escape").exists());
+
+        // Entry outside the manifest's declared paths.
+        let outside_root = gzip_tar(|builder| {
+            append_tar_file(builder, "dist/ok.txt", b"ok");
+            append_tar_file(builder, "other/injected.txt", b"bad");
+        });
+        let manifest = make_manifest(&outside_root, 2, 5);
+        install_archive_and_manifest(&store, &key, &manifest, &outside_root);
+        match store.get(&key, &target).unwrap() {
+            CacheGetResult::Rejected { reason } => {
+                assert!(reason.contains("permitted"), "{reason}")
+            }
+            other => panic!("expected rejection, got {other:?}"),
+        }
+        assert_eq!(cache_tree_state(&target), before);
+        assert!(!target.join("other").exists());
+
+        // Manifest claims a different entry count than the archive delivers.
+        let one_file = gzip_tar(|builder| append_tar_file(builder, "dist/ok.txt", b"ok"));
+        let manifest = make_manifest(&one_file, 2, 2);
+        install_archive_and_manifest(&store, &key, &manifest, &one_file);
+        match store.get(&key, &target).unwrap() {
+            CacheGetResult::Rejected { reason } => assert!(reason.contains("entries"), "{reason}"),
+            other => panic!("expected rejection, got {other:?}"),
+        }
+        assert_eq!(cache_tree_state(&target), before);
+
+        // Manifest claims a different uncompressed size than the archive delivers.
+        let manifest = make_manifest(&one_file, 1, 99);
+        install_archive_and_manifest(&store, &key, &manifest, &one_file);
+        match store.get(&key, &target).unwrap() {
+            CacheGetResult::Rejected { reason } => assert!(reason.contains("bytes"), "{reason}"),
+            other => panic!("expected rejection, got {other:?}"),
+        }
+        assert_eq!(cache_tree_state(&target), before);
+
+        #[cfg(unix)]
+        {
+            // Signed archive whose symlink escapes through a pre-existing link.
+            let escaping_link = gzip_tar(|builder| {
+                append_tar_symlink(builder, "dist/leak", "../linkout/secret.txt");
+            });
+            let manifest = make_manifest(&escaping_link, 1, 0);
+            install_archive_and_manifest(&store, &key, &manifest, &escaping_link);
+            match store.get(&key, &target).unwrap() {
+                CacheGetResult::Rejected { reason } => assert!(
+                    reason.contains("outside") || reason.contains("symlink"),
+                    "{reason}"
+                ),
+                other => panic!("expected rejection, got {other:?}"),
+            }
+            assert_eq!(cache_tree_state(&target), before);
+            assert_eq!(
+                fs::read(outside.path().join("secret.txt")).unwrap(),
+                b"secret"
+            );
+        }
+
+        // The store is still usable once the original entry is restored.
+        restore_saved_entry(&store, &key, &saved);
+        assert!(matches!(
+            store.get(&key, &target).unwrap(),
+            CacheGetResult::Hit { .. }
+        ));
+        assert_eq!(fs::read(target.join("dist/app.txt")).unwrap(), b"fresh");
+    }
+
+    #[test]
+    fn cache_restore_agrees_with_source_tree_snapshot() {
+        use lingopack_security::{scan_source_tree, SourceSnapshotOptions};
+        let root = tempfile::tempdir().unwrap();
+        let store = CacheStore::open(root.path(), identity("tenant-snapshot"), 64).unwrap();
+        let key = Digest::sha256(b"snapshot-roundtrip");
+        let workspace = tempfile::tempdir().unwrap();
+        fs::create_dir_all(workspace.path().join("dist/assets")).unwrap();
+        fs::create_dir_all(workspace.path().join("dist/bin")).unwrap();
+        fs::create_dir_all(workspace.path().join("dist/empty")).unwrap();
+        write(workspace.path(), "dist/app.txt", b"hello");
+        write(workspace.path(), "dist/assets/data.bin", &[0u8, 1, 2, 255]);
+        write(workspace.path(), "dist/café.txt", b"unicode");
+        write(workspace.path(), "dist/bin/tool", b"#!/bin/sh\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(
+                workspace.path().join("dist/bin/tool"),
+                fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
+            std::os::unix::fs::symlink("app.txt", workspace.path().join("dist/link")).unwrap();
+        }
+        let source_manifest =
+            scan_source_tree(workspace.path(), &SourceSnapshotOptions::default()).unwrap();
+        assert_eq!(
+            store
+                .put(
+                    &key,
+                    workspace.path(),
+                    &["dist".into()],
+                    &SecretRedactor::new(),
+                    "toolchains-v1",
+                )
+                .unwrap(),
+            CachePutResult::Stored
+        );
+        let target = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            store.get(&key, target.path()).unwrap(),
+            CacheGetResult::Hit { .. }
+        ));
+        let restored = scan_source_tree(target.path(), &SourceSnapshotOptions::default()).unwrap();
+        assert_eq!(source_manifest.tree_digest, restored.tree_digest);
+        assert_eq!(source_manifest, restored);
+    }
+
+    fn sample_manifest_for_signature() -> CacheEntryManifest {
+        CacheEntryManifest {
+            format_version: CACHE_FORMAT_VERSION,
+            namespace: "ns-sample".into(),
+            key: Digest::sha256(b"key"),
+            created_at: "2026-01-01T00:00:00Z".into(),
+            trust_domain: "domain".into(),
+            policy_version: Digest::sha256(b"policy"),
+            toolchain_fingerprint: "toolchain".into(),
+            archive_sha256: Digest::sha256(b"archive"),
+            archive_size: 1,
+            paths: vec!["dist".into()],
+            entry_count: 1,
+            uncompressed_bytes: 1,
+            secrets_checked: true,
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        #[test]
+        fn arbitrary_signature_bytes_never_panic(signature in prop::collection::vec(any::<u8>(), 0..256)) {
+            let signing_key = SigningKey::from_bytes(&[9u8; 32]);
+            let verifying = signing_key.verifying_key();
+            let manifest = sample_manifest_for_signature();
+            let raw = serde_json::to_vec(&manifest).unwrap();
+            let text = String::from_utf8_lossy(&signature);
+            let _ = verify_manifest(&signing_key, &manifest, &text);
+            prop_assert!(verify_manifest_bytes_with_keys(&[verifying], &raw, &text).is_err());
+        }
+
+        #[test]
+        fn arbitrary_manifest_bytes_never_panic_and_never_validate_unsafely(
+            bytes in prop::collection::vec(any::<u8>(), 0..2048)
+        ) {
+            if let Ok(manifest) = serde_json::from_slice::<CacheEntryManifest>(&bytes) {
+                let root = tempfile::tempdir().unwrap();
+                let store = CacheStore::open(root.path(), identity("tenant-fuzz"), 64).unwrap();
+                let key = Digest::sha256(b"fuzz-key");
+                if store.manifest_rejection(&key, &manifest).is_none() {
+                    prop_assert!(manifest.namespace == store.namespace());
+                    prop_assert!(manifest.key == key);
+                    prop_assert!(manifest.secrets_checked);
+                    for path in &manifest.paths {
+                        prop_assert!(validate_cache_path(path).is_ok());
+                    }
+                }
+            }
         }
     }
 }

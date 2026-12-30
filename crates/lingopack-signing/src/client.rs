@@ -1,0 +1,315 @@
+//! Blocking HTTP client for the signing service, used by artifact export.
+
+use std::fmt;
+use std::time::Duration;
+
+use lingopack_core::{LingoPackError, Result};
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::attestation::{
+    validate_sign_response, SignArtifactRequest, SignArtifactResponse, SignedAttestation,
+};
+use crate::keys::{validate_key_record, KeyRecord};
+
+pub const ENV_SERVICE_URL: &str = "LINGOPACK_SIGNING_SERVICE_URL";
+pub const ENV_TOKEN: &str = "LINGOPACK_SIGNING_TOKEN";
+pub const ENV_TENANT: &str = "LINGOPACK_SIGNING_TENANT";
+const DEFAULT_TIMEOUT_SECS: u64 = 30;
+
+/// Remote signing configuration: where the service is, the short-lived bearer
+/// token, and an optional tenant override.
+#[derive(Clone)]
+pub struct RemoteSigningConfig {
+    pub service_url: String,
+    pub token: String,
+    pub tenant: Option<String>,
+}
+
+impl fmt::Debug for RemoteSigningConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RemoteSigningConfig")
+            .field("service_url", &self.service_url)
+            .field("token", &"[REDACTED]")
+            .field("tenant", &self.tenant)
+            .finish()
+    }
+}
+
+impl RemoteSigningConfig {
+    /// Read remote signing configuration from the environment.
+    ///
+    /// Returns Ok(None) when neither variable is set (caller should use the
+    /// local signing key). Setting exactly one of the two is an error so a
+    /// misconfigured worker cannot silently fall back to a local long-lived
+    /// key file.
+    pub fn from_env() -> Result<Option<Self>> {
+        let url = std::env::var(ENV_SERVICE_URL)
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        let token = std::env::var(ENV_TOKEN)
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        let tenant = std::env::var(ENV_TENANT)
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        match (url, token) {
+            (None, None) => Ok(None),
+            (Some(service_url), Some(token)) => Ok(Some(Self {
+                service_url: normalize_service_url(&service_url)?,
+                token,
+                tenant,
+            })),
+            (Some(_), None) => Err(LingoPackError::InvalidInput(format!(
+                "{ENV_SERVICE_URL} is set but {ENV_TOKEN} is missing; set both to use remote signing or unset both to use the local signing key"
+            ))),
+            (None, Some(_)) => Err(LingoPackError::InvalidInput(format!(
+                "{ENV_TOKEN} is set but {ENV_SERVICE_URL} is missing; set both to use remote signing or unset both to use the local signing key"
+            ))),
+        }
+    }
+
+    pub fn client(&self) -> Result<SigningClient> {
+        SigningClient::new(&self.service_url, &self.token)
+    }
+}
+
+/// Blocking client for the signing service REST API.
+#[derive(Clone)]
+pub struct SigningClient {
+    base_url: String,
+    token: String,
+    agent: ureq::Agent,
+}
+
+impl fmt::Debug for SigningClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SigningClient")
+            .field("base_url", &self.base_url)
+            .field("token", &"[REDACTED]")
+            .finish()
+    }
+}
+
+impl SigningClient {
+    pub fn new(service_url: &str, token: &str) -> Result<Self> {
+        if token.trim().is_empty() {
+            return Err(LingoPackError::InvalidInput(
+                "signing bearer token must not be empty".into(),
+            ));
+        }
+        let base_url = normalize_service_url(service_url)?;
+        let agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(DEFAULT_TIMEOUT_SECS)))
+            .http_status_as_error(false)
+            .build()
+            .new_agent();
+        Ok(Self {
+            base_url,
+            token: token.trim().to_string(),
+            agent,
+        })
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    /// Fetch the active public signing key for the tenant. Requires the token
+    /// to allow either the sign or read-keys action.
+    pub fn active_key(&self, tenant: Option<&str>) -> Result<KeyRecord> {
+        let path = with_tenant("/v1/keys/active", tenant);
+        let value = self.request("GET", &path, None::<&Value>)?;
+        let key_value = value.get("key").cloned().ok_or_else(|| {
+            LingoPackError::Integration("signing service returned no active key".into())
+        })?;
+        let record: KeyRecord = serde_json::from_value(key_value).map_err(|error| {
+            LingoPackError::Integration(format!(
+                "signing service returned an invalid active key record: {error}"
+            ))
+        })?;
+        validate_key_record(&record).map_err(|error| {
+            LingoPackError::Integration(format!(
+                "signing service returned an invalid active key record: {error}"
+            ))
+        })?;
+        Ok(record)
+    }
+
+    /// List public key metadata for a tenant. Requires read-keys.
+    pub fn list_keys(&self, tenant: Option<&str>) -> Result<Vec<KeyRecord>> {
+        let path = with_tenant("/v1/keys", tenant);
+        let value = self.request("GET", &path, None::<&Value>)?;
+        let keys = value.get("keys").cloned().ok_or_else(|| {
+            LingoPackError::Integration("signing service returned no key list".into())
+        })?;
+        let records: Vec<KeyRecord> = serde_json::from_value(keys).map_err(|error| {
+            LingoPackError::Integration(format!(
+                "signing service returned an invalid key list: {error}"
+            ))
+        })?;
+        for record in &records {
+            validate_key_record(record).map_err(|error| {
+                LingoPackError::Integration(format!(
+                    "signing service returned an invalid key record: {error}"
+                ))
+            })?;
+        }
+        Ok(records)
+    }
+
+    /// Request an attestation and file signatures for an artifact.
+    pub fn sign_artifact(&self, request: &SignArtifactRequest) -> Result<SignArtifactResponse> {
+        let value = self.request("POST", "/v1/sign", Some(request))?;
+        let response: SignArtifactResponse = serde_json::from_value(value).map_err(|error| {
+            LingoPackError::Integration(format!(
+                "signing service returned an invalid sign response: {error}"
+            ))
+        })?;
+        validate_sign_response(request, &response).map_err(|error| {
+            LingoPackError::Integration(format!(
+                "signing service sign response failed validation: {error}"
+            ))
+        })?;
+        Ok(response)
+    }
+
+    /// Ask the service to verify an attestation against its key ring and
+    /// revocation state (the verify bearer action).
+    pub fn verify_attestation(
+        &self,
+        attestation: &SignedAttestation,
+        tenant: Option<&str>,
+    ) -> Result<Value> {
+        let body = serde_json::json!({
+            "tenant": tenant,
+            "attestation": attestation,
+        });
+        self.request("POST", "/v1/verify", Some(&body))
+    }
+
+    /// Unauthenticated health probe.
+    pub fn health(&self) -> Result<Value> {
+        self.send("GET", "/v1/health", None::<&Value>, false)
+    }
+
+    fn request<T: Serialize>(&self, method: &str, path: &str, body: Option<T>) -> Result<Value> {
+        self.send(method, path, body, true)
+    }
+
+    fn send<T: Serialize>(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<T>,
+        authenticated: bool,
+    ) -> Result<Value> {
+        let url = format!("{}{}", self.base_url, path);
+        let mut response = match (method, body) {
+            ("GET", None) => {
+                let mut request = self.agent.get(&url);
+                if authenticated {
+                    request = request.header("Authorization", &format!("Bearer {}", self.token));
+                }
+                request
+                    .header("Accept", "application/json")
+                    .call()
+                    .map_err(|error| transport_error(method, &url, error))?
+            }
+            ("POST", Some(body)) => {
+                let mut request = self.agent.post(&url);
+                if authenticated {
+                    request = request.header("Authorization", &format!("Bearer {}", self.token));
+                }
+                request
+                    .header("Accept", "application/json")
+                    .send_json(&body)
+                    .map_err(|error| transport_error(method, &url, error))?
+            }
+            _ => {
+                return Err(LingoPackError::InvalidInput(format!(
+                    "unsupported signing client request {method} {path}"
+                )))
+            }
+        };
+        let status = response.status().as_u16();
+        let body_text = response.body_mut().read_to_string().map_err(|error| {
+            LingoPackError::Integration(format!(
+                "cannot read signing service response from {url}: {error}"
+            ))
+        })?;
+        if !(200..300).contains(&status) {
+            let (code, message) = parse_error_body(&body_text);
+            return Err(LingoPackError::Integration(format!(
+                "signing service {method} {path} returned HTTP {status}{}{}",
+                code.map(|c| format!(" [{c}]")).unwrap_or_default(),
+                message.map(|m| format!(": {m}")).unwrap_or_default()
+            )));
+        }
+        serde_json::from_str(&body_text).map_err(|error| {
+            LingoPackError::Integration(format!("signing service returned invalid JSON: {error}"))
+        })
+    }
+}
+
+fn transport_error(method: &str, url: &str, error: ureq::Error) -> LingoPackError {
+    LingoPackError::Integration(format!(
+        "cannot reach signing service at {url} for {method}: {error}"
+    ))
+}
+
+fn parse_error_body(body: &str) -> (Option<String>, Option<String>) {
+    if let Ok(value) = serde_json::from_str::<Value>(body) {
+        let code = value
+            .get("code")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let message = value
+            .get("error")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        (code, message)
+    } else if body.trim().is_empty() {
+        (None, None)
+    } else {
+        (None, Some(body.trim().chars().take(300).collect()))
+    }
+}
+
+/// Validate and normalize a signing service base URL.
+pub fn normalize_service_url(service_url: &str) -> Result<String> {
+    let trimmed = service_url.trim().trim_end_matches('/');
+    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        return Err(LingoPackError::InvalidInput(format!(
+            "signing service URL '{trimmed}' must start with http:// or https://"
+        )));
+    }
+    if trimmed.chars().any(char::is_whitespace) {
+        return Err(LingoPackError::InvalidInput(
+            "signing service URL must not contain whitespace".into(),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn with_tenant(path: &str, tenant: Option<&str>) -> String {
+    match tenant.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(tenant) => format!("{path}?tenant={}", encode_query_value(tenant)),
+        None => path.to_string(),
+    }
+}
+
+fn encode_query_value(value: &str) -> String {
+    let mut encoded = String::new();
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    encoded
+}

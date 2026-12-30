@@ -1,152 +1,466 @@
-use std::io::Read;
+//! Command line entry points for the coordinator binary and the
+//! `lingopack coordinator` subcommand: serve, worker, health and token minting.
+
 use std::net::TcpListener;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::{serve, Coordinator, WorkerCapabilities};
+use clap::{Args, Parser, Subcommand};
+use serde_json::{json, Value};
 
-fn arg(args: &[String], key: &str) -> Option<String> {
-    args.iter()
-        .position(|a| a == key)
-        .and_then(|i| args.get(i + 1))
-        .cloned()
+use crate::auth::{
+    self, admin_claims, client_claims, decode_unverified, worker_claims, TokenClaims, TokenRole,
+};
+use crate::client;
+use crate::quota::{QuotaConfig, RateLimitConfig};
+use crate::{now_ms, serve, AuthConfig, AuthMode, Coordinator, ServerOptions};
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "lingopack-coordinator",
+    version,
+    about = "Lease-based distributed build coordinator, worker agent and token minter",
+    long_about = "Run a lease-based distributed build coordinator over HTTP(S) with short-lived \
+                  HMAC bearer tokens, optional PostgreSQL state and per-tenant quotas."
+)]
+struct CoordinatorCli {
+    #[command(subcommand)]
+    command: CoordinatorCommand,
 }
 
-fn http_post(url: &str, body: &serde_json::Value) -> Result<serde_json::Value, String> {
-    let agent = ureq::Agent::new_with_config(
-        ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(30)))
-            .build(),
-    );
-    match agent.post(url).send_json(body.clone()) {
-        Ok(mut response) => {
-            let mut text = String::new();
-            response
-                .body_mut()
-                .as_reader()
-                .read_to_string(&mut text)
-                .map_err(|e| e.to_string())?;
-            serde_json::from_str(&text).map_err(|e| format!("invalid response: {e}"))
-        }
-        Err(ureq::Error::StatusCode(code)) => Err(format!("HTTP {code}")),
-        Err(error) => Err(error.to_string()),
+#[derive(Subcommand, Debug)]
+enum CoordinatorCommand {
+    /// Run the coordinator HTTP(S) server
+    Serve(ServeArgs),
+    /// Run a worker agent that leases and executes jobs
+    Worker(WorkerArgs),
+    /// Check coordinator liveness (GET /healthz)
+    Health(HealthArgs),
+    /// Mint a short-lived HMAC-SHA256 bearer token
+    Token(TokenArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct ServeArgs {
+    /// Listen address (HOST:PORT)
+    #[arg(
+        long,
+        env = "LINGOPACK_COORDINATOR_LISTEN",
+        default_value = "127.0.0.1:8787"
+    )]
+    listen: String,
+    /// Shared secret for HMAC bearer tokens (default: LINGOPACK_COORDINATOR_AUTH_SECRET)
+    #[arg(
+        long,
+        env = "LINGOPACK_COORDINATOR_AUTH_SECRET",
+        hide_env_values = true
+    )]
+    auth_secret: Option<String>,
+    /// Local development only: disable bearer authentication and allow plain HTTP
+    #[arg(long)]
+    insecure_dev: bool,
+    /// PEM certificate chain for HTTPS (default: LINGOPACK_COORDINATOR_TLS_CERT)
+    #[arg(long, env = "LINGOPACK_COORDINATOR_TLS_CERT")]
+    tls_cert: Option<PathBuf>,
+    /// PEM private key for HTTPS (default: LINGOPACK_COORDINATOR_TLS_KEY)
+    #[arg(long, env = "LINGOPACK_COORDINATOR_TLS_KEY")]
+    tls_key: Option<PathBuf>,
+    /// PostgreSQL URL; selects the persistent backend (default: LINGOPACK_COORDINATOR_DATABASE_URL)
+    #[arg(
+        long,
+        env = "LINGOPACK_COORDINATOR_DATABASE_URL",
+        hide_env_values = true
+    )]
+    database_url: Option<String>,
+    /// JSON quota configuration file (default: LINGOPACK_COORDINATOR_QUOTA_CONFIG)
+    #[arg(long, env = "LINGOPACK_COORDINATOR_QUOTA_CONFIG")]
+    quota_config: Option<PathBuf>,
+    /// Override the per-token/per-tenant request rate limit (requests per window; 0 disables)
+    #[arg(long, env = "LINGOPACK_COORDINATOR_RATE_LIMIT_MAX")]
+    rate_limit_max: Option<u32>,
+    /// Override the request rate limit window in seconds
+    #[arg(long, env = "LINGOPACK_COORDINATOR_RATE_LIMIT_WINDOW_SECONDS")]
+    rate_limit_window_seconds: Option<u64>,
+}
+
+/// Validated server startup configuration produced by [`build_serve_runtime`].
+struct ServeRuntime {
+    listen: String,
+    coordinator: Arc<Coordinator>,
+    options: ServerOptions,
+    persistent: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct WorkerArgs {
+    /// Coordinator base URL
+    #[arg(
+        long,
+        env = "LINGOPACK_COORDINATOR_URL",
+        default_value = "http://127.0.0.1:8787"
+    )]
+    coordinator: String,
+    /// Bearer token (default: LINGOPACK_COORDINATOR_TOKEN)
+    #[arg(long, env = "LINGOPACK_COORDINATOR_TOKEN", hide_env_values = true)]
+    token: Option<String>,
+    /// PEM CA certificate to trust for an HTTPS coordinator
+    #[arg(long, env = "LINGOPACK_COORDINATOR_CA_CERT")]
+    ca_cert: Option<PathBuf>,
+    /// Worker id; defaults to the worker_id bound in the bearer token
+    #[arg(long)]
+    worker_id: Option<String>,
+    /// Worker CPU architecture
+    #[arg(long)]
+    architecture: Option<String>,
+    /// Advertised CPU millis
+    #[arg(long, default_value_t = 8000)]
+    cpu_millis: u32,
+    /// Advertised memory in MiB
+    #[arg(long, default_value_t = 8192)]
+    memory_mib: u64,
+    /// Advertised disk in MiB
+    #[arg(long, default_value_t = 16384)]
+    disk_mib: u64,
+    /// Maximum concurrently leased jobs
+    #[arg(long, default_value_t = 1)]
+    max_concurrency: u32,
+    /// Cache project this worker advertises as warm
+    #[arg(long)]
+    cache_project: Option<String>,
+    /// lingopack executable used to execute leased jobs
+    #[arg(long, default_value = "lingopack")]
+    lingopack: String,
+    /// Working directory for job processes
+    #[arg(long)]
+    work_dir: Option<PathBuf>,
+    /// Lease duration requested from the coordinator, in milliseconds
+    #[arg(long, default_value_t = 60_000)]
+    lease_ms: u64,
+    /// Exit after processing one job attempt (or after one empty lease poll)
+    #[arg(long)]
+    once: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+struct HealthArgs {
+    /// Coordinator base URL
+    #[arg(
+        long,
+        env = "LINGOPACK_COORDINATOR_URL",
+        default_value = "http://127.0.0.1:8787"
+    )]
+    coordinator: String,
+    /// Bearer token (default: LINGOPACK_COORDINATOR_TOKEN)
+    #[arg(long, env = "LINGOPACK_COORDINATOR_TOKEN", hide_env_values = true)]
+    token: Option<String>,
+    /// PEM CA certificate to trust for an HTTPS coordinator
+    #[arg(long, env = "LINGOPACK_COORDINATOR_CA_CERT")]
+    ca_cert: Option<PathBuf>,
+}
+
+#[derive(Args, Debug)]
+struct TokenArgs {
+    #[command(subcommand)]
+    command: TokenCommand,
+    /// Shared HMAC secret (default: LINGOPACK_COORDINATOR_AUTH_SECRET)
+    #[arg(
+        long,
+        global = true,
+        env = "LINGOPACK_COORDINATOR_AUTH_SECRET",
+        hide_env_values = true
+    )]
+    secret: Option<String>,
+    /// Token lifetime in seconds (default 3600, maximum 86400)
+    #[arg(long, global = true, default_value_t = auth::DEFAULT_TOKEN_TTL_SECONDS)]
+    ttl_seconds: u64,
+    /// Explicit token id (default: random UUID)
+    #[arg(long, global = true)]
+    jti: Option<String>,
+    /// Single-use token: the coordinator records its jti and rejects replays
+    #[arg(long, global = true)]
+    single_use: bool,
+    /// Print the token and its claims as JSON
+    #[arg(long, global = true)]
+    json: bool,
+}
+
+#[derive(Subcommand, Debug)]
+enum TokenCommand {
+    /// Mint a worker token bound to a worker id and one or more tenants
+    Worker {
+        /// Worker id the token is bound to
+        #[arg(long)]
+        worker_id: String,
+        /// Tenant the worker may serve (repeatable)
+        #[arg(long = "tenant", required = true)]
+        tenants: Vec<String>,
+    },
+    /// Mint a client token bound to one tenant
+    Client {
+        /// Tenant the client may submit, inspect and cancel jobs for
+        #[arg(long)]
+        tenant: String,
+        /// Subject name recorded in the token (defaults to the tenant)
+        #[arg(long)]
+        subject: Option<String>,
+    },
+    /// Mint an admin token
+    Admin {
+        /// Subject name recorded in the token
+        #[arg(long, default_value = "admin")]
+        subject: String,
+    },
+}
+
+fn listen_is_loopback(listen: &str) -> bool {
+    let host = if let Some(rest) = listen.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else {
+        listen
+            .rsplit_once(':')
+            .map(|(host, _)| host)
+            .unwrap_or(listen)
+    };
+    let host = host.trim();
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
     }
+    host.parse::<std::net::IpAddr>()
+        .map(|address| address.is_loopback())
+        .unwrap_or(false)
 }
 
-fn http_get(url: &str) -> Result<serde_json::Value, String> {
-    let agent = ureq::Agent::new_with_config(
-        ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(30)))
-            .build(),
-    );
-    match agent.get(url).call() {
-        Ok(mut response) => {
-            let mut text = String::new();
-            response
-                .body_mut()
-                .as_reader()
-                .read_to_string(&mut text)
-                .map_err(|e| e.to_string())?;
-            serde_json::from_str(&text).map_err(|e| format!("invalid response: {e}"))
+fn build_serve_runtime(args: &ServeArgs) -> Result<ServeRuntime, String> {
+    let auth = if args.insecure_dev {
+        if args.auth_secret.is_some() {
+            eprintln!(
+                "warning: --insecure-dev set; ignoring --auth-secret and disabling bearer authentication"
+            );
         }
-        Err(ureq::Error::StatusCode(code)) => Err(format!("HTTP {code}")),
-        Err(error) => Err(error.to_string()),
+        AuthMode::InsecureDev
+    } else {
+        let secret = args.auth_secret.clone().unwrap_or_default();
+        if secret.is_empty() {
+            return Err(
+                "refusing to start without an auth secret: pass --auth-secret or set LINGOPACK_COORDINATOR_AUTH_SECRET (or pass --insecure-dev for local development)"
+                    .into(),
+            );
+        }
+        if secret.len() < 16 {
+            return Err("auth secret is too short: use at least 16 bytes of shared secret".into());
+        }
+        AuthMode::Required(Arc::new(AuthConfig::new(secret)))
+    };
+
+    let tls = match (&args.tls_cert, &args.tls_key) {
+        (Some(cert), Some(key)) => {
+            Some(crate::tls::load_server_config(cert, key).map_err(|error| error.to_string())?)
+        }
+        (None, None) => None,
+        _ => {
+            return Err("--tls-cert and --tls-key must be provided together".into());
+        }
+    };
+    if tls.is_none() {
+        if matches!(&auth, AuthMode::InsecureDev) {
+            eprintln!(
+                "warning: --insecure-dev: plain HTTP is enabled and bearer authentication is disabled; use only for local development"
+            );
+        } else if listen_is_loopback(&args.listen) {
+            eprintln!(
+                "warning: serving plain HTTP on a loopback address; use --tls-cert/--tls-key for HTTPS"
+            );
+        } else {
+            return Err(
+                "refusing to serve plain HTTP on a non-loopback address: configure --tls-cert and --tls-key (or pass --insecure-dev for local development)"
+                    .into(),
+            );
+        }
     }
+
+    let quota = match &args.quota_config {
+        Some(path) => QuotaConfig::from_path(path).map_err(|error| error.to_string())?,
+        None => QuotaConfig::default(),
+    };
+    let mut rate_limit: RateLimitConfig = quota.rate_limit.clone().unwrap_or_default();
+    if let Some(max_requests) = args.rate_limit_max {
+        rate_limit.max_requests = max_requests;
+    }
+    if let Some(window_seconds) = args.rate_limit_window_seconds {
+        rate_limit.window_seconds = window_seconds;
+    }
+    if rate_limit.max_requests > 0 && rate_limit.window_seconds == 0 {
+        return Err(
+            "--rate-limit-window-seconds must be positive when rate limiting is enabled".into(),
+        );
+    }
+
+    let database_url = args.database_url.clone();
+    let persistent = database_url
+        .as_deref()
+        .is_some_and(|url| !url.trim().is_empty());
+    let coordinator = Coordinator::open(database_url.as_deref(), quota)
+        .map_err(|error| format!("cannot initialize coordinator state: {error}"))?;
+    let options = ServerOptions {
+        auth,
+        rate_limit,
+        tls,
+    };
+    Ok(ServeRuntime {
+        listen: args.listen.clone(),
+        coordinator: Arc::new(coordinator),
+        options,
+        persistent,
+    })
 }
 
-fn run_worker(args: &[String]) -> Result<(), String> {
-    let coordinator = arg(args, "--coordinator").ok_or("--coordinator URL is required")?;
-    let coordinator = coordinator.trim_end_matches('/').to_string();
-    let worker_id =
-        arg(args, "--worker-id").unwrap_or_else(|| format!("worker-{}", std::process::id()));
-    let architecture =
-        arg(args, "--architecture").unwrap_or_else(|| std::env::consts::ARCH.to_string());
-    let cpu_millis: u32 = arg(args, "--cpu-millis")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(8000);
-    let memory_mib: u64 = arg(args, "--memory-mib")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(8192);
-    let disk_mib: u64 = arg(args, "--disk-mib")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(16384);
-    let max_concurrency: u32 = arg(args, "--max-concurrency")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(1);
-    let cache_project = arg(args, "--cache-project");
-    let lingopack = arg(args, "--lingopack").unwrap_or_else(|| "lingopack".into());
-    let work_dir = arg(args, "--work-dir")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            std::env::temp_dir().join(format!(
-                "lingopack-worker-{worker_id}-{}",
-                std::process::id()
-            ))
-        });
+fn run_serve(args: ServeArgs) -> Result<(), String> {
+    let runtime = build_serve_runtime(&args)?;
+    let listener = TcpListener::bind(&runtime.listen)
+        .map_err(|error| format!("cannot bind {}: {error}", runtime.listen))?;
+    let scheme = if runtime.options.tls.is_some() {
+        "https"
+    } else {
+        "http"
+    };
+    let state = if runtime.persistent {
+        "postgres"
+    } else {
+        "memory"
+    };
+    let auth = match &runtime.options.auth {
+        AuthMode::InsecureDev => "disabled (insecure-dev)",
+        AuthMode::Required(_) => "bearer-hmac-sha256",
+    };
+    eprintln!(
+        "lingopack coordinator listening on {} ({scheme}, auth={auth}, state={state})",
+        runtime.listen
+    );
+    serve(listener, runtime.coordinator, runtime.options).map_err(|error| error.to_string())
+}
+
+fn resolve_worker_identity(
+    flagged_worker_id: Option<&str>,
+    token: Option<&str>,
+) -> Result<String, String> {
+    if let Some(raw) = token {
+        if let Ok(claims) = decode_unverified(raw) {
+            if claims.role != TokenRole::Worker {
+                return Err("the bearer token is not a worker token".into());
+            }
+            let bound = claims
+                .worker_id
+                .clone()
+                .unwrap_or_else(|| claims.sub.clone());
+            if let Some(flagged) = flagged_worker_id {
+                if flagged != bound {
+                    return Err(format!(
+                        "--worker-id '{flagged}' does not match the worker_id bound in the bearer token"
+                    ));
+                }
+            }
+            return Ok(bound);
+        }
+    }
+    flagged_worker_id
+        .map(str::to_string)
+        .ok_or_else(|| "--worker-id is required when no worker token is provided".into())
+}
+
+fn run_worker(args: &WorkerArgs) -> Result<(), String> {
+    let coordinator = args.coordinator.trim_end_matches('/').to_string();
+    let token = args.token.clone();
+    let worker_id = resolve_worker_identity(args.worker_id.as_deref(), token.as_deref())?;
+    let architecture = args
+        .architecture
+        .clone()
+        .unwrap_or_else(|| std::env::consts::ARCH.to_string());
+    let cache_project = args.cache_project.clone();
+    let work_dir = args.work_dir.clone().unwrap_or_else(|| {
+        std::env::temp_dir().join(format!(
+            "lingopack-worker-{worker_id}-{}",
+            std::process::id()
+        ))
+    });
     std::fs::create_dir_all(&work_dir)
-        .map_err(|e| format!("cannot create worker directory: {e}"))?;
-    let lease_ms: u64 = arg(args, "--lease-ms")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(60_000);
-    let capabilities = WorkerCapabilities {
+        .map_err(|error| format!("cannot create worker directory: {error}"))?;
+    let capabilities = crate::WorkerCapabilities {
         architecture,
-        cpu_millis,
-        memory_mib,
-        disk_mib,
-        max_concurrency,
+        cpu_millis: args.cpu_millis,
+        memory_mib: args.memory_mib,
+        disk_mib: args.disk_mib,
+        max_concurrency: args.max_concurrency,
         cache_projects: cache_project.into_iter().collect(),
     };
-    http_post(
-        &format!("{coordinator}/workers/register"),
-        &serde_json::json!({"worker_id": worker_id, "capabilities": capabilities}),
-    )?;
+    let agent = client::build_agent(args.ca_cert.as_deref()).map_err(|error| error.to_string())?;
+    let post = |path: &str, body: &Value| -> Result<Value, client::ClientError> {
+        client::post_json(
+            &agent,
+            &format!("{coordinator}{path}"),
+            token.as_deref(),
+            body,
+        )
+    };
+    post(
+        "/workers/register",
+        &json!({"worker_id": worker_id, "capabilities": capabilities}),
+    )
+    .map_err(|error| format!("worker registration failed: {error}"))?;
     eprintln!("worker {worker_id} registered with {coordinator}");
     loop {
-        let _ = http_post(
-            &format!("{coordinator}/workers/{worker_id}/heartbeat"),
-            &serde_json::json!({}),
-        );
-        let lease = match http_post(
-            &format!("{coordinator}/workers/{worker_id}/lease"),
-            &serde_json::json!({"lease_ms": lease_ms}),
+        let _ = post(&format!("/workers/{worker_id}/heartbeat"), &json!({}));
+        let lease = match post(
+            &format!("/workers/{worker_id}/lease"),
+            &json!({"lease_ms": args.lease_ms}),
         ) {
-            Ok(value) => value
-                .get("lease")
-                .cloned()
-                .unwrap_or(serde_json::Value::Null),
+            Ok(value) => value.get("lease").cloned().unwrap_or(Value::Null),
             Err(error) => {
+                if matches!(error.status, Some(401) | Some(403)) {
+                    return Err(format!("lease request rejected: {error}"));
+                }
                 eprintln!("lease request failed: {error}");
                 std::thread::sleep(Duration::from_millis(1000));
                 continue;
             }
         };
         if lease.is_null() {
+            if args.once {
+                break;
+            }
             std::thread::sleep(Duration::from_millis(500));
             continue;
         }
         let execution_id = lease
             .pointer("/job/request/execution_id")
-            .and_then(|v| v.as_str())
+            .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
         let project = lease
             .pointer("/job/request/project_path")
-            .and_then(|v| v.as_str())
+            .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        let attempt = lease.get("attempt").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+        let attempt = lease.get("attempt").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let lease_generation = lease
+            .get("lease_generation")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
         let arguments: Vec<String> = lease
             .pointer("/job/request/arguments")
-            .and_then(|v| v.as_array())
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(str::to_string))
+            .and_then(Value::as_array)
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(|value| value.as_str().map(str::to_string))
                     .collect()
             })
             .unwrap_or_default();
-        eprintln!("leasing {execution_id} attempt {attempt} for {project}");
-        let mut command = Command::new(&lingopack);
+        eprintln!(
+            "leasing {execution_id} attempt {attempt} generation {lease_generation} for {project}"
+        );
+        let mut command = Command::new(&args.lingopack);
         command
             .arg("build")
             .arg(&project)
@@ -159,27 +473,49 @@ fn run_worker(args: &[String]) -> Result<(), String> {
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {
-                let _ = http_post(
-                    &format!("{coordinator}/jobs/{execution_id}/fail"),
-                    &serde_json::json!({"worker_id": worker_id, "attempt": attempt, "retryable": true, "error": format!("spawn failed: {error}")}),
+                eprintln!("spawn failed for {execution_id}: {error}");
+                let _ = post(
+                    &format!("/jobs/{execution_id}/fail"),
+                    &json!({
+                        "worker_id": worker_id,
+                        "attempt": attempt,
+                        "lease_generation": lease_generation,
+                        "retryable": true,
+                        "error": format!("spawn failed: {error}")
+                    }),
                 );
+                if args.once {
+                    break;
+                }
                 continue;
             }
         };
         let started = Instant::now();
         let mut last_renew = Instant::now();
+        let mut lease_lost = false;
         let status = loop {
             match child.try_wait() {
                 Ok(Some(status)) => break Some(status),
                 Ok(None) => {
-                    if last_renew.elapsed() >= Duration::from_millis((lease_ms / 3).max(100)) {
-                        match http_post(
-                            &format!("{coordinator}/jobs/{execution_id}/renew"),
-                            &serde_json::json!({"worker_id": worker_id, "attempt": attempt, "lease_ms": lease_ms}),
+                    if last_renew.elapsed() >= Duration::from_millis((args.lease_ms / 3).max(100)) {
+                        match post(
+                            &format!("/jobs/{execution_id}/renew"),
+                            &json!({
+                                "worker_id": worker_id,
+                                "attempt": attempt,
+                                "lease_generation": lease_generation,
+                                "lease_ms": args.lease_ms
+                            }),
                         ) {
                             Ok(_) => last_renew = Instant::now(),
                             Err(error) => {
                                 eprintln!("lease renew failed for {execution_id}: {error}");
+                                if matches!(
+                                    error.status,
+                                    Some(401) | Some(403) | Some(404) | Some(409)
+                                ) {
+                                    lease_lost = true;
+                                }
                                 let _ = child.kill();
                                 break None;
                             }
@@ -192,7 +528,7 @@ fn run_worker(args: &[String]) -> Result<(), String> {
                     std::thread::sleep(Duration::from_millis(200));
                 }
                 Err(error) => {
-                    eprintln!("wait failed: {error}");
+                    eprintln!("wait failed for {execution_id}: {error}");
                     let _ = child.kill();
                     break None;
                 }
@@ -201,70 +537,477 @@ fn run_worker(args: &[String]) -> Result<(), String> {
         let output = child.wait_with_output().ok();
         let stdout = output
             .as_ref()
-            .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+            .map(|output| String::from_utf8_lossy(&output.stdout).to_string())
             .unwrap_or_default();
-        let parsed: Option<serde_json::Value> = serde_json::from_str(stdout.trim()).ok();
-        let success = status.is_some_and(|s| s.success())
+        let parsed: Option<Value> = serde_json::from_str(stdout.trim()).ok();
+        let success = status.is_some_and(|status| status.success())
             && parsed
                 .as_ref()
-                .and_then(|p| p.get("success"))
-                .and_then(|v| v.as_bool())
+                .and_then(|parsed| parsed.get("success"))
+                .and_then(Value::as_bool)
                 != Some(false);
-        if success {
+        if lease_lost {
+            eprintln!("lease for {execution_id} was lost; not publishing a result");
+        } else if success {
             let result_digest = parsed
                 .as_ref()
-                .and_then(|p| {
-                    p.get("artifact_digest")
-                        .or_else(|| p.get("plan_digest"))
-                        .or_else(|| p.get("build_id"))
+                .and_then(|parsed| {
+                    parsed
+                        .get("artifact_digest")
+                        .or_else(|| parsed.get("plan_digest"))
+                        .or_else(|| parsed.get("build_id"))
                 })
-                .and_then(|v| v.as_str())
+                .and_then(Value::as_str)
                 .unwrap_or("completed")
                 .to_string();
             let artifact_digest = parsed
                 .as_ref()
-                .and_then(|p| p.get("artifact_digest"))
-                .and_then(|v| v.as_str())
+                .and_then(|parsed| parsed.get("artifact_digest"))
+                .and_then(Value::as_str)
                 .map(str::to_string);
-            let _ = http_post(
-                &format!("{coordinator}/jobs/{execution_id}/complete"),
-                &serde_json::json!({"worker_id": worker_id, "attempt": attempt, "result": {"result_digest": result_digest, "artifact_digest": artifact_digest, "metadata": parsed}}),
-            );
-            eprintln!("published result for {execution_id}");
+            if let Err(error) = post(
+                &format!("/jobs/{execution_id}/complete"),
+                &json!({
+                    "worker_id": worker_id,
+                    "attempt": attempt,
+                    "lease_generation": lease_generation,
+                    "result": {
+                        "result_digest": result_digest,
+                        "artifact_digest": artifact_digest,
+                        "metadata": parsed
+                    }
+                }),
+            ) {
+                eprintln!("completion publish failed for {execution_id}: {error}");
+            } else {
+                eprintln!("published result for {execution_id}");
+            }
         } else {
-            let code = status.and_then(|s| s.code()).unwrap_or(-1);
-            let _ = http_post(
-                &format!("{coordinator}/jobs/{execution_id}/fail"),
-                &serde_json::json!({"worker_id": worker_id, "attempt": attempt, "retryable": false, "error": format!("build exited with {code}")}),
-            );
-            eprintln!("failed {execution_id}");
+            let code = status.and_then(|status| status.code()).unwrap_or(-1);
+            if let Err(error) = post(
+                &format!("/jobs/{execution_id}/fail"),
+                &json!({
+                    "worker_id": worker_id,
+                    "attempt": attempt,
+                    "lease_generation": lease_generation,
+                    "retryable": false,
+                    "error": format!("build exited with {code}")
+                }),
+            ) {
+                eprintln!("failure publish failed for {execution_id}: {error}");
+            } else {
+                eprintln!("failed {execution_id}");
+            }
+        }
+        if args.once {
+            break;
         }
     }
+    Ok(())
+}
+
+fn run_health(args: &HealthArgs) -> Result<(), String> {
+    let agent = client::build_agent(args.ca_cert.as_deref()).map_err(|error| error.to_string())?;
+    let url = format!("{}/healthz", args.coordinator.trim_end_matches('/'));
+    let value =
+        client::get_json(&agent, &url, args.token.as_deref()).map_err(|error| error.to_string())?;
+    println!(
+        "{}",
+        serde_json::to_string(&value).unwrap_or_else(|_| "{}".into())
+    );
+    Ok(())
+}
+
+fn build_token_claims(args: &TokenArgs) -> Result<TokenClaims, String> {
+    let now = now_ms() / 1000;
+    if args.ttl_seconds == 0 || args.ttl_seconds > auth::MAX_TOKEN_TTL_SECONDS {
+        return Err(format!(
+            "--ttl-seconds must be between 1 and {}",
+            auth::MAX_TOKEN_TTL_SECONDS
+        ));
+    }
+    let jti = args
+        .jti
+        .clone()
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    if jti.trim().is_empty() {
+        return Err("--jti must not be empty".into());
+    }
+    match &args.command {
+        TokenCommand::Worker { worker_id, tenants } => {
+            if worker_id.trim().is_empty() {
+                return Err("--worker-id must not be empty".into());
+            }
+            if tenants.iter().any(|tenant| tenant.trim().is_empty()) {
+                return Err("--tenant values must not be empty".into());
+            }
+            Ok(worker_claims(
+                worker_id,
+                tenants.clone(),
+                now,
+                args.ttl_seconds,
+                jti,
+                args.single_use,
+            ))
+        }
+        TokenCommand::Client { tenant, subject } => {
+            if tenant.trim().is_empty() {
+                return Err("--tenant must not be empty".into());
+            }
+            Ok(client_claims(
+                subject.as_deref().unwrap_or(tenant),
+                tenant,
+                now,
+                args.ttl_seconds,
+                jti,
+                args.single_use,
+            ))
+        }
+        TokenCommand::Admin { subject } => Ok(admin_claims(
+            subject,
+            now,
+            args.ttl_seconds,
+            jti,
+            args.single_use,
+        )),
+    }
+}
+
+fn run_token(args: TokenArgs) -> Result<(), String> {
+    let secret = args
+        .secret
+        .clone()
+        .or_else(|| std::env::var("LINGOPACK_COORDINATOR_AUTH_SECRET").ok())
+        .unwrap_or_default();
+    if secret.is_empty() {
+        return Err(
+            "refusing to mint a token without a secret: pass --secret or set LINGOPACK_COORDINATOR_AUTH_SECRET"
+                .into(),
+        );
+    }
+    if secret.len() < 16 {
+        return Err("auth secret is too short: use at least 16 bytes of shared secret".into());
+    }
+    let claims = build_token_claims(&args)?;
+    let token = auth::sign_token(secret.as_bytes(), &claims).map_err(|error| error.to_string())?;
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string(&json!({"token": token, "claims": claims}))
+                .map_err(|error| error.to_string())?
+        );
+    } else {
+        println!("{token}");
+    }
+    Ok(())
 }
 
 /// Run the coordinator or worker command line from an argument vector.
 pub fn run_cli(args: Vec<String>) -> Result<(), String> {
-    match args.first().map(String::as_str) {
-        Some("serve") => {
-            let listen = arg(&args, "--listen").unwrap_or_else(|| "127.0.0.1:8787".into());
-            TcpListener::bind(&listen)
-                .map_err(|e| e.to_string())
-                .and_then(|listener| {
-                    eprintln!("lingopack coordinator listening on {listen}");
-                    serve(listener, Arc::new(Coordinator::new())).map_err(|e| e.to_string())
-                })
+    let mut argv: Vec<String> = Vec::with_capacity(args.len() + 1);
+    argv.push("lingopack-coordinator".to_string());
+    argv.extend(args);
+    let cli = match CoordinatorCli::try_parse_from(argv) {
+        Ok(cli) => cli,
+        Err(error) => {
+            if matches!(
+                error.kind(),
+                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
+            ) {
+                print!("{error}");
+                return Ok(());
+            }
+            let text = error.to_string();
+            return Err(text
+                .strip_prefix("error: ")
+                .unwrap_or(&text)
+                .trim_end()
+                .to_string());
         }
-        Some("worker") => run_worker(&args),
-        Some("health") => {
-            let coordinator =
-                arg(&args, "--coordinator").unwrap_or_else(|| "http://127.0.0.1:8787".into());
-            http_get(&format!("{}/workers", coordinator.trim_end_matches('/')))
-                .map(|v| println!("{}", serde_json::to_string(&v).unwrap_or_default()))
-                .map_err(|e| e.to_string())
+    };
+    match cli.command {
+        CoordinatorCommand::Serve(args) => run_serve(args),
+        CoordinatorCommand::Worker(args) => run_worker(&args),
+        CoordinatorCommand::Health(args) => run_health(&args),
+        CoordinatorCommand::Token(args) => run_token(args),
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECRET: &str = "0123456789abcdef0123456789abcdef";
+
+    fn parse(args: &[&str]) -> CoordinatorCli {
+        let mut argv = vec!["lingopack-coordinator".to_string()];
+        argv.extend(args.iter().map(|value| value.to_string()));
+        CoordinatorCli::try_parse_from(argv).unwrap()
+    }
+
+    fn serve_args(args: &[&str]) -> ServeArgs {
+        match parse(args).command {
+            CoordinatorCommand::Serve(serve) => serve,
+            _ => panic!("expected serve"),
         }
-        _ => Err(
-            "usage: coordinator serve --listen HOST:PORT | worker --coordinator URL [...options]"
-                .into(),
-        ),
+    }
+
+    fn token_args(args: &[&str]) -> TokenArgs {
+        match parse(args).command {
+            CoordinatorCommand::Token(token) => token,
+            _ => panic!("expected token"),
+        }
+    }
+
+    fn serve_err(args: &[&str]) -> String {
+        let args = serve_args(args);
+        match build_serve_runtime(&args) {
+            Ok(_) => panic!("expected startup failure"),
+            Err(error) => error,
+        }
+    }
+
+    #[test]
+    fn serve_requires_auth_secret_and_tls_guardrails() {
+        let error = serve_err(&["serve"]);
+        assert!(error.contains("auth secret"), "{error}");
+        let error = serve_err(&[
+            "serve",
+            "--auth-secret",
+            "short",
+            "--listen",
+            "127.0.0.1:8787",
+        ]);
+        assert!(error.contains("too short"), "{error}");
+        let error = serve_err(&["serve", "--auth-secret", SECRET, "--listen", "0.0.0.0:8787"]);
+        assert!(error.contains("non-loopback"), "{error}");
+        let error = serve_err(&[
+            "serve",
+            "--auth-secret",
+            SECRET,
+            "--listen",
+            "127.0.0.1:8787",
+            "--tls-cert",
+            "/nonexistent/cert.pem",
+        ]);
+        assert!(error.contains("must be provided together"), "{error}");
+        let error = serve_err(&[
+            "serve",
+            "--auth-secret",
+            SECRET,
+            "--listen",
+            "127.0.0.1:8787",
+            "--tls-cert",
+            "/nonexistent/cert.pem",
+            "--tls-key",
+            "/nonexistent/key.pem",
+        ]);
+        assert!(error.contains("cannot read TLS certificate"), "{error}");
+        let error = serve_err(&[
+            "serve",
+            "--insecure-dev",
+            "--rate-limit-max",
+            "5",
+            "--rate-limit-window-seconds",
+            "0",
+        ]);
+        assert!(error.contains("window"), "{error}");
+
+        let runtime = build_serve_runtime(&serve_args(&[
+            "serve",
+            "--insecure-dev",
+            "--listen",
+            "0.0.0.0:8787",
+        ]))
+        .unwrap();
+        assert!(matches!(&runtime.options.auth, AuthMode::InsecureDev));
+        assert!(runtime.options.tls.is_none());
+
+        let runtime = build_serve_runtime(&serve_args(&[
+            "serve",
+            "--auth-secret",
+            SECRET,
+            "--listen",
+            "127.0.0.1:8787",
+        ]))
+        .unwrap();
+        assert!(matches!(&runtime.options.auth, AuthMode::Required(_)));
+        assert!(runtime.options.tls.is_none());
+
+        let runtime = build_serve_runtime(&serve_args(&[
+            "serve",
+            "--insecure-dev",
+            "--rate-limit-max",
+            "7",
+            "--rate-limit-window-seconds",
+            "30",
+        ]))
+        .unwrap();
+        assert_eq!(runtime.options.rate_limit.max_requests, 7);
+        assert_eq!(runtime.options.rate_limit.window_seconds, 30);
+    }
+
+    #[test]
+    fn serve_loads_quota_configuration() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("quota.json");
+        std::fs::write(&path, r#"{"default": {"max_queue_depth": 5}}"#).unwrap();
+        let runtime = build_serve_runtime(&serve_args(&[
+            "serve",
+            "--insecure-dev",
+            "--quota-config",
+            path.to_str().unwrap(),
+        ]))
+        .unwrap();
+        assert_eq!(
+            runtime
+                .coordinator
+                .quota_config()
+                .for_tenant("any")
+                .max_queue_depth,
+            5
+        );
+        let missing = serve_err(&[
+            "serve",
+            "--insecure-dev",
+            "--quota-config",
+            "/nonexistent/quota.json",
+        ]);
+        assert!(missing.contains("cannot read quota config"), "{missing}");
+    }
+
+    #[test]
+    fn token_mint_builds_role_bound_claims() {
+        let args = token_args(&[
+            "token",
+            "worker",
+            "--worker-id",
+            "w1",
+            "--tenant",
+            "acme",
+            "--tenant",
+            "beta",
+            "--secret",
+            SECRET,
+        ]);
+        let claims = build_token_claims(&args).unwrap();
+        assert_eq!(claims.role, TokenRole::Worker);
+        assert_eq!(claims.worker_id.as_deref(), Some("w1"));
+        assert_eq!(claims.allowed_tenants, vec!["acme", "beta"]);
+        assert!(claims.tenant_id.is_none());
+        assert!(!claims.jti.is_empty());
+        assert!(claims.exp > claims.iat);
+        let token = auth::sign_token(SECRET.as_bytes(), &claims).unwrap();
+        let verified = auth::verify_token(SECRET.as_bytes(), &token, claims.iat).unwrap();
+        assert_eq!(verified, claims);
+
+        let args = token_args(&["token", "client", "--tenant", "acme", "--secret", SECRET]);
+        let claims = build_token_claims(&args).unwrap();
+        assert_eq!(claims.role, TokenRole::Client);
+        assert_eq!(claims.tenant_id.as_deref(), Some("acme"));
+        assert_eq!(claims.sub, "acme");
+
+        let args = token_args(&[
+            "token",
+            "admin",
+            "--subject",
+            "ops",
+            "--secret",
+            SECRET,
+            "--ttl-seconds",
+            "120",
+            "--jti",
+            "fixed-jti",
+            "--single-use",
+        ]);
+        let claims = build_token_claims(&args).unwrap();
+        assert_eq!(claims.role, TokenRole::Admin);
+        assert_eq!(claims.sub, "ops");
+        assert_eq!(claims.jti, "fixed-jti");
+        assert!(claims.single_use);
+        assert_eq!(claims.exp - claims.iat, 120);
+    }
+
+    #[test]
+    fn token_mint_rejects_invalid_lifetime_and_missing_worker_identity() {
+        let args = token_args(&[
+            "token",
+            "client",
+            "--tenant",
+            "acme",
+            "--secret",
+            SECRET,
+            "--ttl-seconds",
+            "0",
+        ]);
+        assert!(build_token_claims(&args).is_err());
+        let args = token_args(&[
+            "token",
+            "client",
+            "--tenant",
+            "acme",
+            "--secret",
+            SECRET,
+            "--ttl-seconds",
+            "90000",
+        ]);
+        assert!(build_token_claims(&args).is_err());
+        let argv = vec![
+            "lingopack-coordinator".to_string(),
+            "token".into(),
+            "worker".into(),
+            "--worker-id".into(),
+            "w1".into(),
+        ];
+        assert!(CoordinatorCli::try_parse_from(argv).is_err());
+        let mut argv = vec![
+            "lingopack-coordinator".to_string(),
+            "token".into(),
+            "worker".into(),
+            "--worker-id".into(),
+            "w1".into(),
+        ];
+        argv.extend(["--tenant".into(), "acme".into()]);
+        assert!(CoordinatorCli::try_parse_from(argv).is_ok());
+    }
+
+    #[test]
+    fn worker_identity_is_bound_by_the_token() {
+        let args = token_args(&[
+            "token",
+            "worker",
+            "--worker-id",
+            "w1",
+            "--tenant",
+            "acme",
+            "--secret",
+            SECRET,
+        ]);
+        let claims = build_token_claims(&args).unwrap();
+        let token = auth::sign_token(SECRET.as_bytes(), &claims).unwrap();
+        assert_eq!(resolve_worker_identity(None, Some(&token)).unwrap(), "w1");
+        assert_eq!(
+            resolve_worker_identity(Some("w1"), Some(&token)).unwrap(),
+            "w1"
+        );
+        assert!(resolve_worker_identity(Some("other"), Some(&token)).is_err());
+        let args = token_args(&["token", "client", "--tenant", "acme", "--secret", SECRET]);
+        let client_token =
+            auth::sign_token(SECRET.as_bytes(), &build_token_claims(&args).unwrap()).unwrap();
+        assert!(resolve_worker_identity(None, Some(&client_token)).is_err());
+        assert!(resolve_worker_identity(None, None).is_err());
+        assert_eq!(
+            resolve_worker_identity(Some("w-explicit"), None).unwrap(),
+            "w-explicit"
+        );
+    }
+
+    #[test]
+    fn loopback_detection_is_exact() {
+        assert!(listen_is_loopback("127.0.0.1:8787"));
+        assert!(listen_is_loopback("localhost:8787"));
+        assert!(listen_is_loopback("[::1]:8787"));
+        assert!(!listen_is_loopback("0.0.0.0:8787"));
+        assert!(!listen_is_loopback("example.com:8787"));
+        assert!(!listen_is_loopback(":8787"));
     }
 }

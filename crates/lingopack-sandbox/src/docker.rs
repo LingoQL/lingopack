@@ -167,6 +167,15 @@ fn security_options(program: &Path) -> String {
         .to_ascii_lowercase()
 }
 
+/// True for host/plan environment keys that configure a proxy or proxy
+/// exclusions. When the allowlist gateway is active every user-supplied
+/// `*_PROXY` / `NO_PROXY` value is dropped before the gateway's own values
+/// are injected, so `--env HTTP_PROXY=...` (or any other proxy variable)
+/// cannot point a stage at a different proxy or bypass the gateway.
+fn is_proxy_env_key(key: &str) -> bool {
+    key.to_ascii_uppercase().ends_with("_PROXY")
+}
+
 pub fn capabilities() -> BackendCapabilities {
     let program = docker_program();
     let server = program
@@ -461,22 +470,7 @@ impl ExecutionBackend for DockerBackend {
         let image_path = image_default_path(&docker, &image);
         let mut container_env = docker_container_env(&spec.environment, &image_path);
         if let Some(setup) = &gateway {
-            let proxy_keys = [
-                "HTTP_PROXY",
-                "HTTPS_PROXY",
-                "ALL_PROXY",
-                "http_proxy",
-                "https_proxy",
-                "all_proxy",
-                "NPM_CONFIG_PROXY",
-                "NPM_CONFIG_HTTPS_PROXY",
-                "npm_config_proxy",
-                "npm_config_https_proxy",
-                "CARGO_HTTP_PROXY",
-                "NO_PROXY",
-                "no_proxy",
-            ];
-            container_env.retain(|(key, _)| !proxy_keys.contains(&key.as_str()));
+            container_env.retain(|(key, _)| !is_proxy_env_key(key));
             container_env.extend(setup.proxy_env());
         }
         for (key, value) in &container_env {
@@ -692,5 +686,37 @@ mod tests {
             custom.get("GOPATH").map(String::as_str),
             Some("/workspace/.lingopack/home/go")
         );
+    }
+
+    #[test]
+    fn proxy_environment_keys_are_detected_case_insensitively() {
+        for key in [
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "http_proxy",
+            "https_proxy",
+            "all_proxy",
+            "NO_PROXY",
+            "no_proxy",
+            "NPM_CONFIG_PROXY",
+            "npm_config_https_proxy",
+            "CARGO_HTTP_PROXY",
+            "GRPC_PROXY",
+            "RSYNC_PROXY",
+            "FTP_PROXY",
+        ] {
+            assert!(is_proxy_env_key(key), "{key}");
+        }
+        for key in [
+            "PATH",
+            "HOME",
+            "CARGO_HOME",
+            "NODE_USE_ENV_PROXY_OPTION",
+            "PROXY_MODE",
+            "NO_PROXY_LIST",
+        ] {
+            assert!(!is_proxy_env_key(key), "{key}");
+        }
     }
 }

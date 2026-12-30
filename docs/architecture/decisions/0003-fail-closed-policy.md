@@ -13,5 +13,7 @@
   `--network deny`, or a policy disabling networked builds still fails closed.
   Unknown/unavailable isolation mechanisms return errors, never fallback.
 - Consequences: dependency installations work out of the box while
-  network-free builds stay hardened; allowlists are modeled but fail closed
-  until implemented; bare metal requires operator-only authorization.
+  network-free builds stay hardened. Host-controlled network allowlists are
+  enforced by the Docker backend via an internal network and gateway sidecar;
+  OCI, Seatbelt, Bubblewrap and microVM fail closed for allowlist policies.
+  Bare metal requires operator-only authorization.

@@ -11,6 +11,7 @@ members = [
   "crates/lingopack-toolchains",
   "crates/lingopack-cache",
   "crates/lingopack-artifacts",
+  "crates/lingopack-signing",
   "crates/lingopack-sandbox",
   "crates/lingopack-logging",
   "crates/lingopack-executor",
@@ -67,6 +68,7 @@ lingopack-planner = { path = "crates/lingopack-planner" }
 lingopack-toolchains = { path = "crates/lingopack-toolchains" }
 lingopack-cache = { path = "crates/lingopack-cache" }
 lingopack-artifacts = { path = "crates/lingopack-artifacts" }
+lingopack-signing = { path = "crates/lingopack-signing" }
 lingopack-sandbox = { path = "crates/lingopack-sandbox" }
 lingopack-logging = { path = "crates/lingopack-logging" }
 lingopack-executor = { path = "crates/lingopack-executor" }

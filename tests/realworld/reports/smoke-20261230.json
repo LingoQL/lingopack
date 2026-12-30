@@ -1,0 +1,561 @@
+{
+  "schema_version": 1,
+  "harness": "tests/realworld/run_corpus.py",
+  "mode": "smoke",
+  "run_id": "20261230T160730Z-33550e",
+  "generated_at": "2026-12-30T16:08:09Z",
+  "manifest": "manifest.json",
+  "manifest_sha256": "sha256:a567b8b7ea8319e5e5fd96668790523b0bfce474565b92991063898853c38862",
+  "binary": {
+    "path": "target/debug/lingopack",
+    "version": "0.0.1"
+  },
+  "platform": {
+    "os": "darwin",
+    "machine": "arm64",
+    "python": "3.15.3"
+  },
+  "host": {
+    "docker": {
+      "available": true,
+      "version": "29.9.2"
+    },
+    "git": {
+      "available": true,
+      "version": "git version 2.54.0"
+    },
+    "network": {
+      "available": true
+    }
+  },
+  "selection": {
+    "case_ids": [
+      "smoke-node"
+    ],
+    "filter": [],
+    "limit": null,
+    "backend": null
+  },
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "partial": 0,
+    "failed": 0,
+    "skipped": 0
+  },
+  "cases": [
+    {
+      "id": "smoke-node",
+      "category": "smoke",
+      "title": "Bundled zero-network Node HTTP smoke fixture",
+      "repository": "local fixture: tests/realworld/fixtures/smoke-node (git SHA generated deterministically)",
+      "commit": "a57e6fbe2b69042113d9b172d17375f833c8d1c6",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "JavaScript",
+      "framework": "Node HTTP (stdlib)",
+      "size_tier": "smoke",
+      "status": "passed",
+      "skip_reason": null,
+      "failures": [],
+      "skips": [],
+      "digests": {
+        "cold_build": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+        "warm_build": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+        "source_edit": "sha256:978b9c1b41974cc4ddf0d7110bf82ecc8ab24c5182db416a8057c7833d53e551",
+        "dependency_edit": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+        "docker_image": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+        "cross_worker": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+        "reproducibility_digest_a": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+        "reproducibility_digest_b": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461"
+      },
+      "timings_ms": {
+        "checkout": 94,
+        "cold_build": 3999,
+        "artifact_verify": 14,
+        "warm_build": 279,
+        "reproducibility": 3192,
+        "docker_image": 10867,
+        "docker_load": 4386,
+        "runtime_health": 1204,
+        "offline_runtime": 1266,
+        "cross_worker": 5188,
+        "source_edit": 2240,
+        "dependency_edit": 3023,
+        "total": 36673
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "a57e6fbe2b69042113d9b172d17375f833c8d1c6",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 94
+        },
+        "cold_build": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 3999,
+          "build_id": "b6505b43-7c62-44b6-ad76-2716533730ad",
+          "artifact_digest": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+          "plan_digest": "sha256:b7643aba99c56574549e1f9a1207c90b211eb16f2e295bbe0059d8733385eeb6",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "miss",
+            "build": "miss",
+            "finalize": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 1547,
+            "build": 651,
+            "finalize": 946
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 3,
+            "bytes_restored": 0,
+            "bytes_stored": 636
+          },
+          "output_artifact_present": true,
+          "timed_out": false
+        },
+        "artifact_verify": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 14,
+          "artifact_digest": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+          "checksums_verified": true,
+          "signature_verified": true,
+          "provenance_verified": true,
+          "files_checked": 15,
+          "warnings": []
+        },
+        "warm_build": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 279,
+          "build_id": "45758209-27f8-4d39-ba3f-8dfd59b38a58",
+          "artifact_digest": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+          "plan_digest": "sha256:b7643aba99c56574549e1f9a1207c90b211eb16f2e295bbe0059d8733385eeb6",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "hit",
+            "build": "hit",
+            "finalize": "hit"
+          },
+          "stage_durations_ms": {
+            "install": 1,
+            "build": 1,
+            "finalize": 2
+          },
+          "cache": {
+            "hits": 3,
+            "misses": 0,
+            "bytes_restored": 746,
+            "bytes_stored": 0
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "digest_matches_cold": true
+        },
+        "reproducibility": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 3192,
+          "reproducible": true,
+          "payload_identical": true,
+          "identical": true,
+          "toolchains_match": true,
+          "sboms_match": true,
+          "source_digest_verified": true,
+          "cache_used_for_rebuild": false,
+          "reproducible_build_plan": false,
+          "digest_a": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+          "digest_b": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+          "differing_files": [],
+          "rebuild_build_id": "a960b30c-585e-4281-9955-af1de6632dc2"
+        },
+        "docker_image": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 10867,
+          "build_id": "98b3c5d4-e241-4de5-9b1f-79ad5ed0bbc4",
+          "artifact_digest": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+          "plan_digest": "sha256:0a2ea272be0605bb836621d8732a89a3b4a067827d322c0b2370b40243ff9f79",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "miss",
+            "build": "miss",
+            "finalize": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 1241,
+            "build": 595,
+            "finalize": 917
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 3,
+            "bytes_restored": 0,
+            "bytes_stored": 636
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "image_ref": "lingopack-realworld/smoke-node:a57e6fbe2b69",
+          "archive_present": true,
+          "base_image": "node:26-bookworm",
+          "image_size_bytes": 1649731286
+        },
+        "docker_load": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 4386,
+          "image_ref": "lingopack-realworld/smoke-node:a57e6fbe2b69",
+          "image_id": "sha256:861c2e1c1f55d5c5a5916d7484a2b3349474410390b00f0f81aa2d35cf7c2e77",
+          "loaded_output": "Loaded image: lingopack-realworld/smoke-node:a57e6fbe2b69",
+          "stderr_tail": null
+        },
+        "runtime_health": {
+          "status": "passed",
+          "duration_ms": 1204,
+          "host_port": 50979,
+          "container_port": 3000,
+          "path": "/health",
+          "attempts": 2,
+          "status_code": 200,
+          "expected_status": [
+            200
+          ],
+          "expect_contains": "\"status\":\"ok\"",
+          "body_snippet": "{\"status\":\"ok\",\"greeting\":\"hello from the lingopack real-world corpus smoke fixture\"}",
+          "logs_tail": "> lingopack-realworld-smoke@1.0.0 start\n> node server.js\n\nlistening on 0.0.0.0:3000"
+        },
+        "offline_runtime": {
+          "status": "passed",
+          "duration_ms": 1266,
+          "network": "none",
+          "probe": "node-fetch",
+          "attempts": 2,
+          "status_code": 200,
+          "expected_status": [
+            200
+          ],
+          "stdout_tail": "STATUS=200\n{\"status\":\"ok\",\"greeting\":\"hello from the lingopack real-world corpus smoke fixture\"}",
+          "logs_tail": "> lingopack-realworld-smoke@1.0.0 start\n> node server.js\n\nlistening on 0.0.0.0:3000"
+        },
+        "cross_worker": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 5188,
+          "mode": "auth",
+          "workers": [
+            {
+              "artifact_digest": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+              "build_id": "379314f9-fe78-47a4-a8d8-fe5a5edf21da",
+              "execution_id": "repro-3196103a-0",
+              "worker": "realworld-w1",
+              "cache": {
+                "hits": 0,
+                "misses": 3
+              },
+              "stage_cache": {
+                "install": "miss",
+                "build": "miss",
+                "finalize": "miss"
+              },
+              "plan_digest": "sha256:df9107365fcf50a986436125d8bc88d1939313cad7c21f51b8b006bc89dd5b62",
+              "duration_ms": 4689
+            },
+            {
+              "artifact_digest": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+              "build_id": "cdde3d75-5e93-49db-a611-2ef0c80ebfef",
+              "execution_id": "repro-3196103a-1",
+              "worker": "realworld-w2",
+              "cache": {
+                "hits": 0,
+                "misses": 3
+              },
+              "stage_cache": {
+                "install": "miss",
+                "build": "miss",
+                "finalize": "miss"
+              },
+              "plan_digest": "sha256:df9107365fcf50a986436125d8bc88d1939313cad7c21f51b8b006bc89dd5b62",
+              "duration_ms": 4651
+            }
+          ],
+          "artifact_digest": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+          "distributed": true,
+          "identical": true,
+          "plan_identical": true,
+          "reproducible": true,
+          "digests_all_equal": true,
+          "workers_match_cold": true,
+          "remote_error": null,
+          "stderr_tail": ""
+        },
+        "source_edit": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 2240,
+          "build_id": "9ae16519-fe57-482c-9e5a-99313f45352c",
+          "artifact_digest": "sha256:978b9c1b41974cc4ddf0d7110bf82ecc8ab24c5182db416a8057c7833d53e551",
+          "plan_digest": "sha256:a922dab4a17dbea873f7f9fe795b061bb6682cdf04d971ebd9b434119b63ab25",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "hit",
+            "build": "miss",
+            "finalize": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 2,
+            "build": 635,
+            "finalize": 1281
+          },
+          "cache": {
+            "hits": 1,
+            "misses": 2,
+            "bytes_restored": 354,
+            "bytes_stored": 318
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "file": "server.js",
+          "mode": "append",
+          "description": "append a JS comment at EOF; no behavioral change",
+          "bytes_before": 625,
+          "bytes_after": 677,
+          "sha256_before": "sha256:25cb1ae3fe96970a27980cb8ef0d1dd5755f7719c39a5f1031f8abe1f6a16722",
+          "sha256_after": "sha256:24ea4d22fa9bcb5dda21fbd7be345df4b9117c658805aa14d07daad88a3a09cc",
+          "cache_changes_vs_warm": {
+            "build": {
+              "before": "hit",
+              "after": "miss"
+            },
+            "finalize": {
+              "before": "hit",
+              "after": "miss"
+            }
+          },
+          "artifact_digest_changed_vs_cold": true,
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "dependency_edit": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 3023,
+          "build_id": "f095ffaa-ba4f-4aab-afb2-9e895d2407d2",
+          "artifact_digest": "sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461",
+          "plan_digest": "sha256:14b4430ca1230eaef7cf714492813afc76f3ec673369c159c303c9c6defb15ac",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "miss",
+            "build": "miss",
+            "finalize": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 1247,
+            "build": 594,
+            "finalize": 913
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 3,
+            "bytes_restored": 0,
+            "bytes_stored": 636
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "file": "package-lock.json",
+          "mode": "append",
+          "description": "append whitespace-only newline to package-lock.json; valid JSON, no version change",
+          "bytes_before": 489,
+          "bytes_after": 490,
+          "sha256_before": "sha256:2fd73577935589a4862a6f151bafa86d9d6b6fac88777da0ee85f24b37e279d0",
+          "sha256_after": "sha256:56e6c2b49bf5a4f19438fad0dd1016f9ee5083eedaea3641155d510a66f60906",
+          "cache_changes_vs_warm": {
+            "build": {
+              "before": "hit",
+              "after": "miss"
+            },
+            "finalize": {
+              "before": "hit",
+              "after": "miss"
+            },
+            "install": {
+              "before": "hit",
+              "after": "miss"
+            }
+          },
+          "artifact_digest_changed_vs_cold": false,
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "a57e6fbe2b69042113d9b172d17375f833c8d1c6",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      },
+      "self_test": {
+        "passed": true,
+        "assertions": [
+          {
+            "name": "checkout_pinned_commit",
+            "passed": true,
+            "detail": "head=a57e6fbe2b69042113d9b172d17375f833c8d1c6"
+          },
+          {
+            "name": "cold_build_passed",
+            "passed": true,
+            "detail": "artifact=sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461"
+          },
+          {
+            "name": "artifact_verify_passed",
+            "passed": true,
+            "detail": "signature=True checksums=True"
+          },
+          {
+            "name": "warm_build_cache_hits",
+            "passed": true,
+            "detail": "hits=3 misses=0"
+          },
+          {
+            "name": "warm_digest_matches_cold",
+            "passed": true,
+            "detail": "warm=sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461"
+          },
+          {
+            "name": "reproducibility_check_ran",
+            "passed": true,
+            "detail": "reproducible=True sboms_match=True identical=True"
+          },
+          {
+            "name": "source_edit_rebuilds_with_install_cache",
+            "passed": true,
+            "detail": "build=miss install=hit digest_changed=True"
+          },
+          {
+            "name": "dependency_edit_invalidates_install",
+            "passed": true,
+            "detail": "install=miss"
+          },
+          {
+            "name": "docker_image_built_and_loaded",
+            "passed": true,
+            "detail": "image=lingopack-realworld/smoke-node:a57e6fbe2b69"
+          },
+          {
+            "name": "runtime_health_passed",
+            "passed": true,
+            "detail": "status=200"
+          },
+          {
+            "name": "offline_runtime_passed",
+            "passed": true,
+            "detail": "network=none status=200"
+          },
+          {
+            "name": "cross_worker_reproducible",
+            "passed": true,
+            "detail": "identical=True plan_identical=True workers=2"
+          },
+          {
+            "name": "final_tree_clean",
+            "passed": true,
+            "detail": "clean=True"
+          }
+        ]
+      }
+    }
+  ],
+  "self_test": {
+    "passed": true,
+    "assertions": [
+      {
+        "name": "checkout_pinned_commit",
+        "passed": true,
+        "detail": "head=a57e6fbe2b69042113d9b172d17375f833c8d1c6"
+      },
+      {
+        "name": "cold_build_passed",
+        "passed": true,
+        "detail": "artifact=sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461"
+      },
+      {
+        "name": "artifact_verify_passed",
+        "passed": true,
+        "detail": "signature=True checksums=True"
+      },
+      {
+        "name": "warm_build_cache_hits",
+        "passed": true,
+        "detail": "hits=3 misses=0"
+      },
+      {
+        "name": "warm_digest_matches_cold",
+        "passed": true,
+        "detail": "warm=sha256:af9591aea332c177eb0427de9f50ecd54bbab3a61464538a91cbd361f9176461"
+      },
+      {
+        "name": "reproducibility_check_ran",
+        "passed": true,
+        "detail": "reproducible=True sboms_match=True identical=True"
+      },
+      {
+        "name": "source_edit_rebuilds_with_install_cache",
+        "passed": true,
+        "detail": "build=miss install=hit digest_changed=True"
+      },
+      {
+        "name": "dependency_edit_invalidates_install",
+        "passed": true,
+        "detail": "install=miss"
+      },
+      {
+        "name": "docker_image_built_and_loaded",
+        "passed": true,
+        "detail": "image=lingopack-realworld/smoke-node:a57e6fbe2b69"
+      },
+      {
+        "name": "runtime_health_passed",
+        "passed": true,
+        "detail": "status=200"
+      },
+      {
+        "name": "offline_runtime_passed",
+        "passed": true,
+        "detail": "network=none status=200"
+      },
+      {
+        "name": "cross_worker_reproducible",
+        "passed": true,
+        "detail": "identical=True plan_identical=True workers=2"
+      },
+      {
+        "name": "final_tree_clean",
+        "passed": true,
+        "detail": "clean=True"
+      }
+    ]
+  }
+}

@@ -60,6 +60,7 @@ jobs:
             ASSET="lingopack-${VERSION}-${TARGET}.zip"
             mkdir -p "dist/pkg-${TARGET}"
             cp target/release/lingopack.exe "dist/pkg-${TARGET}/lingopack.exe"
+            cp target/release/lingopack-signing-service.exe "dist/pkg-${TARGET}/lingopack-signing-service.exe"
             cp README.md LICENSE NOTICE CHANGELOG.md install.ps1 "dist/pkg-${TARGET}/"
             powershell -NoProfile -Command "Compress-Archive -Path 'dist/pkg-${TARGET}/*' -DestinationPath 'dist/${ASSET}' -Force"
             rm -rf "dist/pkg-${TARGET}"
@@ -67,8 +68,9 @@ jobs:
             ASSET="lingopack-${VERSION}-${TARGET}.tar.gz"
             mkdir -p "dist/pkg-${TARGET}"
             cp target/release/lingopack "dist/pkg-${TARGET}/lingopack"
+            cp target/release/lingopack-signing-service "dist/pkg-${TARGET}/lingopack-signing-service"
             cp README.md LICENSE NOTICE CHANGELOG.md install.sh "dist/pkg-${TARGET}/"
-            tar -czf "dist/${ASSET}" -C "dist/pkg-${TARGET}" lingopack README.md LICENSE NOTICE CHANGELOG.md install.sh
+            tar -czf "dist/${ASSET}" -C "dist/pkg-${TARGET}" lingopack lingopack-signing-service README.md LICENSE NOTICE CHANGELOG.md install.sh
             rm -rf "dist/pkg-${TARGET}"
           fi
           (cd dist && sha256sum "${ASSET}" | awk '{print $1 "  " $2}' > "SHA256SUMS-${TARGET}.txt")

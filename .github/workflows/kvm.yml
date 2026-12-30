@@ -1,0 +1,37 @@
+name: KVM microVM integration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kvm-microvm:
+    name: Firecracker KVM integration (self-hosted)
+    runs-on: [self-hosted, linux, x64, kvm]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build release CLI and Linux guest agent
+        run: |
+          cargo build --release --locked -p lingopack-cli
+          rustup target add x86_64-unknown-linux-gnu || true
+          cargo build --release --locked --target x86_64-unknown-linux-gnu -p lingopack-microvm-agent
+      - name: Require KVM prerequisites
+        run: |
+          test -r /dev/kvm && test -w /dev/kvm
+          command -v firecracker
+          test -n "$LINGOPACK_MICROVM_KERNEL" && test -f "$LINGOPACK_MICROVM_KERNEL"
+          test -n "$LINGOPACK_MICROVM_ROOTFS" && test -f "$LINGOPACK_MICROVM_ROOTFS"
+      - name: Run KVM integration suite
+        run: python3 tests/microvm/run_kvm_integration.py --binary target/release/lingopack --require --output microvm-kvm-evidence.json
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: microvm-kvm-evidence
+          path: microvm-kvm-evidence.json
+          if-no-files-found: ignore

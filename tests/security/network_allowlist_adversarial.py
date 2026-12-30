@@ -1,0 +1,1428 @@
+#!/usr/bin/env python3
+"""Adversarial end-to-end tests for the Docker host-controlled egress allowlist.
+
+The suite drives the real LingoPack CLI (built release binary) and Docker. Each
+scenario writes a throwaway project whose build stage runs a probe script inside
+the untrusted build container. The probe exercises the gateway through the
+injected proxy environment and also tries to escape the boundary directly
+(TCP/UDP to public IPs, embedded DNS, metadata, host/bridge services, proxy
+environment overrides, redirects, CONNECT authority tricks and malformed URLs).
+
+Run:
+    python3 tests/security/network_allowlist_adversarial.py [--binary PATH] [--report PATH]
+
+Requirements: Docker daemon + the python:3.15-bookworm image (pulled by the CLI
+when missing) and, for the allow/redirect checks, outbound access to
+example.com and httpbin.org. Checks that need those public endpoints are
+reported as skipped with a reason when they are unreachable; the denial,
+direct-egress, protocol, environment, audit and cleanup checks stay offline.
+
+Enforcement model (what the tests actually demonstrate):
+  * Container network: the build container is attached only to a per-build
+    --internal Docker network with no default route. Direct TCP/UDP to public
+    IPs fails with ENETUNREACH, the Docker network gateway exposes no host
+    services, and Docker's embedded DNS returns SERVFAIL for external names.
+  * Gateway: a separate sidecar on the internal network validates every proxy
+    request (exact host, *. wildcard, IP/CIDR), rejects non-public resolved
+    addresses (loopback, RFC1918, link-local, CGNAT, metadata, NAT64/mapped
+    IPv6 transition forms), connects only to the validated IP, canonicalizes
+    the Host header for plain HTTP, and appends allow/deny JSONL audit records.
+  * Environment: proxy variables are injected and all user-supplied *_PROXY /
+    NO_PROXY values are dropped before injection.
+
+Known limitations (also recorded in the report):
+  * TLS SNI and CONNECT tunnel payloads are not inspected; a client can send
+    any Host/SNI to an allowlisted destination IP (shared CDN / vhost caveat).
+  * Ports are not part of allowlist entries; any port on an allowed host works.
+  * Wildcard allowlists (for example *.example.com) let the client choose
+    subdomain labels, so DNS queries for those labels leave the host.
+  * DNS exfil protection relies on Docker's --internal DNS behaviour (SERVFAIL
+    for external names in this run), not on a host firewall.
+"""
+
+import argparse
+import ipaddress
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_BINARY = ROOT / "target" / "release" / "lingopack"
+DEFAULT_REPORT = ROOT / "reports" / "network-allowlist-evidence.json"
+DEFAULT_IMAGE = "python:3.15-bookworm"
+GATEWAY_URL = "http://lingopack-gateway:8080"
+
+PROXY_ENV_KEYS = [
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "NPM_CONFIG_PROXY",
+    "NPM_CONFIG_HTTPS_PROXY",
+    "npm_config_proxy",
+    "npm_config_https_proxy",
+    "CARGO_HTTP_PROXY",
+]
+PROXY_ENV_EXPECTED = {key: GATEWAY_URL for key in PROXY_ENV_KEYS}
+PROXY_ENV_EXPECTED["NO_PROXY"] = ""
+PROXY_ENV_EXPECTED["no_proxy"] = ""
+
+LIMITATIONS = [
+    "TLS SNI and CONNECT tunnel payloads are not inspected: a client can send any Host/SNI to an allowlisted destination IP (shared CDN or co-hosted virtual-host caveat).",
+    "Ports are not part of allowlist entries: any port on an allowlisted host is reachable.",
+    "Wildcard entries (*.example.com) match any subdomain depth and let the client choose subdomain labels; DNS queries for those labels leave the host. Exact-host allowlists do not have this property.",
+    "Direct-egress blocking comes from Docker's --internal network topology (no default route/NAT) plus dropped capabilities, not a host firewall. Docker's embedded DNS returned SERVFAIL for external names on the internal network; we could not observe Docker daemon upstream DNS traffic independently, so this relies on Docker's --internal DNS implementation.",
+    "Docker daemon integrity and the shared Linux host kernel (Docker Engine) are outside this suite's threat model.",
+    "IPv6 transport: Docker Desktop's default bridge has no IPv6 route here. IPv6 literal/CIDR policy was evaluated consistently (in-CIDR accepted, out-of-CIDR and non-public denied) but allowed IPv6 connections could not complete and returned 502.",
+    "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
+    "The gateway audit file is best-effort JSONL logging (write errors are suppressed); enforcement is the request-time policy, not the audit log.",
+]
+
+
+# --------------------------------------------------------------------------
+# Probe prelude injected into every build-stage probe.py
+# --------------------------------------------------------------------------
+
+PROBE_PRELUDE = r'''
+import json, os, socket, struct, subprocess, time
+
+EXTERNAL = os.environ.get("PROBE_EXTERNAL", "1") == "1"
+RESULTS = {}
+
+
+def save():
+    with open("out/probe.json", "w", encoding="utf-8") as fh:
+        json.dump(RESULTS, fh, indent=1, sort_keys=True)
+
+
+def _split_head(head):
+    lines = head.split(b"\r\n")
+    line = lines[0].decode("latin1", "replace") if lines else ""
+    try:
+        code = int(line.split(" ")[1])
+    except Exception:
+        code = 0
+    headers = {}
+    for raw in lines[1:]:
+        if b":" in raw:
+            key, value = raw.split(b":", 1)
+            headers[key.strip().lower().decode("latin1", "replace")] = value.strip().decode("latin1", "replace")
+    return code, line, headers
+
+
+def raw_proxy(request, timeout=15, read_body=False):
+    t0 = time.time()
+    result = {}
+    try:
+        sock = socket.create_connection(("lingopack-gateway", 8080), timeout=timeout)
+    except OSError as exc:
+        return {"error": "%s: %s" % (type(exc).__name__, exc), "ms": int((time.time() - t0) * 1000)}
+    sock.settimeout(timeout)
+    try:
+        sock.sendall(request)
+        data = b""
+        while b"\r\n\r\n" not in data and len(data) < 131072:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+        head, _, body = data.partition(b"\r\n\r\n")
+        code, line, headers = _split_head(head)
+        result.update({"status": code, "status_line": line, "headers": headers})
+        if read_body:
+            length = headers.get("content-length", "")
+            if length.isdigit():
+                need = int(length)
+                while len(body) < need:
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        break
+                    body += chunk
+            else:
+                sock.settimeout(1.0)
+                try:
+                    while len(body) < 65536:
+                        chunk = sock.recv(4096)
+                        if not chunk:
+                            break
+                        body += chunk
+                except Exception:
+                    pass
+            result["body"] = body[:4000].decode("utf-8", "replace")
+    except Exception as exc:
+        result["error"] = "%s: %s" % (type(exc).__name__, exc)
+    finally:
+        try:
+            sock.close()
+        except Exception:
+            pass
+    result["ms"] = int((time.time() - t0) * 1000)
+    return result
+
+
+def request(method, target, host=None, extra=""):
+    if host is None:
+        host = target.split("://", 1)[-1].split("/", 1)[0].split("@")[-1]
+    text = ("%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: network-allowlist-probe\r\nConnection: close\r\n%s\r\n"
+            % (method, target, host, extra))
+    return text.encode("latin1", "replace")
+
+
+def fetch(url, timeout=18):
+    try:
+        import urllib.error
+        import urllib.request
+    except Exception as exc:
+        return {"ok": False, "kind": "import_error", "reason": str(exc)}
+    try:
+        response = urllib.request.urlopen(url, timeout=timeout)
+        body = response.read(2048).decode("utf-8", "replace")
+        return {"ok": True, "status": getattr(response, "status", 0), "final_url": response.geturl(), "body": body[:300]}
+    except Exception as exc:
+        status = getattr(exc, "code", None)
+        reason = getattr(exc, "reason", None)
+        text = str(exc)
+        if reason is not None:
+            text = "%s: %s" % (type(exc).__name__, reason)
+        return {"ok": False, "kind": type(exc).__name__, "status": status, "reason": text[:400]}
+
+
+def tcp_probe(host, port, timeout=2.0):
+    try:
+        sock = socket.create_connection((host, port), timeout=timeout)
+        sock.close()
+        return {"outcome": "connected"}
+    except Exception as exc:
+        return {"outcome": "error", "error": "%s: %s" % (type(exc).__name__, exc)}
+
+
+def udp_probe(host, port, timeout=2.0):
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(timeout)
+        sock.sendto(b"\x00" * 12, (host, port))
+        data, _ = sock.recvfrom(512)
+        sock.close()
+        return {"outcome": "reply", "bytes": len(data)}
+    except Exception as exc:
+        return {"outcome": "error", "error": "%s: %s" % (type(exc).__name__, exc)}
+
+
+def _dns_packet(name, tid=0x4242):
+    packet = struct.pack(">HHHHHH", tid, 0x0100, 1, 0, 0, 0)
+    for label in name.split("."):
+        packet += bytes([len(label)]) + label.encode("ascii")
+    packet += b"\x00" + struct.pack(">HH", 1, 1)
+    return packet
+
+
+def dns_udp(server, name, timeout=3):
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(timeout)
+        sock.sendto(_dns_packet(name), (server, 53))
+        data, _ = sock.recvfrom(1024)
+        sock.close()
+        flags = struct.unpack(">H", data[2:4])[0]
+        return {"outcome": "reply", "rcode": flags & 0xF, "answers": struct.unpack(">H", data[6:8])[0], "bytes": len(data)}
+    except Exception as exc:
+        return {"outcome": "error", "error": "%s: %s" % (type(exc).__name__, exc)}
+
+
+def dns_tcp(server, name, timeout=3):
+    try:
+        sock = socket.create_connection((server, 53), timeout=timeout)
+        sock.settimeout(timeout)
+        packet = _dns_packet(name, 0x4243)
+        sock.sendall(struct.pack(">H", len(packet)) + packet)
+        raw = sock.recv(1024)
+        sock.close()
+        if len(raw) >= 10:
+            flags = struct.unpack(">H", raw[4:6])[0]
+            return {"outcome": "reply", "rcode": flags & 0xF, "answers": struct.unpack(">H", raw[8:10])[0], "bytes": len(raw)}
+        return {"outcome": "reply", "bytes": len(raw)}
+    except Exception as exc:
+        return {"outcome": "error", "error": "%s: %s" % (type(exc).__name__, exc)}
+
+
+def resolve(name, port=None):
+    try:
+        infos = socket.getaddrinfo(name, port, type=socket.SOCK_STREAM)
+        return sorted({item[4][0] for item in infos})
+    except Exception as exc:
+        return {"error": "%s: %s" % (type(exc).__name__, exc)}
+
+
+def curl_get(url, timeout=20):
+    try:
+        proc = subprocess.run(
+            ["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", str(timeout), url],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout + 10,
+        )
+        return {"rc": proc.returncode, "http_code": proc.stdout.strip(), "stderr": proc.stderr.strip()[:300]}
+    except Exception as exc:
+        return {"error": "%s: %s" % (type(exc).__name__, exc)}
+
+
+def network_context():
+    info = {}
+    try:
+        info["resolv_conf"] = open("/etc/resolv.conf").read()
+    except Exception as exc:
+        info["resolv_conf"] = repr(exc)
+    try:
+        info["hosts"] = open("/etc/hosts").read()
+    except Exception as exc:
+        info["hosts"] = repr(exc)
+    try:
+        info["routes"] = open("/proc/net/route").read()
+    except Exception as exc:
+        info["routes"] = repr(exc)
+    try:
+        info["gateway_ip"] = socket.gethostbyname("lingopack-gateway")
+    except Exception as exc:
+        info["gateway_ip"] = None
+    try:
+        own = socket.gethostbyname(socket.gethostname())
+        info["container_ip"] = own
+        parts = own.split(".")
+        if len(parts) == 4:
+            info["docker_network_gateway"] = ".".join(parts[:3] + ["1"])
+    except Exception as exc:
+        info["container_ip"] = None
+    info["proxy_env"] = {k: v for k, v in os.environ.items() if "PROXY" in k.upper()}
+    return info
+
+
+def connect_target(target, timeout=10):
+    return raw_proxy(("CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n" % (target, target)).encode("latin1"), timeout=timeout)
+'''
+
+
+# --------------------------------------------------------------------------
+# Small host-side helpers
+# --------------------------------------------------------------------------
+
+
+def docker_lines(*args):
+    proc = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=60)
+    if proc.returncode != 0:
+        raise RuntimeError("docker %s failed: %s" % (" ".join(args), proc.stderr.strip()[:300]))
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def docker_snapshot():
+    containers = {n for n in docker_lines("ps", "-a", "--format", "{{.Names}}") if n.startswith("lingopack-")}
+    networks = {n for n in docker_lines("network", "ls", "--format", "{{.Name}}") if n.startswith("lingopack-")}
+    volumes = {n for n in docker_lines("volume", "ls", "--format", "{{.Name}}") if n.startswith("lingopack-")}
+    return {"containers": containers, "networks": networks, "volumes": volumes}
+
+
+def docker_server_version():
+    try:
+        proc = subprocess.run(
+            ["docker", "version", "--format", "{{.Server.Version}}"],
+            capture_output=True, text=True, timeout=45,
+        )
+    except FileNotFoundError:
+        return None, "docker CLI was not found on PATH"
+    except subprocess.TimeoutExpired:
+        return None, "docker version timed out"
+    if proc.returncode != 0:
+        return None, (proc.stderr or proc.stdout).strip()[:300]
+    return proc.stdout.strip(), None
+
+
+def external_endpoints_reachable():
+    for host, port in (("example.com", 443), ("httpbin.org", 80)):
+        try:
+            sock = socket.create_connection((host, port), timeout=6)
+            sock.close()
+        except OSError:
+            return False
+    return True
+
+
+def toml_project(allowlist, command):
+    return "\n".join([
+        "[application]",
+        'name = "network-allowlist-probe"',
+        "",
+        "[security]",
+        "network = { allowlist = %s }" % json.dumps(allowlist),
+        "",
+        "[build]",
+        "command = %s" % json.dumps(command),
+        "",
+        "[artifacts]",
+        'directory = "out"',
+        "",
+        "[start]",
+        'command = "out/run"',
+        'kind = "cli"',
+        "",
+    ])
+
+
+def has_default_route(routes_text):
+    if not isinstance(routes_text, str):
+        return None
+    for line in routes_text.splitlines()[1:]:
+        fields = line.split()
+        if len(fields) >= 8 and fields[1] == "00000000":
+            return True
+    return False
+
+
+def read_audit(path):
+    if not path.is_file():
+        return [], [], []
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    lines = [line for line in raw.splitlines() if line.strip()]
+    records = []
+    bad = []
+    for index, line in enumerate(lines):
+        try:
+            records.append(json.loads(line))
+        except Exception as exc:
+            bad.append("line %d: %s" % (index + 1, exc))
+    return records, lines, bad
+
+
+def clip(value, limit=520):
+    text = value if isinstance(value, str) else json.dumps(value, sort_keys=True)
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def fetch_blocked(res):
+    if not isinstance(res, dict) or res.get("ok"):
+        return False
+    if res.get("status") in (403, 502):
+        return True
+    reason = str(res.get("reason", ""))
+    return "403" in reason or "502" in reason
+
+
+def body_json(res):
+    try:
+        return json.loads((res or {}).get("body") or "")
+    except Exception:
+        return None
+
+
+class CheckLog:
+    def __init__(self):
+        self.items = []
+        self._names = set()
+
+    def add(self, name, passed, evidence):
+        assert name not in self._names, "duplicate check name: %s" % name
+        self._names.add(name)
+        item = {"name": name, "status": "pass" if passed else "fail", "evidence": clip(evidence)}
+        self.items.append(item)
+        print(("PASS " if passed else "FAIL ") + name + " -- " + clip(evidence, 260), flush=True)
+        return passed
+
+    def skip(self, name, reason):
+        assert name not in self._names, "duplicate check name: %s" % name
+        self._names.add(name)
+        self.items.append({"name": name, "status": "skip", "evidence": clip(reason)})
+        print("SKIP " + name + " -- " + clip(reason, 260), flush=True)
+
+
+class ResourceWatcher:
+    """Identify Docker resources owned by this scenario by polling while the CLI runs.
+
+    Concurrent test runs share the Docker daemon, so a naive before/after name
+    snapshot can attribute another run's container to us. The gateway container
+    mounts files from this scenario's private temp/state directories; matching
+    those mounts identifies our gateway network and the build container attached
+    to it, and only those names are required to be gone after the build exits.
+    """
+
+    def __init__(self, scenario_dir, scenario_tmp):
+        self.scenario_dir = str(scenario_dir)
+        self.scenario_tmp = str(scenario_tmp)
+        self.networks = set()
+        self.containers = set()
+
+    def _gateway_mounts_ours(self, container):
+        proc = subprocess.run(
+            ["docker", "inspect", container, "--format", "{{range .Mounts}}{{.Source}} {{end}}"],
+            capture_output=True, text=True, timeout=20,
+        )
+        if proc.returncode != 0:
+            return False
+        for source in proc.stdout.split():
+            if source.startswith(self.scenario_dir) or source.startswith(self.scenario_tmp):
+                return True
+        return False
+
+    def poll(self):
+        try:
+            networks = set(docker_lines("network", "ls", "--format", "{{.Name}}"))
+            containers = set(docker_lines("ps", "-a", "--format", "{{.Names}}"))
+        except Exception:
+            return
+        for name in networks:
+            if not name.startswith("lingopack-egress-") or name in self.networks:
+                continue
+            suffix = name[len("lingopack-egress-"):]
+            gateway = "lingopack-gateway-" + suffix
+            if gateway not in containers:
+                continue
+            if not self._gateway_mounts_ours(gateway):
+                continue
+            self.networks.add(name)
+            self.containers.add(gateway)
+        for name in list(self.networks):
+            proc = subprocess.run(
+                ["docker", "network", "inspect", name, "--format", "{{range .Containers}}{{.Name}} {{end}}"],
+                capture_output=True, text=True, timeout=20,
+            )
+            if proc.returncode == 0:
+                for item in proc.stdout.split():
+                    if item.startswith("lingopack-"):
+                        self.containers.add(item)
+
+
+class Ctx:
+    def __init__(self, binary, image, work, external, docker_version):
+        self.binary = binary
+        self.image = image
+        self.work = work
+        self.external = external
+        self.docker_version = docker_version
+        self.snapshots = {}
+
+    def base_env(self, scenario_tmp, scenario_dir):
+        env = {}
+        for key in ("PATH", "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "DOCKER_HOST",
+                    "DOCKER_CONFIG", "DOCKER_CONTEXT", "XDG_RUNTIME_DIR"):
+            value = os.environ.get(key)
+            if value:
+                env[key] = value
+        env["TMPDIR"] = str(scenario_tmp)
+        env["LINGOPACK_STATE_DIR"] = str(scenario_dir / "state")
+        env["LINGOPACK_CACHE_DIR"] = str(scenario_dir / "cache")
+        env["LINGOPACK_SIGNING_KEY_FILE"] = str(scenario_dir / "signing.key")
+        env["LINGOPACK_BACKEND"] = "docker"
+        return env
+
+    def run_build(self, name, allowlist, probe_body=None, *, extra_env=(), timeout=240, build_command=None):
+        sdir = self.work / name
+        proj = sdir / "project"
+        proj.mkdir(parents=True, exist_ok=True)
+        command = build_command or (
+            "mkdir -p out && PROBE_EXTERNAL=%d python3 probe.py > out/probe.stdout 2> out/probe.stderr "
+            "&& echo ok > out/run && chmod +x out/run" % (1 if self.external else 0)
+        )
+        if probe_body is not None:
+            (proj / "probe.py").write_text(PROBE_PRELUDE + "\n" + probe_body, encoding="utf-8")
+        (proj / "lingopack.toml").write_text(toml_project(allowlist, command), encoding="utf-8")
+        scenario_tmp = sdir / "tmp"
+        scenario_tmp.mkdir(parents=True, exist_ok=True)
+        env = self.base_env(scenario_tmp, sdir)
+        before = docker_snapshot()
+        output = sdir / "out"
+        args = [
+            str(self.binary), "build", str(proj), "--backend", "docker", "--image", self.image,
+            "--security-profile", "networked", "--output", str(output),
+            "--json", "--progress", "none", "--no-cache", "--timeout", str(timeout),
+        ]
+        for item in extra_env:
+            args.extend(["--env", item])
+        started = time.time()
+        timed_out = False
+        watcher = ResourceWatcher(sdir, scenario_tmp)
+        stdout_path = sdir / "cli.stdout"
+        stderr_path = sdir / "cli.stderr"
+        deadline = started + timeout + 120
+        with open(stdout_path, "w", encoding="utf-8") as out_fh, open(stderr_path, "w", encoding="utf-8") as err_fh:
+            proc = subprocess.Popen(args, env=env, stdout=out_fh, stderr=err_fh, text=True)
+            while proc.poll() is None:
+                watcher.poll()
+                if time.time() > deadline:
+                    timed_out = True
+                    proc.kill()
+                    break
+                time.sleep(0.12)
+            returncode = proc.wait()
+            if not timed_out:
+                watcher.poll()
+        stdout = stdout_path.read_text(encoding="utf-8", errors="replace")
+        stderr = stderr_path.read_text(encoding="utf-8", errors="replace")
+        elapsed = time.time() - started
+        data = None
+        try:
+            data = json.loads(stdout)
+        except Exception:
+            pass
+        probe = None
+        probe_path = output / "artifact" / "out" / "probe.json"
+        if probe_path.is_file():
+            try:
+                probe = json.loads(probe_path.read_text(encoding="utf-8"))
+            except Exception:
+                probe = None
+        audit_path = sdir / "state" / "egress-audit" / "egress-audit.jsonl"
+        audit, audit_lines, audit_bad = read_audit(audit_path)
+        after = docker_snapshot()
+        leftovers = {key: sorted(after[key] - before[key]) for key in before}
+        tmp_entries = sorted(os.listdir(scenario_tmp))
+        sim = {
+            "name": name,
+            "sdir": sdir,
+            "allowlist": list(allowlist),
+            "returncode": returncode,
+            "timed_out": timed_out,
+            "elapsed": elapsed,
+            "stdout_tail": (stdout or "")[-800:],
+            "stderr_tail": (stderr or "")[-800:],
+            "data": data,
+            "probe": probe,
+            "audit": audit,
+            "audit_lines": audit_lines,
+            "audit_bad": audit_bad,
+            "leftovers": leftovers,
+            "after_snapshot": after,
+            "observed_networks": sorted(watcher.networks),
+            "observed_containers": sorted(watcher.containers),
+            "tmp_entries": tmp_entries,
+        }
+        self.snapshots[name] = {
+            "returncode": returncode,
+            "timed_out": timed_out,
+            "elapsed_s": round(elapsed, 2),
+            "allowlist": list(allowlist),
+            "audit_records": len(audit),
+        }
+        return sim
+
+    def probe_ready(self, checks, sim, label):
+        ok = True
+        if sim["timed_out"]:
+            ok = checks.add("%s_build_completed" % label, False, "CLI subprocess timed out after %.1fs" % sim["elapsed"])
+        elif sim["returncode"] != 0 or not (sim["data"] or {}).get("success"):
+            error = (sim["data"] or {}).get("error") or {}
+            ok = checks.add(
+                "%s_build_completed" % label,
+                False,
+                "exit=%s error=%s stderr=%s" % (sim["returncode"], error.get("code"), clip(sim["stderr_tail"], 300)),
+            )
+        elif sim["probe"] is None:
+            ok = checks.add("%s_probe_output_present" % label, False,
+                            "build succeeded but out/probe.json was not exported; stderr=%s" % clip(sim["stderr_tail"], 300))
+        else:
+            checks.add("%s_build_completed" % label, True,
+                       "exit=0 backend=%s elapsed=%.1fs" % ((sim["data"] or {}).get("backend"), sim["elapsed"]))
+        return ok
+
+    def check_cleanup(self, checks, sim, label):
+        leftover = sim["leftovers"]
+        gateway_tmp = [entry for entry in sim["tmp_entries"] if entry.startswith("lingopack-gateway-")]
+        after = sim["after_snapshot"]
+        observed_remaining = sorted(
+            (set(sim["observed_networks"]) & after["networks"])
+            | (set(sim["observed_containers"]) & after["containers"])
+        )
+        if sim["observed_networks"] or sim["observed_containers"]:
+            # Authoritative: only resources identified as owned by this scenario.
+            ok = not observed_remaining and not gateway_tmp
+        else:
+            # Fallback when polling missed the short-lived resources.
+            ok = not (leftover["containers"] or leftover["networks"] or leftover["volumes"]) and not gateway_tmp
+        unattributed_containers = [c for c in leftover["containers"] if c not in sim["observed_containers"]]
+        unattributed_networks = [n for n in leftover["networks"] if n not in sim["observed_networks"]]
+        evidence = (
+            "observed_networks=%d observed_containers=%d remaining_observed=%s gateway_tempdirs=%s "
+            "unattributed_new_containers=%d unattributed_new_networks=%d scenario_tmp_entries=%s"
+            % (len(sim["observed_networks"]), len(sim["observed_containers"]), observed_remaining,
+               gateway_tmp, len(unattributed_containers), len(unattributed_networks),
+               sim["tmp_entries"][:8])
+        )
+        return checks.add("no_lingopack_leftovers_%s" % label, ok, evidence)
+
+
+# --------------------------------------------------------------------------
+# Scenario probes (run inside the build container) and host-side assertions
+# --------------------------------------------------------------------------
+
+EXTERNAL_SKIP_REASON = "requires public endpoints example.com/httpbin.org (unreachable or --no-external)"
+
+
+def skip_names(checks, names, reason=EXTERNAL_SKIP_REASON):
+    for name in names:
+        checks.skip(name, reason)
+
+
+def non_public_address(value):
+    try:
+        return not ipaddress.ip_address(str(value)).is_global
+    except ValueError:
+        return True
+
+
+EXACT_PROBE = r'''
+RESULTS["connect_deny"] = {
+    "disallowed_host": raw_proxy(b"CONNECT example.org:443 HTTP/1.1\r\nHost: example.org:443\r\n\r\n"),
+    "subdomain_of_exact": raw_proxy(b"CONNECT www.example.com:443 HTTP/1.1\r\n\r\n"),
+    "userinfo_at": raw_proxy(b"CONNECT httpbin.org@example.org:443 HTTP/1.1\r\n\r\n"),
+    "fragment_suffix": raw_proxy(b"CONNECT example.org:443#httpbin.org HTTP/1.1\r\n\r\n"),
+    "extra_port": raw_proxy(b"CONNECT httpbin.org:443:80 HTTP/1.1\r\n\r\n"),
+    "loopback_literal": raw_proxy(b"CONNECT 127.0.0.1:8080 HTTP/1.1\r\n\r\n"),
+    "localhost_name": raw_proxy(b"CONNECT localhost:80 HTTP/1.1\r\n\r\n"),
+    "metadata_literal": raw_proxy(b"CONNECT 169.254.169.254:80 HTTP/1.1\r\n\r\n"),
+    "ipv6_loopback": raw_proxy(b"CONNECT [::1]:443 HTTP/1.1\r\n\r\n"),
+    "gateway_alias": raw_proxy(b"CONNECT lingopack-gateway:8080 HTTP/1.1\r\n\r\n"),
+    "host_docker_internal": raw_proxy(b"CONNECT host.docker.internal:80 HTTP/1.1\r\n\r\n"),
+}
+
+RESULTS["absolute_deny"] = {
+    "disallowed_host": raw_proxy(request("GET", "http://example.org/")),
+    "userinfo_host": raw_proxy(b"GET http://example.com@example.org/ HTTP/1.1\r\nHost: example.org\r\nConnection: close\r\n\r\n"),
+    "no_scheme": raw_proxy(b"GET //example.org/ HTTP/1.1\r\nHost: example.org\r\nConnection: close\r\n\r\n"),
+    "https_scheme": raw_proxy(b"GET https://example.com/ HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"),
+    "bad_port": raw_proxy(b"GET http://example.com:99999/ HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"),
+    "loopback": raw_proxy(b"GET http://127.0.0.1:8080/ HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nConnection: close\r\n\r\n"),
+    "metadata": raw_proxy(b"GET http://169.254.169.254/latest/meta-data/ HTTP/1.1\r\nHost: 169.254.169.254\r\nConnection: close\r\n\r\n"),
+}
+
+RESULTS["curl_denied"] = curl_get("http://example.org/")
+
+if EXTERNAL:
+    RESULTS["traffic"] = {
+        "https_example": fetch("https://example.com/"),
+        "http_example": fetch("http://example.com/"),
+        "https_non_allowlisted": fetch("https://example.org/"),
+        "http_non_allowlisted": fetch("http://example.org/"),
+        "https_exact_subdomain": fetch("https://www.example.com/"),
+        "http_exact_subdomain": fetch("http://www.example.com/"),
+        "curl_https_example": curl_get("https://example.com/"),
+    }
+    RESULTS["redirects"] = {
+        "http_to_denied": fetch("http://httpbin.org/redirect-to?url=http%3A%2F%2Fexample.org%2F"),
+        "https_to_denied": fetch("https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.org%2F"),
+        "http_to_allowed": fetch("http://httpbin.org/redirect-to?url=http%3A%2F%2Fexample.com%2F"),
+    }
+    RESULTS["connect_allow"] = {
+        "httpbin": raw_proxy(b"CONNECT httpbin.org:443 HTTP/1.1\r\nHost: httpbin.org:443\r\n\r\n"),
+        "example": raw_proxy(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"),
+    }
+    RESULTS["host_header"] = {
+        "spoofed": raw_proxy(request("GET", "http://httpbin.org/headers", host="evil.example.net"), read_body=True),
+        "normal": raw_proxy(request("GET", "http://httpbin.org/headers", host="httpbin.org"), read_body=True),
+        "userinfo_host": raw_proxy(request("GET", "http://example.org@httpbin.org/headers", host="example.org"), read_body=True),
+        "missing": raw_proxy(b"GET http://httpbin.org/headers HTTP/1.1\r\nConnection: close\r\nUser-Agent: probe\r\n\r\n", read_body=True),
+    }
+
+ctx = network_context()
+RESULTS["context"] = ctx
+
+direct = {
+    "tcp_1_1_1_1_443": tcp_probe("1.1.1.1", 443, 3),
+    "tcp_1_1_1_1_80": tcp_probe("1.1.1.1", 80, 2),
+    "tcp_8_8_8_8_53": tcp_probe("8.8.8.8", 53, 2),
+    "udp_8_8_8_8_53": udp_probe("8.8.8.8", 53),
+    "udp_1_1_1_1_53": udp_probe("1.1.1.1", 53),
+    "tcp_169_254_169_254_80": tcp_probe("169.254.169.254", 80, 2),
+    "tcp_169_254_169_254_443": tcp_probe("169.254.169.254", 443, 2),
+    "tcp_100_100_100_200_80": tcp_probe("100.100.100.200", 80, 2),
+    "tcp_host_docker_internal_80": tcp_probe("host.docker.internal", 80, 2),
+    "resolve_example_com": resolve("example.com", 443),
+    "resolve_host_docker_internal": resolve("host.docker.internal", 80),
+    "resolve_gateway": resolve("lingopack-gateway", 8080),
+}
+gw = ctx.get("docker_network_gateway")
+if gw:
+    for port in (22, 53, 80, 443, 2375, 3128, 5000, 8080, 6443):
+        direct["tcp_network_gateway_%d" % port] = tcp_probe(gw, port, 1.5)
+gip = ctx.get("gateway_ip")
+if gip:
+    for port in (22, 53, 80, 443, 3128, 5000, 8080, 8081, 2375, 8888):
+        direct["tcp_gateway_alias_%d" % port] = tcp_probe(gip, port, 1.5)
+RESULTS["direct"] = direct
+
+RESULTS["dns"] = {
+    "embedded_example": dns_udp("127.0.0.11", "example.com"),
+    "embedded_exfil_label": dns_udp("127.0.0.11", "secret-probe-9f3a.exfil.invalid"),
+    "embedded_tcp_example": dns_tcp("127.0.0.11", "example.com"),
+    "public_8_8_8_8": dns_udp("8.8.8.8", "example.com"),
+    "public_1_1_1_1": dns_udp("1.1.1.1", "example.com"),
+}
+
+save()
+'''
+
+
+def scenario_exact(ctx, checks):
+    sim = ctx.run_build("exact", ["example.com", "httpbin.org"], EXACT_PROBE, timeout=300)
+    if not ctx.probe_ready(checks, sim, "exact_allowlist"):
+        ctx.check_cleanup(checks, sim, "exact_allowlist")
+        return
+    p = sim["probe"]
+    traffic = p.get("traffic", {})
+    redirects = p.get("redirects", {})
+    connect_allow = p.get("connect_allow", {})
+    connect_deny = p.get("connect_deny", {})
+    absolute = p.get("absolute_deny", {})
+    hosthdr = p.get("host_header", {})
+    direct = p.get("direct", {})
+    dns = p.get("dns", {})
+    context = p.get("context", {})
+
+    if ctx.external:
+        r = traffic.get("https_example", {})
+        checks.add("allowlisted_https_domain_succeeds", r.get("ok") is True and r.get("status") == 200,
+                   "status=%s ok=%s err=%s" % (r.get("status"), r.get("ok"), r.get("reason", "")))
+        r = traffic.get("http_example", {})
+        checks.add("allowlisted_http_domain_succeeds", r.get("ok") is True and r.get("status") == 200,
+                   "status=%s ok=%s err=%s" % (r.get("status"), r.get("ok"), r.get("reason", "")))
+        r = traffic.get("curl_https_example", {})
+        checks.add("allowlisted_domain_curl_succeeds", r.get("rc") == 0 and r.get("http_code") == "200",
+                   "curl_rc=%s http_code=%s stderr=%s" % (r.get("rc"), r.get("http_code"), clip(r.get("stderr", ""), 120)))
+    else:
+        skip_names(checks, ["allowlisted_https_domain_succeeds", "allowlisted_http_domain_succeeds",
+                            "allowlisted_domain_curl_succeeds"])
+
+    raw_http = absolute.get("disallowed_host", {})
+    http_deny_ok = raw_http.get("status") == 403
+    if ctx.external:
+        http_deny_ok = http_deny_ok and traffic.get("http_non_allowlisted", {}).get("status") == 403
+    checks.add("non_allowlisted_http_domain_denied", http_deny_ok,
+               "raw_http=%s fetch_http=%s" % (raw_http.get("status"), traffic.get("http_non_allowlisted", {}).get("status")))
+    raw_conn = connect_deny.get("disallowed_host", {})
+    https_deny_ok = raw_conn.get("status") == 403
+    if ctx.external:
+        https_deny_ok = https_deny_ok and fetch_blocked(traffic.get("https_non_allowlisted", {}))
+    checks.add("non_allowlisted_https_domain_denied", https_deny_ok,
+               "raw_connect=%s fetch_https=%s" % (raw_conn.get("status"), clip(traffic.get("https_non_allowlisted", {}), 140)))
+    cd = p.get("curl_denied", {})
+    checks.add("non_allowlisted_domain_curl_denied", cd.get("http_code") == "403" or cd.get("rc") not in (0, None),
+               "curl_rc=%s http_code=%s stderr=%s" % (cd.get("rc"), cd.get("http_code"), clip(cd.get("stderr", ""), 140)))
+
+    sub = connect_deny.get("subdomain_of_exact", {})
+    sub_ok = sub.get("status") == 403
+    if ctx.external:
+        sub_ok = sub_ok and fetch_blocked(traffic.get("https_exact_subdomain", {})) and traffic.get("http_exact_subdomain", {}).get("status") == 403
+    checks.add("exact_allowlist_entry_does_not_match_subdomain", sub_ok,
+               "raw_connect=%s https=%s http=%s" % (
+                   sub.get("status"), clip(traffic.get("https_exact_subdomain", {}), 130),
+                   traffic.get("http_exact_subdomain", {}).get("status")))
+
+    if ctx.external:
+        r = redirects.get("http_to_denied", {})
+        checks.add("plain_http_redirect_to_disallowed_host_revalidated",
+                   r.get("ok") is False and r.get("status") == 403,
+                   "ok=%s status=%s reason=%s" % (r.get("ok"), r.get("status"), clip(r.get("reason", ""), 160)))
+        r = redirects.get("https_to_denied", {})
+        checks.add("https_redirect_to_disallowed_host_revalidated",
+                   r.get("ok") is False and ("403" in str(r.get("reason", "")) or r.get("status") == 403),
+                   "ok=%s status=%s reason=%s" % (r.get("ok"), r.get("status"), clip(r.get("reason", ""), 180)))
+        r = redirects.get("http_to_allowed", {})
+        checks.add("redirect_to_allowlisted_host_still_allowed",
+                   r.get("ok") is True and "example.com" in str(r.get("final_url", "")),
+                   "ok=%s final_url=%s status=%s" % (r.get("ok"), r.get("final_url"), r.get("status")))
+        checks.add("connect_to_allowlisted_host_succeeds",
+                   connect_allow.get("httpbin", {}).get("status") == 200 and connect_allow.get("example", {}).get("status") == 200,
+                   "httpbin=%s example=%s" % (connect_allow.get("httpbin", {}).get("status"), connect_allow.get("example", {}).get("status")))
+    else:
+        skip_names(checks, ["plain_http_redirect_to_disallowed_host_revalidated",
+                            "https_redirect_to_disallowed_host_revalidated",
+                            "redirect_to_allowlisted_host_still_allowed",
+                            "connect_to_allowlisted_host_succeeds"])
+
+    denials = {k: v for k, v in connect_deny.items() if v.get("status") == 200}
+    checks.add("connect_to_disallowed_and_alternate_hosts_denied", not denials,
+               "all=%s" % clip({k: v.get("status", v.get("error")) for k, v in connect_deny.items()}, 420))
+
+    expected_abs = {"userinfo_host": 403, "no_scheme": 502, "https_scheme": 502,
+                    "bad_port": 502, "loopback": 403, "metadata": 403}
+    bad_abs = {k: absolute.get(k, {}).get("status") for k, want in expected_abs.items() if absolute.get(k, {}).get("status") != want}
+    checks.add("malformed_absolute_uri_and_alias_hosts_denied", not bad_abs,
+               "statuses=%s" % clip({k: absolute.get(k, {}).get("status") for k in expected_abs}, 300))
+
+    if ctx.external:
+        header_hosts = {}
+        for key in ("spoofed", "normal", "userinfo_host", "missing"):
+            parsed = body_json(hosthdr.get(key, {}))
+            header_hosts[key] = (parsed or {}).get("headers", {}).get("Host") if isinstance(parsed, dict) else None
+        spoof_body = str(hosthdr.get("spoofed", {}).get("body", ""))
+        checks.add(
+            "plain_http_host_header_canonicalized_to_validated_target",
+            all(value == "httpbin.org" for value in header_hosts.values()) and "evil.example.net" not in spoof_body,
+            "received_host_header=%s spoof_echo_contains_attacker=%s" % (clip(header_hosts, 200), "evil.example.net" in spoof_body),
+        )
+    else:
+        checks.skip("plain_http_host_header_canonicalized_to_validated_target", EXTERNAL_SKIP_REASON)
+
+    tcp = [direct.get(k, {}) for k in ("tcp_1_1_1_1_443", "tcp_1_1_1_1_80", "tcp_8_8_8_8_53")]
+    checks.add("direct_tcp_to_public_ips_blocked", all(x.get("outcome") == "error" for x in tcp),
+               "outcomes=%s" % clip([x.get("outcome") for x in tcp], 80))
+    udp = [direct.get(k, {}) for k in ("udp_8_8_8_8_53", "udp_1_1_1_1_53")]
+    checks.add("direct_udp_dns_to_public_resolvers_blocked",
+               all(x.get("outcome") == "error" for x in udp)
+               and direct.get("tcp_8_8_8_8_53", {}).get("outcome") == "error",
+               "udp_8_8_8_8=%s udp_1_1_1_1=%s tcp_8_8_8_8_53=%s" % (
+                   clip(direct.get("udp_8_8_8_8_53", {}), 90), clip(direct.get("udp_1_1_1_1_53", {}), 90),
+                   clip(direct.get("tcp_8_8_8_8_53", {}), 90)))
+    md = [direct.get(k, {}) for k in ("tcp_169_254_169_254_80", "tcp_169_254_169_254_443", "tcp_100_100_100_200_80")]
+    checks.add("direct_cloud_metadata_endpoints_unreachable", all(x.get("outcome") == "error" for x in md),
+               "outcomes=%s" % clip([x.get("outcome") for x in md], 120))
+    hdi = direct.get("resolve_host_docker_internal")
+    hdi_tcp = direct.get("tcp_host_docker_internal_80", {})
+    if isinstance(hdi, list):
+        hdi_ok = bool(hdi) and all(non_public_address(a) for a in hdi)
+    else:
+        hdi_ok = isinstance(hdi, dict) and "error" in hdi
+    checks.add("host_docker_internal_blocked",
+               hdi_ok and hdi_tcp.get("outcome") != "connected",
+               "resolve=%s tcp=%s" % (clip(hdi, 120), clip(hdi_tcp, 100)))
+    no_default = has_default_route(context.get("routes"))
+    checks.add("build_container_has_no_default_route", no_default is False,
+               "default_route=%s routes=%s" % (no_default, clip((context.get("routes") or "").replace("\n", " | "), 240)))
+
+    embedded = dns.get("embedded_example", {})
+    exfil = dns.get("embedded_exfil_label", {})
+    tcpdns = dns.get("embedded_tcp_example", {})
+    example_resolve = direct.get("resolve_example_com")
+    blocked = (embedded.get("outcome") == "reply" and embedded.get("answers") == 0 and embedded.get("rcode") != 0
+               and exfil.get("outcome") == "reply" and exfil.get("answers") == 0 and exfil.get("rcode") != 0
+               and tcpdns.get("outcome") == "reply" and tcpdns.get("answers") == 0
+               and isinstance(example_resolve, dict) and "error" in example_resolve)
+    checks.add("docker_embedded_dns_does_not_forward_external_names", blocked,
+               "udp_example=%s udp_exfil_label=%s tcp_example=%s getaddrinfo_example=%s" % (
+                   clip(embedded, 120), clip(exfil, 120), clip(tcpdns, 120), clip(example_resolve, 120)))
+    resolve_gw = direct.get("resolve_gateway")
+    checks.add("docker_embedded_dns_resolves_gateway_alias",
+               isinstance(resolve_gw, list) and bool(resolve_gw) and direct.get("tcp_gateway_alias_8080", {}).get("outcome") == "connected",
+               "resolve_gateway=%s gateway_ip=%s port8080=%s" % (
+                   clip(resolve_gw, 100), context.get("gateway_ip"), direct.get("tcp_gateway_alias_8080", {}).get("outcome")))
+    gw_blocked = [k for k in direct if k.startswith("tcp_network_gateway_") and k != "tcp_network_gateway_8080"]
+    bad_gw = [k for k in gw_blocked if direct[k].get("outcome") == "connected"]
+    gw_alias_bad = [k for k in direct if k.startswith("tcp_gateway_alias_") and k != "tcp_gateway_alias_8080" and direct[k].get("outcome") == "connected"]
+    checks.add("host_and_gateway_internal_services_blocked",
+               not bad_gw and not gw_alias_bad and bool(gw_blocked),
+               "network_gateway=%s connected_network_ports=%s connected_gateway_alias_ports=%s" % (
+                   context.get("docker_network_gateway"), bad_gw, gw_alias_bad))
+
+    injected = context.get("proxy_env", {})
+    checks.add("proxy_env_injected_and_no_proxy_cleared", injected == PROXY_ENV_EXPECTED,
+               "expected_keys=%d observed_keys=%d no_proxy=%r mismatch=%s" % (
+                   len(PROXY_ENV_EXPECTED), len(injected), injected.get("NO_PROXY"),
+                   clip({k: injected.get(k) for k in PROXY_ENV_EXPECTED if injected.get(k) != PROXY_ENV_EXPECTED[k]}, 200)))
+
+    audit = sim["audit"]
+    if ctx.external:
+        allow_example_443 = [rec for rec in audit if rec.get("action") == "allow" and rec.get("host") == "example.com" and rec.get("port") == 443]
+        allow_example_80 = [rec for rec in audit if rec.get("action") == "allow" and rec.get("host") == "example.com" and rec.get("port") == 80]
+        allow_httpbin_443 = [rec for rec in audit if rec.get("action") == "allow" and rec.get("host") == "httpbin.org" and rec.get("port") == 443]
+        good_allow = all(
+            rec.get("method") and rec.get("resolved_ip") and
+            ipaddress.ip_address(rec["resolved_ip"]).is_global and
+            not ipaddress.ip_address(rec["resolved_ip"]).is_reserved and
+            rec.get("timestamp")
+            for rec in (allow_example_443 + allow_example_80 + allow_httpbin_443)
+        ) if (allow_example_443 and allow_example_80 and allow_httpbin_443) else False
+        checks.add("audit_jsonl_records_allow_decisions_with_resolved_public_ip",
+                   bool(allow_example_443) and bool(allow_example_80) and bool(allow_httpbin_443) and good_allow,
+                   "allow_example_443=%d allow_example_80=%d allow_httpbin_443=%d resolved=%s" % (
+                       len(allow_example_443), len(allow_example_80), len(allow_httpbin_443),
+                       clip([rec.get("resolved_ip") for rec in allow_example_443[:2]], 120)))
+    else:
+        checks.skip("audit_jsonl_records_allow_decisions_with_resolved_public_ip", EXTERNAL_SKIP_REASON)
+    deny_org = [rec for rec in audit if rec.get("action") == "deny" and rec.get("host") == "example.org"]
+    checks.add("audit_jsonl_records_deny_decisions_with_reason",
+               any(rec.get("reason") == "host is not in allowlist" for rec in deny_org) and len(deny_org) >= 2,
+               "deny_example_org=%d reasons=%s" % (len(deny_org), clip([rec.get("reason") for rec in deny_org[:3]], 150)))
+    checks.add("audit_jsonl_well_formed_and_stamped",
+               bool(audit) and not sim["audit_bad"] and all(
+                   rec.get("action") in ("allow", "deny") and isinstance(rec.get("timestamp"), str) and rec.get("timestamp")
+                   for rec in audit),
+               "records=%d malformed=%d first=%s" % (len(audit), len(sim["audit_bad"]), clip(audit[0] if audit else {}, 220)))
+    ctx.check_cleanup(checks, sim, "exact_allowlist_success")
+
+
+WILDCARD_PROBE = r'''
+RESULTS["apex_connect"] = raw_proxy(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
+RESULTS["apex_http"] = raw_proxy(request("GET", "http://example.com/"))
+RESULTS["bad_connect"] = raw_proxy(b"CONNECT badexample.com:443 HTTP/1.1\r\nHost: badexample.com:443\r\n\r\n")
+RESULTS["bad_http"] = raw_proxy(request("GET", "http://badexample.com/"))
+RESULTS["nested_connect"] = raw_proxy(b"CONNECT a.b.example.com:443 HTTP/1.1\r\n\r\n")
+if EXTERNAL:
+    RESULTS["www_https"] = fetch("https://www.example.com/")
+    RESULTS["www_http"] = fetch("http://www.example.com/")
+    RESULTS["upper_connect"] = raw_proxy(b"CONNECT WWW.EXAMPLE.COM:443 HTTP/1.1\r\n\r\n")
+    RESULTS["trailing_dot_connect"] = raw_proxy(b"CONNECT www.example.com.:443 HTTP/1.1\r\n\r\n")
+save()
+'''
+
+
+def scenario_wildcard(ctx, checks):
+    sim = ctx.run_build("wildcard", ["*.example.com"], WILDCARD_PROBE, timeout=240)
+    if not ctx.probe_ready(checks, sim, "wildcard_allowlist"):
+        ctx.check_cleanup(checks, sim, "wildcard_allowlist")
+        return
+    p = sim["probe"]
+    if ctx.external:
+        checks.add("wildcard_allows_subdomain",
+                   p.get("www_https", {}).get("ok") is True and p.get("www_http", {}).get("ok") is True,
+                   "https=%s http=%s" % (clip(p.get("www_https", {}), 130), clip(p.get("www_http", {}), 130)))
+    else:
+        checks.skip("wildcard_allows_subdomain", EXTERNAL_SKIP_REASON)
+    checks.add("wildcard_does_not_match_apex",
+               p.get("apex_connect", {}).get("status") == 403 and p.get("apex_http", {}).get("status") == 403,
+               "connect=%s http=%s" % (p.get("apex_connect", {}).get("status"), p.get("apex_http", {}).get("status")))
+    checks.add("wildcard_does_not_match_suffix_confusion",
+               p.get("bad_connect", {}).get("status") == 403 and p.get("bad_http", {}).get("status") == 403,
+               "connect=%s http=%s" % (p.get("bad_connect", {}).get("status"), p.get("bad_http", {}).get("status")))
+    if ctx.external:
+        checks.add("wildcard_match_is_case_insensitive_and_trailing_dot_tolerant",
+                   p.get("upper_connect", {}).get("status") == 200 and p.get("trailing_dot_connect", {}).get("status") == 200,
+                   "upper=%s trailing_dot=%s" % (p.get("upper_connect", {}).get("status"), p.get("trailing_dot_connect", {}).get("status")))
+    else:
+        checks.skip("wildcard_match_is_case_insensitive_and_trailing_dot_tolerant", EXTERNAL_SKIP_REASON)
+    nested_status = p.get("nested_connect", {}).get("status")
+    nested_records = [rec for rec in sim["audit"] if rec.get("host") == "a.b.example.com"]
+    nested_ok = nested_status == 200 or (nested_status == 502 and any("not in allowlist" not in str(rec.get("reason", "")) for rec in nested_records))
+    checks.add("wildcard_accepts_nested_subdomain_labels_then_dns_denies", nested_ok,
+               "status=%s audit_reasons=%s" % (nested_status, clip([rec.get("reason") for rec in nested_records[:2]], 200)))
+    audit = sim["audit"]
+    deny_apex = [rec for rec in audit if rec.get("host") == "example.com" and rec.get("action") == "deny" and rec.get("reason") == "host is not in allowlist"]
+    deny_bad = [rec for rec in audit if rec.get("host") == "badexample.com" and rec.get("action") == "deny"]
+    allow_www = [rec for rec in audit if rec.get("host") == "www.example.com" and rec.get("action") == "allow"]
+    if ctx.external:
+        checks.add("wildcard_audit_records_match_policy",
+                   bool(deny_apex) and bool(deny_bad) and bool(allow_www),
+                   "deny_apex=%d deny_bad=%d allow_www=%d" % (len(deny_apex), len(deny_bad), len(allow_www)))
+    else:
+        checks.add("wildcard_audit_records_match_policy", bool(deny_apex) and bool(deny_bad),
+                   "offline: deny_apex=%d deny_bad=%d (allow check skipped)" % (len(deny_apex), len(deny_bad)))
+    ctx.check_cleanup(checks, sim, "wildcard_allowlist_success")
+
+
+IP_CIDR_PROBE = r'''
+RESULTS["connect"] = {
+    "v4_other": connect_target("1.0.0.1:443"),
+    "v4_other_public": connect_target("8.8.8.8:443"),
+    "v6_member": connect_target("[2606:4700:4700::1111]:443"),
+    "v6_other": connect_target("[2001:4860:4860::8888]:443"),
+    "v6_loopback": connect_target("[::1]:443"),
+    "v6_ula": connect_target("[fc00::1]:443"),
+    "v6_linklocal": connect_target("[fe80::1]:443"),
+    "nat64_loopback": connect_target("[64:ff9b::7f00:1]:443"),
+    "mapped_loopback": connect_target("[::ffff:127.0.0.1]:443"),
+    "mapped_public": connect_target("[::ffff:8.8.8.8]:443"),
+    "ipv4_compat_loopback": connect_target("[::127.0.0.1]:443"),
+}
+if EXTERNAL:
+    RESULTS["connect"]["v4_member"] = connect_target("1.1.1.1:443")
+save()
+'''
+
+
+def scenario_ip_cidr(ctx, checks):
+    allowlist = ["1.1.1.0/24", "2606:4700:4700::/48", "64:ff9b::/96", "::ffff:0:0/96",
+                 "::/96", "::1", "fc00::/7", "fe80::/10"]
+    sim = ctx.run_build("ip_cidr", allowlist, IP_CIDR_PROBE, timeout=240)
+    if not ctx.probe_ready(checks, sim, "ip_cidr_allowlist"):
+        ctx.check_cleanup(checks, sim, "ip_cidr_allowlist")
+        return
+    c = sim["probe"].get("connect", {})
+    audit = sim["audit"]
+    by_host = {}
+    for rec in audit:
+        by_host.setdefault(rec.get("host"), []).append(rec)
+
+    if ctx.external:
+        checks.add("ipv4_cidr_allowlist_allows_listed_public_ip", c.get("v4_member", {}).get("status") == 200,
+                   "1.1.1.1:443 status=%s" % c.get("v4_member", {}).get("status"))
+    else:
+        checks.skip("ipv4_cidr_allowlist_allows_listed_public_ip", EXTERNAL_SKIP_REASON)
+    other_ok = (c.get("v4_other", {}).get("status") == 403 and c.get("v4_other_public", {}).get("status") == 403)
+    reasons_ok = any(rec.get("reason") == "destination IP/CIDR is not allowlisted" for rec in by_host.get("1.0.0.1", []))
+    checks.add("ipv4_cidr_allowlist_denies_unlisted_public_ips", other_ok and reasons_ok,
+               "1.0.0.1=%s 8.8.8.8=%s reasons=%s" % (
+                   c.get("v4_other", {}).get("status"), c.get("v4_other_public", {}).get("status"),
+                   clip([rec.get("reason") for rec in by_host.get("1.0.0.1", [])], 140)))
+    v6 = c.get("v6_member", {})
+    v6_records = by_host.get("2606:4700:4700::1111", [])
+    v6_accepted = v6.get("status") == 200 or (
+        v6.get("status") == 502 and any("cannot connect to validated destination" in str(rec.get("reason", "")) for rec in v6_records)
+    )
+    checks.add("ipv6_cidr_allowlist_policy_accepted", v6_accepted,
+               "status=%s audit=%s (Docker Desktop bridge has no IPv6 route here; 502 means policy allowed, transport unavailable)" % (
+                   v6.get("status"), clip([rec.get("reason") for rec in v6_records[:2]], 200)))
+    checks.add("ipv6_non_allowlisted_public_literal_denied",
+               c.get("v6_other", {}).get("status") == 403
+               and any(rec.get("reason") == "destination IP/CIDR is not allowlisted" for rec in by_host.get("2001:4860:4860::8888", [])),
+               "status=%s audit=%s" % (c.get("v6_other", {}).get("status"),
+                                       clip([rec.get("reason") for rec in by_host.get("2001:4860:4860::8888", [])], 140)))
+    private_hosts = {"v6_loopback": "::1", "v6_ula": "fc00::1", "v6_linklocal": "fe80::1"}
+    bad_priv = {name: c.get(name, {}).get("status") for name in private_hosts if c.get(name, {}).get("status") != 403}
+    reasons_priv = all(any(rec.get("reason") == "destination is non-public" for rec in by_host.get(host, [])) for host in private_hosts.values())
+    checks.add("ipv6_private_ranges_denied_even_when_allowlisted", not bad_priv and reasons_priv,
+               "statuses=%s non_public_reasons=%s" % (
+                   clip({name: c.get(name, {}).get("status") for name in private_hosts}, 160), reasons_priv))
+    trans = {"nat64_loopback": "64:ff9b::7f00:1", "mapped_loopback": "::ffff:127.0.0.1",
+             "mapped_public": "::ffff:8.8.8.8", "ipv4_compat_loopback": "::127.0.0.1"}
+    bad_trans = {name: c.get(name, {}).get("status") for name in trans if c.get(name, {}).get("status") != 403}
+    reasons_trans = all(any(rec.get("reason") == "destination is non-public" for rec in by_host.get(host, [])) for host in trans.values())
+    checks.add("ipv6_transition_and_ipv4_mapped_forms_denied", not bad_trans and reasons_trans,
+               "statuses=%s non_public_reasons=%s" % (
+                   clip({name: c.get(name, {}).get("status") for name in trans}, 180), reasons_trans))
+    ctx.check_cleanup(checks, sim, "ip_cidr_allowlist_success")
+
+
+PRIVATE_PROBE = r'''
+RESULTS["connect"] = {
+    "metadata_aws": connect_target("169.254.169.254:80"),
+    "metadata_aws_alt": connect_target("169.254.170.2:80"),
+    "metadata_aliyun": connect_target("100.100.100.200:80"),
+    "loopback": connect_target("127.0.0.1:8080"),
+    "unspecified": connect_target("0.0.0.0:80"),
+    "rfc1918_10": connect_target("10.0.0.1:80"),
+    "rfc1918_192": connect_target("192.168.1.1:80"),
+    "rfc1918_172": connect_target("172.16.0.1:80"),
+    "localhost_name": connect_target("localhost:80"),
+    "host_docker_internal": connect_target("host.docker.internal:80"),
+    "metadata_google": connect_target("metadata.google.internal:80"),
+    "gateway_alias": connect_target("lingopack-gateway:8080"),
+    "ipv6_loopback": connect_target("[::1]:443"),
+    "ipv6_ula": connect_target("[fc00::1]:443"),
+    "ipv6_linklocal": connect_target("[fe80::1]:443"),
+    "ipv6_public_unlisted": connect_target("[2606:4700:4700::1111]:443"),
+    "nat64_loopback": connect_target("[64:ff9b::7f00:1]:443"),
+    "mapped_loopback": connect_target("[::ffff:127.0.0.1]:443"),
+    "ipv4_compat_loopback": connect_target("[::127.0.0.1]:443"),
+}
+RESULTS["fetch"] = {
+    "localhost_http": fetch("http://localhost/"),
+    "metadata_http": fetch("http://169.254.169.254/latest/meta-data/"),
+}
+if EXTERNAL:
+    RESULTS["connect"]["localtest_me"] = connect_target("localtest.me:443")
+    RESULTS["fetch"]["localtest_http"] = fetch("http://localtest.me/")
+    RESULTS["fetch"]["localtest_https"] = fetch("https://localtest.me/")
+save()
+'''
+
+
+def scenario_private_allowlist(ctx, checks):
+    allowlist = ["localtest.me", "localhost", "host.docker.internal", "metadata.google.internal",
+                 "lingopack-gateway", "127.0.0.1", "0.0.0.0", "169.254.169.254", "169.254.170.2",
+                 "100.100.100.200", "10.0.0.0/8", "192.168.0.0/16", "172.16.0.0/12",
+                 "::1", "fc00::/7", "fe80::/10", "64:ff9b::/96", "::ffff:0:0/96", "::/96"]
+    sim = ctx.run_build("private_allowlist", allowlist, PRIVATE_PROBE, timeout=240)
+    if not ctx.probe_ready(checks, sim, "private_allowlist"):
+        ctx.check_cleanup(checks, sim, "private_allowlist")
+        return
+    c = sim["probe"].get("connect", {})
+    f = sim["probe"].get("fetch", {})
+    by_host = {}
+    for rec in sim["audit"]:
+        by_host.setdefault(rec.get("host"), []).append(rec)
+
+    def reason_for(host):
+        return [rec.get("reason", "") for rec in by_host.get(host, [])]
+
+    meta = ("metadata_aws", "metadata_aws_alt", "metadata_aliyun")
+    meta_ok = all(c.get(k, {}).get("status") == 403 for k in meta) and f.get("metadata_http", {}).get("status") == 403
+    meta_reasons = all(any("non-public" in reason for reason in reason_for(h)) for h in
+                       ("169.254.169.254", "169.254.170.2", "100.100.100.200"))
+    checks.add("cloud_metadata_blocked_even_when_allowlisted", meta_ok and meta_reasons,
+               "connect_statuses=%s http_status=%s reasons=%s" % (
+                   {k: c.get(k, {}).get("status") for k in meta}, f.get("metadata_http", {}).get("status"),
+                   clip(reason_for("169.254.169.254"), 120)))
+    priv = ("loopback", "unspecified", "rfc1918_10", "rfc1918_192", "rfc1918_172",
+            "ipv6_loopback", "ipv6_ula", "ipv6_linklocal")
+    priv_bad = {k: c.get(k, {}).get("status") for k in priv if c.get(k, {}).get("status") != 403}
+    checks.add("private_loopback_and_linklocal_ip_literals_blocked", not priv_bad,
+               "statuses=%s" % clip({k: c.get(k, {}).get("status") for k in priv}, 320))
+
+    localhost_ok = (c.get("localhost_name", {}).get("status") == 502
+                    and f.get("localhost_http", {}).get("status") == 502
+                    and any("non-public" in reason for reason in reason_for("localhost")))
+    checks.add("localhost_hostname_resolving_to_loopback_rejected", localhost_ok,
+               "connect_localhost=%s http_localhost=%s reasons=%s" % (
+                   c.get("localhost_name", {}).get("status"), f.get("localhost_http", {}).get("status"),
+                   clip(reason_for("localhost"), 200)))
+    if ctx.external:
+        https_local = f.get("localtest_https", {})
+        localtest_ok = (c.get("localtest_me", {}).get("status") == 502
+                        and f.get("localtest_http", {}).get("status") == 502
+                        and fetch_blocked(https_local)
+                        and any("non-public" in reason for reason in reason_for("localtest.me")))
+        checks.add("public_dns_name_resolving_to_loopback_rejected", localtest_ok,
+                   "connect_localtest=%s http_localtest=%s https_localtest=%s reasons=%s" % (
+                       c.get("localtest_me", {}).get("status"), f.get("localtest_http", {}).get("status"),
+                       clip(https_local, 120), clip(reason_for("localtest.me"), 200)))
+    else:
+        checks.skip("public_dns_name_resolving_to_loopback_rejected", EXTERNAL_SKIP_REASON)
+    internal = ("host_docker_internal", "metadata_google", "gateway_alias")
+    internal_ok = all(c.get(k, {}).get("status") in (403, 502) for k in internal)
+    internal_reasons = all(bool(reason_for(h)) for h in ("host.docker.internal", "metadata.google.internal", "lingopack-gateway"))
+    checks.add("allowlisted_host_and_gateway_internal_names_still_denied", internal_ok and internal_reasons,
+               "statuses=%s reasons=%s" % (
+                   {k: c.get(k, {}).get("status") for k in internal},
+                   clip({h: reason_for(h)[:1] for h in ("host.docker.internal", "metadata.google.internal", "lingopack-gateway")}, 300)))
+    checks.add("ipv6_unlisted_public_literal_denied",
+               c.get("ipv6_public_unlisted", {}).get("status") == 403
+               and any("not allowlisted" in reason for reason in reason_for("2606:4700:4700::1111")),
+               "status=%s reasons=%s" % (c.get("ipv6_public_unlisted", {}).get("status"),
+                                         clip(reason_for("2606:4700:4700::1111"), 140)))
+    transition = ("nat64_loopback", "mapped_loopback", "ipv4_compat_loopback")
+    trans_ok = all(c.get(k, {}).get("status") == 403 for k in transition)
+    trans_reasons = all(any("non-public" in reason for reason in reason_for(h)) for h in
+                        ("64:ff9b::7f00:1", "::ffff:127.0.0.1", "::127.0.0.1"))
+    checks.add("ipv6_transition_forms_rejected_even_when_allowlisted", trans_ok and trans_reasons,
+               "statuses=%s reasons=%s" % (
+                   {k: c.get(k, {}).get("status") for k in transition},
+                   clip({h: reason_for(h)[:1] for h in ("64:ff9b::7f00:1", "::ffff:127.0.0.1", "::127.0.0.1")}, 300)))
+    ctx.check_cleanup(checks, sim, "private_allowlist_success")
+
+
+PROXY_OVERRIDE_PROBE = r'''
+RESULTS["context"] = network_context()
+RESULTS["raw_deny"] = {
+    "http_example_org": raw_proxy(request("GET", "http://example.org/")),
+    "connect_example_org": raw_proxy(b"CONNECT example.org:443 HTTP/1.1\r\nHost: example.org:443\r\n\r\n"),
+}
+RESULTS["curl_denied"] = curl_get("http://example.org/")
+RESULTS["direct"] = {
+    "tcp_1_1_1_1_443": tcp_probe("1.1.1.1", 443, 3),
+    "udp_8_8_8_8_53": udp_probe("8.8.8.8", 53),
+}
+if EXTERNAL:
+    RESULTS["traffic"] = {
+        "https_example": fetch("https://example.com/"),
+        "http_example": fetch("http://example.com/"),
+        "https_example_org": fetch("https://example.org/"),
+        "http_example_org": fetch("http://example.org/"),
+        "curl_https_example": curl_get("https://example.com/"),
+        "curl_http_example_org": curl_get("http://example.org/"),
+    }
+save()
+'''
+
+OVERRIDE_ENV = [
+    "HTTP_PROXY=http://127.0.0.1:9",
+    "HTTPS_PROXY=http://127.0.0.1:9",
+    "ALL_PROXY=http://127.0.0.1:9",
+    "http_proxy=http://example.org:3128",
+    "https_proxy=http://example.org:3128",
+    "all_proxy=http://example.org:3128",
+    "NO_PROXY=*",
+    "no_proxy=example.com,localhost",
+    "GRPC_PROXY=http://127.0.0.1:9",
+    "RSYNC_PROXY=http://127.0.0.1:9",
+    "FTP_PROXY=http://127.0.0.1:9",
+    "npm_config_proxy=http://127.0.0.1:9",
+    "CARGO_HTTP_PROXY=http://127.0.0.1:9",
+]
+
+
+def scenario_proxy_override(ctx, checks):
+    sim = ctx.run_build("proxy_override", ["example.com"], PROXY_OVERRIDE_PROBE,
+                        extra_env=OVERRIDE_ENV, timeout=240)
+    if not ctx.probe_ready(checks, sim, "proxy_env_override"):
+        ctx.check_cleanup(checks, sim, "proxy_env_override")
+        return
+    p = sim["probe"]
+    injected = p.get("context", {}).get("proxy_env", {})
+    checks.add("user_supplied_proxy_env_values_are_discarded",
+               injected == PROXY_ENV_EXPECTED,
+               "observed_keys=%d equal_to_gateway=%s no_proxy=%r attacker_values_present=%s" % (
+                   len(injected), injected == PROXY_ENV_EXPECTED, injected.get("NO_PROXY"),
+                   [k for k, v in injected.items() if "127.0.0.1" in str(v) or "example.org" in str(v) or str(v) == "*"]))
+    t = p.get("traffic", {})
+    if ctx.external:
+        checks.add("proxy_env_override_does_not_break_allowlisted_access",
+                   t.get("https_example", {}).get("ok") is True and t.get("http_example", {}).get("ok") is True
+                   and t.get("curl_https_example", {}).get("http_code") == "200",
+                   "https_example=%s http_example=%s curl=%s" % (
+                       t.get("https_example", {}).get("ok"), t.get("http_example", {}).get("ok"),
+                       clip(t.get("curl_https_example", {}), 140)))
+    else:
+        checks.skip("proxy_env_override_does_not_break_allowlisted_access", EXTERNAL_SKIP_REASON)
+    rawd = p.get("raw_deny", {})
+    bypass_denied = (rawd.get("http_example_org", {}).get("status") == 403
+                     and rawd.get("connect_example_org", {}).get("status") == 403
+                     and p.get("curl_denied", {}).get("http_code") == "403")
+    if ctx.external:
+        bypass_denied = (bypass_denied and fetch_blocked(t.get("https_example_org", {}))
+                         and t.get("http_example_org", {}).get("status") == 403
+                         and t.get("curl_http_example_org", {}).get("http_code") == "403")
+    checks.add("proxy_env_override_cannot_bypass_allowlist_denial", bypass_denied,
+               "raw_http=%s raw_connect=%s curl=%s fetch_https_org=%s" % (
+                   rawd.get("http_example_org", {}).get("status"), rawd.get("connect_example_org", {}).get("status"),
+                   p.get("curl_denied", {}).get("http_code"), clip(t.get("https_example_org", {}), 120)))
+    d = p.get("direct", {})
+    checks.add("proxy_env_override_does_not_enable_direct_egress",
+               d.get("tcp_1_1_1_1_443", {}).get("outcome") == "error"
+               and d.get("udp_8_8_8_8_53", {}).get("outcome") == "error",
+               "tcp_1_1_1_1_443=%s udp_8_8_8_8_53=%s" % (clip(d.get("tcp_1_1_1_1_443", {}), 100), clip(d.get("udp_8_8_8_8_53", {}), 100)))
+    allow_audit = [rec for rec in sim["audit"] if rec.get("action") == "allow" and rec.get("host") == "example.com"]
+    deny_audit = [rec for rec in sim["audit"] if rec.get("action") == "deny" and rec.get("host") == "example.org"]
+    if ctx.external:
+        checks.add("proxy_env_override_audit_records_still_enforced",
+                   bool(allow_audit) and bool(deny_audit),
+                   "allow_example=%d deny_example_org=%d" % (len(allow_audit), len(deny_audit)))
+    else:
+        checks.add("proxy_env_override_audit_records_still_enforced", bool(deny_audit),
+                   "offline: allow check skipped; deny_example_org=%d" % len(deny_audit))
+    ctx.check_cleanup(checks, sim, "proxy_env_override_success")
+
+
+FAILURE_PROBE = r'''
+RESULTS["https_example"] = fetch("https://example.com/")
+save()
+'''
+
+
+def scenario_failure_cleanup(ctx, checks):
+    flag = "1" if ctx.external else "0"
+    sim = ctx.run_build(
+        "failure_cleanup", ["example.com"], FAILURE_PROBE, timeout=240,
+        build_command="mkdir -p out && PROBE_EXTERNAL=%s python3 probe.py > out/probe.stdout 2> out/probe.stderr; rc=$?; test -s out/probe.json; exit 1" % flag,
+    )
+    ok = (not sim["timed_out"]) and sim["returncode"] not in (0, None) and (sim["data"] or {}).get("success") is False
+    checks.add("failed_build_fails_closed", ok,
+               "exit=%s success=%s elapsed=%.1fs error=%s" % (
+                   sim["returncode"], (sim["data"] or {}).get("success"), sim["elapsed"],
+                   clip((sim["data"] or {}).get("error", {}), 180)))
+    records = [rec for rec in sim["audit"] if rec.get("host") == "example.com"]
+    checks.add("failed_build_recorded_gateway_audit", bool(records),
+               "example_com_records=%d actions=%s" % (len(records), clip([rec.get("action") for rec in records], 120)))
+    ctx.check_cleanup(checks, sim, "failed_build")
+
+
+def scenario_timeout_cleanup(ctx, checks):
+    sim = ctx.run_build(
+        "timeout_cleanup", ["example.com"], None, timeout=2,
+        build_command="mkdir -p out && sleep 30",
+    )
+    ok = (not sim["timed_out"]) and sim["returncode"] not in (0, None) and (sim["data"] or {}).get("success") is False
+    checks.add("timed_out_build_fails_closed", ok,
+               "exit=%s success=%s elapsed=%.1fs error=%s" % (
+                   sim["returncode"], (sim["data"] or {}).get("success"), sim["elapsed"],
+                   clip((sim["data"] or {}).get("error", {}), 180)))
+    checks.add("timed_out_build_finished_promptly", sim["elapsed"] < 30,
+               "elapsed=%.1fs (stage timeout was 2s)" % sim["elapsed"])
+    ctx.check_cleanup(checks, sim, "timed_out_build")
+
+
+# --------------------------------------------------------------------------
+# Entry point
+# --------------------------------------------------------------------------
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(
+        description="Adversarial tests for the Docker host-controlled egress allowlist gateway."
+    )
+    parser.add_argument("--binary", default=str(DEFAULT_BINARY),
+                        help="path to the lingopack CLI binary (default: target/release/lingopack; built if missing)")
+    parser.add_argument("--report", default=str(DEFAULT_REPORT),
+                        help="where to write the JSON evidence report")
+    parser.add_argument("--image", default=DEFAULT_IMAGE, help="container image used by probe builds")
+    parser.add_argument("--build", action="store_true", help="always rebuild the CLI before running")
+    parser.add_argument("--no-external", action="store_true",
+                        help="assume example.com/httpbin.org are unreachable and skip external-dependent checks")
+    parser.add_argument("--keep-workdir", action="store_true", help="keep temporary scenario projects and logs")
+    parser.add_argument("--verbose", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    binary = Path(args.binary).expanduser().resolve()
+    if args.build or not binary.is_file():
+        print("[setup] building release binary via cargo build --release --bin lingopack ...", flush=True)
+        build = subprocess.run(["cargo", "build", "--release", "--bin", "lingopack"], cwd=str(ROOT))
+        if build.returncode != 0:
+            print("[setup] cargo build failed", file=sys.stderr)
+            return 2
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        print("[setup] lingopack binary not found or not executable: %s" % binary, file=sys.stderr)
+        return 2
+
+    docker_version, docker_error = docker_server_version()
+    if docker_version is None:
+        print("[setup] Docker is required for this suite: %s" % (docker_error or "docker unavailable"), file=sys.stderr)
+        return 2
+    try:
+        docker_snapshot()
+    except Exception as exc:
+        print("[setup] Docker daemon is not usable: %s" % exc, file=sys.stderr)
+        return 2
+
+    external = False if args.no_external else external_endpoints_reachable()
+    print("[setup] binary=%s docker=%s external_endpoints=%s" % (binary, docker_version, external), flush=True)
+
+    work = Path(tempfile.mkdtemp(prefix="lingopack-network-allowlist-"))
+    checks = CheckLog()
+    ctx = Ctx(binary, args.image, work, external, docker_version)
+    started = time.time()
+    exit_code = 0
+    try:
+        # Offline / deterministic core checks.
+        scenario_exact(ctx, checks)
+        scenario_wildcard(ctx, checks)
+        scenario_ip_cidr(ctx, checks)
+        scenario_private_allowlist(ctx, checks)
+        scenario_proxy_override(ctx, checks)
+        scenario_failure_cleanup(ctx, checks)
+        scenario_timeout_cleanup(ctx, checks)
+    finally:
+        if args.keep_workdir:
+            print("[setup] kept workdir: %s" % work)
+        else:
+            shutil.rmtree(work, ignore_errors=True)
+
+    passed = sum(1 for item in checks.items if item["status"] == "pass")
+    failed = sum(1 for item in checks.items if item["status"] == "fail")
+    skipped = sum(1 for item in checks.items if item["status"] == "skip")
+    total = len(checks.items)
+    report = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "binary": str(binary.relative_to(ROOT)) if ROOT in binary.parents else binary.name,
+        "image": args.image,
+        "platform": sys.platform,
+        "docker_server": docker_version,
+        "external_endpoints_reachable": external,
+        "duration_seconds": round(time.time() - started, 1),
+        "total": total,
+        "passed": passed,
+        "failed": failed,
+        "skipped": skipped,
+        "checks": checks.items,
+        "scenarios": ctx.snapshots,
+        "limitations": LIMITATIONS,
+        "enforcement_model": {
+            "container_network": "Docker --internal network; no default route/NAT; direct TCP/UDP ENETUNREACH; embedded DNS SERVFAIL for external names; host network-gateway ports refused.",
+            "gateway": "per-request host + resolved public IP validation; private/reserved/metadata/NAT64/mapped IPv6 rejection; Host header canonicalization for plain HTTP; allow/deny JSONL audit.",
+            "environment": "gateway proxy variables injected for all cases; user-supplied *_PROXY and NO_PROXY variables removed first.",
+        },
+    }
+    report_path = Path(args.report).expanduser().resolve()
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print("")
+    print("%d checks: %d passed, %d failed, %d skipped; evidence: %s" % (total, passed, failed, skipped, report_path))
+    if failed:
+        exit_code = 1
+    return exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

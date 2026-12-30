@@ -1,0 +1,37 @@
+[package]
+name = "lingopack-signing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Artifact signing service, key ring, build attestations, and consumer trust policy for LingoPack"
+
+[lib]
+name = "lingopack_signing"
+path = "src/lib.rs"
+
+[[bin]]
+name = "lingopack-signing-service"
+path = "src/bin/lingopack-signing-service.rs"
+
+[dependencies]
+lingopack-core = { workspace = true }
+lingopack-security = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+getrandom = { workspace = true }
+ed25519-dalek = { workspace = true }
+ureq = { workspace = true }
+clap = { workspace = true }
+fs2 = { workspace = true }
+thiserror = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

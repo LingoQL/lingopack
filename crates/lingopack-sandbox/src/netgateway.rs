@@ -35,6 +35,11 @@ METADATA_BLOCK = [ipaddress.ip_network(x) for x in (
     '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
     '0.0.0.0/8', '224.0.0.0/4', '240.0.0.0/4', '::1/128', 'fc00::/7', 'fe80::/10',
     'ff00::/8', '::ffff:127.0.0.0/104', '::ffff:10.0.0.0/104', '::ffff:169.254.0.0/112',
+    # IPv4-compatible/mapped, NAT64, 6to4, Teredo and SRv6 forms can embed or
+    # translate to non-public IPv4 destinations while ipaddress still reports
+    # some of them as globally reachable; never treat them as public egress.
+    '::/96', '::ffff:0:0/96', '64:ff9b::/96', '64:ff9b:1::/48',
+    '2001::/32', '2002::/16', '5f00::/16',
 )]
 
 def is_public_ip(addr):
@@ -45,7 +50,7 @@ def is_public_ip(addr):
     for net in METADATA_BLOCK:
         if ip in net:
             return False
-    return ip.is_global
+    return ip.is_global and not ip.is_reserved
 
 class Policy:
     def __init__(self, entries):
@@ -78,6 +83,9 @@ class Policy:
             return None
         except ValueError:
             pass
+        if (not host or len(host) > 253 or host.startswith('.') or host.endswith('.')
+                or '..' in host or any(c.isspace() for c in host)):
+            return 'invalid host'
         if host in self.domains:
             return None
         for suffix in self.wildcards:
@@ -127,6 +135,13 @@ def parse_authority(target, default_port):
         host, raw_port = target.rsplit(':', 1)
         return host, int(raw_port)
     return target, default_port
+
+def canonical_authority(host, port):
+    """Host header value for a validated request target (RFC 7230 5.4)."""
+    authority = '[' + host + ']' if ':' in host else host
+    if port != 80:
+        authority += ':%d' % port
+    return authority
 
 class Proxy:
     def __init__(self, policy, audit_path):
@@ -182,7 +197,7 @@ class Proxy:
             parsed = urlsplit(target)
             if parsed.scheme.lower() != 'http' or not parsed.hostname:
                 raise ValueError('proxy requests must use absolute http:// or CONNECT')
-            host = parsed.hostname
+            host = parsed.hostname.rstrip('.')
             port = parsed.port or 80
             denial = self.policy.allowed_host(host)
             if denial:
@@ -199,9 +214,14 @@ class Proxy:
             for line in lines[1:]:
                 if not line: continue
                 lower = line.lower()
-                if lower.startswith((b'proxy-connection:', b'proxy-authorization:', b'connection:')):
+                if lower.startswith((b'proxy-connection:', b'proxy-authorization:', b'connection:', b'host:')):
                     continue
                 headers.append(line)
+            # RFC 7230 5.4: a proxy receiving an absolute-form request must
+            # replace (not forward verbatim) the Host header with the validated
+            # request-target authority. Otherwise a client could keep the
+            # allowlisted IP but select a different virtual host / CDN origin.
+            headers.append(b'Host: ' + canonical_authority(host, port).encode('ascii'))
             headers.append(b'Connection: close')
             request = [('%s %s %s' % (method, path, 'HTTP/1.1')).encode('latin1')] + headers
             remote.sendall(b'\r\n'.join(request) + b'\r\n\r\n')
@@ -241,6 +261,8 @@ class Proxy:
                 task.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
         finally:
+            try: remote.shutdown(socket.SHUT_RDWR)
+            except Exception: pass
             try: remote.close()
             except Exception: pass
             try: writer.close()
@@ -537,4 +559,46 @@ pub fn validate_allowlist_entry(entry: &str) -> std::result::Result<(), String> 
         return Err(format!("invalid allowlist host '{entry}'"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_allowlist_entry;
+
+    #[test]
+    fn allowlist_entry_validation_accepts_supported_forms() {
+        for entry in [
+            "registry.npmjs.org",
+            "EXAMPLE.COM",
+            "*.githubusercontent.com",
+            "203.0.113.10",
+            "203.0.113.0/24",
+            "2606:4700:4700::1111",
+            "2001:db8::/32",
+            " example.com ",
+        ] {
+            assert!(validate_allowlist_entry(entry).is_ok(), "{entry}");
+        }
+    }
+
+    #[test]
+    fn allowlist_entry_validation_rejects_malformed_entries() {
+        for entry in [
+            "",
+            "*",
+            "https://example.com",
+            "user@example.com",
+            "example..com",
+            "*.com.",
+            "example.com.",
+            "203.0.113.0/33",
+            "not-an-ip/24",
+            "example.com:443",
+            "*.",
+            "..example.com",
+            "exa mple.com",
+        ] {
+            assert!(validate_allowlist_entry(entry).is_err(), "{entry}");
+        }
+    }
 }
