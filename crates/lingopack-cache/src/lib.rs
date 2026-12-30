@@ -2679,6 +2679,7 @@ mod tests {
         builder.append_data(&mut h, name, data).unwrap();
     }
 
+    #[cfg(unix)]
     fn append_tar_symlink(builder: &mut tar::Builder<Vec<u8>>, name: &str, target: &str) {
         let mut h = tar::Header::new_gnu();
         h.set_entry_type(tar::EntryType::Symlink);

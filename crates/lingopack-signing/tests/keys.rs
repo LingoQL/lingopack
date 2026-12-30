@@ -3,11 +3,15 @@ mod common;
 use std::time::Duration;
 
 use chrono::{Duration as ChronoDuration, Utc};
+#[cfg(unix)]
 use common::TestKey;
+#[cfg(unix)]
 use ed25519_dalek::Signer;
+#[cfg(unix)]
+use lingopack_signing::ExternalCommandKeyProvider;
 use lingopack_signing::{
-    key_id_for_public_key, provider_from_config, verify_raw_ed25519, ExternalCommandKeyProvider,
-    FileKeyProvider, KeyError, KeyProvider, KeyStatus, RotateOptions,
+    key_id_for_public_key, provider_from_config, verify_raw_ed25519, FileKeyProvider, KeyError,
+    KeyProvider, KeyStatus, RotateOptions,
 };
 
 fn file_provider(dir: &tempfile::TempDir) -> FileKeyProvider {

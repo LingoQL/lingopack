@@ -981,6 +981,8 @@ fn key_window(options: &RotateOptions) -> std::result::Result<KeyWindow, KeyErro
 }
 
 fn write_atomic(path: &Path, bytes: &[u8], mode: u32) -> std::result::Result<(), KeyError> {
+    #[cfg(not(unix))]
+    let _ = mode;
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     let file_name = path
         .file_name()
