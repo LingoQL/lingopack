@@ -1,0 +1,3 @@
+FROM lingopack/e2e-node:latest
+RUN npm install -g glob-hasher-linux-arm64-gnu lage lerna nx turbo @microsoft/rush && npm cache clean --force
+ENV NODE_PATH=/usr/local/lib/node_modules

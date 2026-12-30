@@ -1,0 +1,26 @@
+# Reference standalone platform policy. The built-in default is equivalent;
+# this file is provided for administrators who want to pin and review it.
+schema_version = 1
+default_profile = "hardened"
+allowed_profiles = ["hardened", "networked"]
+allow_networked_builds = true
+# Must remain false unless your organization explicitly trusts trusted workloads
+# on bare metal. Repository configuration can never set this to true.
+allow_bare_metal = false
+default_backend = "auto"
+allowed_backends = ["auto", "sandbox-exec", "bubblewrap", "oci", "microvm"]
+require_signatures = true
+require_sboms = true
+cache_isolation_required = true
+max_cache_size_mb = 10240
+trust_domain = "standalone-local"
+
+[limits]
+cpu_millis = 8000
+memory_mib = 16384
+pids_limit = 1024
+disk_mib = 32768
+timeout_secs = 3600
+max_output_bytes = 67108864
+max_file_size_mib = 2048
+nofile = 4096

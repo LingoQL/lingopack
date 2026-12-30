@@ -1,0 +1,10 @@
+[application]
+name = "bazel-build-system-fixture"
+
+[artifacts]
+include = [".lingopack/bazel/**/bin/run.sh"]
+auto_discover = false
+
+[start]
+command = "sh run.sh"
+kind = "cli"

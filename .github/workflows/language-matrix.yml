@@ -1,0 +1,74 @@
+name: Language Matrix
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        required: false
+        type: string
+  schedule:
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    name: E2E (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: node
+            fixtures: "node-cli static-site multi-service"
+            setup: "sudo apt-get update && sudo apt-get install -y bubblewrap"
+          - group: python
+            fixtures: "python-cli custom-build"
+            setup: "sudo apt-get update && sudo apt-get install -y bubblewrap python3-venv"
+          - group: native
+            fixtures: "c-cli cpp-cli make-c shell-cli bash-cli"
+            setup: "sudo apt-get update && sudo apt-get install -y bubblewrap build-essential make bash"
+          - group: scripting
+            fixtures: "ruby-cli php-cli lua-cli perl-cli tcl-cli"
+            setup: "sudo apt-get update && sudo apt-get install -y bubblewrap ruby php-cli lua5.4 perl tcl"
+          - group: jvm
+            fixtures: "java-cli"
+            setup: "sudo apt-get update && sudo apt-get install -y bubblewrap default-jdk-headless"
+          - group: rust-go
+            fixtures: "rust-cli go-cli"
+            setup: "sudo apt-get update && sudo apt-get install -y bubblewrap golang-go"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.ref }}
+      - name: Install pinned Rust toolchain
+        run: |
+          RUST_TOOLCHAIN="$(grep '^channel = ' rust-toolchain.toml | head -n1 | cut -d'"' -f2)"
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Install fixture toolchains
+        run: ${{ matrix.setup }}
+      - name: Build lingopack
+        run: cargo build --release -p lingopack-cli --locked
+      - name: Run fixture E2E + smoke + benchmark
+        env:
+          LINGOPACK_TEST_BACKEND: bubblewrap
+        run: |
+          python3 tests/run_e2e.py target/release/lingopack ${{ matrix.fixtures }}
+          for fixture in ${{ matrix.fixtures }}; do
+            target/release/lingopack benchmark run --fixtures "tests/fixtures/$fixture" --output "bench-$fixture.json" --runs 3 --modes cold,warm --backend bubblewrap || true
+          done
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: language-matrix-${{ matrix.group }}
+          path: |
+            reports/e2e-evidence.json
+            bench-*.json

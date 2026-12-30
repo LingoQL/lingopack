@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+          - os: windows-latest
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: |
+          RUST_TOOLCHAIN="$(grep '^channel = ' rust-toolchain.toml | head -n1 | cut -d'"' -f2)"
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --component rustfmt --component clippy --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+          rustc --version
+          cargo --version
+      - name: Install Linux native build dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev bubblewrap curl
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --all -- --check
+      - name: Strict clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Workspace tests
+        run: cargo test --workspace --all-targets
+      - name: Build release binary with embedded evidence
+        run: |
+          export LINGOPACK_VERIFIED_EVIDENCE="$(cat tests/verified.json)"
+          cargo build --workspace --release --locked
+      - name: All-language cache declaration audit (Linux)
+        if: runner.os == 'Linux'
+        run: python3 tests/cache_matrix.py --binary target/release/lingopack --output reports/all-language-cache-evidence.json
+      - name: Build documentation site (Linux)
+        if: runner.os == 'Linux'
+        run: python3 website/build.py --output _site
+      - name: Validate Windows installer syntax
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+          Write-Host "install.ps1 parsed successfully"
+      - name: Container backend preflight and smoke tests (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          docker info
+          docker pull "$(python3 scripts/upgrade.py image NODE_IMAGE)"
+          docker pull "$(python3 scripts/upgrade.py image PYTHON_IMAGE)"
+          docker pull "$(python3 scripts/upgrade.py image STATIC_IMAGE)"
+          python3 tests/security/adversarial.py target/release/lingopack
+          python3 tests/docker_smoke.py target/release/lingopack "$(python3 scripts/upgrade.py image NODE_IMAGE)" reports/docker-smoke-evidence.json
+          python3 tests/docker_readiness.py target/release/lingopack reports/docker-readiness-evidence.json
+          python3 tests/docker_language_matrix.py --binary target/release/lingopack --fixtures rust-cli,rust-deps,bun-cli,deno-cli,groovy-cli --output reports/docker-language-matrix-evidence.json
+          python3 tests/node_package_managers.py --binary target/release/lingopack --skip-native --output reports/node-package-manager-evidence.json
+      - name: Windows CLI smoke
+        if: runner.os == 'Windows'
+        run: |
+          ./target/release/lingopack.exe version --json
+          ./target/release/lingopack.exe doctor --json || true
+      - name: Windows installer end-to-end (downloads and verifies published v0.0.1)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $url = "https://github.com/LingoQL/lingopack/releases/download/v0.0.1/lingopack-v0.0.1-x86_64-pc-windows-msvc.zip"
+          try { Invoke-WebRequest -UseBasicParsing -Uri $url -Method Head | Out-Null } catch {
+            Write-Host "v0.0.1 release asset is not published yet; skipping published-installer test"
+            exit 0
+          }
+          $dest = Join-Path $env:RUNNER_TEMP "lingopack-install"
+          powershell -ExecutionPolicy Bypass -File .\install.ps1 -Version v0.0.1 -InstallDir $dest
+          & (Join-Path $dest "lingopack.exe") version --json
+      - name: Doctor (non-fatal diagnostics)
+        if: runner.os == 'Linux'
+        run: |
+          export LINGOPACK_TEST_BACKEND=bubblewrap
+          target/release/lingopack doctor --verbose || true

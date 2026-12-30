@@ -1,0 +1,63 @@
+# Multi-language Linux arm64 verification toolbox used by the full Docker E2E catalog.
+# Build with: docker build -f Dockerfile.toolbox -t lingopack/e2e-toolbox:latest .
+# Based on Debian bookworm (glibc) so compiled artifacts run consistently across images.
+FROM gcc:15-bookworm
+ENV DEBIAN_FRONTEND=noninteractive
+RUN sed -i 's#http://deb.debian.org#https://deb.debian.org#g; s#http://security.debian.org#https://security.debian.org#g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true; sed -i 's#http://archive.ubuntu.com#https://archive.ubuntu.com#g; s#http://security.ubuntu.com#https://security.ubuntu.com#g' /etc/apt/sources.list 2>/dev/null || true; apt-get update && apt-get install -y --no-install-recommends \
+    cmake ninja-build meson scons fpc gnat gnucobol swi-prolog racket r-base \
+    clojure sbcl ocaml dune nim ldc lua5.4 guile-3.0 tcl haxe gobjc clang \
+    curl unzip xz-utils ca-certificates python3 python3-pip python3-venv \
+    ruby-full bundler jekyll hugo php-cli composer nodejs npm \
+    iverilog ghdl pkg-config libssl-dev libgmp-dev zlib1g-dev git libffi-dev libncurses-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip3 install --break-system-packages --no-cache-dir vyper
+RUN sed -i 's#http://deb.debian.org#https://deb.debian.org#g; s#http://security.debian.org#https://security.debian.org#g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true; sed -i 's#http://archive.ubuntu.com#https://archive.ubuntu.com#g; s#http://security.ubuntu.com#https://security.ubuntu.com#g' /etc/apt/sources.list 2>/dev/null || true; apt-get update && apt-get install -y --no-install-recommends bazel-bootstrap && rm -rf /var/lib/apt/lists/* && ln -sf /usr/bin/bazel-bootstrap /usr/local/bin/bazel
+RUN set -eux; \
+    ln -sf /etc/ssl/certs/ca-certificates.crt /etc/ssl/cert.pem; \
+    curl -fsSL https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-unknown-linux-musl.tar.gz | tar -xz -C /usr/local/bin just; \
+    curl -fsSL https://github.com/go-task/task/releases/download/v3.55.0/task_linux_arm64.tar.gz | tar -xz -C /usr/local/bin task; \
+    curl -fsSL https://ziglang.org/download/0.14.0/zig-linux-aarch64-0.14.0.tar.xz -o /tmp/zig.tar.xz && tar -xJf /tmp/zig.tar.xz -C /opt && ln -s /opt/zig-linux-aarch64-0.14.0/zig /usr/local/bin/zig && rm /tmp/zig.tar.xz; \
+    curl -fsSL https://julialang-s3.julialang.org/bin/linux/aarch64/1.11/julia-1.11.5-linux-aarch64.tar.gz | tar -xz -C /opt && ln -s /opt/julia-1.11.5/bin/julia /usr/local/bin/julia; \
+    curl -fsSL https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.arm64.zip -o /tmp/godot.zip && unzip -q /tmp/godot.zip -d /opt/godot && ln -s /opt/godot/Godot_v4.8-stable_linux.arm64 /usr/local/bin/godot && rm /tmp/godot.zip; \
+    mkdir -p /opt/gleam && curl -fsSL https://github.com/gleam-lang/gleam/releases/download/v1.19.2/gleam-v1.19.2-aarch64-unknown-linux-musl.tar.gz | tar -xz -C /opt/gleam && GLEAM=$(find /opt/gleam -type f -name gleam | head -1) && ln -s "$GLEAM" /usr/local/bin/gleam; \
+    mkdir -p /opt/scarb && curl -fsSL https://github.com/software-mansion/scarb/releases/download/v2.22.0/scarb-v2.22.0-aarch64-unknown-linux-musl.tar.gz | tar -xz -C /opt/scarb && SCARB=$(find /opt/scarb -type f -name scarb | head -1) && printf '#!/bin/sh\nexec %s "$@"\n' "$SCARB" > /usr/local/bin/scarb && chmod +x /usr/local/bin/scarb; \
+    mkdir -p /opt/pwsh && curl -fsSL https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/powershell-7.7.1-linux-arm64.tar.gz | tar -xz -C /opt/pwsh && printf '#!/bin/sh\nexec /opt/pwsh/pwsh "$@"\n' > /usr/local/bin/pwsh && chmod +x /usr/local/bin/pwsh; \
+    npm install -g solc && SOLCJS=$(command -v solcjs) && printf '#!/bin/sh\nexec %s "$@"\n' "$SOLCJS" > /usr/local/bin/solc && chmod +x /usr/local/bin/solc; \
+    command -v bazel just task zig julia godot gleam scarb pwsh solc
+# solcjs names outputs <file>_<contract>.bin/.abi; normalize to <contract>.bin/.abi for the fixture contract.
+RUN cat > /usr/local/bin/solc <<'SH'
+#!/bin/sh
+SOLCJS=$(command -v solcjs)
+"$SOLCJS" "$@"
+status=$?
+out="."
+prev=""
+for arg in "$@"; do
+  if [ "$prev" = "-o" ]; then out="$arg"; fi
+  prev="$arg"
+done
+if [ -d "$out" ]; then
+  for ext in bin abi; do
+    for f in "$out"/*.$ext; do
+      [ -e "$f" ] || continue
+      base=$(basename "$f")
+      stem=${base%.$ext}
+      contract=${stem##*_}
+      [ "$contract" = "$stem" ] && continue
+      [ -e "$out/$contract.$ext" ] || cp "$f" "$out/$contract.$ext"
+    done
+  done
+fi
+exit $status
+SH
+RUN chmod +x /usr/local/bin/solc
+# Objective-C requires gcc-12's cc1obj on bookworm arm64; the toolchain's cc otherwise selects gcc-15.
+RUN cat > /usr/local/bin/cc <<'SH'
+#!/bin/sh
+case " $* " in
+  *.m*|*" -x objective-c"*) exec gcc-12 "$@" ;;
+esac
+exec gcc "$@"
+SH
+RUN chmod +x /usr/local/bin/cc
+RUN curl -fsSL -o /usr/local/bin/bazel https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-arm64 && chmod +x /usr/local/bin/bazel

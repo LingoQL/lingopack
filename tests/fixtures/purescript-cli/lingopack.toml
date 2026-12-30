@@ -1,0 +1,12 @@
+[application]
+name = "purescript-fixture"
+
+[build]
+command = "purs compile src/Main.purs --codegen js && mkdir -p out && cp output/Main/index.js out/app.mjs && cp output/Main/foreign.js out/foreign.js && printf '{\"type\":\"module\"}' > out/package.json"
+
+[artifacts]
+directory = "out"
+
+[start]
+command = "node out/app.mjs"
+kind = "cli"

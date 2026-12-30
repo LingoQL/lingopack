@@ -1,0 +1,65 @@
+{
+  "generated_at": "2026-12-28T21:03:18.330968+00:00",
+  "binary": "$REPO/target/release/lingopack",
+  "platform": "darwin",
+  "total": 11,
+  "passed": 11,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "hardened_host_file_read_denied",
+      "passed": true,
+      "evidence": "exit=1 code=stage_failed; artifact_exists=False; sentinel_not_in_output=True"
+    },
+    {
+      "name": "hardened_host_file_write_denied",
+      "passed": true,
+      "evidence": "exit=1 code=stage_failed; escaped_file_exists=False"
+    },
+    {
+      "name": "hardened_network_denied",
+      "passed": true,
+      "evidence": "exit=1 code=stage_failed"
+    },
+    {
+      "name": "networked_profile_allows_network",
+      "passed": true,
+      "evidence": "exit=0 success=True backend=sandbox-exec"
+    },
+    {
+      "name": "secret_redacted_and_excluded_from_artifact",
+      "passed": true,
+      "evidence": "exit=3 code=security_violation; secret_in_process_output=False; secret_in_exported_output=False"
+    },
+    {
+      "name": "external_source_symlink_rejected",
+      "passed": true,
+      "evidence": "exit=3 code=security_violation"
+    },
+    {
+      "name": "stage_timeout_enforced",
+      "passed": true,
+      "evidence": "exit=1 code=stage_timeout; elapsed=1.32s"
+    },
+    {
+      "name": "artifact_tamper_detected",
+      "passed": true,
+      "evidence": "build_exit=0; clean_verify=True; tampered_verify_detected=True"
+    },
+    {
+      "name": "bare_metal_requires_operator_authorization",
+      "passed": true,
+      "evidence": "exit=3 code=policy_violation"
+    },
+    {
+      "name": "repository_cannot_weaken_policy",
+      "passed": true,
+      "evidence": "exit=0 effective_plan_network=deny"
+    },
+    {
+      "name": "security_report_records_non_root_hardened_isolation",
+      "passed": true,
+      "evidence": "exit=0 network=deny non_root=True no_new_privileges=True configured_backend=sandbox-exec host_enforcement=reported-by-executor-not-independently-audited"
+    }
+  ]
+}

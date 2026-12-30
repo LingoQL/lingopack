@@ -1,0 +1,9 @@
+[application]
+name = "godot-fixture"
+[build]
+command = "mkdir -p out && godot --headless --path . --script main.gd && cp project.godot main.gd out/"
+[artifacts]
+directory = "out"
+[start]
+command = "godot --headless --path out --script main.gd"
+kind = "cli"

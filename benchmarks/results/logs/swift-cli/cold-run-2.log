@@ -1,0 +1,72 @@
+{"timestamp":"2026-12-30T00:39:16.879Z","level":"info","event":"source_snapshotted","build_id":"18b9d749-e216-460c-a7cc-8db11328546b","message":"verified source snapshot 211df2d265addf49 (1 files)"}
+{"timestamp":"2026-12-30T00:39:17.287Z","level":"info","event":"backend_selected","build_id":"18b9d749-e216-460c-a7cc-8db11328546b","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-30T00:39:17.287Z","level":"debug","event":"cache_opened","build_id":"18b9d749-e216-460c-a7cc-8db11328546b","message":"tenant cache namespace ns-e558e73f6a23de383c62dfa68960508e01c2955e0d01bd7274ff8484a9c6d120"}
+{"timestamp":"2026-12-30T00:39:20.229Z","level":"info","event":"stage_output","build_id":"18b9d749-e216-460c-a7cc-8db11328546b","stage_id":"build","message":"2026-12-30 00:39:17.817 xcodebuild[23171:59573249]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-30 00:39:17.914 xcodebuild[23171:59573247] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n2026-12-30 00:39:18.507 xcodebuild[23181:59573265]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-30 00:39:18.947 xcodebuild[23181:59573263] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"}
+{"timestamp":"2026-12-30T00:39:20.241Z","level":"info","event":"stage_finished","build_id":"18b9d749-e216-460c-a7cc-8db11328546b","stage_id":"build","message":"stage 'build' succeeded in 2953 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:39:20.241Z","level":"info","event":"artifact_export","build_id":"18b9d749-e216-460c-a7cc-8db11328546b","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:39:20.245Z","level":"info","event":"build_succeeded","build_id":"18b9d749-e216-460c-a7cc-8db11328546b","message":"build 18b9d749-e216-460c-a7cc-8db11328546b completed in 3366 ms; artifact digest sha256:c1687a7dfe89a794e3e715d81d7a291067039c759afeed5b0d5a171005160117"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "output-cold-2",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:c1687a7dfe89a794e3e715d81d7a291067039c759afeed5b0d5a171005160117",
+  "backend": "sandbox-exec",
+  "build_id": "18b9d749-e216-460c-a7cc-8db11328546b",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 50640,
+    "hits": 0,
+    "misses": 1,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 3366,
+  "export": {
+    "artifact_digest": "sha256:c1687a7dfe89a794e3e715d81d7a291067039c759afeed5b0d5a171005160117",
+    "artifact_dir": "<scratch>/output-cold-2/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "<scratch>/output-cold-2/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-cold-2",
+    "primary_artifact": {
+      "executable": true,
+      "path": ".lingopack/out/app",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:75d6a9b04b91707db23229b74b5f1a10f6afe8b399700458088534e79eddb76b",
+      "size": 50640,
+      "working_directory_relative": ".lingopack/out/app"
+    },
+    "resolved_runtime_command": [
+      "./.lingopack/out/app"
+    ],
+    "signature_key_id": "05cf484bdd08fdb9"
+  },
+  "output_dir": "<scratch>/output-cold-2",
+  "plan_digest": "sha256:7a6f56746861f2f356ff796ca07a8d24863c2ccd16a2c5112a9034c99df497b1",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:8d32dde44f4c9fb410dc9f7204fb39cf84d4fe38224f587d85c4565453ed45c8",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:6dcd56cccb4f364000c2b2627401e3f0240ab7663577a32717d31a590fee8010",
+      "duration_ms": 2953,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

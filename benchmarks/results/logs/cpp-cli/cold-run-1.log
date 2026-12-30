@@ -1,0 +1,72 @@
+{"timestamp":"2026-12-30T00:37:17.094Z","level":"info","event":"source_snapshotted","build_id":"b2fb0d06-f722-4ee2-9eba-f5bbc854a317","message":"verified source snapshot 43033b89ad8c6ede (1 files)"}
+{"timestamp":"2026-12-30T00:37:17.323Z","level":"info","event":"backend_selected","build_id":"b2fb0d06-f722-4ee2-9eba-f5bbc854a317","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-30T00:37:17.323Z","level":"debug","event":"cache_opened","build_id":"b2fb0d06-f722-4ee2-9eba-f5bbc854a317","message":"tenant cache namespace ns-e60c8e593bfbc5baf5d29fdc2014167083bae65e5c6ce10981699e497d41ab10"}
+{"timestamp":"2026-12-30T00:37:20.444Z","level":"info","event":"stage_output","build_id":"b2fb0d06-f722-4ee2-9eba-f5bbc854a317","stage_id":"build","message":"2026-12-30 00:37:18.349 xcodebuild[17433:59535189]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-30 00:37:18.458 xcodebuild[17433:59535188] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"}
+{"timestamp":"2026-12-30T00:37:20.455Z","level":"info","event":"stage_finished","build_id":"b2fb0d06-f722-4ee2-9eba-f5bbc854a317","stage_id":"build","message":"stage 'build' succeeded in 3131 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:37:20.455Z","level":"info","event":"artifact_export","build_id":"b2fb0d06-f722-4ee2-9eba-f5bbc854a317","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:37:20.465Z","level":"info","event":"build_succeeded","build_id":"b2fb0d06-f722-4ee2-9eba-f5bbc854a317","message":"build b2fb0d06-f722-4ee2-9eba-f5bbc854a317 completed in 3371 ms; artifact digest sha256:abb8b4e172e15508e456e9d7d27e021c032158028a16cd24c08919c9503f7fad"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "output-cold-1",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:abb8b4e172e15508e456e9d7d27e021c032158028a16cd24c08919c9503f7fad",
+  "backend": "sandbox-exec",
+  "build_id": "b2fb0d06-f722-4ee2-9eba-f5bbc854a317",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 36208,
+    "hits": 0,
+    "misses": 1,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 3371,
+  "export": {
+    "artifact_digest": "sha256:abb8b4e172e15508e456e9d7d27e021c032158028a16cd24c08919c9503f7fad",
+    "artifact_dir": "<scratch>/output-cold-1/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "<scratch>/output-cold-1/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-cold-1",
+    "primary_artifact": {
+      "executable": true,
+      "path": ".lingopack/out/app",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:123c6d3377f26023302fd9cd9b17ea0fdbee64a60636c3a26665e4ce22877f0f",
+      "size": 36208,
+      "working_directory_relative": ".lingopack/out/app"
+    },
+    "resolved_runtime_command": [
+      "./.lingopack/out/app"
+    ],
+    "signature_key_id": "000925ef0f3395be"
+  },
+  "output_dir": "<scratch>/output-cold-1",
+  "plan_digest": "sha256:5043260d33ac17b088e0e3406b507b9e9b6f43f95f752aa85bc63910428b57f0",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:8d32dde44f4c9fb410dc9f7204fb39cf84d4fe38224f587d85c4565453ed45c8",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:a0e13300a5f4e302dad064bbc06e575884a3d5ac3ee5ae0e568b6d6e4191a2f6",
+      "duration_ms": 3131,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

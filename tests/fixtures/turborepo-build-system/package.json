@@ -1,0 +1,8 @@
+{
+  "name": "turborepo-fixture",
+  "private": true,
+  "packageManager": "npm@10.9.2",
+  "scripts": {
+    "build": "mkdir -p out && cp app.sh out/run"
+  }
+}

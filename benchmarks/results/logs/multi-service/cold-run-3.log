@@ -1,0 +1,79 @@
+{"timestamp":"2026-12-30T00:38:41.625Z","level":"info","event":"source_snapshotted","build_id":"9405d036-ced0-46d3-9d3a-75babcf0cd5b","message":"verified source snapshot 140d8c36f7f286c5 (2 files)"}
+{"timestamp":"2026-12-30T00:38:41.815Z","level":"info","event":"backend_selected","build_id":"9405d036-ced0-46d3-9d3a-75babcf0cd5b","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-30T00:38:41.815Z","level":"debug","event":"cache_opened","build_id":"9405d036-ced0-46d3-9d3a-75babcf0cd5b","message":"tenant cache namespace ns-00b7eb99abb426e574f0ffefc8fd224478f2b31ab032077020538154cfcbf30d"}
+{"timestamp":"2026-12-30T00:38:42.152Z","level":"info","event":"stage_finished","build_id":"9405d036-ced0-46d3-9d3a-75babcf0cd5b","stage_id":"python-services-api-build","message":"stage 'python-services-api-build' succeeded in 336 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:38:42.152Z","level":"info","event":"stage_finished","build_id":"9405d036-ced0-46d3-9d3a-75babcf0cd5b","stage_id":"static-services-web-build","message":"stage 'static-services-web-build' succeeded in 295 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:38:42.152Z","level":"info","event":"artifact_export","build_id":"9405d036-ced0-46d3-9d3a-75babcf0cd5b","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:38:42.156Z","level":"info","event":"build_succeeded","build_id":"9405d036-ced0-46d3-9d3a-75babcf0cd5b","message":"build 9405d036-ced0-46d3-9d3a-75babcf0cd5b completed in 532 ms; artifact digest sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362"}
+{
+  "application": {
+    "framework": null,
+    "kind": "multi-service",
+    "name": "output-cold-3",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
+  "backend": "sandbox-exec",
+  "build_id": "9405d036-ced0-46d3-9d3a-75babcf0cd5b",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 106,
+    "hits": 0,
+    "misses": 2,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 532,
+  "export": {
+    "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
+    "artifact_dir": "<scratch>/output-cold-3/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "<scratch>/output-cold-3/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-cold-3",
+    "primary_artifact": {
+      "executable": false,
+      "path": "services/api/main.py",
+      "selected_by": "fallback",
+      "sha256": "sha256:f23c4302b617ae3cc3bd9acc7ad3cab826e973ded4a2a82229b7eddaaef61e64",
+      "size": 38,
+      "working_directory_relative": "services/api/main.py"
+    },
+    "resolved_runtime_command": [],
+    "signature_key_id": "75a123067e5f8788"
+  },
+  "output_dir": "<scratch>/output-cold-3",
+  "plan_digest": "sha256:4d2f329deeeb703d8a6e4140440296ab89b4b8d1bb3d951f1ed19cbc811cbb29",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:8d32dde44f4c9fb410dc9f7204fb39cf84d4fe38224f587d85c4565453ed45c8",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:5b5920fc907eff197496e4203e2264cf78e62a216238f586ce6051f1ce426190",
+      "duration_ms": 336,
+      "exit_code": 0,
+      "id": "python-services-api-build",
+      "status": "succeeded"
+    },
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:e8cada0f0799f378a30f7dc8fd258c1113f541bab8c3da707e8fca0e99947919",
+      "duration_ms": 295,
+      "exit_code": 0,
+      "id": "static-services-web-build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

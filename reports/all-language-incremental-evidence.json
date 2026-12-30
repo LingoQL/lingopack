@@ -1,0 +1,520 @@
+{
+  "generated_at": "2026-12-30T11:42:28.975966+00:00",
+  "binary": "target/release/lingopack",
+  "backend": "sandbox-exec",
+  "total": 17,
+  "passed": 17,
+  "failed": 0,
+  "results": [
+    {
+      "fixture": "nim-cli",
+      "edited_source": "src/main.nim",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:38:26.888Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "0b374ece-5009-4595-9320-1fee06a6406b",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/nimcache\"] (l1, 76580 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "dlang-cli",
+      "edited_source": "source/app.d",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:38:32.595Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "82a44a71-e8de-4ad1-832c-2b62b4382ebe",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/d-obj\"] (l1, 6782 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "fortran-cli",
+      "edited_source": "main.f90",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:38:38.006Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "a23f7b66-41de-4f9f-9dab-657ab33bbdf4",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/fortran-mod\"] (l1, 107 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "pascal-cli",
+      "edited_source": "main.pas",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:38:41.787Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "67f1715c-a5e6-4699-a7df-35cef7224cde",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/fpc-cache\"] (l1, 994 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "clojure-cli",
+      "edited_source": "src/main.clj",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:39:27.761Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "75c58abf-bf8a-42ff-ad76-48fcaafb2e12",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".cpcache\"] (l1, 799 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "racket-cli",
+      "edited_source": "main.rkt",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:39:54.887Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "68aa73df-f589-498b-9350-ff6e459e0893",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\"compiled\"] (l1, 3461 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "gleam-cli",
+      "edited_source": "src/gleam_fixture.gleam",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 2,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:40:17.575Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "cc98b960-8c2d-431d-b1d0-f8631dd01ffd",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\"build\"] (l1, 499912 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "python-cli",
+      "edited_source": "main.py",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:40:18.765Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "0938544d-360c-4612-8869-9162a8e1c269",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/pycache\"] (l1, 660 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "go-cli",
+      "edited_source": "main.go",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:40:22.733Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "8b607029-5569-416d-bd04-bd1cf338192a",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/gocache\"] (l1, 9836082 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "rust-cli",
+      "edited_source": "src/main.rs",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:40:28.093Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "ad8c9537-3c44-4b7f-a89d-94c750ed9a45",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/target\"] (l1, 397253 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "java-cli",
+      "edited_source": "Main.java",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:40:30.296Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "9ea73f14-71ab-4040-a23e-43b11ac36012",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/classes\", \".lingopack/out\"] (l1, 1118 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "kotlin-cli",
+      "edited_source": "Main.kt",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:40:41.960Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "00862a75-8ba5-4f78-90d0-621b0ffdf864",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/classes\", \".lingopack/out\"] (l1, 5279487 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "groovy-cli",
+      "edited_source": "Main.groovy",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:40:50.154Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "05f1bcc3-e4df-4c09-959a-a1097745d369",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/classes\", \".lingopack/out\"] (l1, 1105 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "dotnet-cli",
+      "edited_source": "Program.cs",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:41:19.676Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "e3e4e4ad-cf14-4e9d-91b7-04c70d797ce6",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/nuget\", \"obj\"] (l1, 35649 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "crystal-cli",
+      "edited_source": "src/main.cr",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:41:56.492Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "6cbaba41-64ca-4f33-a57d-dc00e5181788",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/crystal-cache\"] (l1, 1686035 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "zig-cli",
+      "edited_source": "main.zig",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:42:17.744Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "b447ffcf-56a9-470d-b406-828b2c1979c2",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/zig-global-cache\", \".zig-cache\"] (l1, 21905772 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    },
+    {
+      "fixture": "deno-cli",
+      "edited_source": "main.ts",
+      "cold_ok": true,
+      "warm_ok": true,
+      "edit_ok": true,
+      "verify_ok": true,
+      "warm_cache_hit_events": 1,
+      "incremental_hit_events": 1,
+      "incremental_evidence": [
+        {
+          "timestamp": "2026-12-30T11:42:28.475Z",
+          "level": "info",
+          "event": "incremental_cache_hit",
+          "build_id": "11ebb75d-4e86-41ca-be19-743b25383af7",
+          "stage_id": "build",
+          "message": "restored incremental cache paths [\".lingopack/home/.cache/deno\"] (l1, 1090806 archive bytes); full stage key missed, so the build will still run",
+          "fields": {
+            "layer": "l1"
+          }
+        }
+      ],
+      "build_stage_ran_after_edit": true,
+      "passed": true,
+      "errors": {
+        "cold": "",
+        "warm": "",
+        "edit": ""
+      }
+    }
+  ]
+}

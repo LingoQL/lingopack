@@ -1,0 +1,51 @@
+{
+  "binary": "$REPO/target/release/lingopack",
+  "total": 2,
+  "passed": 2,
+  "checks": [
+    {
+      "fixture": "node-http",
+      "expected_optimized_base": "node:24-bookworm-slim",
+      "standard": {
+        "tag": "lp-opt-node-http-standard:latest",
+        "success": true,
+        "base_image": "node:24-bookworm",
+        "image_size_bytes": 1621365113,
+        "optimized": false
+      },
+      "optimized": {
+        "tag": "lp-opt-node-http-optimized:latest",
+        "success": true,
+        "base_image": "node:24-bookworm-slim",
+        "image_size_bytes": 349615258,
+        "optimized": true
+      },
+      "optimized_runtime_probe": "GET -> 'hello from node http' state=running exit=0",
+      "size_reduction_bytes": 1271749855,
+      "size_reduction_percent": 78.4,
+      "passed": true
+    },
+    {
+      "fixture": "python-http",
+      "expected_optimized_base": "python:3.15-slim-bookworm",
+      "standard": {
+        "tag": "lp-opt-python-http-standard:latest",
+        "success": true,
+        "base_image": "python:3.15-bookworm",
+        "image_size_bytes": 1490590497,
+        "optimized": false
+      },
+      "optimized": {
+        "tag": "lp-opt-python-http-optimized:latest",
+        "success": true,
+        "base_image": "python:3.15-slim-bookworm",
+        "image_size_bytes": 212794898,
+        "optimized": true
+      },
+      "optimized_runtime_probe": "GET -> 'hello from python http' state=running exit=0",
+      "size_reduction_bytes": 1277795599,
+      "size_reduction_percent": 85.7,
+      "passed": true
+    }
+  ]
+}

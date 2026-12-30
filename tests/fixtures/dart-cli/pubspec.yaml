@@ -1,0 +1,7 @@
+name: dart_fixture
+description: LingoPack Dart fixture
+version: 1.0.0
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  path: ^1.9.0

@@ -1,0 +1,9 @@
+{
+  "name": "bun-deps-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "dependencies": {
+    "picocolors": "1.1.1"
+  }
+}

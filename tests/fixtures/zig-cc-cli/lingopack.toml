@@ -1,0 +1,20 @@
+[application]
+name = "zig-cc-fixture"
+
+[toolchain]
+id = "zig-cc"
+version = "0.17.1"
+
+[toolchain.compiler]
+command = "zig"
+arguments = ["cc"]
+
+[build]
+command = "mkdir -p out && zig cc -O2 main.c -o out/app"
+
+[artifacts]
+directory = "out"
+
+[start]
+command = "out/app"
+kind = "cli"

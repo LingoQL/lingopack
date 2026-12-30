@@ -1,0 +1,72 @@
+{"timestamp":"2026-12-30T00:38:54.530Z","level":"info","event":"source_snapshotted","build_id":"4450f41f-cf79-42ad-bcca-2b3eb3ee1fa6","message":"verified source snapshot 3ad66187dd6ef4ac (2 files)"}
+{"timestamp":"2026-12-30T00:38:54.837Z","level":"info","event":"backend_selected","build_id":"4450f41f-cf79-42ad-bcca-2b3eb3ee1fa6","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-30T00:38:54.838Z","level":"debug","event":"cache_opened","build_id":"4450f41f-cf79-42ad-bcca-2b3eb3ee1fa6","message":"tenant cache namespace ns-37cff48551ec2cc828b06deed1909ccf68740e44b8f1d71c72daa64486c34c55"}
+{"timestamp":"2026-12-30T00:38:58.335Z","level":"info","event":"stage_output","build_id":"4450f41f-cf79-42ad-bcca-2b3eb3ee1fa6","stage_id":"build","message":"   Compiling rust-cli v0.1.0 (/private<scratch> output of `xcrun` while finding MacOSX.sdk\n  |\n  = note: 2026-12-30 00:38:56.119 xcodebuild[22135:59566049]  DVTFilePathFSEvents: Failed to start fs event stream.\n          2026-12-30 00:38:56.243 xcodebuild[22135:59566048] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n          2026-12-30 00:38:56.890 xcodebuild[22155:59566082]  DVTFilePathFSEvents: Failed to start fs event stream.\n          2026-12-30 00:38:56.990 xcodebuild[22155:59566080] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n\nwarning: `rust-cli` (bin \"rust-cli\") generated 1 warning\n    Finished `release` profile [unoptimized] target(s) in 3.28s\n"}
+{"timestamp":"2026-12-30T00:38:58.362Z","level":"info","event":"stage_finished","build_id":"4450f41f-cf79-42ad-bcca-2b3eb3ee1fa6","stage_id":"build","message":"stage 'build' succeeded in 3523 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:38:58.362Z","level":"info","event":"artifact_export","build_id":"4450f41f-cf79-42ad-bcca-2b3eb3ee1fa6","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:38:58.375Z","level":"info","event":"build_succeeded","build_id":"4450f41f-cf79-42ad-bcca-2b3eb3ee1fa6","message":"build 4450f41f-cf79-42ad-bcca-2b3eb3ee1fa6 completed in 3846 ms; artifact digest sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "output-cold-1",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
+  "backend": "sandbox-exec",
+  "build_id": "4450f41f-cf79-42ad-bcca-2b3eb3ee1fa6",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 689254,
+    "hits": 0,
+    "misses": 1,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 3846,
+  "export": {
+    "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
+    "artifact_dir": "<scratch>/output-cold-1/artifact",
+    "dependency_count": 1,
+    "metadata_dir": "<scratch>/output-cold-1/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-cold-1",
+    "primary_artifact": {
+      "executable": true,
+      "path": ".lingopack/target/release/rust-cli",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:b93d4ea5f0c32bef1e49d4e0342d57e5bd8d10ade70e915f65d2259b87f3a7a2",
+      "size": 342016,
+      "working_directory_relative": ".lingopack/target/release/rust-cli"
+    },
+    "resolved_runtime_command": [
+      "./.lingopack/target/release/rust-cli"
+    ],
+    "signature_key_id": "5b59bc32c1d5dcd4"
+  },
+  "output_dir": "<scratch>/output-cold-1",
+  "plan_digest": "sha256:f83ba8e8cdf656d7129b548fcafde57bc8e2bc2dffab310ef72d6f7bb725c737",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:8d32dde44f4c9fb410dc9f7204fb39cf84d4fe38224f587d85c4565453ed45c8",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:0cfa60d3bf1937d901f40a61d960abced25986ad5a1145ed564cf1c13310b6c4",
+      "duration_ms": 3523,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

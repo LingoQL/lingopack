@@ -1,0 +1,15 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/rush/v5/command-line.schema.json",
+  "commands": [
+    {
+      "commandKind": "bulk",
+      "name": "lingobuild",
+      "summary": "Build the fixture without Rush's repository lock (single sandboxed process).",
+      "safeForSimultaneousRushProcesses": true,
+      "enableParallelism": false,
+      "ignoreDependencyOrder": false,
+      "incremental": false
+    }
+  ],
+  "parameters": []
+}

@@ -1,0 +1,5 @@
+rule gen
+  command = mkdir -p out && cp app.sh out/run
+  description = Generating out/run
+build out/run: gen app.sh
+default out/run

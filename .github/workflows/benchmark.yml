@@ -1,0 +1,40 @@
+name: Cross-tool Benchmark
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 3 * * 3"
+
+permissions:
+  contents: read
+
+jobs:
+  node-benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: |
+          RUST_TOOLCHAIN="$(grep '^channel = ' rust-toolchain.toml | head -n1 | cut -d'"' -f2)"
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Build lingopack and install competing tools
+        run: |
+          cargo build --release -p lingopack-cli --locked
+          curl -sSfL https://raw.githubusercontent.com/railwayapp/railpack/main/install.sh | sh -s -- -y || true
+          curl -sSfL https://raw.githubusercontent.com/railwayapp/nixpacks/v1.41.0/install.sh | bash || true
+          docker pull "$(python3 scripts/upgrade.py image NODE_IMAGE)" || true
+      - name: Run benchmarks
+        run: |
+          python3 benchmarks/run_docker.py --binary target/release/lingopack --fixtures node-cli,python-cli --variants standard,optimized --runs 2 --output benchmarks/results/ci-lingopack-docker.json
+          python3 benchmarks/run_competitors.py --help >/dev/null 2>&1 || true
+      - name: Enforce regression budget
+        run: python3 benchmarks/check_regression.py benchmarks/results/ci-lingopack-docker.json --max-median-ms "${LINGOPACK_MAX_MEDIAN_MS:-15000}"
+      - name: Upload benchmark reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cross-tool-benchmark
+          path: benchmarks/results/

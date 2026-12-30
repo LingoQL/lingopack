@@ -1,0 +1,80 @@
+$ lingopack build <scratch>/project --backend docker --format docker-daemon --docker-tag lingopack-bench-php-cli-standard:latest --no-sign --json --progress none --timeout 900
+--- stderr ---
+{"timestamp":"2026-12-30T00:42:07.857Z","level":"info","event":"source_snapshotted","build_id":"35aa8a1a-9399-4273-9ebe-a0b4719acd5e","message":"verified source snapshot 676484a7854ce281 (1 files)"}
+{"timestamp":"2026-12-30T00:42:08.093Z","level":"info","event":"backend_selected","build_id":"35aa8a1a-9399-4273-9ebe-a0b4719acd5e","message":"execution backend: docker (requested docker) image php:8.6-cli-bookworm"}
+{"timestamp":"2026-12-30T00:42:08.093Z","level":"debug","event":"cache_opened","build_id":"35aa8a1a-9399-4273-9ebe-a0b4719acd5e","message":"tenant cache namespace ns-915c0baae19e1b9918457222de0a04002621b16656d369a8a9fcbb0553b57f33"}
+{"timestamp":"2026-12-30T00:42:08.181Z","level":"info","event":"image_cache_fast_path","build_id":"35aa8a1a-9399-4273-9ebe-a0b4719acd5e","message":"all 1 stage cache entries are valid and the cached container image matches; reused image without restoring stage caches or rerunning stages"}
+{"timestamp":"2026-12-30T00:42:08.182Z","level":"info","event":"build_succeeded","build_id":"35aa8a1a-9399-4273-9ebe-a0b4719acd5e","message":"build 35aa8a1a-9399-4273-9ebe-a0b4719acd5e completed in 325 ms; container image lingopack-bench-php-cli-standard:latest (sha256:d9068155e223ac86b91c613d9d5dacb1d4133e7011697c29d6371bac5f3dc2fc)"}
+
+--- stdout ---
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "project",
+    "plan_application": "project"
+  },
+  "backend": "docker",
+  "build_id": "35aa8a1a-9399-4273-9ebe-a0b4719acd5e",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 0,
+    "hits": 1,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 325,
+  "export": {
+    "dependency_count": 0,
+    "image": {
+      "base_image": "php:8.6-cli-bookworm",
+      "base_image_id": "sha256:3afec3b5a1050347a82a9eeaafe48c707a1e877c4413f6d2867120e58b209df8",
+      "format": "docker-daemon",
+      "image_id": "sha256:d9068155e223ac86b91c613d9d5dacb1d4133e7011697c29d6371bac5f3dc2fc",
+      "image_ref": "lingopack-bench-php-cli-standard:latest",
+      "optimized": false,
+      "run_command": "docker run --rm lingopack-bench-php-cli-standard:latest",
+      "size_bytes": 767870582
+    },
+    "oci_manifest_digest": null,
+    "primary_artifact": {
+      "executable": false,
+      "path": "app.php",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:73239053abeb58a99d49b1fceb12d0fe3bdd56ae31cf6445147977ea4f0642ec",
+      "size": 39,
+      "working_directory_relative": "app.php"
+    },
+    "resolved_runtime_command": [
+      "php",
+      "app.php"
+    ],
+    "signature_key_id": ""
+  },
+  "plan_digest": "sha256:d1a72bf52be2ed2a05102c60d81e6894ca448666f92e334e1e5892a0758d3d9c",
+  "security": {
+    "actual_backend": "docker",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:e99edb9e6d8612a47543ccb7568057584440a4524327ab91a3702e28cd57c5be",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "docker"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "docker",
+      "cache": "hit",
+      "cache_key": "sha256:652965e948ffe7040c465893d60914240b6619b0489780b4d11439f6a7ba6fc3",
+      "duration_ms": 0,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}
+

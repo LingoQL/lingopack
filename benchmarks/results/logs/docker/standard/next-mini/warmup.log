@@ -1,0 +1,98 @@
+$ lingopack build <scratch>/project --backend docker --format docker-daemon --docker-tag lingopack-bench-next-mini-standard:latest --no-sign --json --progress none --timeout 900
+--- stderr ---
+{"timestamp":"2026-12-30T00:45:28.360Z","level":"info","event":"source_snapshotted","build_id":"1ddd8e96-b250-46f9-bbb4-929ad11ea1f5","message":"verified source snapshot ebd4a35d1028f581 (7 files)"}
+{"timestamp":"2026-12-30T00:45:29.258Z","level":"info","event":"backend_selected","build_id":"1ddd8e96-b250-46f9-bbb4-929ad11ea1f5","message":"execution backend: docker (requested docker) image node:24-bookworm"}
+{"timestamp":"2026-12-30T00:45:29.258Z","level":"debug","event":"cache_opened","build_id":"1ddd8e96-b250-46f9-bbb4-929ad11ea1f5","message":"tenant cache namespace ns-8bdad88d2d2a7d1326df841c8ae8aafb4d1f0f3befda1b9e54537564ce772f38"}
+{"timestamp":"2026-12-30T00:46:03.282Z","level":"info","event":"stage_output","build_id":"1ddd8e96-b250-46f9-bbb4-929ad11ea1f5","stage_id":"install","message":"? Verifying lockfile against supply-chain policies (60 entries)...\nLockfile is up to date, resolution step is skipped\nProgress: resolved 1, reused 0, downloaded 0, added 0\nPackages: +28\n++++++++++++++++++++++++++++\nPackages are hard linked from the content-addressable store to the virtual store.\n  Content-addressable store is at: /workspace/.lingopack/home/.local/share/pnpm/store/v11\n  Virtual store is at:             node_modules/.pnpm\nProgress: resolved 28, reused 0, downloaded 11, added 5\nProgress: resolved 28, reused 0, downloaded 22, added 11\n✓ Lockfile passes supply-chain policies (60 entries in 3.1s)\nProgress: resolved 28, reused 0, downloaded 24, added 21\nProgress: resolved 28, reused 0, downloaded 26, added 26\nProgress: resolved 28, reused 0, downloaded 27, added 26\nProgress: resolved 28, reused 0, downloaded 27, added 27\nProgress: resolved 28, reused 0, downloaded 28, added 27\nProgress: resolved 28, reused 0, downloaded 28, added 28\nProgress: resolved 28, reused 0, downloaded 28, added 28, done\n\ndependencies:\n+ next 16.4.6\n+ react 19.3.0\n+ react-dom 19.3.0\n\ndevDependencies:\n+ @types/node 24.10.1\n+ @types/react 19.2.7\n+ @types/react-dom 19.2.3\n+ typescript 5.9.3\n\nDone in 30.2s using pnpm v11.22.0\n"}
+{"timestamp":"2026-12-30T00:46:06.929Z","level":"info","event":"stage_finished","build_id":"1ddd8e96-b250-46f9-bbb4-929ad11ea1f5","stage_id":"install","message":"stage 'install' succeeded in 37670 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:46:17.587Z","level":"info","event":"stage_output","build_id":"1ddd8e96-b250-46f9-bbb4-929ad11ea1f5","stage_id":"build","message":"▲ Next.js 16.4.6 (Turbopack)\n✓ Running next.config.ts took 107ms\n⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache\nAttention: Next.js now collects completely anonymous telemetry regarding usage.\nThis information is used to shape Next.js' roadmap and prioritize features.\nYou can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:\nhttps://nextjs.org/telemetry\n\n\n  Creating an optimized production build ...\n✓ Compiled successfully in 4.5s\n  Running TypeScript ...\n\n  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.\n  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:\n\n  \t- include was updated to add '.next/types/**/*.ts'\n  \t- include was updated to add '.next/dev/types/**/*.ts'\n\n  The following mandatory changes were made to your tsconfig.json:\n\n  \t- jsx was set to react-jsx (next.js uses the React automatic runtime)\n\n  Finished TypeScript in 1818ms ...\n  Collecting page data using 3 workers ...\n  Generating static pages using 3 workers (0/4) ...\n  Generating static pages using 3 workers (1/4) \r\n  Generating static pages using 3 workers (2/4) \r\n  Generating static pages using 3 workers (3/4) \r\n✓ Generating static pages using 3 workers (4/4) in 97ms\n  Finalizing page optimization ...\n\nRoute (app)\n┌ ○ /\n├ ○ /_not-found\n└ ○ /about\n\n\n○  (Static)  prerendered as static content\n\n$ next build\n"}
+{"timestamp":"2026-12-30T00:46:17.848Z","level":"info","event":"stage_finished","build_id":"1ddd8e96-b250-46f9-bbb4-929ad11ea1f5","stage_id":"build","message":"stage 'build' succeeded in 10918 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:46:17.848Z","level":"warn","event":"source_modified","build_id":"1ddd8e96-b250-46f9-bbb4-929ad11ea1f5","message":"build modified 1 source input(s) outside declared outputs: tsconfig.json"}
+{"timestamp":"2026-12-30T00:46:17.848Z","level":"info","event":"image_export","build_id":"1ddd8e96-b250-46f9-bbb4-929ad11ea1f5","message":"building container image in the local Docker daemon (no output directory)"}
+{"timestamp":"2026-12-30T00:46:39.521Z","level":"info","event":"build_succeeded","build_id":"1ddd8e96-b250-46f9-bbb4-929ad11ea1f5","message":"build 1ddd8e96-b250-46f9-bbb4-929ad11ea1f5 completed in 71162 ms; container image lingopack-bench-next-mini-standard:latest (sha256:aa84bf65d01a26dc9f7798b9cb99932fea0c3e7156835c33482f1089e60423a4)"}
+
+--- stdout ---
+{
+  "application": {
+    "framework": "Next.js",
+    "kind": "server",
+    "name": "project",
+    "plan_application": "project"
+  },
+  "backend": "docker",
+  "build_id": "1ddd8e96-b250-46f9-bbb4-929ad11ea1f5",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 406351224,
+    "hits": 0,
+    "misses": 2,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 71162,
+  "export": {
+    "dependency_count": 0,
+    "image": {
+      "base_image": "node:24-bookworm",
+      "base_image_id": "sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f",
+      "format": "docker-daemon",
+      "image_id": "sha256:aa84bf65d01a26dc9f7798b9cb99932fea0c3e7156835c33482f1089e60423a4",
+      "image_ref": "lingopack-bench-next-mini-standard:latest",
+      "optimized": false,
+      "run_command": "docker run --rm lingopack-bench-next-mini-standard:latest",
+      "size_bytes": 2150449143
+    },
+    "oci_manifest_digest": null,
+    "primary_artifact": {
+      "executable": false,
+      "path": ".next/BUILD_ID",
+      "selected_by": "fallback",
+      "sha256": "sha256:e1182260efec0422bfdd475c8911986bf26e24b186b0445f7407a5ee7b066f3a",
+      "size": 21,
+      "working_directory_relative": ".next/BUILD_ID"
+    },
+    "resolved_runtime_command": [
+      "corepack",
+      "pnpm",
+      "run",
+      "start"
+    ],
+    "signature_key_id": ""
+  },
+  "plan_digest": "sha256:13a289b76c7937cb9dd4a9afd6cb921d1ce6941f48ca812449aedcd90017eced",
+  "security": {
+    "actual_backend": "docker",
+    "artifact_verified": true,
+    "network": "allow",
+    "policy_version": "sha256:5419687d1574ff73241a06b0ef36c2983862cef26ddb84004565f7d0aaffcbbc",
+    "profile": "networked",
+    "reproducible": false,
+    "requested_backend": "docker"
+  },
+  "source_modified": [
+    "tsconfig.json"
+  ],
+  "stage_results": [
+    {
+      "backend": "docker",
+      "cache": "miss",
+      "cache_key": "sha256:1df59daf792c01df6384e79ed40940b1aaf37276f898e13fa47b75494628c218",
+      "duration_ms": 37670,
+      "exit_code": 0,
+      "id": "install",
+      "status": "succeeded"
+    },
+    {
+      "backend": "docker",
+      "cache": "miss",
+      "cache_key": "sha256:258346c063ba50b4b09ea202eb858bae74a4e261dbf049517a1720d922173de3",
+      "duration_ms": 10918,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}
+

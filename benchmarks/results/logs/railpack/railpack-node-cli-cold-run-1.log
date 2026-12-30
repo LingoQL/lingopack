@@ -1,0 +1,211 @@
+                   
+╭─────────────────╮
+│ Railpack 0.46.2 │
+╰─────────────────╯
+
+  ⚠ No node package manager detected, using npm
+  → Specify the package manager and version explicitly https://railpack.com/config/recommendations#specify-the-node-package-manager-version
+  ↳ Detected Node
+  ↳ Using npm package manager
+  → Add a `package-lock.json` for more deterministic installs https://railpack.com/architecture/recommendations
+  → Applying default exclude patterns: `node_modules`. Add a `.dockerignore` to customize https://railpack.com/config/excluding-files
+            
+  Packages  
+  ──────────
+  node  │  26.15.0  │  railpack default (lts)
+            
+  Steps     
+  ──────────
+  ▸ install
+    $ npm install
+            
+  Deploy    
+  ──────────
+    $ node index.js
+
+  Starting Docker Build...
+  ────────────────────────
+
+ INFO cache imports: []
+ INFO cache exports: []
+#1 loading .
+#1 DONE 0.0s
+
+#2 docker-image://ghcr.io/railwayapp/railpack-runtime:mise-2026.12.12
+#2 resolve ghcr.io/railwayapp/railpack-runtime:mise-2026.12.12
+#2 resolve ghcr.io/railwayapp/railpack-runtime:mise-2026.12.12 3.0s done
+#2 CACHED
+
+#3 docker-image://ghcr.io/railwayapp/railpack-builder:mise-2026.12.12
+#3 resolve ghcr.io/railwayapp/railpack-builder:mise-2026.12.12 3.0s done
+#3 DONE 3.0s
+
+#4 mkdir /etc/mise
+#4 CACHED
+
+#5 create mise config
+#5 CACHED
+
+#1 loading .
+#1 transferring context: 226B done
+#1 DONE 0.0s
+
+#6 install mise packages: node
+#6 0.446 mise by @jdx – installing 1 tool
+#6 3.453 mise █░░░░░░░░░░░░░░░ 0/1 · 3.0s
+#6 3.453   node@26.15.0  downloading  2.2s  5.6/63.1 MB · 3.1 MB/s
+#6 6.452 mise ███░░░░░░░░░░░░░ 0/1 · 6.0s
+#6 6.452   node@26.15.0  downloading  5.2s  20.8/63.1 MB · 4.3 MB/s
+#6 ...
+
+#7 install apt packages: libatomic1
+#7 0.671 Get:1 http://deb.debian.org/debian trixie InRelease [140 kB]
+#7 0.955 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
+#7 1.065 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
+#7 1.216 Get:4 http://deb.debian.org/debian trixie/main arm64 Packages [9615 kB]
+#7 ...
+
+#6 install mise packages: node
+#6 9.453 mise ████░░░░░░░░░░░░ 0/1 · 9.0s
+#6 9.453   node@26.15.0  downloading  8.2s  23.3/63.1 MB · 3.0 MB/s
+#6 12.45 mise ██████░░░░░░░░░░ 0/1 · 12.0s
+#6 12.45   node@26.15.0  downloading  11.2s  38.6/63.1 MB · 3.6 MB/s
+#6 15.46 mise █████████░░░░░░░ 0/1 · 15.0s
+#6 15.46   node@26.15.0  downloading  14.2s  53.2/63.1 MB · 3.9 MB/s
+#6 18.46 mise █████████████░░░ 0/1 · 18.0s
+#6 18.46   node@26.15.0  extracting  17.2s
+#6 20.54 mise node@26.15.0 v26.15.0
+#6 20.86 mise node@26.15.0 11.21.3
+#6 21.02 mise ✓ node@26.15.0  19.8s  node-v26.15.0-linux-arm64.tar.gz
+#6 21.03 mise ████████████████ 1/1 · installed 1 tool in 20.6s
+#6 ...
+
+#7 install apt packages: libatomic1
+#7 21.18 Get:5 http://deb.debian.org/debian trixie-updates/main arm64 Packages [1108 B]
+#7 ...
+
+#6 install mise packages: node
+#6 DONE 21.4s
+
+#7 install apt packages: libatomic1
+#7 21.28 Get:6 http://deb.debian.org/debian-security trixie-security/main arm64 Packages [322 kB]
+#7 ...
+
+#8 mkdir -p /app/node_modules/.cache
+#8 DONE 0.1s
+
+#9 copy package.json
+#9 DONE 0.0s
+
+#10 npm install
+#10 0.185 npm warn config production Use `--omit=dev` instead.
+#10 0.584 
+#10 0.584 up to date, audited 1 package in 408ms
+#10 0.584 
+#10 0.584 found 0 vulnerabilities
+#10 DONE 0.7s
+
+#11 copy / /app
+#11 DONE 0.0s
+
+#7 install apt packages: libatomic1
+
+#7 ...
+
+#12 copy /root/.cache
+#12 CACHED
+
+#13 copy /app
+#13 CACHED
+
+#14 copy /app/node_modules
+#14 CACHED
+
+#7 install apt packages: libatomic1
+#7 22.41 Fetched 10.2 MB in 22s (459 kB/s)
+#7 22.41 Reading package lists...
+#7 23.64 Reading package lists...
+#7 ...
+
+#15 copy /mise/shims
+#15 CACHED
+
+#16 copy /mise/installs
+#16 CACHED
+
+#17 copy /usr/local/bin/mise
+#17 CACHED
+
+#18 copy /etc/mise/config.toml
+#18 CACHED
+
+#19 copy /root/.local/state/mise
+#19 CACHED
+
+#7 install apt packages: libatomic1
+#7 23.64 Reading package lists...
+#7 24.45 Building dependency tree...
+#7 24.61 Reading state information...
+#7 25.26 The following NEW packages will be installed:
+#7 25.26   libatomic1
+#7 25.48 0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.
+#7 25.48 Need to get 10.1 kB of archives.
+#7 25.48 After this operation, 82.9 kB of additional disk space will be used.
+#7 25.48 Get:1 http://deb.debian.org/debian trixie/main arm64 libatomic1 arm64 14.2.0-19 [10.1 kB]
+#7 25.71 debconf: unable to initialize frontend: Dialog
+#7 25.71 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#7 25.71 debconf: falling back to frontend: Readline
+#7 25.71 debconf: unable to initialize frontend: Readline
+#7 25.71 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8, <STDIN> line 1.)
+#7 25.71 debconf: falling back to frontend: Teletype
+#7 25.72 debconf: unable to initialize frontend: Teletype
+#7 25.72 debconf: (This frontend requires a controlling tty.)
+#7 25.72 debconf: falling back to frontend: Noninteractive
+#7 26.90 Fetched 10.1 kB in 0s (48.1 kB/s)
+#7 26.93 Selecting previously unselected package libatomic1:arm64.
+#7 26.93 (Reading database ... 
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 6222 files and directories currently installed.)
+#7 26.95 Preparing to unpack .../libatomic1_14.2.0-19_arm64.deb ...
+#7 26.95 Unpacking libatomic1:arm64 (14.2.0-19) ...
+#7 26.98 Setting up libatomic1:arm64 (14.2.0-19) ...
+#7 26.98 Processing triggers for libc-bin (2.41-12+deb13u6) ...
+#7 DONE 27.1s
+
+#20 [railpack] merge $packages:apt:runtime, $packages:mise, $build, $build
+#20 DONE 0.0s
+
+#21 exporting to docker image format
+#21 exporting layers 0.0s done
+#21 exporting manifest sha256:fb83dd12c95ed07db412012ac28ad7a1403347c745290d05dede9a21dee4887e done
+#21 exporting config sha256:014f983aaaada7a715714aca661bded61690e234749c63a7f4634bb5fdae5e26 done
+#21 sending tarball
+#21 sending tarball 5.1s done
+#21 DONE 5.1s
+Loaded image: lingopack-bench-railpack-node-cli-cold-1:latest
+                                                           
+╭─────────────────────────────────────────────────────────╮
+│ Successfully built image in 39.24s                      │
+│                                                         │
+│ Run:                                                    │
+│ docker run -it lingopack-bench-railpack-node-cli-cold-1 │
+╰─────────────────────────────────────────────────────────╯

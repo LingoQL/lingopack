@@ -1,0 +1,32 @@
+class LingoPack < Formula
+  desc "Language-agnostic build engine with isolated execution and verifiable artifacts"
+  homepage "https://github.com/LingoQL/lingopack"
+  version "0.0.1"
+  license "Apache-2.0"
+
+  on_macos do
+    on_arm do
+      url "https://github.com/LingoQL/lingopack/releases/download/v0.0.1/lingopack-v0.0.1-aarch64-apple-darwin.tar.gz"
+      sha256 "__MACOS_ARM64_SHA256__"
+    end
+  end
+
+  on_linux do
+    on_intel do
+      url "https://github.com/LingoQL/lingopack/releases/download/v0.0.1/lingopack-v0.0.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "__LINUX_X86_64_SHA256__"
+    end
+    on_arm do
+      url "https://github.com/LingoQL/lingopack/releases/download/v0.0.1/lingopack-v0.0.1-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "__LINUX_ARM64_SHA256__"
+    end
+  end
+
+  def install
+    bin.install "lingopack"
+  end
+
+  test do
+    assert_match "LingoPack", shell_output("#{bin}/lingopack version")
+  end
+end

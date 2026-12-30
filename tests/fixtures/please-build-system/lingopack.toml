@@ -1,0 +1,10 @@
+[application]
+name = "please-build-system-fixture"
+
+[artifacts]
+include = ["plz-out/gen/out/run"]
+auto_discover = false
+
+[start]
+command = "sh plz-out/gen/out/run"
+kind = "cli"

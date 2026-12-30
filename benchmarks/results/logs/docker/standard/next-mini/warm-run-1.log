@@ -1,0 +1,91 @@
+$ lingopack build <scratch>/project --backend docker --format docker-daemon --docker-tag lingopack-bench-next-mini-standard:latest --no-sign --json --progress none --timeout 900
+--- stderr ---
+{"timestamp":"2026-12-30T00:46:41.893Z","level":"info","event":"source_snapshotted","build_id":"d16ee69e-ce36-402b-9ae5-728fafef065c","message":"verified source snapshot ebd4a35d1028f581 (7 files)"}
+{"timestamp":"2026-12-30T00:46:42.769Z","level":"info","event":"backend_selected","build_id":"d16ee69e-ce36-402b-9ae5-728fafef065c","message":"execution backend: docker (requested docker) image node:24-bookworm"}
+{"timestamp":"2026-12-30T00:46:42.769Z","level":"debug","event":"cache_opened","build_id":"d16ee69e-ce36-402b-9ae5-728fafef065c","message":"tenant cache namespace ns-8bdad88d2d2a7d1326df841c8ae8aafb4d1f0f3befda1b9e54537564ce772f38"}
+{"timestamp":"2026-12-30T00:46:42.860Z","level":"info","event":"image_cache_fast_path","build_id":"d16ee69e-ce36-402b-9ae5-728fafef065c","message":"all 2 stage cache entries are valid and the cached container image matches; reused image without restoring stage caches or rerunning stages"}
+{"timestamp":"2026-12-30T00:46:42.860Z","level":"info","event":"build_succeeded","build_id":"d16ee69e-ce36-402b-9ae5-728fafef065c","message":"build d16ee69e-ce36-402b-9ae5-728fafef065c completed in 969 ms; container image lingopack-bench-next-mini-standard:latest (sha256:aa84bf65d01a26dc9f7798b9cb99932fea0c3e7156835c33482f1089e60423a4)"}
+
+--- stdout ---
+{
+  "application": {
+    "framework": "Next.js",
+    "kind": "server",
+    "name": "project",
+    "plan_application": "project"
+  },
+  "backend": "docker",
+  "build_id": "d16ee69e-ce36-402b-9ae5-728fafef065c",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 0,
+    "hits": 2,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 969,
+  "export": {
+    "dependency_count": 0,
+    "image": {
+      "base_image": "node:24-bookworm",
+      "base_image_id": "sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f",
+      "format": "docker-daemon",
+      "image_id": "sha256:aa84bf65d01a26dc9f7798b9cb99932fea0c3e7156835c33482f1089e60423a4",
+      "image_ref": "lingopack-bench-next-mini-standard:latest",
+      "optimized": false,
+      "run_command": "docker run --rm lingopack-bench-next-mini-standard:latest",
+      "size_bytes": 2150449143
+    },
+    "oci_manifest_digest": null,
+    "primary_artifact": {
+      "executable": false,
+      "path": ".next/BUILD_ID",
+      "selected_by": "fallback",
+      "sha256": "sha256:e1182260efec0422bfdd475c8911986bf26e24b186b0445f7407a5ee7b066f3a",
+      "size": 21,
+      "working_directory_relative": ".next/BUILD_ID"
+    },
+    "resolved_runtime_command": [
+      "corepack",
+      "pnpm",
+      "run",
+      "start"
+    ],
+    "signature_key_id": ""
+  },
+  "plan_digest": "sha256:13a289b76c7937cb9dd4a9afd6cb921d1ce6941f48ca812449aedcd90017eced",
+  "security": {
+    "actual_backend": "docker",
+    "artifact_verified": true,
+    "network": "allow",
+    "policy_version": "sha256:5419687d1574ff73241a06b0ef36c2983862cef26ddb84004565f7d0aaffcbbc",
+    "profile": "networked",
+    "reproducible": false,
+    "requested_backend": "docker"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "docker",
+      "cache": "hit",
+      "cache_key": "sha256:1df59daf792c01df6384e79ed40940b1aaf37276f898e13fa47b75494628c218",
+      "duration_ms": 0,
+      "exit_code": 0,
+      "id": "install",
+      "status": "succeeded"
+    },
+    {
+      "backend": "docker",
+      "cache": "hit",
+      "cache_key": "sha256:258346c063ba50b4b09ea202eb858bae74a4e261dbf049517a1720d922173de3",
+      "duration_ms": 0,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}
+

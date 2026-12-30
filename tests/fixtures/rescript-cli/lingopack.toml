@@ -1,0 +1,9 @@
+[application]
+name = "rescript-fixture"
+[build]
+command = "rescript build && mkdir -p out && cp src/Main.res.js out/app.js"
+[artifacts]
+directory = "out"
+[start]
+command = "node out/app.js"
+kind = "cli"
