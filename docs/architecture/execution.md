@@ -4,9 +4,11 @@
 
 1. Resolve toolchains (verified store preferred when version pinned or system
    missing; built-in policy may forbid network).
-2. Compute content-addressed stage key. Every ordinary build environment
-   value is hashed into the fingerprint; explicit `LINGOPACK_SECRET_*` values
-   are delivered only at command spawn and never enter the plan or key.
+2. Compute content-addressed stage key. Every plan, toolchain, stage, command,
+   and backend-derived environment value is hashed into the fingerprint;
+   explicit `LINGOPACK_SECRET_*` values are delivered at command spawn and
+   never enter the plan or logs in plaintext, but their keyed digest is part
+   of the stage, incremental-cache, and image-reuse keys.
 3. If cache reuse is allowed, try the tenant-scoped store: verify signature,
    namespace binding, manifest, and archive digest; extract via the safe
    extractor into the workspace. A rejected entry is never used.

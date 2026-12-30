@@ -91,13 +91,16 @@ versions use [Semantic Versioning](https://semver.org/).
   11, Swift 6.4, PHP 8.6, Ubuntu 27.04; Docker readiness
   with Python 3.15 and a Java 27 `javac` build verified locally.
 
-- Stage cache fingerprints now hash **every ordinary build environment
-  value** (plan, toolchain, stage, and command env) instead of filtering names
-  containing hardcoded secret-like substrings. Only explicit
-  `LINGOPACK_SECRET_*` values stay out of the plan and cache key; they are
-  delivered at command spawn and remain redacted/scanned. Changing a variable
-  such as `NPM_TOKEN` or `database_password` now correctly invalidates cached
-  stages; changing a `LINGOPACK_SECRET_*` value does not.
+- Environment cache invalidation now covers arbitrary keys everywhere they can
+  enter a build: plan/toolchain/stage/command values (including shadowed
+  per-command keys), the native backend's effective `PATH` and
+  auto-detected `RUSTUP_HOME`, and explicit `LINGOPACK_SECRET_*` names and
+  values. Raw secrets remain confined to the child environment; only a
+  cache-key-derived HMAC-SHA256 digest participates in the stage key,
+  incremental compiler cache key, and container-image reuse key. Changing,
+  adding, or removing any secret now invalidates cached stages and images
+  instead of silently reusing results. Stage key and incremental key formats
+  were bumped, so existing cache entries rebuild once.
 
 ## [0.0.1] - 2026-12-29
 

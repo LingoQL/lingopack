@@ -147,9 +147,11 @@ impl CacheIdentity {
 
 /// Inputs to one stage's content-addressed cache key. `environment` covers
 /// every ordinary environment variable visible to the stage (values are hashed
-/// into the key, never stored or logged). Secrets are delivered through the
-/// explicit `LINGOPACK_SECRET_*` channel at process spawn and are intentionally
-/// absent from the plan and from this fingerprint; key names are never
+/// into the key, never stored or logged). Explicit `LINGOPACK_SECRET_*` values
+/// never enter the plan or this structure in plaintext; their only contribution
+/// is the keyed `secret_environment_digest` computed by the executor, so a
+/// changed secret invalidates the stage without exposing the secret or creating
+/// an unkeyed offline-guessing oracle from the cache key. Key names are never
 /// classified by a substring heuristic.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct StageFingerprint {
@@ -164,14 +166,19 @@ pub struct StageFingerprint {
     pub toolchain_fingerprint: String,
     pub relevant_inputs_digest: Digest,
     pub environment: BTreeMap<String, String>,
+    /// Keyed digest of the explicit secret environment delivered to the stage
+    /// (key names and values, canonicalized and keyed with cache-root material).
+    /// `None` means no explicit secret channel was active.
+    #[serde(default)]
+    pub secret_environment_digest: Option<Digest>,
     pub provider_versions: Vec<(String, String)>,
 }
 
-/// Compute the stage cache key. Every ordinary build environment value
-/// participates in the digest; explicit `LINGOPACK_SECRET_*` values never enter
-/// the plan or this structure.
+/// Compute the stage cache key. Every ordinary build environment value and the
+/// keyed digest of explicit secret values participate in the digest. Raw secret
+/// values never enter the plan, cache manifests, or logs.
 pub fn compute_stage_cache_key(fingerprint: &StageFingerprint) -> Digest {
-    let mut writer = DigestWriter::new("lingopack-stage-cache-key-v1");
+    let mut writer = DigestWriter::new("lingopack-stage-cache-key-v2");
     writer.field(self_noop().as_bytes());
     writer.field(fingerprint.source_tree_digest.as_bytes());
     writer.field(fingerprint.plan_digest.as_bytes());
@@ -194,6 +201,15 @@ pub fn compute_stage_cache_key(fingerprint: &StageFingerprint) -> Digest {
         writer.field_str(key);
         writer.field_str(value);
     }
+    match &fingerprint.secret_environment_digest {
+        Some(digest) => {
+            writer.field(b"secret-env");
+            writer.field(digest.as_bytes());
+        }
+        None => {
+            writer.field(b"no-secret-env");
+        }
+    }
     let mut providers = fingerprint.provider_versions.clone();
     providers.sort();
     writer.field_u64(providers.len() as u64);
@@ -205,7 +221,7 @@ pub fn compute_stage_cache_key(fingerprint: &StageFingerprint) -> Digest {
 }
 
 fn self_noop() -> &'static str {
-    "stage-key-v1"
+    "stage-key-v2"
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -436,6 +452,74 @@ fn load_or_create_signing_key(root: &Path) -> Result<SigningKey> {
     Ok(signing_key)
 }
 
+/// Derive a purpose-specific key from the cache signing key. Domain
+/// separation prevents the HMAC key from being equal to the Ed25519 seed.
+fn derive_secret_environment_key(signing_key: &[u8; 32]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"lingopack-secret-environment-key-v1\0");
+    hasher.update(signing_key);
+    let out = hasher.finalize();
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&out);
+    key
+}
+
+/// HMAC-SHA256 over a canonical, length-prefixed encoding of secret environment
+/// pairs. BTreeMap iteration order is deterministic (sorted by name), and every
+/// name/value is framed so concatenation ambiguity is impossible.
+fn hmac_sha256_secret_environment(key: &[u8; 32], secrets: &BTreeMap<String, String>) -> Digest {
+    const BLOCK_SIZE: usize = 64;
+    let mut block = [0u8; BLOCK_SIZE];
+    block[..key.len()].copy_from_slice(key);
+    let mut inner_pad = [0x36u8; BLOCK_SIZE];
+    let mut outer_pad = [0x5cu8; BLOCK_SIZE];
+    for index in 0..BLOCK_SIZE {
+        inner_pad[index] ^= block[index];
+        outer_pad[index] ^= block[index];
+    }
+    let mut inner = Sha256::new();
+    inner.update(inner_pad);
+    inner.update(b"lingopack-secret-environment-v1");
+    inner.update((secrets.len() as u64).to_be_bytes());
+    for (name, value) in secrets {
+        inner.update((name.len() as u64).to_be_bytes());
+        inner.update(name.as_bytes());
+        inner.update((value.len() as u64).to_be_bytes());
+        inner.update(value.as_bytes());
+    }
+    let mut inner_digest = [0u8; 32];
+    inner_digest.copy_from_slice(&inner.finalize());
+    let mut outer = Sha256::new();
+    outer.update(outer_pad);
+    outer.update(inner_digest);
+    let out = outer.finalize();
+    let mut digest_bytes = [0u8; 32];
+    digest_bytes.copy_from_slice(&out);
+    zeroize::Zeroize::zeroize(&mut block);
+    zeroize::Zeroize::zeroize(&mut inner_pad);
+    zeroize::Zeroize::zeroize(&mut outer_pad);
+    zeroize::Zeroize::zeroize(&mut inner_digest);
+    let digest = Digest::from_bytes(digest_bytes);
+    zeroize::Zeroize::zeroize(&mut digest_bytes);
+    digest
+}
+
+/// Digest explicit secrets for a build that has no persistent cache store (for
+/// example `--no-cache`). The ephemeral key keeps secret-derived cache keys
+/// from becoming deterministic unkeyed hashes in build records; no cache
+/// lookup or storage uses these keys.
+pub fn ephemeral_secret_environment_digest(secrets: &BTreeMap<String, String>) -> Result<Digest> {
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(|e| {
+        cache_err(format!(
+            "cannot obtain OS randomness for secret fingerprint key: {e}"
+        ))
+    })?;
+    let digest = hmac_sha256_secret_environment(&key, secrets);
+    zeroize::Zeroize::zeroize(&mut key);
+    Ok(digest)
+}
+
 fn sign_manifest(key: &SigningKey, manifest: &CacheEntryManifest) -> Result<String> {
     let bytes = serde_json::to_vec(manifest)?;
     Ok(hex::encode(key.sign(&bytes).to_bytes()))
@@ -519,6 +603,22 @@ impl CacheStore {
     pub fn open_default(identity: CacheIdentity, max_size_mb: u64) -> Result<Self> {
         Self::open(cache_root_default(), identity, max_size_mb)
     }
+
+    /// Keyed digest of explicit secret environment pairs (names + values).
+    /// Raw secret material never leaves this function; the returned digest is
+    /// the only secret contribution to stage and incremental cache keys. The
+    /// key is domain-separated from the cache signing key, so the cache key is
+    /// not an unkeyed oracle for guessing low-entropy secrets.
+    pub fn secret_environment_digest(&self, secrets: &BTreeMap<String, String>) -> Result<Digest> {
+        let signing_key = load_or_create_signing_key(&self.root)?;
+        let mut raw = signing_key.to_bytes();
+        let mut key = derive_secret_environment_key(&raw);
+        zeroize::Zeroize::zeroize(&mut raw);
+        let digest = hmac_sha256_secret_environment(&key, secrets);
+        zeroize::Zeroize::zeroize(&mut key);
+        Ok(digest)
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -1783,7 +1883,7 @@ mod tests {
     }
 
     #[test]
-    fn stage_keys_change_with_build_inputs_and_omit_secrets() {
+    fn stage_keys_change_with_build_inputs_and_track_secret_digest() {
         let mut fp = StageFingerprint {
             source_tree_digest: Digest::sha256(b"source"),
             plan_digest: Digest::sha256(b"plan"),
@@ -1796,6 +1896,7 @@ mod tests {
             toolchain_fingerprint: "node-22-sha".into(),
             relevant_inputs_digest: Digest::sha256(b"lockfile"),
             environment: BTreeMap::from([("NODE_ENV".into(), "production".into())]),
+            secret_environment_digest: None,
             provider_versions: vec![("node".into(), "0.1.0".into())],
         };
         let base = compute_stage_cache_key(&fp);
@@ -1828,6 +1929,100 @@ mod tests {
         };
         fp5.toolchain_fingerprint = "node-20-sha".into();
         assert_ne!(base, compute_stage_cache_key(&fp5));
+        let mut fp6 = StageFingerprint {
+            source_tree_digest: Digest::sha256(b"source"),
+            ..fp.clone()
+        };
+        fp6.secret_environment_digest = Some(Digest::sha256(b"secret-a"));
+        let secret_a = compute_stage_cache_key(&fp6);
+        assert_ne!(base, secret_a);
+        let mut fp7 = StageFingerprint {
+            source_tree_digest: Digest::sha256(b"source"),
+            ..fp.clone()
+        };
+        fp7.secret_environment_digest = Some(Digest::sha256(b"secret-a"));
+        assert_eq!(secret_a, compute_stage_cache_key(&fp7));
+        fp7.secret_environment_digest = Some(Digest::sha256(b"secret-b"));
+        assert_ne!(secret_a, compute_stage_cache_key(&fp7));
+        fp7.secret_environment_digest = None;
+        assert_ne!(secret_a, compute_stage_cache_key(&fp7));
+    }
+
+    #[test]
+    fn secret_environment_digest_is_keyed_stable_and_sensitive() {
+        let root_one = tempfile::tempdir().unwrap();
+        let root_two = tempfile::tempdir().unwrap();
+        let store_one = CacheStore::open(root_one.path(), identity("tenant-a"), 1).unwrap();
+        let store_one_reopened =
+            CacheStore::open(root_one.path(), identity("tenant-a"), 1).unwrap();
+        let store_two = CacheStore::open(root_two.path(), identity("tenant-a"), 1).unwrap();
+        let secrets = BTreeMap::from([
+            ("ARBITRARY_RUNTIME_FLAG".into(), "value-one".into()),
+            ("NPM_TOKEN".into(), "abc-secret-value".into()),
+        ]);
+        let digest_one = store_one.secret_environment_digest(&secrets).unwrap();
+        assert_eq!(
+            digest_one,
+            store_one_reopened
+                .secret_environment_digest(&secrets)
+                .unwrap()
+        );
+        assert_eq!(
+            digest_one,
+            store_one.secret_environment_digest(&secrets).unwrap()
+        );
+        assert_ne!(
+            digest_one,
+            store_two.secret_environment_digest(&secrets).unwrap()
+        );
+        let mut changed_value = secrets.clone();
+        changed_value.insert("ARBITRARY_RUNTIME_FLAG".into(), "value-two".into());
+        assert_ne!(
+            digest_one,
+            store_one.secret_environment_digest(&changed_value).unwrap()
+        );
+        let mut changed_name = secrets.clone();
+        let removed = changed_name.remove("ARBITRARY_RUNTIME_FLAG").unwrap();
+        changed_name.insert("SOME_OTHER_OPAQUE_NAME".into(), removed);
+        assert_ne!(
+            digest_one,
+            store_one.secret_environment_digest(&changed_name).unwrap()
+        );
+        let mut empty_value = secrets.clone();
+        empty_value.insert("EMPTY_SECRET".into(), String::new());
+        assert_ne!(
+            digest_one,
+            store_one.secret_environment_digest(&empty_value).unwrap()
+        );
+        let rendered = digest_one.to_string();
+        assert!(!rendered.contains("abc-secret-value"));
+        assert!(!rendered.contains("value-one"));
+        let mut without_anything = secrets.clone();
+        without_anything.clear();
+        assert_ne!(
+            digest_one,
+            store_one
+                .secret_environment_digest(&without_anything)
+                .unwrap()
+        );
+        let ephemeral_one = ephemeral_secret_environment_digest(&secrets).unwrap();
+        let ephemeral_two = ephemeral_secret_environment_digest(&secrets).unwrap();
+        assert_ne!(ephemeral_one, ephemeral_two);
+        assert_ne!(ephemeral_one, digest_one);
+    }
+
+    #[test]
+    fn secret_environment_hmac_matches_reference_vector() {
+        let secrets = BTreeMap::from([
+            ("ARBITRARY_RUNTIME_FLAG".into(), "value-one".into()),
+            ("NPM_TOKEN".into(), "abc-secret-value".into()),
+        ]);
+        let digest = hmac_sha256_secret_environment(&[0x0b; 32], &secrets);
+        assert_eq!(
+            digest,
+            Digest::from_hex("c6624269b574b6213a693926152399c9f2855e63e46886267c70849de242c736")
+                .unwrap()
+        );
     }
 
     #[test]
@@ -2125,6 +2320,7 @@ mod tests {
                 toolchain_fingerprint: "toolchains-v1".into(),
                 relevant_inputs_digest: Digest::sha256(b"lockfile"),
                 environment: BTreeMap::from([("CI".into(), "true".into())]),
+                secret_environment_digest: None,
                 provider_versions: vec![("node".into(), "0.1.0".into())],
             };
             let key1 = compute_stage_cache_key(&fp);
