@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---------|-----------|
-| 0.1.x   | Security fixes on a best-effort basis; pre-1.0 API may change |
+| 0.0.x   | Security fixes on a best-effort basis; pre-1.0 API may change |
 
 ## Reporting a vulnerability
 
@@ -36,13 +36,29 @@ which backends were exercised on which hosts.
 
 ## What we explicitly do not claim
 
-- Firecracker microVM execution is not operational in 0.1.0.
-- Network allowlist enforcement is modeled but not implemented; allowlists fail
-  closed as Unsupported.
-- Sigstore/cosign keyless signing is not implemented; local Ed25519 signatures
-  bind checksums and provenance to a key you must distribute and pin yourself.
-- Cross-platform/VM/container backends were not executed on the macOS evidence
-  host; see the reports for exact test coverage.
+- Firecracker microVM host/guest code paths are implemented and the workspace-disk
+  round-trip passes Linux CI, but KVM boot/stage lifecycle and escape testing have
+  not been runtime-validated in this release. The backend fails closed without
+  KVM, e2fsprogs and an operator-provisioned kernel/rootfs containing the guest
+  agent, and must not be treated as a validated production boundary yet.
+- Network allowlists are enforced for the Docker backend by a host-controlled
+  gateway on an internal container network (hostname/wildcard/IP/CIDR policy,
+  private and metadata range blocking, validated resolved-IP connections and
+  JSONL audit logs). OCI, Seatbelt, Bubblewrap and microVM fail closed for
+  allowlist policies. TLS SNI/payload is not inspected and the boundary is
+  still under adversarial test.
+- Optional cosign integration invokes the operator-supplied `cosign sign-blob`
+  command with ambient OIDC credentials; the local stub-binary flow is tested,
+  but a live Fulcio/Rekor OIDC signing flow is not validated in repository
+  evidence. Default Ed25519 signatures are local-key signatures that consumers
+  must distribute and pin themselves. There is no managed KMS/HSM, revocation
+  or transparency-log service in this release.
+- The distributed coordinator requires signed bearer credentials and supports
+  Postgres-backed state, lease-generation fencing and TLS in hardened mode,
+  but remains pre-1.0 infrastructure to validate on your network; see the
+  coordinator documentation for deployment assumptions and known limits.
+- Cross-platform/VM/container backends have different coverage; see the
+  feature matrix and reports for exact test evidence.
 - `trusted-bare-metal` is not a security boundary: it provides resource limits
   and a dedicated workspace but no kernel filesystem/network isolation.
 

@@ -1,0 +1,324 @@
+mod common;
+
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use common::*;
+use lingopack_signing::TokenVerifier;
+use serde_json::Value;
+
+const BIN: &str = env!("CARGO_BIN_EXE_lingopack-signing-service");
+const SCRUB_ENV: [&str; 7] = [
+    "LINGOPACK_SIGNING_KEYRING_DIR",
+    "LINGOPACK_SIGNING_KMS_COMMAND",
+    "LINGOPACK_SIGNING_TOKEN_SECRET_FILE",
+    "LINGOPACK_SIGNING_TOKEN_SECRET",
+    "LINGOPACK_SIGNING_TENANT",
+    "LINGOPACK_SIGNING_BIND",
+    "LINGOPACK_SIGNING_SERVICE_URL",
+];
+
+fn command(args: &[&str]) -> std::process::Output {
+    let mut command = Command::new(BIN);
+    for key in SCRUB_ENV {
+        command.env_remove(key);
+    }
+    command.args(args).output().unwrap()
+}
+
+fn run_json(args: &[&str]) -> Value {
+    let output = command(args);
+    assert!(
+        output.status.success(),
+        "command {:?} failed: {}\nstdout: {}\nstderr: {}",
+        args,
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap_or_else(|error| {
+        panic!(
+            "command {:?} produced invalid JSON ({error}): {}\nstderr: {}",
+            args,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )
+    })
+}
+
+#[test]
+fn cli_manages_keys_and_tokens_and_verifies_attestations() {
+    let dir = tempfile::tempdir().unwrap();
+    let keyring = dir.path().join("keyring");
+    let keyring_str = keyring.to_str().unwrap();
+    let secret_file = dir.path().join("token.secret");
+    let secret_value = "cli-test-token-secret-0123456789abcdef-64-bytes-long";
+    std::fs::write(&secret_file, format!("{secret_value}\n")).unwrap();
+    let secret_str = secret_file.to_str().unwrap();
+
+    // key rotate
+    let rotated = run_json(&[
+        "--keyring",
+        keyring_str,
+        "key",
+        "rotate",
+        "--tenant",
+        "acme",
+        "--ttl-days",
+        "30",
+        "--json",
+    ]);
+    let key_id = rotated["key"]["key_id"].as_str().unwrap().to_string();
+    let public_key = rotated["key"]["public_key"].as_str().unwrap().to_string();
+    assert_eq!(rotated["key"]["status"], "active");
+    assert_eq!(rotated["key"]["tenant"], "acme");
+    assert_eq!(public_key.len(), 64);
+    assert!(keyring.join("keyring.json").is_file());
+    let keyring_text = std::fs::read_to_string(keyring.join("keyring.json")).unwrap();
+    // Private material lives only in secrets/, never in keyring.json.
+    let secret_hex =
+        std::fs::read_to_string(keyring.join("secrets").join(format!("{key_id}.key"))).unwrap();
+    assert!(!keyring_text.contains(secret_hex.trim()));
+
+    // key list
+    let listed = run_json(&[
+        "--keyring",
+        keyring_str,
+        "key",
+        "list",
+        "--tenant",
+        "acme",
+        "--json",
+    ]);
+    assert_eq!(listed["keys"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["keys"][0]["key_id"], key_id.as_str());
+
+    // key active
+    let active = run_json(&[
+        "--keyring",
+        keyring_str,
+        "key",
+        "active",
+        "--tenant",
+        "acme",
+        "--json",
+    ]);
+    assert_eq!(active["key"]["key_id"], key_id.as_str());
+
+    // token issue
+    let issued = run_json(&[
+        "token",
+        "issue",
+        "--token-secret-file",
+        secret_str,
+        "--subject",
+        "worker:cli",
+        "--tenant",
+        "acme",
+        "--action",
+        "sign",
+        "--action",
+        "verify",
+        "--ttl-secs",
+        "120",
+        "--json",
+    ]);
+    let token = issued["token"].as_str().unwrap().to_string();
+    let verifier = TokenVerifier::new(secret_value.as_bytes().to_vec(), 3600, 60).unwrap();
+    let claims = verifier.verify_now(&token).unwrap();
+    assert_eq!(claims.sub, "worker:cli");
+    assert_eq!(claims.tenants, vec!["acme".to_string()]);
+    assert_eq!(claims.actions.len(), 2);
+    assert!(claims.exp - claims.iat == 120);
+
+    // key revoke
+    let revoked = run_json(&[
+        "--keyring",
+        keyring_str,
+        "key",
+        "revoke",
+        &key_id,
+        "--tenant",
+        "acme",
+        "--reason",
+        "cli test",
+        "--json",
+    ]);
+    assert_eq!(revoked["key"]["status"], "revoked");
+    assert_eq!(revoked["key"]["revocation_reason"], "cli test");
+
+    // CLI trust-policy verification: standalone attestation, then tampered.
+    let key = TestKey::new(3);
+    let claims = sample_claims();
+    let envelope = make_envelope(&key, &claims, "acme", "worker:cli", now());
+    let envelope_path = dir.path().join("attestation.json");
+    std::fs::write(
+        &envelope_path,
+        serde_json::to_vec_pretty(&envelope).unwrap(),
+    )
+    .unwrap();
+    let policy = policy_for(&key, "worker:cli");
+    let policy_path = dir.path().join("trust-policy.json");
+    std::fs::write(&policy_path, serde_json::to_vec_pretty(&policy).unwrap()).unwrap();
+
+    let verified = run_json(&[
+        "verify",
+        "--trust-policy",
+        policy_path.to_str().unwrap(),
+        "--attestation",
+        envelope_path.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(verified["valid"], true);
+    assert_eq!(verified["attestation"]["builder_identity"], "worker:cli");
+    assert_eq!(verified["attestation"]["key_id"], key.key_id.as_str());
+
+    let mut tampered = envelope.clone();
+    tampered.statement.artifact_digest = "11".repeat(32);
+    let tampered_path = dir.path().join("tampered.json");
+    std::fs::write(
+        &tampered_path,
+        serde_json::to_vec_pretty(&tampered).unwrap(),
+    )
+    .unwrap();
+    let output = command(&[
+        "verify",
+        "--trust-policy",
+        policy_path.to_str().unwrap(),
+        "--attestation",
+        tampered_path.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(3));
+    let body: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(body["valid"], false);
+    assert!(body["error"].to_string().contains("signature"), "{body}");
+
+    // --artifact-dir compares the signed digest against the real tree.
+    let artifact_dir = dir.path().join("artifact");
+    std::fs::create_dir_all(&artifact_dir).unwrap();
+    std::fs::write(artifact_dir.join("index.html"), "<h1>hi</h1>").unwrap();
+    let output = command(&[
+        "verify",
+        "--trust-policy",
+        policy_path.to_str().unwrap(),
+        "--attestation",
+        envelope_path.to_str().unwrap(),
+        "--artifact-dir",
+        artifact_dir.to_str().unwrap(),
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(3));
+    let body: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(body["valid"], false);
+    assert!(
+        body["error"].to_string().contains("artifact digest"),
+        "{body}"
+    );
+}
+
+#[test]
+fn cli_serve_refuses_insecure_bind_and_unsupported_tls() {
+    let dir = tempfile::tempdir().unwrap();
+    let keyring = dir.path().join("keyring");
+    let secret_file = dir.path().join("token.secret");
+    std::fs::write(
+        &secret_file,
+        "cli-test-token-secret-0123456789abcdef-64-bytes-long",
+    )
+    .unwrap();
+
+    let output = command(&[
+        "--keyring",
+        keyring.to_str().unwrap(),
+        "serve",
+        "--bind",
+        "0.0.0.0:0",
+        "--token-secret-file",
+        secret_file.to_str().unwrap(),
+    ]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("non-loopback"));
+
+    let output = command(&[
+        "--keyring",
+        keyring.to_str().unwrap(),
+        "serve",
+        "--tls-cert",
+        "/tmp/cert.pem",
+        "--tls-key",
+        "/tmp/key.pem",
+        "--token-secret-file",
+        secret_file.to_str().unwrap(),
+    ]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("TLS"));
+}
+
+#[test]
+fn cli_serve_serves_the_http_api_on_an_ephemeral_loopback_port() {
+    let dir = tempfile::tempdir().unwrap();
+    let keyring = dir.path().join("keyring");
+    let secret_file = dir.path().join("token.secret");
+    let secret_value = "cli-test-token-secret-0123456789abcdef-64-bytes-long";
+    std::fs::write(&secret_file, secret_value).unwrap();
+
+    // Seed a key so the service is ready to sign.
+    let output = command(&[
+        "--keyring",
+        keyring.to_str().unwrap(),
+        "key",
+        "rotate",
+        "--tenant",
+        "acme",
+        "--json",
+    ]);
+    assert!(output.status.success());
+
+    let mut child = Command::new(BIN)
+        .env_remove("LINGOPACK_SIGNING_KEYRING_DIR")
+        .env_remove("LINGOPACK_SIGNING_TENANT")
+        .args([
+            "--keyring",
+            keyring.to_str().unwrap(),
+            "serve",
+            "--bind",
+            "127.0.0.1:0",
+            "--tenant",
+            "acme",
+            "--token-secret-file",
+            secret_file.to_str().unwrap(),
+            "--quiet",
+        ])
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stderr = child.stderr.take().unwrap();
+    let reader = BufReader::new(stderr);
+    let mut base = None;
+    for line in reader.lines() {
+        let line = line.unwrap();
+        if let Some(index) = line.find("http://") {
+            let url = line[index..].split_whitespace().next().unwrap();
+            base = Some(url.trim_end_matches(')').to_string());
+            break;
+        }
+    }
+    let base = base.expect("serve did not print its listen URL");
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut healthy = false;
+    while Instant::now() < deadline {
+        if let Ok(response) = ureq::get(&format!("{base}/v1/health")).call() {
+            if response.status().as_u16() == 200 {
+                healthy = true;
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(healthy, "serve did not answer /v1/health at {base}");
+}

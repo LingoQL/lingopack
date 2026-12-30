@@ -42,6 +42,12 @@ Every full stage key includes source-independent plan digest, stage IR, declared
 - changing/adding/removing a `LINGOPACK_SECRET_*` rotates the keyed secret digest and invalidates cached stages and images without exposing the secret;
 - switching artifact format does not rotate stage keys; container image reuse additionally verifies full live image/base IDs.
 
+### What `LINGOPACK_SECRET_*` means, and what changes a cache key
+
+`LINGOPACK_SECRET_*` is a **host environment prefix**, not a wildcard over project variables and not an allowlist. Variables on the host whose names begin with `LINGOPACK_SECRET_` are injected into stages with the prefix stripped, and only a keyed HMAC-SHA256 digest of their names/values participates in stage, incremental and image-reuse keys. Raw secret names and values do not enter plans, logs, cache manifests or artifacts. The HMAC key comes from `LINGOPACK_SECRET_FINGERPRINT_KEY_HEX`/`LINGOPACK_SECRET_FINGERPRINT_KEY_FILE` when set, otherwise from the cache signing key (or an ephemeral key for cache-disabled builds).
+
+No arbitrary project variable is guessed to be secret: every ordinary key/value in `--env`, `[build.environment]`, toolchain, plan, stage or per-command environment is hashed as-is into the effective environment. Changing an ordinary variable invalidates the stages whose effective environment includes it (and their dependent stages), while unrelated install stages with manifest-narrowed inputs and unchanged environment stay cached. Changing the name as well as the value changes the key; adding or removing a variable changes it too. Automatic runtime variables (`CI`, `TZ`, `LANG`, `LC_ALL`, reproducible `SOURCE_DATE_EPOCH` and the like) are included in the same effective environment digest.
+
 Source snapshots exclude generated host directories that LingoPack rebuilds inside the isolated workspace: `.lingopack/target`, `.lingopack/out`, `node_modules`, `.next`, plus manifest-aware exclusions (`target` and `build` for Rust/Maven/Gradle; `.venv`, `venv`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache` for Python). This prevents a host `target/` or dependency tree from dominating snapshot and digest time. Because the source tree digest changes when those directories were previously included, pre-upgrade cache keys for affected projects miss once and repopulate.
 
 ## Build-confirmation fast path

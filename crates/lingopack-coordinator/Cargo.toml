@@ -8,11 +8,21 @@ repository.workspace = true
 description = "Lease-based distributed build coordinator and worker client for LingoPack"
 
 [dependencies]
-lingopack-core = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-chrono = { workspace = true }
-ureq = { workspace = true }
+base64 = { workspace = true }
+sha2 = { workspace = true }
+uuid = { workspace = true }
+clap = { workspace = true }
+hmac = "0.13"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pemfile = "2"
+postgres = { version = "0.19", features = ["with-serde_json-1"] }
+ureq = { version = "3.6", default-features = false, features = ["json", "gzip", "rustls-no-provider", "rustls-webpki-roots"] }
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
+tempfile = { workspace = true }
 
 [[bin]]
 name = "lingopack-coordinator"

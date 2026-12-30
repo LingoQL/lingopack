@@ -1,0 +1,17 @@
+[package]
+name = "lingopack-archive-fuzz"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+# Standalone harness: deliberately not a member of the root workspace so the
+# release graph and root Cargo.lock are untouched. Run it from the repo root:
+#   cargo run --release --manifest-path fuzz/Cargo.toml -- --cases 4096
+[workspace]
+
+[dependencies]
+lingopack-security = { path = "../crates/lingopack-security" }
+proptest = "1"
+tempfile = "3"
+tar = "0.4"
+flate2 = "1.0"

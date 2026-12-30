@@ -37,6 +37,8 @@ LingoPack uses two different kinds of environment variables: **host variables** 
 | `LINGOPACK_MICROVM_KERNEL` | unset | Path to the Linux kernel image booted by Firecracker. |
 | `LINGOPACK_MICROVM_ROOTFS` | unset | Path to a read-only rootfs image that invokes `/opt/lingopack/guest-init` and includes the shipped guest agent (`lingopack-microvm-agent`). |
 | `LINGOPACK_MICROVM_GUEST_AGENT` | unset | Guest protocol version; set to `v1` to match the shipped guest-init/vsock protocol. |
+| `LINGOPACK_MICROVM_VCPUS` | `2` | Operator upper bound on microVM vCPUs (1-32); stage CPU requests are clamped to it in Firecracker machine-config. |
+| `LINGOPACK_MICROVM_MEMORY_MIB` | `2048` | Operator upper bound on microVM RAM in MiB (at least 128); stage memory requests are clamped to it in Firecracker machine-config. |
 
 ## Cache, identity, and quotas
 
@@ -234,6 +236,26 @@ These variables are primarily for release builds, CI, and development and are no
 - `LINGOPACK_BUILD_VERSION`, `LINGOPACK_RUSTC_VERSION` — compile-time version metadata for official builds.
 - `LINGOPACK_TEST_BACKEND` — selects the backend for the repository CI test harness.
 - `LINGOPACK_APP_NAME` — application name passed to stages by the planner.
+
+## Coordinator, remote signing and telemetry
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `LINGOPACK_COORDINATOR_AUTH_SECRET` | unset (required unless `--insecure-dev`) | Shared HMAC-SHA256 secret (minimum 16 bytes) for coordinator bearer tokens. |
+| `LINGOPACK_COORDINATOR_LISTEN` | `127.0.0.1:8787` | Coordinator listen address. Non-loopback requires TLS certificates unless `--insecure-dev`. |
+| `LINGOPACK_COORDINATOR_URL` | `http://127.0.0.1:8787` | Coordinator base URL used by `lingopack coordinator worker`. |
+| `LINGOPACK_COORDINATOR_TOKEN` | unset | Short-lived bearer token for worker, health and distributed reproducibility commands (or pass `--token`). |
+| `LINGOPACK_COORDINATOR_CA_CERT` | system webpki roots | PEM CA certificate trusted for an HTTPS coordinator (or `--ca-cert`); certificate verification is never disabled. |
+| `LINGOPACK_COORDINATOR_TLS_CERT`, `LINGOPACK_COORDINATOR_TLS_KEY` | unset | PEM certificate chain and private key for HTTPS coordinator serving. |
+| `LINGOPACK_COORDINATOR_DATABASE_URL` | unset (in-memory) | PostgreSQL URL for persistent, multi-coordinator state. Database transport TLS is not built into this release; use a trusted link/tunnel. |
+| `LINGOPACK_COORDINATOR_QUOTA_CONFIG` | in-built defaults | JSON file of per-tenant queue/concurrency/CPU/memory/disk/execution-time quotas and rate limits. |
+| `LINGOPACK_COORDINATOR_RATE_LIMIT_MAX`, `LINGOPACK_COORDINATOR_RATE_LIMIT_WINDOW_SECONDS` | `600`, `60` | Per-token/tenant or worker request rate limit overrides; `0` disables. |
+| `LINGOPACK_SIGNING_KEYRING_DIR` | XDG config `lingopack/signing-keyring` | Signing service key ring directory (public metadata; private key files 0600). |
+| `LINGOPACK_SIGNING_KMS_COMMAND` | unset | External command bridge implementing generate-key/sign calls to an operator KMS/HSM. |
+| `LINGOPACK_SIGNING_TOKEN_SECRET`, `LINGOPACK_SIGNING_TOKEN_SECRET_FILE` | unset | HMAC secret for signing service bearer tokens (minimum 32 bytes). |
+| `LINGOPACK_SIGNING_BIND`, `LINGOPACK_SIGNING_TENANT` | `127.0.0.1:8787`, unset | Signing service listen address and default/request tenant. |
+| `LINGOPACK_SIGNING_SERVICE_URL`, `LINGOPACK_SIGNING_TOKEN` | unset | Enable remote artifact signing at export when both are set; partial configuration is an error, both unset keeps local Ed25519 signing. |
+| `LINGOPACK_OTEL_TRACES_FILE`, `LINGOPACK_OTEL_METRICS_FILE` | unset | Optional OTLP JSON-compatible trace/metric file exporters; disabled by default and best-effort. |
 
 ## See also
 

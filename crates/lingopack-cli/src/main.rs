@@ -89,10 +89,19 @@ enum Commands {
     /// Distributed build coordinator and worker agent
     #[command(name = "coordinator", hide = true)]
     Coordinator(CoordinatorArgs),
+    /// Remote artifact signing service, keyring, tokens, and trust verification
+    #[command(name = "signing", hide = true)]
+    Signing(SigningArgs),
 }
 
 #[derive(Args, Debug, Clone)]
 struct CoordinatorArgs {
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    args: Vec<String>,
+}
+
+#[derive(Args, Debug, Clone)]
+struct SigningArgs {
     #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
     args: Vec<String>,
 }
@@ -506,6 +515,12 @@ struct ReproducibilityArgs {
     /// Coordinator URL for distributed cross-machine verification
     #[arg(long)]
     coordinator: Option<String>,
+    /// Bearer token for the coordinator (default: LINGOPACK_COORDINATOR_TOKEN)
+    #[arg(long, env = "LINGOPACK_COORDINATOR_TOKEN", hide_env_values = true)]
+    token: Option<String>,
+    /// PEM CA certificate to trust for an HTTPS coordinator (default: LINGOPACK_COORDINATOR_CA_CERT)
+    #[arg(long, env = "LINGOPACK_COORDINATOR_CA_CERT")]
+    ca_cert: Option<PathBuf>,
     /// Workers to pin the two verification builds to (comma separated)
     #[arg(long, value_delimiter = ',')]
     workers: Vec<String>,
@@ -2344,30 +2359,18 @@ async fn cmd_verify_reproducibility_distributed(
         .unwrap_or_else(|| record.request.source_dir.clone())
         .to_string_lossy()
         .to_string();
-    let agent = ureq::Agent::new_with_config(
-        ureq::Agent::config_builder()
-            .timeout_global(Some(std::time::Duration::from_secs(30)))
-            .build(),
-    );
+    let agent =
+        lingopack_coordinator::client::build_agent(args.ca_cert.as_deref()).map_err(|error| {
+            LingoPackError::Other(format!("coordinator TLS configuration failed: {error}"))
+        })?;
+    let token = args.token.as_deref();
     let post = |path: &str, body: &Value| -> Result<Value> {
-        let mut response = agent
-            .post(&format!("{base}{path}"))
-            .send_json(body.clone())
-            .map_err(|e| LingoPackError::Other(format!("coordinator request failed: {e}")))?;
-        response
-            .body_mut()
-            .read_json::<Value>()
-            .map_err(|e| LingoPackError::Other(format!("invalid coordinator response: {e}")))
+        lingopack_coordinator::client::post_json(&agent, &format!("{base}{path}"), token, body)
+            .map_err(|error| LingoPackError::Other(format!("coordinator request failed: {error}")))
     };
     let get = |path: &str| -> Result<Value> {
-        let mut response = agent
-            .get(&format!("{base}{path}"))
-            .call()
-            .map_err(|e| LingoPackError::Other(format!("coordinator request failed: {e}")))?;
-        response
-            .body_mut()
-            .read_json::<Value>()
-            .map_err(|e| LingoPackError::Other(format!("invalid coordinator response: {e}")))
+        lingopack_coordinator::client::get_json(&agent, &format!("{base}{path}"), token)
+            .map_err(|error| LingoPackError::Other(format!("coordinator request failed: {error}")))
     };
     let run_id = uuid::Uuid::new_v4().to_string();
     let mut execution_ids = Vec::new();
@@ -3654,9 +3657,22 @@ async fn run(cli: Cli) -> Result<i32> {
         }
         Some(Commands::Init(args)) => cmd_init(args),
         Some(Commands::Deploy(args)) => cmd_deploy(args),
-        Some(Commands::Coordinator(args)) => lingopack_coordinator::cli::run_cli(args.args)
-            .map(|()| 0)
-            .map_err(LingoPackError::Other),
+        Some(Commands::Coordinator(args)) => {
+            // The coordinator CLI is synchronous, and the PostgreSQL backend
+            // creates its own blocking runtime. Run it on a dedicated OS
+            // thread so it never blocks inside the CLI's async runtime.
+            let result = std::thread::spawn(move || lingopack_coordinator::cli::run_cli(args.args))
+                .join()
+                .map_err(|_| LingoPackError::Other("coordinator command panicked".into()))?;
+            result.map(|()| 0).map_err(LingoPackError::Other)
+        }
+        Some(Commands::Signing(args)) => {
+            let mut argv = vec!["lingopack signing".to_string()];
+            argv.extend(args.args);
+            let cli = <lingopack_signing::cli::Cli as clap::Parser>::parse_from(argv);
+            lingopack_signing::cli::run_cli(cli)
+                .map_err(|error| LingoPackError::Other(error.to_string()))
+        }
     }
 }
 

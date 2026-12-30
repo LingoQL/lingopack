@@ -13,7 +13,22 @@
   symlink rejection, timeout, artifact tamper,
   bare-metal authorization, repository policy weakening, and security report.
 - **Reproducibility**: `lingopack verify-reproducibility` rebuilds from a saved
-  record with a fresh cache and compares payload digests.
+  record with a fresh cache and compares payload digests; the coordinator mode
+  additionally runs pinned worker builds and compares published artifact/plan
+  digests across workers.
+- **Network boundary**: `tests/security/network_allowlist_adversarial.py`
+  exercises the Docker allowlist gateway (allow/deny, direct egress bypass,
+  DNS/metadata/host-service blocking, wildcard and proxy override edges,
+  redirects, audit and cleanup).
+- **Archive/cache properties**: proptest/adversarial cases cover arbitrary
+  archive bytes, traversal/symlink/hardlink escapes, duplicate/unicode/long
+  paths, bombs, special files and malformed cache manifests without panics or
+  partial trusted output.
+- **Firecracker KVM**: `tests/microvm/run_kvm_integration.py` is gated on real
+  `/dev/kvm` plus provisioned kernel/rootfs/Firecracker and runs via the manual
+  KVM workflow on a self-hosted Linux runner; macOS runs only unit tests.
+- **Real-world corpus**: `tests/realworld/` contains pinned real OSS apps and a
+  harness for cold/warm/edit/cross-worker/reproducibility/runtime checks.
 - **Benchmarks**: `lingopack benchmark run` measures real builds; competitor
   scripts run official Railpack/Nixpacks binaries where available. Failures
   are recorded, never converted into passes.

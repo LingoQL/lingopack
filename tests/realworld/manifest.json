@@ -1,0 +1,1419 @@
+{
+  "schema_version": 1,
+  "name": "lingopack-real-world-corpus",
+  "description": "Curated public real-world applications for LingoPack compatibility and reproducibility testing. Pins are immutable commit SHAs, not moving branches. A case is curated only unless a report under tests/realworld/reports/ says it was actually executed; see README.md for honest status.",
+  "pinned_at": "2026-12-30",
+  "maintainer_note": "One curated application per category. All repositories are public OSS; license strings are as declared by the repository at the pinned commit. A curated entry is not a claim that it builds or passes.",
+  "editing_contract": "Every case supplies one source-only edit (comment append, no behavior change) and one dependency/lockfile edit (comment or whitespace insert, no version change where the format allows). The harness applies each edit, rebuilds, restores the file with git checkout, and verifies a clean tree.",
+  "categories": [
+    "Next.js",
+    "Nuxt",
+    "SvelteKit",
+    "Remix",
+    "NestJS",
+    "Fastify",
+    "Express",
+    "Hono",
+    "Django",
+    "FastAPI",
+    "Flask",
+    "Rails",
+    "Laravel",
+    "Symfony",
+    "Spring Boot",
+    "Quarkus",
+    "Micronaut",
+    "Go service",
+    "Rust web service",
+    "Multi-app monorepo",
+    "Native dependencies/system packages"
+  ],
+  "cases": [
+    {
+      "id": "nextjs-saas-starter",
+      "category": "Next.js",
+      "title": "Next.js SaaS Starter (Next.js 15 App Router, Drizzle, Stripe)",
+      "repository": "https://github.com/nextjs/saas-starter",
+      "commit": "6e33e58b1e553a41fe22e6b941a7229a002de361",
+      "ref": "main",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "ecosystem": "node",
+      "framework": "Next.js",
+      "package_manager": "pnpm",
+      "size_tier": "medium",
+      "network": {
+        "build": [
+          "registry.npmjs.org",
+          "fonts.googleapis.com",
+          "fonts.gstatic.com"
+        ],
+        "runtime": [
+          "PostgreSQL",
+          "api.stripe.com"
+        ]
+      },
+      "build": {
+        "hint": "pnpm install --frozen-lockfile && pnpm build (LingoPack auto-detects Next.js and runs the package manager build script). app/layout.tsx loads the Manrope font with next/font/google, so the build fetches Google Fonts. DB-backed prerendering may also require POSTGRES_URL and AUTH_SECRET.",
+        "requires_env": [
+          "POSTGRES_URL",
+          "AUTH_SECRET",
+          "STRIPE_SECRET_KEY",
+          "STRIPE_WEBHOOK_SECRET"
+        ],
+        "env": {}
+      },
+      "runtime": {
+        "command": "pnpm start",
+        "port": 3000,
+        "health": {
+          "path": "/",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {},
+        "requires_services": [
+          "PostgreSQL via POSTGRES_URL",
+          "Stripe credentials via STRIPE_SECRET_KEY"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "app/(dashboard)/page.tsx",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "pnpm-lock.yaml",
+          "append": "\n# lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a comment/whitespace at EOF; no dependency/version change"
+        }
+      },
+      "blockers": [
+        "Runtime needs PostgreSQL and Stripe credentials; the harness provisions no external services.",
+        "next/font/google fetches at build time, so fully offline builds are unlikely to pass."
+      ],
+      "notes": "Small, actively maintained Next.js App Router app (Next 15.6.0-canary.59, React 19, pnpm lockfile)."
+    },
+    {
+      "id": "nuxt-movies",
+      "category": "Nuxt",
+      "title": "Nuxt Movies (Nuxt 5 alpha TMDB client)",
+      "repository": "https://github.com/nuxt/movies",
+      "commit": "e4653339df48f19f0b7fe349a2d6ffd8578ec228",
+      "ref": "main",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "ecosystem": "node",
+      "framework": "Nuxt",
+      "package_manager": "pnpm",
+      "size_tier": "medium",
+      "network": {
+        "build": [
+          "registry.npmjs.org"
+        ],
+        "runtime": [
+          "https://movies-proxy.vercel.app"
+        ]
+      },
+      "build": {
+        "hint": "pnpm install --frozen-lockfile && pnpm build. package.json devEngines pins Node ^24.15.0 and pnpm 11.1.2 (onFail: download); release is Nuxt 5.0.0-alpha.0.",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "node .output/server/index.mjs",
+        "port": 3000,
+        "health": {
+          "path": "/",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {},
+        "requires_services": [
+          "https://movies-proxy.vercel.app (runtime TMDB proxy data)"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "app/app.vue",
+          "append": "\n<!-- lingopack-realworld: source-only edit (harness) -->\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "pnpm-lock.yaml",
+          "append": "\n# lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a comment/whitespace at EOF; no dependency/version change"
+        }
+      },
+      "blockers": [
+        "devEngines pins Node ^24.15.0 while the provider default image may ship Node 26.",
+        "Runtime page data comes from a hosted TMDB proxy, so offline runtime checks are not meaningful."
+      ],
+      "notes": "Real Nuxt team app (2.2k stars); pnpm workspace config included."
+    },
+    {
+      "id": "sveltejs-realworld",
+      "category": "SvelteKit",
+      "title": "SvelteKit RealWorld (Conduit) app",
+      "repository": "https://github.com/sveltejs/realworld",
+      "commit": "df796708040f5200ec572b28ab7f88ecee5794dd",
+      "ref": "master",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "ecosystem": "node",
+      "framework": "SvelteKit",
+      "package_manager": "pnpm",
+      "size_tier": "small",
+      "network": {
+        "build": [
+          "registry.npmjs.org"
+        ],
+        "runtime": [
+          "https://api.realworld.show/api"
+        ]
+      },
+      "build": {
+        "hint": "pnpm install --frozen-lockfile && pnpm build. svelte.config.js uses @sveltejs/adapter-vercel and writes .vercel/output, not a standalone build/ Node server. pnpm preview can serve the built app locally.",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "pnpm exec vite preview --host 0.0.0.0 --port 3000",
+        "port": 3000,
+        "health": {
+          "path": "/",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {},
+        "requires_services": [
+          "https://api.realworld.show/api (runtime Conduit API)"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "src/routes/+page.svelte",
+          "append": "\n<!-- lingopack-realworld: source-only edit (harness) -->\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "pnpm-lock.yaml",
+          "append": "\n# lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a comment/whitespace at EOF; no dependency/version change"
+        }
+      },
+      "blockers": [
+        "Uses @sveltejs/adapter-vercel; LingoPack's SvelteKit provider expects adapter-node build/ for server artifacts and may not package a runnable server.",
+        "Server-side load calls https://api.realworld.show/api, so offline runtime is not applicable."
+      ],
+      "notes": "Official SvelteKit RealWorld app; Svelte 5 runes, adapter-vercel, pnpm 10.20.0."
+    },
+    {
+      "id": "remix-indie-stack",
+      "category": "Remix",
+      "title": "Remix Indie Stack (Remix + Prisma + SQLite notes app)",
+      "repository": "https://github.com/remix-run/indie-stack",
+      "commit": "56abb93bf81f635b574d9ca23eed05602699458a",
+      "ref": "main",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "ecosystem": "node",
+      "framework": "Remix",
+      "package_manager": "npm",
+      "size_tier": "small",
+      "network": {
+        "build": [
+          "registry.npmjs.org",
+          "binaries.prisma.sh"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "npm install && npm run build. Upstream Dockerfile runs npx prisma generate before the build; the generic provider build script does not. No lockfile is committed, so the dependency graph is not frozen by the repository; the dependency edit is whitespace-only in package.json.",
+        "requires_env": [
+          "DATABASE_URL",
+          "SESSION_SECRET"
+        ],
+        "env": {}
+      },
+      "runtime": {
+        "command": "npm start",
+        "port": 3000,
+        "health": {
+          "path": "/healthcheck",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {
+          "DATABASE_URL": "file:./data.db?connection_limit=1",
+          "SESSION_SECRET": "realworld-corpus-not-a-secret"
+        },
+        "requires_services": [
+          "Prisma client generation (npx prisma generate)",
+          "SQLite database initialized by npx prisma migrate deploy"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "app/routes/_index.tsx",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "package.json",
+          "append": "\n",
+          "description": "append whitespace-only newline to package.json (valid JSON; no version change); no lockfile is committed"
+        }
+      },
+      "blockers": [
+        "Repository has no package-lock.json, so installs are not lockfile-pinned.",
+        "Requires Prisma generate/migrate setup that the generic provider does not run before start."
+      ],
+      "notes": "Official Remix Indie Stack; archived upstream 2025-04-28; Prisma 5 + SQLite + Fly/Docker config."
+    },
+    {
+      "id": "nestjs-realworld-mikroorm",
+      "category": "NestJS",
+      "title": "NestJS + MikroORM RealWorld API (MySQL)",
+      "repository": "https://github.com/mikro-orm/nestjs-realworld-example-app",
+      "commit": "f6dcc383eb92182b4f25408c19e56b5e8365b683",
+      "ref": "master",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "ecosystem": "node",
+      "framework": "NestJS",
+      "package_manager": "npm",
+      "size_tier": "small",
+      "network": {
+        "build": [
+          "registry.npmjs.org"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "npm ci, then npx tsc -p tsconfig.json (there is no build script; upstream uses yarn start / nest start). Copy src/config.ts.example to src/config.ts and src/mikro-orm.config.ts.example to src/mikro-orm.config.ts before building. MySQL 8 is required at runtime.",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "npm run start:prod",
+        "port": 3000,
+        "health": {
+          "path": "/api/articles",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {},
+        "requires_services": [
+          "MySQL 8 database",
+          "src/config.ts and src/mikro-orm.config.ts copied from .example files"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "src/main.ts",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "package-lock.json",
+          "append": "\n",
+          "description": "append whitespace-only newline to package-lock.json (valid JSON; no version change)"
+        }
+      },
+      "blockers": [
+        "Runtime needs MySQL 8 and two config files copied from .example sources.",
+        "No build script; relies on LingoPack's TypeScript fallback (tsc uses outDir ./dist)."
+      ],
+      "notes": "NestJS 12 + MikroORM 7 RealWorld implementation from the MikroORM organisation."
+    },
+    {
+      "id": "fastify-realworld",
+      "category": "Fastify",
+      "title": "Fastify + Knex RealWorld API (in-memory SQLite)",
+      "repository": "https://github.com/avanelli/fastify-realworld-example-app",
+      "commit": "bdb8ce4e130916a76970d8df1bf1a3291d0f5227",
+      "ref": "main",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "JavaScript",
+      "ecosystem": "node",
+      "framework": "Fastify",
+      "package_manager": "npm",
+      "size_tier": "small",
+      "network": {
+        "build": [
+          "registry.npmjs.org",
+          "nodejs.org"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "npm ci && npm start (no build script; LingoPack installs dependencies and emits a no-op build stage). Native dependencies: sqlite3 and bcrypt compile via node-gyp, so the builder image needs python3/make/g++. Runtime env is required (env-schema, dotenv); .env.sample lists all keys.",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "npm start",
+        "port": 5000,
+        "health": {
+          "path": "/api/tags",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {
+          "NODE_ENV": "development",
+          "API_HOST": "0.0.0.0",
+          "API_PORT": "5000",
+          "API_PREFIX": "/api",
+          "LOG_LEVEL": "info",
+          "JWT_SECRET": "realworld-corpus-dummy-secret",
+          "JWT_EXPIRES_IN": "3600",
+          "JWT_ISSUER": "realworld-corpus",
+          "HASH_SALT_ROUNDS": "10",
+          "APILAYER_KEY": "dummy-key"
+        },
+        "requires_services": [],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "lib/server.js",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "package-lock.json",
+          "append": "\n",
+          "description": "append whitespace-only newline to package-lock.json (valid JSON; no version change)"
+        }
+      },
+      "blockers": [
+        "Native sqlite3/bcrypt compile requires a build toolchain in the builder image."
+      ],
+      "notes": "In-memory SQLite (knexfile development); no external DB. The optional sentiment route calls api.apilayer.com and is not part of the health path. Fastify 4."
+    },
+    {
+      "id": "express-realworld",
+      "category": "Express",
+      "title": "Express + Prisma RealWorld API (Nx workspace)",
+      "repository": "https://github.com/gothinkster/node-express-realworld-example-app",
+      "commit": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b",
+      "ref": "master",
+      "license": "MIT (declared in package.json; no LICENSE file)",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "ecosystem": "node",
+      "framework": "Express",
+      "package_manager": "npm",
+      "size_tier": "small",
+      "network": {
+        "build": [
+          "registry.npmjs.org",
+          "binaries.prisma.sh"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "npm ci; npx prisma generate; npx nx build api (root npm run build is nx build with a single project, api). Prisma engines download at install/generate. Runtime needs DATABASE_URL, JWT_SECRET, NODE_ENV and a migrated PostgreSQL database.",
+        "requires_env": [
+          "DATABASE_URL",
+          "JWT_SECRET",
+          "NODE_ENV"
+        ],
+        "env": {}
+      },
+      "runtime": {
+        "command": "node dist/api/main.js",
+        "port": 3000,
+        "health": {
+          "path": "/",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {},
+        "requires_services": [
+          "PostgreSQL (DATABASE_URL)",
+          "Prisma migrate deploy"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "src/main.ts",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "package-lock.json",
+          "append": "\n",
+          "description": "append whitespace-only newline to package-lock.json (valid JSON; no version change)"
+        }
+      },
+      "blockers": [
+        "Requires PostgreSQL and Prisma migrations; the harness provisions no database.",
+        "No LICENSE file; MIT is only declared in package.json."
+      ],
+      "notes": "Long-standing Express RealWorld implementation (Express 4.18, Prisma 4, Nx 17)."
+    },
+    {
+      "id": "hono-realworld-drizzle",
+      "category": "Hono",
+      "title": "Hono + Drizzle RealWorld API (libSQL/SQLite)",
+      "repository": "https://github.com/illright/realworld-hono-drizzle",
+      "commit": "8b1d252515cabb877ff81c8412ef74850d3d348f",
+      "ref": "main",
+      "license": "ISC",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "ecosystem": "node",
+      "framework": "Hono",
+      "package_manager": "pnpm",
+      "size_tier": "small",
+      "network": {
+        "build": [
+          "registry.npmjs.org"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "pnpm install --frozen-lockfile && pnpm build (tsup builds dist/cli.cjs). Upstream start command is node dist/cli.cjs; there is no start script, so LingoPack's runtime detection may fall back to another entry. The CLI runs libSQL migrations from ../src/db/migrations relative to dist.",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "node dist/cli.cjs",
+        "port": 3000,
+        "health": {
+          "path": "/api/tags",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {
+          "DATABASE_URL": "file:local.db",
+          "JWT_SECRET": "realworld-corpus-dummy-secret",
+          "PORT": "3000"
+        },
+        "requires_services": [],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "src/factory.ts",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "pnpm-lock.yaml",
+          "append": "\n# lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a comment/whitespace at EOF; no dependency/version change"
+        }
+      },
+      "blockers": [
+        "No start script; LingoPack must fall back to a detected entry (likely src/cli.ts or index) for runtime correctness.",
+        "If the artifact omits src/db/migrations, libSQL startup migrations fail."
+      ],
+      "notes": "Hono 4 + Drizzle + libSQL realworld backend; pnpm lockfile; requires local.db write access."
+    },
+    {
+      "id": "django-djangoproject",
+      "category": "Django",
+      "title": "djangoproject.com (Django 6.1 website)",
+      "repository": "https://github.com/django/djangoproject.com",
+      "commit": "c3b014683d670f4834d68d854455e7d9bd92b52b",
+      "ref": "main",
+      "license": "BSD-3-Clause",
+      "app_subpath": ".",
+      "language": "Python",
+      "ecosystem": "python",
+      "framework": "Django",
+      "package_manager": "uv",
+      "size_tier": "large",
+      "network": {
+        "build": [
+          "pypi.org",
+          "files.pythonhosted.org",
+          "github.com"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "uv sync --frozen (project requires Python ==3.12.* and uv >=0.8.4); uv run python -m manage collectstatic --noinput. A git dependency (django-push) is fetched from GitHub. System packages: libpq + PostgreSQL for runtime; libsass wheels, Pillow. Runtime needs DJANGOPROJECT_DATA_DIR/conf/secrets.json and two PostgreSQL databases.",
+        "requires_env": [
+          "DJANGOPROJECT_DATA_DIR"
+        ],
+        "env": {}
+      },
+      "runtime": {
+        "command": "python -m manage runserver 0.0.0.0:8000",
+        "port": 8000,
+        "health": {
+          "path": "/",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {},
+        "requires_services": [
+          "PostgreSQL databases: djangoproject and code.djangoproject",
+          "conf/secrets.json in DJANGOPROJECT_DATA_DIR"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "blog/views.py",
+          "append": "\n# lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "uv.lock",
+          "append": "\n# lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a TOML comment at EOF of uv.lock; locked versions and content hash unchanged"
+        }
+      },
+      "blockers": [
+        "requires-python is exactly ==3.12.*; the default Python toolchain may be newer.",
+        "Runtime needs PostgreSQL, secrets.json, and Django migrations; all external to the harness."
+      ],
+      "notes": "The real production Django website source; very large dependency set and non-trivial build (SCSS, collectstatic).",
+      "system_packages": [
+        "libpq",
+        "PostgreSQL"
+      ]
+    },
+    {
+      "id": "fastapi-realworld",
+      "category": "FastAPI",
+      "title": "FastAPI RealWorld API (async SQLAlchemy + PostgreSQL)",
+      "repository": "https://github.com/nsidnev/fastapi-realworld-example-app",
+      "commit": "029eb7781c60d5f563ee8990a0cbfb79b244538c",
+      "ref": "master",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "Python",
+      "ecosystem": "python",
+      "framework": "FastAPI",
+      "package_manager": "poetry",
+      "size_tier": "small",
+      "network": {
+        "build": [
+          "pypi.org",
+          "files.pythonhosted.org"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "poetry install (Python ^3.9; 2022-era pinned dependencies). Runtime: uvicorn app.main:app --host 0.0.0.0 --port 8000 after alembic upgrade head; requires PostgreSQL and env SECRET_KEY, POSTGRES_*.",
+        "requires_env": [
+          "SECRET_KEY",
+          "POSTGRES_DB",
+          "POSTGRES_HOST",
+          "POSTGRES_USER",
+          "POSTGRES_PASSWORD"
+        ],
+        "env": {}
+      },
+      "runtime": {
+        "command": "uvicorn app.main:app --host 0.0.0.0 --port 8000",
+        "port": 8000,
+        "health": {
+          "path": "/api/tags",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {},
+        "requires_services": [
+          "PostgreSQL (POSTGRES_*)",
+          "Alembic migrations"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "app/main.py",
+          "append": "\n# lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "poetry.lock",
+          "append": "\n# lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a TOML comment at EOF of poetry.lock; locked versions and content hash unchanged"
+        }
+      },
+      "blockers": [
+        "Archived example (last commit 2022); old pins may fail on Python 3.15.",
+        "Runtime needs PostgreSQL and Alembic migrations."
+      ],
+      "notes": "Complete RealWorld FastAPI backend (FastAPI 0.79, Pydantic v1, async SQLAlchemy, Poetry)."
+    },
+    {
+      "id": "flask-microblog",
+      "category": "Flask",
+      "title": "Microblog (Flask 3 mega-tutorial application)",
+      "repository": "https://github.com/miguelgrinberg/microblog",
+      "commit": "a975ef64864354867c88e0ed3a17ba7d17dca752",
+      "ref": "main",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "Python",
+      "ecosystem": "python",
+      "framework": "Flask",
+      "package_manager": "pip",
+      "size_tier": "small",
+      "network": {
+        "build": [
+          "pypi.org",
+          "files.pythonhosted.org"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "pip install -r requirements.txt. The default database is SQLite (instance/app.db); flask db upgrade initializes it. Optional Elasticsearch/Redis are not needed for /explore. FLASK_APP=microblog.py is in .flaskenv. Upstream production run is gunicorn -b :8000 -w 4 microblog:app.",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "flask --app microblog run --host 0.0.0.0 --port 5000",
+        "port": 5000,
+        "health": {
+          "path": "/explore",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {},
+        "requires_services": [
+          "SQLite migrations (flask db upgrade)"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "app/main/routes.py",
+          "append": "\n# lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "requirements.txt",
+          "append": "\n# lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a requirements comment at EOF; no version change"
+        }
+      },
+      "blockers": [
+        "Runtime needs flask db upgrade (migration step is not run by the generic provider start).",
+        "Pinned 2023 dependency set may not install cleanly on Python 3.15."
+      ],
+      "notes": "Complete Flask Mega-Tutorial app (2024 edition): Flask 3, SQLAlchemy 2, Flask-Login, Babel, migration tree, tests."
+    },
+    {
+      "id": "rails-rubygems",
+      "category": "Rails",
+      "title": "RubyGems.org (production Rails 8 application)",
+      "repository": "https://github.com/rubygems/rubygems.org",
+      "commit": "d574e6c5c79db89ba2fc66759f2dd45636cbff87",
+      "ref": "master",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "Ruby",
+      "ecosystem": "ruby",
+      "framework": "Rails",
+      "package_manager": "bundler",
+      "size_tier": "large",
+      "network": {
+        "build": [
+          "rubygems.org",
+          "index.rubygems.org",
+          "github.com"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "bundle install (Ruby 4.0.10 from .ruby-version; Gemfile.lock committed; many native extensions incl. pg). Upstream Dockerfile installs libpq, postgresql-dev, build-base, yarn/nodejs, git, yaml-dev. Runtime: bin/rails server -b 0.0.0.0 -p 3000 plus PostgreSQL, Redis, memcached and production env.",
+        "requires_env": [
+          "RAILS_ENV",
+          "DATABASE_URL"
+        ],
+        "env": {}
+      },
+      "runtime": {
+        "command": "bin/rails server -b 0.0.0.0 -p 3000",
+        "port": 3000,
+        "health": {
+          "path": "/",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {},
+        "requires_services": [
+          "PostgreSQL",
+          "Redis",
+          "memcached",
+          "production Rails environment configuration"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "app/models/user.rb",
+          "append": "\n# lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "Gemfile.lock",
+          "append": "\n",
+          "description": "append whitespace-only newline to Gemfile.lock (Bundler lockfile is line-oriented; no version change)"
+        }
+      },
+      "blockers": [
+        "Large dependency graph; native gems need OS packages (libpq-dev, build-essential, libyaml-dev, zlib1g-dev).",
+        "Runtime needs PostgreSQL, Redis, memcached and production config."
+      ],
+      "notes": "The real RubyGems.org production app (Rails 8.1, Ruby 4.0.10). Very large; curated tier.",
+      "system_packages": [
+        "libpq-dev",
+        "postgresql-dev",
+        "build-essential",
+        "libyaml-dev",
+        "zlib1g-dev",
+        "git",
+        "nodejs"
+      ]
+    },
+    {
+      "id": "laravel-bookstack",
+      "category": "Laravel",
+      "title": "BookStack (Laravel 13 documentation platform)",
+      "repository": "https://github.com/BookStackApp/BookStack",
+      "commit": "173fd868bc41f676d291984c444b8acca4537c36",
+      "ref": "development",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "PHP",
+      "ecosystem": "php",
+      "framework": "Laravel",
+      "package_manager": "composer",
+      "size_tier": "large",
+      "network": {
+        "build": [
+          "repo.packagist.org",
+          "registry.npmjs.org",
+          "github.com"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "composer install --no-dev --no-interaction --prefer-dist; npm ci && npm run production; php artisan migrate --force. Requires PHP 8.3+ with ext-curl, dom, fileinfo, gd, mbstring, xml, zip; Node for assets; MySQL/MariaDB database (SQLite is not supported upstream). Env: APP_KEY, APP_URL, DB_*. LingoPack's PHP provider runs composer install + PHP lint and php artisan serve.",
+        "requires_env": [
+          "APP_KEY",
+          "APP_URL",
+          "DB_HOST",
+          "DB_DATABASE",
+          "DB_USERNAME",
+          "DB_PASSWORD"
+        ],
+        "env": {}
+      },
+      "runtime": {
+        "command": "php artisan serve --host=0.0.0.0 --port=8000",
+        "port": 8000,
+        "health": {
+          "path": "/login",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {},
+        "requires_services": [
+          "MySQL/MariaDB database",
+          "APP_KEY, APP_URL and DB_* environment"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "app/Entities/Models/Page.php",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "composer.lock",
+          "append": "\n",
+          "description": "append whitespace-only newline to composer.lock (valid JSON; versions and content-hash unchanged)"
+        }
+      },
+      "blockers": [
+        "Requires MySQL/MariaDB and PHP extensions; Node asset build needed.",
+        "BookStack does not support SQLite; no DB is provisioned by the harness."
+      ],
+      "notes": "Mature Laravel documentation platform (Laravel 13.35, PHP 8.3+); development branch pinned.",
+      "system_packages": [
+        "php 8.3+ (curl, dom, fileinfo, gd, mbstring, xml, zip)",
+        "composer",
+        "nodejs",
+        "npm",
+        "MySQL/MariaDB"
+      ]
+    },
+    {
+      "id": "symfony-demo",
+      "category": "Symfony",
+      "title": "Symfony Demo Application (Symfony 8 blog app)",
+      "repository": "https://github.com/symfony/demo",
+      "commit": "2057831c670e25acfd093d3bf07ed4646f0f37fd",
+      "ref": "main",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "PHP",
+      "ecosystem": "php",
+      "framework": "Symfony",
+      "package_manager": "composer",
+      "size_tier": "small",
+      "network": {
+        "build": [
+          "repo.packagist.org",
+          "github.com"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "composer install --no-interaction. Requires PHP >=8.4.1 and ext-pdo_sqlite, ext-ctype, ext-iconv. Symfony Flex auto-scripts may fetch recipes/importmaps. A SQLite database is committed at data/database.sqlite; .env is committed. README runtime: php -S localhost:8000 -t public/. LingoPack's PHP provider detects public/index.php and serves it via php -S.",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "php -S 0.0.0.0:8000 -t public",
+        "port": 8000,
+        "health": {
+          "path": "/",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 120
+        },
+        "env": {},
+        "requires_services": [],
+        "skip_reason": null,
+        "offline_probe": {
+          "argv": [
+            "php",
+            "-r",
+            "$b=@file_get_contents('{url}'); if ($b === false) { exit(1); } echo substr($b, 0, 200);"
+          ],
+          "expect_contains": null
+        }
+      },
+      "edits": {
+        "source": {
+          "file": "src/Controller/BlogController.php",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "composer.lock",
+          "append": "\n",
+          "description": "append whitespace-only newline to composer.lock (valid JSON; versions and content-hash unchanged)"
+        }
+      },
+      "blockers": [
+        "PHP >=8.4.1 and ext-pdo_sqlite are required in the builder/runtime image.",
+        "Composer install may need network for Flex recipes/importmap."
+      ],
+      "notes": "Official Symfony reference app; committed SQLite data and .env make it a good candidate for an offline runtime smoke."
+    },
+    {
+      "id": "spring-petclinic",
+      "category": "Spring Boot",
+      "title": "Spring PetClinic (Spring Boot 4.2, Maven, H2)",
+      "repository": "https://github.com/spring-projects/spring-petclinic",
+      "commit": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+      "ref": "main",
+      "license": "Apache-2.0",
+      "app_subpath": ".",
+      "language": "Java",
+      "ecosystem": "java",
+      "framework": "Spring Boot",
+      "package_manager": "maven",
+      "size_tier": "medium",
+      "network": {
+        "build": [
+          "repo.maven.apache.org",
+          "repo1.maven.org"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "./mvnw -q -DskipTests package (Maven wrapper included; Java 17 source target, Spring Boot 4.2.0). Runtime: java -jar target/spring-petclinic-*.jar, port 8080, in-memory H2 seeded by db/h2/*.sql. Health: /actuator/health. Upstream also ships build.gradle.",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "java -jar target/spring-petclinic-*.jar",
+        "port": 8080,
+        "health": {
+          "path": "/actuator/health",
+          "expect_status": [
+            200
+          ],
+          "expect_contains": "UP",
+          "timeout_seconds": 180
+        },
+        "env": {},
+        "requires_services": [],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "src/main/java/org/springframework/samples/petclinic/PetClinicApplication.java",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "pom.xml",
+          "insert_before": "</project>",
+          "text": "\n  <!-- lingopack-realworld: dependency-only edit (harness) -->\n",
+          "description": "insert an XML comment before </project>; no dependency/version change"
+        }
+      },
+      "blockers": [
+        "Maven dependency download and JVM startup are relatively slow; no known host blocker."
+      ],
+      "notes": "Classic Spring Boot app: H2 in-memory, Actuator, Thymeleaf; committed Maven wrapper; a good runnable candidate."
+    },
+    {
+      "id": "quarkus-super-heroes-rest-villains",
+      "category": "Quarkus",
+      "title": "Quarkus Super Heroes - rest-villains microservice",
+      "repository": "https://github.com/quarkusio/quarkus-super-heroes",
+      "commit": "2c653a50944e8d8fda6071c1079dd998627c65ec",
+      "ref": "main",
+      "license": "Apache-2.0",
+      "app_subpath": "rest-villains",
+      "language": "Java",
+      "ecosystem": "java",
+      "framework": "Quarkus",
+      "package_manager": "maven",
+      "size_tier": "medium",
+      "network": {
+        "build": [
+          "repo.maven.apache.org",
+          "repo1.maven.org"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "From rest-villains/: ./mvnw -DskipTests package (Quarkus 3.40.1.2, Java 25, contract-first OpenAPI generator, Maven wrapper in submodule). Runtime: java -jar target/quarkus-app/quarkus-run.jar, port 8084; PostgreSQL required (quarkus-jdbc-postgresql) and schema management drop-and-create. Health /q/health.",
+        "requires_env": [
+          "QUARKUS_DATASOURCE_JDBC_URL",
+          "QUARKUS_DATASOURCE_USERNAME",
+          "QUARKUS_DATASOURCE_PASSWORD"
+        ],
+        "env": {}
+      },
+      "runtime": {
+        "command": "java -jar target/quarkus-app/quarkus-run.jar",
+        "port": 8084,
+        "health": {
+          "path": "/q/health",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 180
+        },
+        "env": {},
+        "requires_services": [
+          "PostgreSQL (quarkus.datasource.*)",
+          "Optional OpenTelemetry collector"
+        ],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "rest-villains/src/main/java/io/quarkus/sample/superheroes/villain/rest/VillainResource.java",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "rest-villains/pom.xml",
+          "insert_before": "</project>",
+          "text": "\n  <!-- lingopack-realworld: dependency-only edit (harness) -->\n",
+          "description": "insert an XML comment before </project> in rest-villains/pom.xml; no dependency/version change"
+        }
+      },
+      "blockers": [
+        "Requires PostgreSQL; Quarkus app fails startup without a datasource.",
+        "Java 25 toolchain is required (maven.compiler.release=25)."
+      ],
+      "notes": "Real Quarkus Super Heroes microservice (the rest-villains app in a multi-service repo); subpath is the Maven module."
+    },
+    {
+      "id": "micronaut-realworld",
+      "category": "Micronaut",
+      "title": "Micronaut RealWorld API (Micronaut Data JPA, H2)",
+      "repository": "https://github.com/alexey-lapin/realworld-backend-micronaut",
+      "commit": "7687abbea9be3f70c5aa1609b6575ddc3d8b17d1",
+      "ref": "master",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "Java",
+      "ecosystem": "java",
+      "framework": "Micronaut",
+      "package_manager": "gradle",
+      "size_tier": "medium",
+      "network": {
+        "build": [
+          "repo.maven.apache.org",
+          "plugins.gradle.org",
+          "repo1.maven.org"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "./gradlew :service:shadowJar (or ./gradlew build -x test) - multi-module Gradle Kotlin DSL with build-logic plugins in gradle/plugins; Micronaut 4-era stack, Micronaut Data JPA, Liquibase, H2 in-memory; Java toolchain is set in gradle/plugins/common. Runtime jar: service/build/libs/*-all.jar; port 8080; management /health endpoint.",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "java -jar service/build/libs/*-all.jar",
+        "port": 8080,
+        "health": {
+          "path": "/health",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 180
+        },
+        "env": {
+          "PORT": "8080"
+        },
+        "requires_services": [],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "service/src/main/java/com/github/al/realworld/App.java",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "gradle/libs.versions.toml",
+          "append": "\n# lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a TOML comment at EOF of gradle/libs.versions.toml; no version change"
+        }
+      },
+      "blockers": [
+        "Gradle + Micronaut dependency graph is large; first build is slow.",
+        "Uses H2 in-memory, so runtime should not need external services."
+      ],
+      "notes": "Full Micronaut RealWorld backend (not the tiny empty-skeleton repo with the same name); multi-module Gradle build with a committed wrapper."
+    },
+    {
+      "id": "go-gin-realworld",
+      "category": "Go service",
+      "title": "Go/Gin RealWorld API (GORM + SQLite)",
+      "repository": "https://github.com/realworld-apps/golang-gin-realworld-example-app",
+      "commit": "de2be2ab883217c609a22b3872f200d9fad9cfb9",
+      "ref": "main",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "Go",
+      "ecosystem": "go",
+      "framework": "Gin",
+      "package_manager": "go modules",
+      "size_tier": "small",
+      "network": {
+        "build": [
+          "proxy.golang.org",
+          "sum.golang.org"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "go build -o bin/server . (Go 1.21+; mattn/go-sqlite3 requires CGO_ENABLED=1 and a C compiler). Runtime ./bin/server with PORT (default 8080), GIN_MODE=release and DB_PATH=./data/gorm.db; the SQLite directory is created and migrated at startup. Health GET /api/ping/ returns pong.",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "./bin/server",
+        "port": 8080,
+        "health": {
+          "path": "/api/ping/",
+          "expect_status": [
+            200
+          ],
+          "expect_contains": "pong",
+          "timeout_seconds": 90
+        },
+        "env": {
+          "PORT": "8080",
+          "GIN_MODE": "release",
+          "DB_PATH": "./data/gorm.db"
+        },
+        "requires_services": [],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "hello.go",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "go.mod",
+          "append": "\n// lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a Go comment at EOF of go.mod; no module or version change"
+        }
+      },
+      "blockers": [
+        "sqlite3 driver needs CGO; if the provider builds with CGO_ENABLED=0 the build fails.",
+        "Runtime must allow the process to create ./data/gorm.db."
+      ],
+      "notes": "Modernized Go/Gin RealWorld implementation (GORM v2, JWT v5, SQLite); small and a good runnable candidate."
+    },
+    {
+      "id": "kellnr",
+      "category": "Rust web service",
+      "title": "Kellnr (self-hosted Rust crate registry, Axum)",
+      "repository": "https://github.com/kellnr/kellnr",
+      "commit": "244513821ada78f7102e015e4c2352717ce6c0ea",
+      "ref": "main",
+      "license": "MIT OR Apache-2.0",
+      "app_subpath": ".",
+      "language": "Rust",
+      "ecosystem": "rust",
+      "framework": "Axum",
+      "package_manager": "cargo",
+      "size_tier": "large",
+      "network": {
+        "build": [
+          "index.crates.io",
+          "static.crates.io",
+          "github.com"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "cargo build --release (Rust edition 2024 workspace; default member crates/kellnr). Runtime: target/release/kellnr start --local-port 8000 with a writable KELLNR_REGISTRY__DATA_DIR (SQLite is the default; PostgreSQL is optional). Health GET /health returns OK. Docs builds invoked by the service need C toolchains (upstream Docker runtime installs llvm/clang/cmake).",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "target/release/kellnr start --local-port 8000",
+        "port": 8000,
+        "health": {
+          "path": "/health",
+          "expect_status": [
+            200
+          ],
+          "expect_contains": "OK",
+          "timeout_seconds": 120
+        },
+        "env": {
+          "KELLNR_REGISTRY__DATA_DIR": "/tmp/kellnr-data",
+          "KELLNR_ORIGIN__HOSTNAME": "localhost"
+        },
+        "requires_services": [],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "crates/kellnr/src/main.rs",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "Cargo.lock",
+          "append": "\n# lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a TOML comment at EOF of Cargo.lock; no version change"
+        }
+      },
+      "blockers": [
+        "Very large Rust build (hundreds of crates; Cargo.lock present); expect long cold build.",
+        "Runtime data dir must be writable."
+      ],
+      "notes": "Real Rust web service (7.7.0): private crate registry with embedded web UI; SQLite by default, PostgreSQL optional."
+    },
+    {
+      "id": "t3-turbo-monorepo",
+      "category": "Multi-app monorepo",
+      "title": "create-t3-turbo (Turborepo: Next.js, Expo, TanStack Start)",
+      "repository": "https://github.com/t3-oss/create-t3-turbo",
+      "commit": "8f945b7bb3bfb3ca8358d48b1ff0214079bc11ee",
+      "ref": "main",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "ecosystem": "node",
+      "framework": "Turborepo + Next.js/Expo/TanStack Start",
+      "package_manager": "pnpm",
+      "size_tier": "large",
+      "network": {
+        "build": [
+          "registry.npmjs.org"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "pnpm install --frozen-lockfile && pnpm build (turbo run build across apps/nextjs, apps/expo, apps/tanstack-start and packages/*; packageManager pnpm@10.19.0, engines node ^22.21.0). apps/nextjs validates env at build time (src/env) and needs POSTGRES_URL, AUTH_SECRET and auth env; apps/expo needs the Expo/React Native toolchain. Expected web runtime: pnpm --filter @acme/nextjs start on port 3000.",
+        "requires_env": [
+          "POSTGRES_URL",
+          "AUTH_SECRET",
+          "AUTH_DISCORD_ID",
+          "AUTH_DISCORD_SECRET"
+        ],
+        "env": {}
+      },
+      "runtime": {
+        "command": "pnpm --filter @acme/nextjs start",
+        "port": 3000,
+        "health": {
+          "path": "/",
+          "expect_status": [
+            200
+          ],
+          "timeout_seconds": 180
+        },
+        "env": {},
+        "requires_services": [
+          "PostgreSQL (POSTGRES_URL)",
+          "better-auth env (AUTH_SECRET and OAuth credentials)"
+        ],
+        "skip_reason": "The monorepo root has three apps (Next.js, Expo, TanStack Start); the health target is apps/nextjs and needs Postgres/auth env. Expo mobile builds are not available in this headless harness."
+      },
+      "edits": {
+        "source": {
+          "file": "apps/nextjs/src/app/page.tsx",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "pnpm-lock.yaml",
+          "append": "\n# lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a comment/whitespace at EOF; no dependency/version change"
+        }
+      },
+      "blockers": [
+        "Three apps and shared packages; Expo/React Native build cannot run headless on this host.",
+        "Next.js app validates env at build time; no Postgres/auth env is provisioned.",
+        "LingoPack workspace-wide root build semantics need validation (root has a build script)."
+      ],
+      "notes": "Popular T3 Turborepo monorepo template; category coverage for multi-app workspaces with pnpm workspaces + turbo.json."
+    },
+    {
+      "id": "audiobookshelf-native",
+      "category": "Native dependencies/system packages",
+      "title": "Audiobookshelf (Node server: native sqlite3, nunicode SQLite, ffmpeg)",
+      "repository": "https://github.com/audiobookshelf/audiobookshelf",
+      "commit": "c4ad87dea88cd9df437b07d5be143210dcf3d2e7",
+      "ref": "master",
+      "license": "GPL-3.0",
+      "app_subpath": ".",
+      "language": "JavaScript",
+      "ecosystem": "node",
+      "framework": "Express + React (Next.js client)",
+      "package_manager": "npm",
+      "size_tier": "large",
+      "network": {
+        "build": [
+          "registry.npmjs.org",
+          "github.com"
+        ],
+        "runtime": []
+      },
+      "build": {
+        "hint": "npm ci; npm run build:server (tsc -> dist-server); npm run fetch-client (downloads the pinned React client runtime from GitHub releases). Native deps: sqlite3 addon (node-gyp) and nunicode SQLite library (upstream Dockerfile downloads libnusqlite3 for linux/arm64 from a GitHub release; apk adds curl, make, python3, g++, unzip; runtime installs ffmpeg). Runtime: node dist-server/index.js, default port 3333, health GET /ping -> {success:true}, /healthcheck -> 200. Needs writable config/metadata dirs and REACT_CLIENT_PATH.",
+        "requires_env": [
+          "NUSQLITE3_PATH",
+          "REACT_CLIENT_PATH",
+          "SOURCE"
+        ],
+        "env": {}
+      },
+      "runtime": {
+        "command": "node dist-server/index.js",
+        "port": 3333,
+        "health": {
+          "path": "/ping",
+          "expect_status": [
+            200
+          ],
+          "expect_contains": "success",
+          "timeout_seconds": 180
+        },
+        "env": {
+          "PORT": "3333",
+          "HOST": "0.0.0.0",
+          "SKIP_BINARIES_CHECK": "1"
+        },
+        "requires_services": [
+          "ffmpeg and ffprobe binaries",
+          "libnusqlite3 native library (NUSQLITE3_PATH)",
+          "fetched React client runtime (REACT_CLIENT_PATH)"
+        ],
+        "skip_reason": "Upstream Dockerfile installs ffmpeg, builds sqlite3, and downloads libnusqlite3 from a GitHub release; the generic Node provider does not install these host/native dependencies. Runtime checks are skipped unless the host provides them."
+      },
+      "edits": {
+        "source": {
+          "file": "server/Server.js",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "package-lock.json",
+          "append": "\n",
+          "description": "append whitespace-only newline to package-lock.json (valid JSON; no version change)"
+        }
+      },
+      "blockers": [
+        "Needs OS packages and native artifacts: ffmpeg/ffprobe, libnusqlite3, node-gyp toolchain (python3, make, g++).",
+        "Runtime needs the separately fetched React client runtime (npm run fetch-client).",
+        "GPL-3.0; included for compatibility coverage, not relicensing."
+      ],
+      "notes": "Real self-hosted audiobook/podcast server selected for the native-dependencies/system-packages category (sqlite3 native addon, nunicode SQLite shared library, ffmpeg/ffprobe).",
+      "system_packages": [
+        "ffmpeg",
+        "ffprobe",
+        "libnusqlite3",
+        "python3",
+        "make",
+        "g++",
+        "unzip",
+        "curl"
+      ]
+    }
+  ]
+}

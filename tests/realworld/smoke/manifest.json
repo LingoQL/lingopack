@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "name": "lingopack-real-world-smoke",
+  "description": "Deterministic, zero-network self-test manifest for tests/realworld/run_corpus.py. It uses a tiny bundled Node HTTP app whose only dependency is a vendored local package; the harness materializes it into a local git repository at a deterministic commit and runs the same phases as a real corpus case.",
+  "pinned_at": "2026-12-30",
+  "smoke": true,
+  "categories": [
+    "smoke"
+  ],
+  "notes": "Requires Docker (build backend + image run + offline --network none probe) and the coordinator subcommands for the cross-worker phase. Run: python3 tests/realworld/run_corpus.py --smoke --binary target/release/lingopack --json -",
+  "cases": [
+    {
+      "id": "smoke-node",
+      "category": "smoke",
+      "title": "Bundled zero-network Node HTTP smoke fixture",
+      "repository": "local fixture: tests/realworld/fixtures/smoke-node (git SHA generated deterministically)",
+      "commit": "a57e6fbe2b69042113d9b172d17375f833c8d1c6",
+      "ref": "main (deterministic local commit)",
+      "license": "MIT",
+      "source": {
+        "kind": "local_fixture",
+        "path": "fixtures/smoke-node"
+      },
+      "app_subpath": ".",
+      "language": "JavaScript",
+      "ecosystem": "node",
+      "framework": "Node HTTP (stdlib)",
+      "package_manager": "npm",
+      "size_tier": "smoke",
+      "needs_network": false,
+      "network": {
+        "build": [],
+        "runtime": []
+      },
+      "build": {
+        "hint": "npm ci (local file: dependency only) and npm start; no build script, so LingoPack emits install + no-op build stages.",
+        "requires_env": [],
+        "env": {}
+      },
+      "runtime": {
+        "command": "npm start",
+        "port": 3000,
+        "health": {
+          "path": "/health",
+          "expect_status": [
+            200
+          ],
+          "expect_contains": "\"status\":\"ok\"",
+          "timeout_seconds": 90
+        },
+        "env": {
+          "HOST": "0.0.0.0"
+        },
+        "requires_services": [],
+        "skip_reason": null
+      },
+      "edits": {
+        "source": {
+          "file": "server.js",
+          "append": "\n// lingopack-realworld: source-only edit (harness)\n",
+          "description": "append a JS comment at EOF; no behavioral change"
+        },
+        "dependency": {
+          "file": "package-lock.json",
+          "append": "\n",
+          "description": "append whitespace-only newline to package-lock.json; valid JSON, no version change"
+        }
+      },
+      "timeouts": {
+        "build_seconds": 300,
+        "coordinator_seconds": 300,
+        "health_seconds": 90
+      },
+      "blockers": [],
+      "notes": "Self-test fixture only; not part of the real-world manifest. The deterministic commit is a57e6fbe2b69042113d9b172d17375f833c8d1c6 when created with git author/committer 'LingoPack Realworld Corpus <realworld@example.invalid>' and date 2026-01-01T00:00:00Z."
+    }
+  ]
+}

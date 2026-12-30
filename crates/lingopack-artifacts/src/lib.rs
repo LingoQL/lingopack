@@ -24,6 +24,11 @@ use lingopack_security::snapshot::{scan_source_tree, SourceManifest, SourceSnaps
 use lingopack_security::{
     canonical_root, ensure_safe_dir, is_within, safe_join_existing, SecretRedactor,
 };
+use lingopack_signing::{
+    build_sign_request, sbom_bundle_digest, validate_attestation_against_metadata, ArtifactClaims,
+    ArtifactMetadataInput, RemoteSigningConfig, SignedAttestation, SigningClient, TrustPolicy,
+    VerifiedAttestation, ATTESTATION_FILE, LOCAL_SIGNER_ID, REMOTE_SIGNER_ID,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest as Sha2Digest, Sha256};
@@ -290,7 +295,17 @@ pub struct VerificationReport {
     pub provenance_verified: bool,
     pub files_checked: usize,
     pub key_id: String,
+    /// True when a service-issued build attestation was present and verified.
+    #[serde(default)]
+    pub attestation_verified: bool,
     pub warnings: Vec<String>,
+}
+
+/// Result of verifying an exported artifact against a consumer trust policy.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TrustVerificationReport {
+    pub verification: VerificationReport,
+    pub attestation: VerifiedAttestation,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -321,6 +336,17 @@ struct FileSignature {
     name: String,
     sha256: Digest,
     signature: String,
+}
+
+/// Signer used by the export finalisation pass: either the local long-lived
+/// Ed25519 key (legacy default) or the remote signing service, which returns
+/// an attestation plus a legacy-compatible signature bundle.
+enum ExportSigner {
+    Local(SigningKey),
+    Remote {
+        client: SigningClient,
+        active_key: lingopack_signing::KeyRecord,
+    },
 }
 
 /// Cross-platform executable-bit check. On Windows, executables are determined
@@ -1772,10 +1798,36 @@ pub fn export_container_image(
 
 /// Assemble artifacts, metadata, SBOMs, provenance, signatures, optional bundles,
 /// OCI layout, and the deployment contract into a fresh output directory.
+///
+/// When `LINGOPACK_SIGNING_SERVICE_URL` and `LINGOPACK_SIGNING_TOKEN` are set,
+/// the checksum bundle and build attestation are signed by that signing
+/// service instead of loading the local long-lived signing key file. Unset both
+/// to keep the existing local Ed25519 behaviour.
 pub fn export_artifacts(
     plan: &BuildPlan,
     workspace: &Path,
     options: &ExportOptions,
+) -> Result<ExportResult> {
+    let remote_signing = RemoteSigningConfig::from_env()?;
+    export_artifacts_impl(plan, workspace, options, remote_signing)
+}
+
+/// Like [`export_artifacts`], but uses the supplied signing service
+/// configuration regardless of the environment (for embedding and tests).
+pub fn export_artifacts_with_remote_signing(
+    plan: &BuildPlan,
+    workspace: &Path,
+    options: &ExportOptions,
+    remote_signing: &RemoteSigningConfig,
+) -> Result<ExportResult> {
+    export_artifacts_impl(plan, workspace, options, Some(remote_signing.clone()))
+}
+
+fn export_artifacts_impl(
+    plan: &BuildPlan,
+    workspace: &Path,
+    options: &ExportOptions,
+    remote_signing: Option<RemoteSigningConfig>,
 ) -> Result<ExportResult> {
     let workspace = canonical_root(workspace)?;
     let output = if options.output_dir.is_absolute() {
@@ -1798,7 +1850,14 @@ pub fn export_artifacts(
         fs::remove_dir_all(&staging)?;
     }
     fs::create_dir(&staging)?;
-    let result = export_into_staging(plan, &workspace, options, &staging, &output);
+    let result = export_into_staging(
+        plan,
+        &workspace,
+        options,
+        &staging,
+        &output,
+        remote_signing.as_ref(),
+    );
     match result {
         Ok(export) => {
             if let Err(e) = publish_output(&staging, &output) {
@@ -1831,6 +1890,7 @@ fn export_into_staging(
     options: &ExportOptions,
     staging: &Path,
     final_output: &Path,
+    remote_signing: Option<&RemoteSigningConfig>,
 ) -> Result<ExportResult> {
     let _ = final_output;
     let artifact_dir = staging.join("artifact");
@@ -1863,13 +1923,30 @@ fn export_into_staging(
     let advisory_report = run_dependency_advisories(workspace, &options.advisory_policy)?;
     let toolchain_fingerprint = sha256_bytes(&serde_json::to_vec(&options.toolchains)?);
 
-    let key_path = options
-        .signing_key_path
-        .clone()
-        .unwrap_or_else(default_signing_key_path);
-    let signing_key = load_or_create_signing_key(&key_path)?;
-    let public_key_hex = hex::encode(signing_key.verifying_key().to_bytes());
-    let key_id = Digest::sha256(hex::decode(&public_key_hex).unwrap_or_default()).short();
+    let (public_key_hex, key_id, signer) = if let Some(remote) = remote_signing {
+        let client = remote.client()?;
+        let active_key = client
+            .active_key(remote.tenant.as_deref())
+            .map_err(|error| {
+                artifact_error(format!(
+                    "cannot obtain the active signing key from the signing service: {error}"
+                ))
+            })?;
+        (
+            active_key.public_key.clone(),
+            active_key.key_id.clone(),
+            ExportSigner::Remote { client, active_key },
+        )
+    } else {
+        let key_path = options
+            .signing_key_path
+            .clone()
+            .unwrap_or_else(default_signing_key_path);
+        let signing_key = load_or_create_signing_key(&key_path)?;
+        let public_key_hex = hex::encode(signing_key.verifying_key().to_bytes());
+        let key_id = Digest::sha256(hex::decode(&public_key_hex).unwrap_or_default()).short();
+        (public_key_hex, key_id, ExportSigner::Local(signing_key))
+    };
 
     let contract = json!({
         "schema_version": ARTIFACT_METADATA_VERSION,
@@ -2108,6 +2185,7 @@ fn export_into_staging(
     for rel in walk_output_files(staging)?.into_iter().filter(|rel| {
         rel != "metadata/checksums.txt"
             && rel != "metadata/signature.bundle"
+            && rel != ATTESTATION_FILE
             && rel != OUTPUT_MARKER
     }) {
         let digest = sha256_file(&staging.join(&rel))?;
@@ -2121,30 +2199,94 @@ fn export_into_staging(
     fs::write(metadata_dir.join("checksums.txt"), &checksums)?;
     let checksums_bytes = checksums.as_bytes();
     let provenance_bytes = fs::read(metadata_dir.join("provenance.json"))?;
-    let sig_checksums = sign_bytes(&signing_key, checksums_bytes);
-    let sig_provenance = sign_bytes(&signing_key, &provenance_bytes);
-    let bundle = SignatureBundle {
-        media_type: SIGNATURE_MEDIA_TYPE.into(),
-        signer: "local-ed25519".into(),
-        key_id: key_id.clone(),
-        public_key: public_key_hex,
-        signatures: vec![
-            FileSignature {
-                name: "metadata/checksums.txt".into(),
-                sha256: sha256_bytes(checksums_bytes),
-                signature: sig_checksums,
-            },
-            FileSignature {
-                name: "metadata/provenance.json".into(),
-                sha256: sha256_bytes(&provenance_bytes),
-                signature: sig_provenance,
-            },
-        ],
+    let (bundle, attestation) = match &signer {
+        ExportSigner::Local(signing_key) => {
+            let sig_checksums = sign_bytes(signing_key, checksums_bytes);
+            let sig_provenance = sign_bytes(signing_key, &provenance_bytes);
+            let bundle = SignatureBundle {
+                media_type: SIGNATURE_MEDIA_TYPE.into(),
+                signer: LOCAL_SIGNER_ID.into(),
+                key_id: key_id.clone(),
+                public_key: public_key_hex.clone(),
+                signatures: vec![
+                    FileSignature {
+                        name: "metadata/checksums.txt".into(),
+                        sha256: sha256_bytes(checksums_bytes),
+                        signature: sig_checksums,
+                    },
+                    FileSignature {
+                        name: "metadata/provenance.json".into(),
+                        sha256: sha256_bytes(&provenance_bytes),
+                        signature: sig_provenance,
+                    },
+                ],
+            };
+            (bundle, None)
+        }
+        ExportSigner::Remote { client, active_key } => {
+            let claims = ArtifactClaims {
+                build_id: options.build_id.clone(),
+                source_revision: plan.source.revision.clone(),
+                source_digest: plan.source.tree_digest.to_hex(),
+                plan_digest: plan_digest.to_hex(),
+                toolchain_fingerprint: toolchain_fingerprint.to_hex(),
+                policy_version: plan.security.policy_version.to_hex(),
+                artifact_digest: artifact_digest.to_hex(),
+                sbom_digest: sbom_bundle_digest(
+                    &sbom_spdx_digest.to_hex(),
+                    &sbom_cdx_digest.to_hex(),
+                )?,
+                sbom_spdx_digest: sbom_spdx_digest.to_hex(),
+                sbom_cyclonedx_digest: sbom_cdx_digest.to_hex(),
+                checksums_sha256: sha256_bytes(checksums_bytes).to_hex(),
+                provenance_sha256: sha256_bytes(&provenance_bytes).to_hex(),
+            };
+            let request = build_sign_request(
+                remote_signing.and_then(|config| config.tenant.clone()),
+                claims,
+                checksums_bytes,
+                &provenance_bytes,
+            )?;
+            let response = client.sign_artifact(&request).map_err(|error| {
+                artifact_error(format!("remote signing request failed: {error}"))
+            })?;
+            if response.key_id != active_key.key_id || response.public_key != active_key.public_key
+            {
+                return Err(artifact_error(
+                    "the signing service active key changed during export; re-run the build to sign with the new key",
+                ));
+            }
+            let mut signatures = Vec::with_capacity(response.file_signatures.len());
+            for signature in &response.file_signatures {
+                let sha256 = Digest::from_hex(&signature.sha256).map_err(|_| {
+                    artifact_error("signing service returned an invalid file digest")
+                })?;
+                signatures.push(FileSignature {
+                    name: signature.name.clone(),
+                    sha256,
+                    signature: signature.signature.clone(),
+                });
+            }
+            let bundle = SignatureBundle {
+                media_type: SIGNATURE_MEDIA_TYPE.into(),
+                signer: REMOTE_SIGNER_ID.into(),
+                key_id: response.key_id.clone(),
+                public_key: response.public_key.clone(),
+                signatures,
+            };
+            (bundle, Some(response.attestation))
+        }
     };
     fs::write(
         metadata_dir.join("signature.bundle"),
         serde_json::to_vec_pretty(&bundle)?,
     )?;
+    if let Some(attestation) = &attestation {
+        fs::write(
+            metadata_dir.join("attestation.json"),
+            serde_json::to_vec_pretty(attestation)?,
+        )?;
+    }
     let marker = json!({"schema_version": 1, "format": "lingopack-output", "build_id": options.build_id, "artifact_digest": artifact_digest});
     fs::write(
         staging.join(OUTPUT_MARKER),
@@ -2209,7 +2351,9 @@ pub fn verify_artifacts(
         .map_err(|e| artifact_error(format!("cannot read signature bundle: {e}")))?;
     let bundle: SignatureBundle = serde_json::from_slice(&bundle_bytes)
         .map_err(|e| artifact_error(format!("invalid signature bundle: {e}")))?;
-    if bundle.media_type != SIGNATURE_MEDIA_TYPE || bundle.signer != "local-ed25519" {
+    if bundle.media_type != SIGNATURE_MEDIA_TYPE
+        || (bundle.signer != LOCAL_SIGNER_ID && bundle.signer != REMOTE_SIGNER_ID)
+    {
         return Err(artifact_error("unsupported signature bundle type"));
     }
     let public_bytes = hex::decode(bundle.public_key.trim())
@@ -2247,6 +2391,34 @@ pub fn verify_artifacts(
             ));
         }
     }
+    let attestation_path = metadata.join("attestation.json");
+    let attestation: Option<SignedAttestation> = if attestation_path.exists() {
+        let bytes = fs::read(&attestation_path)
+            .map_err(|e| artifact_error(format!("cannot read attestation: {e}")))?;
+        Some(
+            serde_json::from_slice(&bytes)
+                .map_err(|e| artifact_error(format!("invalid attestation envelope: {e}")))?,
+        )
+    } else {
+        None
+    };
+    if bundle.signer == REMOTE_SIGNER_ID && attestation.is_none() {
+        return Err(LingoPackError::Verification(
+            "remote-signed artifact is missing metadata/attestation.json".into(),
+        ));
+    }
+    if let Some(attestation) = &attestation {
+        attestation.verify_signature()?;
+        if attestation.key_id != bundle.key_id
+            || !attestation
+                .public_key
+                .eq_ignore_ascii_case(bundle.public_key.trim())
+        {
+            return Err(LingoPackError::Verification(
+                "attestation signing key does not match the signature bundle".into(),
+            ));
+        }
+    }
     for sig in &bundle.signatures {
         validate_relative_path(&sig.name, false)?;
         let file_path = safe_join_existing(&output, &sig.name)?;
@@ -2278,7 +2450,9 @@ pub fn verify_artifacts(
             "signature bundle must cover checksums.txt and provenance.json".into(),
         ));
     }
-    let checksums = fs::read_to_string(metadata.join("checksums.txt"))?;
+    let checksums_bytes = fs::read(metadata.join("checksums.txt"))?;
+    let checksums = String::from_utf8(checksums_bytes.clone())
+        .map_err(|_| artifact_error("metadata/checksums.txt is not valid UTF-8"))?;
     let mut listed = BTreeSet::new();
     let mut files_checked = 0usize;
     for line in checksums.lines() {
@@ -2327,6 +2501,7 @@ pub fn verify_artifacts(
         if entry.file_type().is_file() {
             if rel == "metadata/checksums.txt"
                 || rel == "metadata/signature.bundle"
+                || rel == ATTESTATION_FILE
                 || rel == "metadata/cosign.bundle"
                 || rel == "metadata/cosign.json"
                 || rel == OUTPUT_MARKER
@@ -2345,7 +2520,8 @@ pub fn verify_artifacts(
         }
     }
     let build: Value = serde_json::from_slice(&fs::read(metadata.join("build.json"))?)?;
-    let provenance: Value = serde_json::from_slice(&fs::read(metadata.join("provenance.json"))?)?;
+    let provenance_bytes = fs::read(metadata.join("provenance.json"))?;
+    let provenance: Value = serde_json::from_slice(&provenance_bytes)?;
     let build_artifact_digest = build["artifact"]["digest"]
         .as_str()
         .ok_or_else(|| artifact_error("build.json is missing artifact.digest"))
@@ -2386,6 +2562,7 @@ pub fn verify_artifacts(
         ));
     }
     // SBOM integrity: the provenance byproducts commit to the exact SBOM bytes.
+    let mut sbom_bytes: BTreeMap<&str, Vec<u8>> = BTreeMap::new();
     for name in ["sbom.spdx.json", "sbom.cyclonedx.json"] {
         let path = metadata.join(name);
         let bytes = fs::read(&path)?;
@@ -2404,6 +2581,33 @@ pub fn verify_artifacts(
                 "SBOM digest does not match provenance byproduct for {name}"
             )));
         }
+        sbom_bytes.insert(name, bytes);
+    }
+    if let Some(attestation) = &attestation {
+        let actual_hex = actual_artifact_digest.to_hex();
+        let input = ArtifactMetadataInput {
+            artifact_digest: &actual_hex,
+            build_json: &build,
+            provenance_json: &provenance,
+            checksums: &checksums_bytes,
+            provenance_bytes: &provenance_bytes,
+            sbom_spdx: sbom_bytes
+                .get("sbom.spdx.json")
+                .map(Vec::as_slice)
+                .unwrap_or(&[]),
+            sbom_cyclonedx: sbom_bytes
+                .get("sbom.cyclonedx.json")
+                .map(Vec::as_slice)
+                .unwrap_or(&[]),
+        };
+        validate_attestation_against_metadata(&attestation.statement, &input).map_err(|error| {
+            match error {
+                LingoPackError::Verification(message) => LingoPackError::Verification(format!(
+                    "attestation does not match artifact metadata: {message}"
+                )),
+                other => other,
+            }
+        })?;
     }
     let marker: Value = serde_json::from_slice(&fs::read(output.join(OUTPUT_MARKER))?)?;
     let marker_digest = marker["artifact_digest"].as_str().unwrap_or("");
@@ -2420,7 +2624,43 @@ pub fn verify_artifacts(
         provenance_verified: true,
         files_checked,
         key_id: bundle.key_id,
+        attestation_verified: attestation.is_some(),
         warnings: Vec::new(),
+    })
+}
+
+/// Verify an exported artifact directory and enforce a consumer trust policy
+/// against its signed build attestation.
+///
+/// This runs the full artifact verification (checksums, signature bundle,
+/// provenance, artifact digest, attestation binding) and then verifies the
+/// attestation against `policy` (allowed builders/keys, required claims,
+/// revocation, expiry, freshness, tenant/policy-version allowlists).
+pub fn verify_artifacts_with_trust_policy(
+    output_dir: &Path,
+    policy: &TrustPolicy,
+) -> Result<TrustVerificationReport> {
+    let verification = verify_artifacts(output_dir, None)?;
+    let output = canonical_root(output_dir)?;
+    let attestation_path = output.join(ATTESTATION_FILE);
+    let bytes = fs::read(&attestation_path).map_err(|error| {
+        LingoPackError::Verification(format!(
+            "trust policy verification requires a signed build attestation at {}: {error}",
+            attestation_path.display()
+        ))
+    })?;
+    let envelope: SignedAttestation = serde_json::from_slice(&bytes)
+        .map_err(|error| artifact_error(format!("invalid attestation envelope: {error}")))?;
+    let attestation =
+        lingopack_signing::verify_attestation(&envelope, policy).map_err(|error| match error {
+            LingoPackError::Verification(message) => LingoPackError::Verification(format!(
+                "trust policy rejected artifact attestation: {message}"
+            )),
+            other => other,
+        })?;
+    Ok(TrustVerificationReport {
+        verification,
+        attestation,
     })
 }
 
@@ -2461,13 +2701,38 @@ pub fn verify_reproducibility(output_a: &Path, output_b: &Path) -> Result<Reprod
         .to_string();
     let toolchains_match = build_a["toolchains"] == build_b["toolchains"]
         && toolchain_fingerprint_a == toolchain_fingerprint_b;
-    let sbom_digest_a = fs::read(output_a.join("metadata/sbom.spdx.json"))
-        .ok()
-        .map(|bytes| sha256_bytes(&bytes).to_hex());
-    let sbom_digest_b = fs::read(output_b.join("metadata/sbom.spdx.json"))
-        .ok()
-        .map(|bytes| sha256_bytes(&bytes).to_hex());
-    let sboms_match = sbom_digest_a.is_some() && sbom_digest_a == sbom_digest_b;
+    let sbom_a = fs::read(output_a.join("metadata/sbom.spdx.json")).ok();
+    let sbom_b = fs::read(output_b.join("metadata/sbom.spdx.json")).ok();
+    let sbom_digest_a = sbom_a.as_ref().map(|bytes| sha256_bytes(bytes).to_hex());
+    let sbom_digest_b = sbom_b.as_ref().map(|bytes| sha256_bytes(bytes).to_hex());
+    // Raw SBOM bytes intentionally embed the build id/namespace and creation
+    // timestamp. Reproducibility compares the semantic dependency inventory
+    // with those volatile envelope fields normalized away, so two independent
+    // builds of the same lockfiles match while a changed component does not.
+    let normalized_sbom = |bytes: Option<&Vec<u8>>| -> Option<Value> {
+        let mut value: Value = serde_json::from_slice(bytes?).ok()?;
+        if let Some(object) = value.as_object_mut() {
+            object.remove("documentNamespace");
+            object.remove("serialNumber");
+            if let Some(creation) = object
+                .get_mut("creationInfo")
+                .and_then(Value::as_object_mut)
+            {
+                creation.remove("created");
+            }
+            if let Some(metadata) = object.get_mut("metadata").and_then(Value::as_object_mut) {
+                metadata.remove("timestamp");
+            }
+        }
+        Some(value)
+    };
+    let sboms_match = match (
+        normalized_sbom(sbom_a.as_ref()),
+        normalized_sbom(sbom_b.as_ref()),
+    ) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    };
     Ok(ReproducibilityReport {
         identical: ma.tree_digest == mb.tree_digest,
         digest_a: ma.tree_digest,
@@ -2915,11 +3180,299 @@ mod tests {
         export_artifacts(&p, &ws, &opts_b).unwrap();
         let report = verify_reproducibility(&out_a, &out_b).unwrap();
         assert!(report.identical, "differing: {:?}", report.differing_files);
+        assert!(report.toolchains_match);
+        assert!(
+            report.sboms_match,
+            "volatile SBOM envelope fields should normalize"
+        );
+        // A semantic dependency change must still be detected even though the
+        // volatile timestamp/build-id fields are ignored.
+        let sbom_path = out_b.join("metadata/sbom.spdx.json");
+        let original_sbom_bytes = fs::read(&sbom_path).unwrap();
+        let mut sbom: Value = serde_json::from_slice(&original_sbom_bytes).unwrap();
+        sbom["packages"][0]["versionInfo"] = serde_json::json!("9.9.9");
+        fs::write(&sbom_path, serde_json::to_vec(&sbom).unwrap()).unwrap();
+        let report = verify_reproducibility(&out_a, &out_b).unwrap();
+        assert!(!report.sboms_match);
+        // Restore the matching semantic SBOM before the artifact-tree check.
+        fs::write(&sbom_path, &original_sbom_bytes).unwrap();
         fs::write(out_b.join("artifact/dist/index.html"), "changed").unwrap();
         let report = verify_reproducibility(&out_a, &out_b).unwrap();
         assert!(!report.identical);
         assert!(report
             .differing_files
             .contains(&"dist/index.html".to_string()));
+    }
+
+    fn start_remote_signer(dir: &Path) -> (lingopack_signing::RemoteSigningConfig, String, String) {
+        use lingopack_signing::{
+            issue_token, Action, FileKeyProvider, KeyProvider, RotateOptions, ServiceConfig,
+            SigningService,
+        };
+        use std::sync::Arc;
+        let keyring = dir.join("signing-keyring");
+        let provider: Arc<dyn KeyProvider> = Arc::new(FileKeyProvider::open(&keyring).unwrap());
+        let key = provider.rotate(&RotateOptions::new("acme")).unwrap();
+        let secret = b"artifacts-remote-test-token-secret-0123456789abcdef-64-bytes".to_vec();
+        let config = ServiceConfig {
+            access_log: false,
+            ..ServiceConfig::default()
+        };
+        let service = Arc::new(SigningService::new(provider, &secret, config).unwrap());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let _ = service.serve(listener);
+        });
+        let service_url = format!("http://{address}");
+        let mut ready = false;
+        for _ in 0..250 {
+            if let Ok(response) = ureq::get(&format!("{service_url}/v1/health")).call() {
+                if response.status().as_u16() == 200 {
+                    ready = true;
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(ready, "local signing service did not become ready");
+        let (token, _) = issue_token(
+            &secret,
+            "worker:artifact-test",
+            &["acme".to_string()],
+            &[Action::Sign],
+            600,
+            lingopack_signing::token::unix_now(),
+        )
+        .unwrap();
+        let remote = lingopack_signing::RemoteSigningConfig {
+            service_url,
+            token,
+            tenant: Some("acme".into()),
+        };
+        (remote, key.key_id, key.public_key)
+    }
+
+    fn remote_trust_policy(key_id: &str, public_key: &str) -> lingopack_signing::TrustPolicy {
+        let mut trusted = lingopack_signing::TrustedKey::new(public_key.to_string());
+        trusted.key_id = Some(key_id.to_string());
+        lingopack_signing::TrustPolicy {
+            allowed_builders: vec!["worker:artifact-test".into()],
+            allowed_keys: vec![trusted],
+            allowed_tenants: vec!["acme".into()],
+            max_attestation_age_secs: Some(3600),
+            ..lingopack_signing::TrustPolicy::default()
+        }
+    }
+
+    #[test]
+    fn remote_signing_service_signs_artifact_and_trust_policy_verifies_it() {
+        let (dir, ws) = make_project();
+        let manifest = scan_source_tree(&ws, &SourceSnapshotOptions::default()).unwrap();
+        let out = dir.path().join("remote-output");
+        let local_key_path = dir.path().join("unused-local-signing.key");
+        let options = ExportOptions {
+            build_id: "build-remote-1".into(),
+            output_dir: out.clone(),
+            started_at: "2026-01-01T00:00:00Z".into(),
+            finished_at: "2026-01-01T00:00:01Z".into(),
+            backend: BackendKind::SandboxExec,
+            source_manifest: Some(manifest),
+            signing_key_path: Some(local_key_path.clone()),
+            ..ExportOptions::default()
+        };
+        let (remote, key_id, public_key) = start_remote_signer(dir.path());
+        let exported = export_artifacts_with_remote_signing(
+            &plan(&["directory"], &["./dist/tool"], &["dist"], false),
+            &ws,
+            &options,
+            &remote,
+        )
+        .unwrap();
+
+        // Remote signing must not touch the local long-lived key file.
+        assert!(!local_key_path.exists());
+        let metadata = exported.metadata_dir.clone().unwrap();
+        assert!(metadata.join("attestation.json").is_file());
+        let bundle: Value =
+            serde_json::from_slice(&fs::read(metadata.join("signature.bundle")).unwrap()).unwrap();
+        assert_eq!(bundle["signer"], "lingopack-signing-service");
+        assert_eq!(bundle["key_id"], key_id.as_str());
+        assert_eq!(exported.signature_key_id, key_id);
+        let attestation: Value =
+            serde_json::from_slice(&fs::read(metadata.join("attestation.json")).unwrap()).unwrap();
+        assert_eq!(
+            attestation["statement"]["builder_identity"],
+            "worker:artifact-test"
+        );
+        assert_eq!(attestation["statement"]["tenant"], "acme");
+        assert_eq!(
+            attestation["statement"]["artifact_digest"]
+                .as_str()
+                .unwrap(),
+            exported.artifact_digest.unwrap().to_hex()
+        );
+        assert_eq!(attestation["statement"]["build_id"], "build-remote-1");
+
+        // The existing verifier accepts the service-signed bundle and the
+        // attestation binding, and still supports key pinning.
+        let verified = verify_artifacts(&out, Some(&public_key)).unwrap();
+        assert!(verified.signature_verified);
+        assert!(verified.checksums_verified);
+        assert!(verified.provenance_verified);
+        assert!(verified.attestation_verified);
+        assert_eq!(verified.key_id, key_id);
+        assert!(verify_artifacts(&out, None).is_ok());
+        assert!(verify_artifacts(&out, Some(&"00".repeat(32))).is_err());
+
+        // Consumer trust policy accepts the output through both APIs.
+        let policy = remote_trust_policy(&key_id, &public_key);
+        let report = verify_artifacts_with_trust_policy(&out, &policy).unwrap();
+        assert_eq!(report.attestation.builder_identity, "worker:artifact-test");
+        assert_eq!(report.attestation.tenant, "acme");
+        assert_eq!(report.attestation.key_id, key_id);
+        assert_eq!(
+            report.attestation.statement.source_revision.as_deref(),
+            Some("0123456789abcdef0123456789abcdef01234567")
+        );
+        assert!(report.verification.attestation_verified);
+        let output_verified =
+            lingopack_signing::verify_attestation_for_output(&out, &policy).unwrap();
+        assert_eq!(output_verified.key_id, key_id);
+        assert_eq!(
+            output_verified.statement.source_revision.as_deref(),
+            Some("0123456789abcdef0123456789abcdef01234567")
+        );
+
+        // Unknown builder.
+        let mut unknown_builder = policy.clone();
+        unknown_builder.allowed_builders = vec!["worker:someone-else".into()];
+        let error = verify_artifacts_with_trust_policy(&out, &unknown_builder).unwrap_err();
+        assert!(error.to_string().contains("builder identity"), "{error}");
+
+        // Revoked key.
+        let mut revoked = policy.clone();
+        revoked.revoked_key_ids = vec![key_id.clone()];
+        let error = verify_artifacts_with_trust_policy(&out, &revoked).unwrap_err();
+        assert!(error.to_string().contains("revoked"), "{error}");
+
+        // Expired key window pinned by the policy.
+        let mut expired = policy.clone();
+        expired.allowed_keys[0].expires_at = Some("2020-01-01T00:00:00Z".into());
+        let error = verify_artifacts_with_trust_policy(&out, &expired).unwrap_err();
+        assert!(error.to_string().contains("expired"), "{error}");
+
+        // Unknown key.
+        let mut wrong_key = policy.clone();
+        wrong_key.allowed_keys[0].public_key = "00".repeat(32);
+        wrong_key.allowed_keys[0].key_id = None;
+        let error = verify_artifacts_with_trust_policy(&out, &wrong_key).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("not allowed by the trust policy"),
+            "{error}"
+        );
+
+        // Tampered artifact payload.
+        let index_path = out.join("artifact/dist/index.html");
+        let original_index = fs::read(&index_path).unwrap();
+        fs::write(&index_path, "evil").unwrap();
+        assert!(verify_artifacts(&out, None).is_err());
+        assert!(verify_artifacts_with_trust_policy(&out, &policy).is_err());
+        fs::write(&index_path, &original_index).unwrap();
+        assert!(verify_artifacts(&out, None).is_ok());
+
+        // Tampered artifact digest inside the signed attestation.
+        let attestation_path = metadata.join("attestation.json");
+        let attestation_bytes = fs::read(&attestation_path).unwrap();
+        let mut tampered: Value = serde_json::from_slice(&attestation_bytes).unwrap();
+        tampered["statement"]["artifact_digest"] = json!("11".repeat(32));
+        fs::write(
+            &attestation_path,
+            serde_json::to_vec_pretty(&tampered).unwrap(),
+        )
+        .unwrap();
+        let error = verify_artifacts(&out, None).unwrap_err();
+        assert!(error.to_string().contains("signature"), "{error}");
+        fs::write(&attestation_path, &attestation_bytes).unwrap();
+        assert!(verify_artifacts(&out, None).is_ok());
+
+        // A remote-signed artifact without its attestation must not verify.
+        fs::remove_file(&attestation_path).unwrap();
+        let error = verify_artifacts(&out, None).unwrap_err();
+        assert!(error.to_string().contains("attestation"), "{error}");
+        fs::write(&attestation_path, &attestation_bytes).unwrap();
+        assert!(verify_artifacts_with_trust_policy(&out, &policy).is_ok());
+    }
+
+    #[test]
+    fn remote_signing_trust_policy_rejects_missing_source_claim() {
+        let (dir, ws) = make_project();
+        let manifest = scan_source_tree(&ws, &SourceSnapshotOptions::default()).unwrap();
+        let out = dir.path().join("remote-nosource");
+        let options = ExportOptions {
+            build_id: "build-remote-nosource".into(),
+            output_dir: out.clone(),
+            source_manifest: Some(manifest),
+            ..ExportOptions::default()
+        };
+        let (remote, key_id, public_key) = start_remote_signer(dir.path());
+        let mut p = plan(&["directory"], &["./dist/tool"], &["dist"], false);
+        p.source.revision = None;
+        let exported = export_artifacts_with_remote_signing(&p, &ws, &options, &remote).unwrap();
+        assert!(exported
+            .metadata_dir
+            .unwrap()
+            .join("attestation.json")
+            .is_file());
+        assert!(
+            verify_artifacts(&out, Some(&public_key))
+                .unwrap()
+                .attestation_verified
+        );
+
+        // The default policy requires source_revision; the attestation omits it.
+        let policy = remote_trust_policy(&key_id, &public_key);
+        let error = verify_artifacts_with_trust_policy(&out, &policy).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("required claim 'source_revision'"),
+            "{error}"
+        );
+        // Relaxing required_claims accepts the same correctly-signed output.
+        let mut relaxed = policy.clone();
+        relaxed
+            .required_claims
+            .retain(|claim| claim != "source_revision");
+        assert!(verify_artifacts_with_trust_policy(&out, &relaxed).is_ok());
+    }
+
+    #[test]
+    fn local_signing_path_stays_attestation_free_and_default() {
+        let (dir, ws) = make_project();
+        let manifest = scan_source_tree(&ws, &SourceSnapshotOptions::default()).unwrap();
+        let out = dir.path().join("local-output");
+        let options = ExportOptions {
+            build_id: "build-local-default".into(),
+            output_dir: out.clone(),
+            source_manifest: Some(manifest),
+            signing_key_path: Some(dir.path().join("signing.key")),
+            ..ExportOptions::default()
+        };
+        export_artifacts(
+            &plan(&["directory"], &["./dist/tool"], &["dist"], false),
+            &ws,
+            &options,
+        )
+        .unwrap();
+        let metadata = out.join("metadata");
+        assert!(!metadata.join("attestation.json").exists());
+        let bundle: Value =
+            serde_json::from_slice(&fs::read(metadata.join("signature.bundle")).unwrap()).unwrap();
+        assert_eq!(bundle["signer"], "local-ed25519");
+        let report = verify_artifacts(&out, None).unwrap();
+        assert!(!report.attestation_verified);
     }
 }

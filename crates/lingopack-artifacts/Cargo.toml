@@ -11,6 +11,7 @@ description = "Artifact assembly, SBOMs, provenance, signing, verification, and 
 lingopack-core = { workspace = true }
 lingopack-ir = { workspace = true }
 lingopack-security = { workspace = true }
+lingopack-signing = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

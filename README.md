@@ -203,6 +203,7 @@ a stage runs.
 | `lingopack verify <OUTPUT>` | Verify artifact checksums, Ed25519 signature, provenance, SBOM and tree consistency. |
 | `lingopack verify-reproducibility <BUILD_ID>` | Rebuild a recorded build with a fresh cache and compare artifact payload digests. Add `--coordinator URL --workers w1,w2` to reproduce the recorded build on two coordinator workers and compare artifact/plan digests across machines. |
 | `lingopack coordinator serve --listen HOST:PORT` / `worker --coordinator URL` | Run the lease-based distributed build coordinator or a worker agent. Jobs are deduplicated, leases expire and requeue, placement is cache-aware, completion is idempotent, and cancelled builds are killed on the worker. See [Distributed builds](https://lingoql.github.io/lingopack/docs/distributed.html). |
+| `lingopack signing <command> ...` | Run the remote artifact signing service, manage rotating/revocable keyrings (file or external KMS bridge), issue scoped short-lived tokens, or verify signed build attestations against a consumer trust policy. Also shipped as the standalone `lingopack-signing-service` binary. See [Remote signing](https://lingoql.github.io/lingopack/docs/signing.html). |
 | `lingopack security check [PATH]` | Plan, evaluate policy and preflight the selected execution backend. |
 | `lingopack security advisories` | Query published GitHub security advisories for a dependency or package. |
 | `lingopack toolchain list` | List built-in verified toolchain acquisition sources and installed toolchains. |
@@ -245,7 +246,7 @@ a stage runs.
 | `--reproducible`, `--offline` | Reproducible artifact output; disable toolchain/stage network. |
 | `--watch` | Rebuild the project whenever source files change (local iteration; Ctrl-C to stop). |
 | `--advisory-policy off\|warn\|fail` | Query OSV advisories for SBOM dependency components at build time; `fail` blocks export, `warn` writes `metadata/advisory-report.json` and continues. |
-| `--cosign` | Also sign `metadata/checksums.txt` with cosign keyless signing (Sigstore), writing `metadata/cosign.bundle` and `metadata/cosign.json`. |
+| `--cosign` | Also invoke an operator-supplied `cosign sign-blob` with ambient OIDC credentials, writing `metadata/cosign.bundle` and `metadata/cosign.json`. Optional CLI integration only: stub flow tested, live Fulcio/Rekor OIDC flow not validated here; no managed keyless service is provided. |
 | `--platform-policy <file>`, `--org-policy <file>`, `--project-policy <file>` | Policy files (merge only tightens restrictions). |
 | `--name <name>`, `--platform <p>`, `--architecture <a>`, `--keep-workspace`, `--no-sign` | Naming, target checks, workspace debugging and signing controls. |
 
@@ -292,6 +293,26 @@ guessing oracle from the cache key. Ambient host variables not declared through
 `--env`, `[build.environment]`, or `LINGOPACK_SECRET_*` are not inherited by
 build stages, so they cannot affect outputs.
 
+#### Environment changes and cached secrets
+
+The `LINGOPACK_SECRET_*` pattern is a **host-side prefix selector**, not a
+wildcard over project variables and not an allowlist of names. Any host variable
+starting with that prefix is delivered to stages with the prefix removed; its
+exact name and value are excluded from plan JSON, logs, cache manifests and
+exported artifacts, while an HMAC-SHA256 digest keyed by
+`LINGOPACK_SECRET_FINGERPRINT_KEY_HEX`/`FILE` (or the cache signing key) enters
+the stage, incremental and image-reuse keys. Changing, adding or removing a
+secret therefore invalidates affected cache entries without storing the secret
+or creating an unkeyed guessable hash. No arbitrary project key is treated as a
+secret based on its name: `NPM_TOKEN`, `DATABASE_URL` or any other ordinary key
+passed through `--env`, `[build.environment]`, toolchain/plan/stage/command
+environment is hashed in full and invalidates the relevant stage keys when its
+name or value changes. Other stages with different declared inputs or
+environments keep their cache entries; this is selective invalidation, not a
+whole-project cache wipe. Provider defaults and automatic runtime variables
+(`CI`, `TZ`, `LANG`, `LC_ALL`, `SOURCE_DATE_EPOCH`, etc.) participate the same
+way. See [Caching & incremental builds](https://lingoql.github.io/lingopack/docs/caching.html).
+
 CLI resource flags override `[resources]` for that build and are capped by the
 evaluated platform/organization policy; values above a cap are clamped, never
 allowed to weaken policy. Defaults use available CPU cores up to 8, 8 GiB memory, 4096 PIDs,
@@ -331,7 +352,7 @@ The documentation website has the complete host and provider reference, includin
 | `LINGOPACK_REMOTE_CACHE_PUBLIC_KEY` | unset | Legacy alias for a single trusted remote cache public key. |
 | `LINGOPACK_REMOTE_CACHE_ALLOW_INSECURE_HTTP` | off | Set to `1`, `true`, or `yes` to allow plain HTTP on an explicitly trusted network only. |
 | `LINGOPACK_SIGNING_KEY_FILE` | XDG config `lingopack/signing.key` | Ed25519 artifact signing key file; back it up if you need to verify old artifacts. |
-| `LINGOPACK_COSIGN` | off | Set to `1`, `true`, or `yes` to enable cosign keyless signing for artifact exports. |
+| `LINGOPACK_COSIGN` | off | Set to `1`, `true`, or `yes` to invoke the operator-supplied `cosign sign-blob` for artifact exports using ambient OIDC credentials. Optional integration; live OIDC flow not validated in repo evidence. |
 | `LINGOPACK_COSIGN_BIN` | `cosign` | Cosign executable used when signing is enabled. |
 | `LINGOPACK_TELEMETRY` | off | Set to `1`, `true`, `yes`, or `on` to opt in to local telemetry events. |
 | `LINGOPACK_TELEMETRY_ENDPOINT` | unset | Optional HTTPS collector URL for redacted telemetry events. |
@@ -339,6 +360,12 @@ The documentation website has the complete host and provider reference, includin
 | `LINGOPACK_NETWORK_CHECK` | enabled | Set to `0` to skip network checks in `lingopack doctor`. |
 | `LINGOPACK_BARE_METAL_AUTHORIZED` | unset | Set to `1` only for explicitly trusted workloads; bare metal also requires the trusted profile, backend, and policy. |
 | `LINGOPACK_FIRECRACKER_BIN`, `LINGOPACK_MICROVM_KERNEL`, `LINGOPACK_MICROVM_ROOTFS`, `LINGOPACK_MICROVM_GUEST_AGENT` | unset | Provisioning for the opt-in Firecracker `microvm` backend: Firecracker binary, kernel image, rootfs image containing `/opt/lingopack/guest-init`, and guest protocol version `v1`. Requires Linux KVM and e2fsprogs (`mke2fs`/`debugfs`). |
+| `LINGOPACK_MICROVM_VCPUS`, `LINGOPACK_MICROVM_MEMORY_MIB` | `2`, `2048` | Operator-configured upper bounds for each microVM's vCPU count and RAM. Stage resource requests are clamped to these values by Firecracker machine-config; workspace disk size is the stage `--disk` quota. |
+| `LINGOPACK_COORDINATOR_AUTH_SECRET`, `LINGOPACK_COORDINATOR_LISTEN`, `LINGOPACK_COORDINATOR_URL`, `LINGOPACK_COORDINATOR_TOKEN`, `LINGOPACK_COORDINATOR_CA_CERT` | unset / `127.0.0.1:8787` / unset | Coordinator HMAC bearer-token secret (at least 16 bytes), listen address, worker/coordinator URL, bearer token, and CA certificate for HTTPS verification. `--insecure-dev` is required to disable authentication for local tests. |
+| `LINGOPACK_COORDINATOR_TLS_CERT`, `LINGOPACK_COORDINATOR_TLS_KEY`, `LINGOPACK_COORDINATOR_DATABASE_URL`, `LINGOPACK_COORDINATOR_QUOTA_CONFIG`, `LINGOPACK_COORDINATOR_RATE_LIMIT_MAX`, `LINGOPACK_COORDINATOR_RATE_LIMIT_WINDOW_SECONDS` | unset | HTTPS certificate/key pair (required for non-loopback), PostgreSQL URL for persistent/HA state, tenant quota JSON config, and fixed-window rate limit controls. |
+| `LINGOPACK_SIGNING_KEYRING_DIR`, `LINGOPACK_SIGNING_KMS_COMMAND`, `LINGOPACK_SIGNING_TOKEN_SECRET`, `LINGOPACK_SIGNING_TOKEN_SECRET_FILE`, `LINGOPACK_SIGNING_BIND`, `LINGOPACK_SIGNING_TENANT` | config keyring / unset / unset / unset / `127.0.0.1:8787` / unset | Remote signing service key ring, external KMS bridge command, HMAC token secret (at least 32 bytes), bind address and tenant. |
+| `LINGOPACK_SIGNING_SERVICE_URL`, `LINGOPACK_SIGNING_TOKEN` | unset | When both are set, artifact export requests a remote-signed Ed25519 build attestation from `lingopack signing serve` instead of loading a local long-lived signing key. Setting only one is an error; both unset keeps local signing unchanged. |
+| `LINGOPACK_OTEL_TRACES_FILE`, `LINGOPACK_OTEL_METRICS_FILE` | unset | Optional best-effort OpenTelemetry-compatible OTLP JSON trace/metric file outputs, disabled by default; telemetry contains no paths, raw environment values, commands or secrets. |
 | `LINGOQL_API_KEY` | unset | LingoQL MCP API key for the public `lingopack deploy` command; `LINGOPACK_API_KEY` is accepted as a legacy alias. Never written to disk, logs, or artifacts. |
 | `LINGOQL_MCP_URL` | `https://api.lingoql.com/mcp` | Override the MCP endpoint for `lingopack deploy` (same as `--endpoint`). |
 
@@ -582,7 +609,7 @@ Build failures print suggested next commands (for example `--verbose --keep-work
   projects). `LINGOPACK_CONTAINER_IMAGE` sets the same override.
 - **Use the native sandbox explicitly** with `--backend sandbox-exec` (macOS)
   or `--backend bubblewrap` (Linux).
-- **Firecracker is opt-in** via `--backend microvm`. The backend builds a per-run ext4 workspace disk from the build workspace, boots Firecracker with no network device, mounts the rootfs read-only, runs the stage through the shipped `guest-init` vsock protocol, and extracts the workspace disk back after completion or timeout. It requires a Linux host with `/dev/kvm`, `mke2fs`/`debugfs` from e2fsprogs, and an operator-provisioned kernel and rootfs containing the guest agent (`LINGOPACK_MICROVM_GUEST_AGENT=v1`). When any prerequisite is absent it fails closed; it does not affect default builds. The workspace-disk round-trip passes Linux CI, but this macOS-based development environment cannot execute KVM microVMs, so the boot/stage lifecycle is not yet runtime-validated on KVM.
+- **Firecracker is opt-in** via `--backend microvm`. The backend builds a per-run ext4 workspace disk sized to the stage `--disk` quota, clamps stage CPU/RAM requests into Firecracker machine-config under `LINGOPACK_MICROVM_VCPUS`/`LINGOPACK_MICROVM_MEMORY_MIB` caps, boots Firecracker with no network device, mounts the rootfs read-only, runs the stage through the shipped `guest-init` vsock protocol, and extracts the workspace disk back after completion or timeout. It requires a Linux host with `/dev/kvm`, `mke2fs`/`debugfs` from e2fsprogs, and an operator-provisioned kernel and rootfs containing the guest agent (`LINGOPACK_MICROVM_GUEST_AGENT=v1`); `scripts/build-microvm-rootfs.sh` builds images and `tests/microvm/run_kvm_integration.py` (manual self-hosted KVM workflow) runs boot/execute/export/verify, quota, timeout, cancellation and isolation checks. When any prerequisite is absent it fails closed; it does not affect default builds. The workspace-disk round-trip and protocol tests pass locally/Linux CI, but this macOS-based development environment cannot execute KVM microVMs, so the KVM boot/stage lifecycle has not yet been executed on a KVM-capable runner.
 
 ### Base images and `--image`
 
@@ -1104,7 +1131,9 @@ See [docs/security/threat-model.md](docs/security/threat-model.md) for LingoPack
 own limitations: Docker on Linux shares the host kernel, Docker Desktop uses a
 Linux VM, Firecracker requires operator-provisioned KVM infrastructure, network
 allowlists are implemented for the Docker backend via a host-controlled gateway
-(other backends fail closed), and Sigstore keyless signing is not implemented.
+(other backends fail closed), and cosign is an optional CLI integration whose live
+Fulcio/Rekor OIDC flow is not validated here (default signing uses local Ed25519
+keys pinned by consumers).
 
 ## Caching
 
@@ -1236,6 +1265,19 @@ entries remain isolated per local user/project and signed.
   (Rust, Maven/Gradle) or Python `.venv`/`venv`/`__pycache__`/`.pytest_cache`/
   `.mypy_cache`/`.ruff_cache`. Projects that previously included those host
   directories in their source digest repopulate the cache once after upgrading.
+- **Build observability and tenant accounting.** Every `BuildExecution` and
+  `BuildRecord` includes additive `telemetry` data: deterministic trace/span
+  ids, measured snapshot/stage/cache/export timings, per-stage spans, cache
+  lookup/restore/write timings, source/artifact bytes, cache bytes restored and
+  written, best-effort egress allow/deny counts, and per-tenant accounting
+  (`billed_cpu_millis_seconds`, `billed_memory_mib_seconds`, disk/cache/network
+  usage and optional queue wait). CPU/memory billing is an explicitly documented
+  approximation (effective stage limits × measured stage duration, not per-process
+  sampling). Set `LINGOPACK_OTEL_TRACES_FILE` / `LINGOPACK_OTEL_METRICS_FILE` to
+  write OTLP JSON-compatible traces and gauge metrics; exporting is disabled by
+  default, best-effort and never fails a build. Telemetry never includes local
+  paths, raw environment values, commands or secrets, and does not change cache
+  keys or artifact outputs.
 - **Concurrency.** Independent stages in the same DAG layer run concurrently
   when their write scopes do not overlap each other or any explicit read path
   of the other stage. Declared write sets (`outputs`, `cache.paths`,
@@ -1608,6 +1650,7 @@ evidence.
 ## Documentation
 
 - [Architecture](docs/architecture/overview.md) · [IR and planning](docs/architecture/ir-and-planning.md) · [Execution and artifacts](docs/architecture/execution.md)
+- [Distributed builds](https://lingoql.github.io/lingopack/docs/distributed.html) · [Remote signing](https://lingoql.github.io/lingopack/docs/signing.html) · [Observability & accounting](https://lingoql.github.io/lingopack/docs/observability.html) · [Real-world corpus](https://lingoql.github.io/lingopack/docs/realworld.html)
 - [Threat model](docs/security/threat-model.md) · [Limitations](docs/security/limitations.md)
 - [Deployment](docs/deployment/production.md) · [Artifact layout](docs/deployment/artifacts.md)
 - [Feature matrix](FEATURE_MATRIX.md) · [Roadmap](ROADMAP.md) · [Release report](reports/RELEASE_REPORT.md)

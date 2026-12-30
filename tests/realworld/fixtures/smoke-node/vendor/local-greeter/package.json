@@ -1,0 +1,7 @@
+{
+  "name": "local-greeter",
+  "version": "1.0.0",
+  "description": "Tiny local dependency used by the real-world corpus smoke fixture",
+  "main": "index.js",
+  "license": "MIT"
+}

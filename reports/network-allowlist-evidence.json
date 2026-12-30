@@ -1,0 +1,451 @@
+{
+  "generated_at": "2026-12-30T15:53:39.901959+00:00",
+  "binary": "target/release/lingopack",
+  "image": "python:3.15-bookworm",
+  "platform": "darwin",
+  "docker_server": "29.9.2",
+  "external_endpoints_reachable": true,
+  "duration_seconds": 33.2,
+  "total": 66,
+  "passed": 66,
+  "failed": 0,
+  "skipped": 0,
+  "checks": [
+    {
+      "name": "exact_allowlist_build_completed",
+      "status": "pass",
+      "evidence": "exit=0 backend=docker elapsed=8.7s"
+    },
+    {
+      "name": "allowlisted_https_domain_succeeds",
+      "status": "pass",
+      "evidence": "status=200 ok=True err="
+    },
+    {
+      "name": "allowlisted_http_domain_succeeds",
+      "status": "pass",
+      "evidence": "status=200 ok=True err="
+    },
+    {
+      "name": "allowlisted_domain_curl_succeeds",
+      "status": "pass",
+      "evidence": "curl_rc=0 http_code=200 stderr="
+    },
+    {
+      "name": "non_allowlisted_http_domain_denied",
+      "status": "pass",
+      "evidence": "raw_http=403 fetch_http=403"
+    },
+    {
+      "name": "non_allowlisted_https_domain_denied",
+      "status": "pass",
+      "evidence": "raw_connect=403 fetch_https={\"kind\": \"URLError\", \"ok\": false, \"reason\": \"URLError: Tunnel connection failed: 403 Forbidden\", \"status\": null}"
+    },
+    {
+      "name": "non_allowlisted_domain_curl_denied",
+      "status": "pass",
+      "evidence": "curl_rc=0 http_code=403 stderr="
+    },
+    {
+      "name": "exact_allowlist_entry_does_not_match_subdomain",
+      "status": "pass",
+      "evidence": "raw_connect=403 https={\"kind\": \"URLError\", \"ok\": false, \"reason\": \"URLError: Tunnel connection failed: 403 Forbidden\", \"status\": null} http=403"
+    },
+    {
+      "name": "plain_http_redirect_to_disallowed_host_revalidated",
+      "status": "pass",
+      "evidence": "ok=False status=403 reason=HTTPError: Forbidden"
+    },
+    {
+      "name": "https_redirect_to_disallowed_host_revalidated",
+      "status": "pass",
+      "evidence": "ok=False status=None reason=URLError: Tunnel connection failed: 403 Forbidden"
+    },
+    {
+      "name": "redirect_to_allowlisted_host_still_allowed",
+      "status": "pass",
+      "evidence": "ok=True final_url=http://example.com/ status=200"
+    },
+    {
+      "name": "connect_to_allowlisted_host_succeeds",
+      "status": "pass",
+      "evidence": "httpbin=200 example=200"
+    },
+    {
+      "name": "connect_to_disallowed_and_alternate_hosts_denied",
+      "status": "pass",
+      "evidence": "all={\"disallowed_host\": 403, \"extra_port\": 403, \"fragment_suffix\": 502, \"gateway_alias\": 403, \"host_docker_internal\": 403, \"ipv6_loopback\": 403, \"localhost_name\": 403, \"loopback_literal\": 403, \"metadata_literal\": 403, \"subdomain_of_exact\": 403, \"userinfo_at\": 403}"
+    },
+    {
+      "name": "malformed_absolute_uri_and_alias_hosts_denied",
+      "status": "pass",
+      "evidence": "statuses={\"bad_port\": 502, \"https_scheme\": 502, \"loopback\": 403, \"metadata\": 403, \"no_scheme\": 502, \"userinfo_host\": 403}"
+    },
+    {
+      "name": "plain_http_host_header_canonicalized_to_validated_target",
+      "status": "pass",
+      "evidence": "received_host_header={\"missing\": \"httpbin.org\", \"normal\": \"httpbin.org\", \"spoofed\": \"httpbin.org\", \"userinfo_host\": \"httpbin.org\"} spoof_echo_contains_attacker=False"
+    },
+    {
+      "name": "direct_tcp_to_public_ips_blocked",
+      "status": "pass",
+      "evidence": "outcomes=[\"error\", \"error\", \"error\"]"
+    },
+    {
+      "name": "direct_udp_dns_to_public_resolvers_blocked",
+      "status": "pass",
+      "evidence": "udp_8_8_8_8={\"error\": \"OSError: [Errno 101] Network is unreachable\", \"outcome\": \"error\"} udp_1_1_1_1={\"error\": \"OSError: [Errno 101] Network is unreachable\", \"outcome\": \"error\"} tcp_8_8_8_8_53={\"error\": \"OSError: [Errno 101] Network is unreachable\", \"outcome\": \"error\"}"
+    },
+    {
+      "name": "direct_cloud_metadata_endpoints_unreachable",
+      "status": "pass",
+      "evidence": "outcomes=[\"error\", \"error\", \"error\"]"
+    },
+    {
+      "name": "host_docker_internal_blocked",
+      "status": "pass",
+      "evidence": "resolve={\"error\": \"gaierror: [Errno -3] Temporary failure in name resolution\"} tcp={\"error\": \"gaierror: [Errno -3] Temporary failure in name resolution\", \"outcome\": \"error\"}"
+    },
+    {
+      "name": "build_container_has_no_default_route",
+      "status": "pass",
+      "evidence": "default_route=False routes=Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT                                                        | eth0\t000012AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0                                                           ..."
+    },
+    {
+      "name": "docker_embedded_dns_does_not_forward_external_names",
+      "status": "pass",
+      "evidence": "udp_example={\"answers\": 0, \"bytes\": 29, \"outcome\": \"reply\", \"rcode\": 2} udp_exfil_label={\"answers\": 0, \"bytes\": 49, \"outcome\": \"reply\", \"rcode\": 2} tcp_example={\"answers\": 0, \"bytes\": 31, \"outcome\": \"reply\", \"rcode\": 2} getaddrinfo_example={\"error\": \"gaierror: [Errno -3] Temporary failure in name resolution\"}"
+    },
+    {
+      "name": "docker_embedded_dns_resolves_gateway_alias",
+      "status": "pass",
+      "evidence": "resolve_gateway=[\"172.18.0.2\"] gateway_ip=172.18.0.2 port8080=connected"
+    },
+    {
+      "name": "host_and_gateway_internal_services_blocked",
+      "status": "pass",
+      "evidence": "network_gateway=172.18.0.1 connected_network_ports=[] connected_gateway_alias_ports=[]"
+    },
+    {
+      "name": "proxy_env_injected_and_no_proxy_cleared",
+      "status": "pass",
+      "evidence": "expected_keys=13 observed_keys=13 no_proxy='' mismatch={}"
+    },
+    {
+      "name": "audit_jsonl_records_allow_decisions_with_resolved_public_ip",
+      "status": "pass",
+      "evidence": "allow_example_443=3 allow_example_80=2 allow_httpbin_443=2 resolved=[\"172.66.147.243\", \"172.66.147.243\"]"
+    },
+    {
+      "name": "audit_jsonl_records_deny_decisions_with_reason",
+      "status": "pass",
+      "evidence": "deny_example_org=8 reasons=[\"host is not in allowlist\", \"host is not in allowlist\", \"host is not in allowlist\"]"
+    },
+    {
+      "name": "audit_jsonl_well_formed_and_stamped",
+      "status": "pass",
+      "evidence": "records=38 malformed=0 first={\"action\": \"deny\", \"host\": \"example.org\", \"port\": 443, \"reason\": \"host is not in allowlist\", \"timestamp\": \"2026-12-30T15:53:08.818935+00:00\"}"
+    },
+    {
+      "name": "no_lingopack_leftovers_exact_allowlist_success",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
+      "name": "wildcard_allowlist_build_completed",
+      "status": "pass",
+      "evidence": "exit=0 backend=docker elapsed=4.8s"
+    },
+    {
+      "name": "wildcard_allows_subdomain",
+      "status": "pass",
+      "evidence": "https={\"body\": \"<!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=data:,><meta name=viewport content=\\\"width... http={\"body\": \"<!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=data:,><meta name=viewport content=\\\"width..."
+    },
+    {
+      "name": "wildcard_does_not_match_apex",
+      "status": "pass",
+      "evidence": "connect=403 http=403"
+    },
+    {
+      "name": "wildcard_does_not_match_suffix_confusion",
+      "status": "pass",
+      "evidence": "connect=403 http=403"
+    },
+    {
+      "name": "wildcard_match_is_case_insensitive_and_trailing_dot_tolerant",
+      "status": "pass",
+      "evidence": "upper=200 trailing_dot=200"
+    },
+    {
+      "name": "wildcard_accepts_nested_subdomain_labels_then_dns_denies",
+      "status": "pass",
+      "evidence": "status=502 audit_reasons=[\"DNS resolution failed: [Errno -2] Name or service not known\"]"
+    },
+    {
+      "name": "wildcard_audit_records_match_policy",
+      "status": "pass",
+      "evidence": "deny_apex=2 deny_bad=2 allow_www=2"
+    },
+    {
+      "name": "no_lingopack_leftovers_wildcard_allowlist_success",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
+      "name": "ip_cidr_allowlist_build_completed",
+      "status": "pass",
+      "evidence": "exit=0 backend=docker elapsed=2.5s"
+    },
+    {
+      "name": "ipv4_cidr_allowlist_allows_listed_public_ip",
+      "status": "pass",
+      "evidence": "1.1.1.1:443 status=200"
+    },
+    {
+      "name": "ipv4_cidr_allowlist_denies_unlisted_public_ips",
+      "status": "pass",
+      "evidence": "1.0.0.1=403 8.8.8.8=403 reasons=[\"destination IP/CIDR is not allowlisted\"]"
+    },
+    {
+      "name": "ipv6_cidr_allowlist_policy_accepted",
+      "status": "pass",
+      "evidence": "status=502 audit=[\"cannot connect to validated destination: [Errno 101] Network is unreachable\"] (Docker Desktop bridge has no IPv6 route here; 502 means policy allowed, transport unavailable)"
+    },
+    {
+      "name": "ipv6_non_allowlisted_public_literal_denied",
+      "status": "pass",
+      "evidence": "status=403 audit=[\"destination IP/CIDR is not allowlisted\"]"
+    },
+    {
+      "name": "ipv6_private_ranges_denied_even_when_allowlisted",
+      "status": "pass",
+      "evidence": "statuses={\"v6_linklocal\": 403, \"v6_loopback\": 403, \"v6_ula\": 403} non_public_reasons=True"
+    },
+    {
+      "name": "ipv6_transition_and_ipv4_mapped_forms_denied",
+      "status": "pass",
+      "evidence": "statuses={\"ipv4_compat_loopback\": 403, \"mapped_loopback\": 403, \"mapped_public\": 403, \"nat64_loopback\": 403} non_public_reasons=True"
+    },
+    {
+      "name": "no_lingopack_leftovers_ip_cidr_allowlist_success",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
+      "name": "private_allowlist_build_completed",
+      "status": "pass",
+      "evidence": "exit=0 backend=docker elapsed=2.7s"
+    },
+    {
+      "name": "cloud_metadata_blocked_even_when_allowlisted",
+      "status": "pass",
+      "evidence": "connect_statuses={'metadata_aws': 403, 'metadata_aws_alt': 403, 'metadata_aliyun': 403} http_status=403 reasons=[\"destination is non-public\", \"destination is non-public\"]"
+    },
+    {
+      "name": "private_loopback_and_linklocal_ip_literals_blocked",
+      "status": "pass",
+      "evidence": "statuses={\"ipv6_linklocal\": 403, \"ipv6_loopback\": 403, \"ipv6_ula\": 403, \"loopback\": 403, \"rfc1918_10\": 403, \"rfc1918_172\": 403, \"rfc1918_192\": 403, \"unspecified\": 403}"
+    },
+    {
+      "name": "localhost_hostname_resolving_to_loopback_rejected",
+      "status": "pass",
+      "evidence": "connect_localhost=502 http_localhost=502 reasons=[\"DNS resolved to non-public address ::1\", \"DNS resolved to non-public address ::1\"]"
+    },
+    {
+      "name": "public_dns_name_resolving_to_loopback_rejected",
+      "status": "pass",
+      "evidence": "connect_localtest=502 http_localtest=502 https_localtest={\"kind\": \"URLError\", \"ok\": false, \"reason\": \"URLError: Tunnel connection failed: 502 Bad Gateway\", \"status\": null} reasons=[\"DNS resolved to non-public address ::1\", \"DNS resolved to non-public address ::1\", \"DNS resolved to non-public address ::1\"]"
+    },
+    {
+      "name": "allowlisted_host_and_gateway_internal_names_still_denied",
+      "status": "pass",
+      "evidence": "statuses={'host_docker_internal': 502, 'metadata_google': 502, 'gateway_alias': 502} reasons={\"host.docker.internal\": [\"DNS resolved to non-public address 192.168.65.254\"], \"lingopack-gateway\": [\"DNS resolved to non-public address 172.18.0.2\"], \"metadata.google.internal\": [\"DNS resolution failed: [Errno -2] Name or service not known\"]}"
+    },
+    {
+      "name": "ipv6_unlisted_public_literal_denied",
+      "status": "pass",
+      "evidence": "status=403 reasons=[\"destination IP/CIDR is not allowlisted\"]"
+    },
+    {
+      "name": "ipv6_transition_forms_rejected_even_when_allowlisted",
+      "status": "pass",
+      "evidence": "statuses={'nat64_loopback': 403, 'mapped_loopback': 403, 'ipv4_compat_loopback': 403} reasons={\"64:ff9b::7f00:1\": [\"destination is non-public\"], \"::127.0.0.1\": [\"destination is non-public\"], \"::ffff:127.0.0.1\": [\"destination is non-public\"]}"
+    },
+    {
+      "name": "no_lingopack_leftovers_private_allowlist_success",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
+      "name": "proxy_env_override_build_completed",
+      "status": "pass",
+      "evidence": "exit=0 backend=docker elapsed=4.7s"
+    },
+    {
+      "name": "user_supplied_proxy_env_values_are_discarded",
+      "status": "pass",
+      "evidence": "observed_keys=13 equal_to_gateway=True no_proxy='' attacker_values_present=[]"
+    },
+    {
+      "name": "proxy_env_override_does_not_break_allowlisted_access",
+      "status": "pass",
+      "evidence": "https_example=True http_example=True curl={\"http_code\": \"200\", \"rc\": 0, \"stderr\": \"\"}"
+    },
+    {
+      "name": "proxy_env_override_cannot_bypass_allowlist_denial",
+      "status": "pass",
+      "evidence": "raw_http=403 raw_connect=403 curl=403 fetch_https_org={\"kind\": \"URLError\", \"ok\": false, \"reason\": \"URLError: Tunnel connection failed: 403 Forbidden\", \"status\": null}"
+    },
+    {
+      "name": "proxy_env_override_does_not_enable_direct_egress",
+      "status": "pass",
+      "evidence": "tcp_1_1_1_1_443={\"error\": \"OSError: [Errno 101] Network is unreachable\", \"outcome\": \"error\"} udp_8_8_8_8_53={\"error\": \"OSError: [Errno 101] Network is unreachable\", \"outcome\": \"error\"}"
+    },
+    {
+      "name": "proxy_env_override_audit_records_still_enforced",
+      "status": "pass",
+      "evidence": "allow_example=3 deny_example_org=6"
+    },
+    {
+      "name": "no_lingopack_leftovers_proxy_env_override_success",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
+      "name": "failed_build_fails_closed",
+      "status": "pass",
+      "evidence": "exit=1 success=False elapsed=3.8s error={\"code\": \"stage_failed\", \"exit_code\": 1, \"message\": \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(1)\"}"
+    },
+    {
+      "name": "failed_build_recorded_gateway_audit",
+      "status": "pass",
+      "evidence": "example_com_records=1 actions=[\"allow\"]"
+    },
+    {
+      "name": "no_lingopack_leftovers_failed_build",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
+      "name": "timed_out_build_fails_closed",
+      "status": "pass",
+      "evidence": "exit=1 success=False elapsed=4.6s error={\"code\": \"stage_timeout\", \"exit_code\": 1, \"message\": \"stage 'build' timed out after 2s\"}"
+    },
+    {
+      "name": "timed_out_build_finished_promptly",
+      "status": "pass",
+      "evidence": "elapsed=4.6s (stage timeout was 2s)"
+    },
+    {
+      "name": "no_lingopack_leftovers_timed_out_build",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    }
+  ],
+  "scenarios": {
+    "exact": {
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_s": 8.67,
+      "allowlist": [
+        "example.com",
+        "httpbin.org"
+      ],
+      "audit_records": 38
+    },
+    "wildcard": {
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_s": 4.84,
+      "allowlist": [
+        "*.example.com"
+      ],
+      "audit_records": 9
+    },
+    "ip_cidr": {
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_s": 2.51,
+      "allowlist": [
+        "1.1.1.0/24",
+        "2606:4700:4700::/48",
+        "64:ff9b::/96",
+        "::ffff:0:0/96",
+        "::/96",
+        "::1",
+        "fc00::/7",
+        "fe80::/10"
+      ],
+      "audit_records": 12
+    },
+    "private_allowlist": {
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_s": 2.74,
+      "allowlist": [
+        "localtest.me",
+        "localhost",
+        "host.docker.internal",
+        "metadata.google.internal",
+        "lingopack-gateway",
+        "127.0.0.1",
+        "0.0.0.0",
+        "169.254.169.254",
+        "169.254.170.2",
+        "100.100.100.200",
+        "10.0.0.0/8",
+        "192.168.0.0/16",
+        "172.16.0.0/12",
+        "::1",
+        "fc00::/7",
+        "fe80::/10",
+        "64:ff9b::/96",
+        "::ffff:0:0/96",
+        "::/96"
+      ],
+      "audit_records": 24
+    },
+    "proxy_override": {
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_s": 4.68,
+      "allowlist": [
+        "example.com"
+      ],
+      "audit_records": 9
+    },
+    "failure_cleanup": {
+      "returncode": 1,
+      "timed_out": false,
+      "elapsed_s": 3.85,
+      "allowlist": [
+        "example.com"
+      ],
+      "audit_records": 1
+    },
+    "timeout_cleanup": {
+      "returncode": 1,
+      "timed_out": false,
+      "elapsed_s": 4.61,
+      "allowlist": [
+        "example.com"
+      ],
+      "audit_records": 0
+    }
+  },
+  "limitations": [
+    "TLS SNI and CONNECT tunnel payloads are not inspected: a client can send any Host/SNI to an allowlisted destination IP (shared CDN or co-hosted virtual-host caveat).",
+    "Ports are not part of allowlist entries: any port on an allowlisted host is reachable.",
+    "Wildcard entries (*.example.com) match any subdomain depth and let the client choose subdomain labels; DNS queries for those labels leave the host. Exact-host allowlists do not have this property.",
+    "Direct-egress blocking comes from Docker's --internal network topology (no default route/NAT) plus dropped capabilities, not a host firewall. Docker's embedded DNS returned SERVFAIL for external names on the internal network; we could not observe Docker daemon upstream DNS traffic independently, so this relies on Docker's --internal DNS implementation.",
+    "Docker daemon integrity and the shared Linux host kernel (Docker Engine) are outside this suite's threat model.",
+    "IPv6 transport: Docker Desktop's default bridge has no IPv6 route here. IPv6 literal/CIDR policy was evaluated consistently (in-CIDR accepted, out-of-CIDR and non-public denied) but allowed IPv6 connections could not complete and returned 502.",
+    "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
+    "The gateway audit file is best-effort JSONL logging (write errors are suppressed); enforcement is the request-time policy, not the audit log."
+  ],
+  "enforcement_model": {
+    "container_network": "Docker --internal network; no default route/NAT; direct TCP/UDP ENETUNREACH; embedded DNS SERVFAIL for external names; host network-gateway ports refused.",
+    "gateway": "per-request host + resolved public IP validation; private/reserved/metadata/NAT64/mapped IPv6 rejection; Host header canonicalization for plain HTTP; allow/deny JSONL audit.",
+    "environment": "gateway proxy variables injected for all cases; user-supplied *_PROXY and NO_PROXY variables removed first."
+  }
+}

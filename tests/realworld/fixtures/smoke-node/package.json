@@ -1,0 +1,13 @@
+{
+  "name": "lingopack-realworld-smoke",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-network smoke fixture for the real-world compatibility corpus harness",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "local-greeter": "file:vendor/local-greeter"
+  }
+}

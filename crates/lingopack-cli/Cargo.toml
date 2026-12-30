@@ -26,6 +26,7 @@ lingopack-sandbox = { workspace = true }
 lingopack-logging = { workspace = true }
 lingopack-executor = { workspace = true }
 lingopack-benchmark = { workspace = true }
+lingopack-signing = { workspace = true }
 lingopack-coordinator = { workspace = true }
 clap = { workspace = true }
 clap_complete = { workspace = true }

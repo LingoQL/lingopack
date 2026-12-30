@@ -14,7 +14,7 @@ use std::process::{Command as StdCommand, Stdio};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use lingopack_core::model::{BackendKind, NetworkPolicy};
+use lingopack_core::model::{BackendKind, NetworkPolicy, ResourceLimits};
 use lingopack_core::{LingoPackError, Result};
 use serde::{Deserialize, Serialize};
 
@@ -54,14 +54,54 @@ impl MicroVmProvision {
             kernel_image,
             rootfs_image,
             guest_agent_version,
-            vcpu_count: 2,
-            memory_mib: 512,
+            vcpu_count: std::env::var("LINGOPACK_MICROVM_VCPUS")
+                .ok()
+                .and_then(|v| v.parse::<u8>().ok())
+                .unwrap_or(2)
+                .clamp(1, 32),
+            memory_mib: std::env::var("LINGOPACK_MICROVM_MEMORY_MIB")
+                .ok()
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(2048)
+                .clamp(128, 1024 * 1024),
         })
     }
 
     /// Render a deterministic Firecracker JSON configuration for a concrete
     /// run directory and per-run workspace block device.
     pub fn firecracker_config_for(&self, run_dir: &Path, workspace_disk: &Path) -> String {
+        self.firecracker_config_with_resources(
+            run_dir,
+            workspace_disk,
+            self.vcpu_count,
+            self.memory_mib,
+        )
+    }
+
+    /// Render the VM configuration while enforcing the stage resource envelope
+    /// independently of guest cooperation. Firecracker's machine-config caps
+    /// guest vCPU threads and RAM; the block-device image size caps workspace
+    /// disk writes. The provision values are upper bounds configured by the
+    /// operator; a stage request is clamped down to them.
+    pub fn firecracker_config_for_resources(
+        &self,
+        run_dir: &Path,
+        workspace_disk: &Path,
+        resources: &ResourceLimits,
+    ) -> String {
+        let vcpus = ((resources.cpu_millis.saturating_add(999) / 1000)
+            .clamp(1, u32::from(self.vcpu_count.max(1)))) as u8;
+        let memory_mib = resources.memory_mib.clamp(128, self.memory_mib.max(128));
+        self.firecracker_config_with_resources(run_dir, workspace_disk, vcpus, memory_mib)
+    }
+
+    fn firecracker_config_with_resources(
+        &self,
+        run_dir: &Path,
+        workspace_disk: &Path,
+        vcpu_count: u8,
+        memory_mib: u64,
+    ) -> String {
         let config = serde_json::json!({
             "boot-source": {
                 "kernel_image_path": self.kernel_image,
@@ -82,8 +122,8 @@ impl MicroVmProvision {
                 }
             ],
             "machine-config": {
-                "vcpu_count": self.vcpu_count,
-                "mem_size_mib": self.memory_mib,
+                "vcpu_count": vcpu_count,
+                "mem_size_mib": memory_mib,
                 "smt": false
             },
             "network-interfaces": [],
@@ -221,14 +261,23 @@ fn directory_usage(root: &Path) -> std::io::Result<(u64, u64)> {
     Ok((bytes, entries))
 }
 
-fn create_workspace_disk(workspace: &Path, image: &Path) -> Result<()> {
+fn create_workspace_disk(workspace: &Path, image: &Path, disk_limit_mib: u64) -> Result<()> {
     let (bytes, entries) = directory_usage(workspace)
         .map_err(|e| LingoPackError::Backend(format!("cannot measure microVM workspace: {e}")))?;
     let required = bytes
         .saturating_add(entries.saturating_mul(4096))
         .saturating_add(16 * 1024 * 1024)
         .max(MIN_WORKSPACE_DISK_BYTES);
-    let image_size = required.div_ceil(1024 * 1024) * 1024 * 1024;
+    let minimum_size = required.div_ceil(1024 * 1024) * 1024 * 1024;
+    let limit_bytes = disk_limit_mib.max(1).saturating_mul(1024 * 1024);
+    if minimum_size > limit_bytes {
+        return Err(LingoPackError::Backend(format!(
+            "microVM workspace needs at least {minimum_size} bytes but the stage disk limit is {limit_bytes} bytes"
+        )));
+    }
+    // The sparse image exposes the full stage disk quota to the guest; the
+    // block device cannot grow past this size regardless of guest behavior.
+    let image_size = limit_bytes;
     let file = File::create(image)
         .map_err(|e| LingoPackError::Backend(format!("cannot create workspace disk: {e}")))?;
     file.set_len(image_size)
@@ -417,12 +466,14 @@ impl ExecutionBackend for MicroVmBackend {
         let image = run_dir.path().join("workspace.ext4");
         let workspace_for_disk = workspace.clone();
         let image_for_disk = image.clone();
+        let disk_limit_mib = spec.resources.disk_mib;
         tokio::task::spawn_blocking(move || {
-            create_workspace_disk(&workspace_for_disk, &image_for_disk)
+            create_workspace_disk(&workspace_for_disk, &image_for_disk, disk_limit_mib)
         })
         .await
         .map_err(|e| LingoPackError::Backend(format!("workspace disk task failed: {e}")))??;
-        let config = provision.firecracker_config_for(run_dir.path(), &image);
+        let config =
+            provision.firecracker_config_for_resources(run_dir.path(), &image, &spec.resources);
         let config_path = run_dir.path().join("vm-config.json");
         fs::write(&config_path, config)
             .map_err(|e| LingoPackError::Backend(format!("cannot write microVM config: {e}")))?;
@@ -569,6 +620,36 @@ mod tests {
         assert!(config.contains("guest.sock"));
     }
 
+    #[test]
+    fn firecracker_config_clamps_stage_resources_to_provisioned_caps() {
+        let provision = MicroVmProvision {
+            vcpu_count: 2,
+            memory_mib: 2048,
+            ..provision()
+        };
+        let run = Path::new("/tmp/lingopack-vm-test");
+        let image = run.join("workspace.ext4");
+        let mut resources = ResourceLimits {
+            cpu_millis: 8_000,
+            memory_mib: 16_384,
+            ..ResourceLimits::default()
+        };
+        let value: serde_json::Value = serde_json::from_str(
+            &provision.firecracker_config_for_resources(run, &image, &resources),
+        )
+        .unwrap();
+        assert_eq!(value["machine-config"]["vcpu_count"], 2);
+        assert_eq!(value["machine-config"]["mem_size_mib"], 2048);
+        resources.cpu_millis = 1_500;
+        resources.memory_mib = 1024;
+        let value: serde_json::Value = serde_json::from_str(
+            &provision.firecracker_config_for_resources(run, &image, &resources),
+        )
+        .unwrap();
+        assert_eq!(value["machine-config"]["vcpu_count"], 2);
+        assert_eq!(value["machine-config"]["mem_size_mib"], 1024);
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn guest_rpc_performs_vsock_handshake_and_round_trips_json() {
@@ -612,6 +693,34 @@ mod tests {
         server.await.unwrap();
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn guest_rpc_rejects_malformed_protocol_without_panicking() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("guest.sock");
+        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (read_half, mut write_half) = stream.into_split();
+            let mut reader = BufReader::new(read_half);
+            let mut line = String::new();
+            reader.read_line(&mut line).await.unwrap();
+            write_half.write_all(b"OK 12345\n").await.unwrap();
+            line.clear();
+            reader.read_line(&mut line).await.unwrap();
+            write_half.write_all(b"{not-json}\n").await.unwrap();
+        });
+        let request = GuestRequest {
+            command: vec!["true".into()],
+            cwd: ".".into(),
+            env: BTreeMap::new(),
+        };
+        let result = guest_rpc(&socket, &request).await;
+        assert!(matches!(result, Err(LingoPackError::Backend(_))));
+        server.await.unwrap();
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn workspace_disk_round_trips_files_when_e2fsprogs_is_present() {
@@ -623,7 +732,7 @@ mod tests {
         std::fs::create_dir_all(workspace.join("src")).unwrap();
         std::fs::write(workspace.join("src/main.txt"), "microvm-roundtrip").unwrap();
         let image = root.path().join("workspace.ext4");
-        create_workspace_disk(&workspace, &image).unwrap();
+        create_workspace_disk(&workspace, &image, 64).unwrap();
         std::fs::write(workspace.join("src/main.txt"), "changed-on-host").unwrap();
         extract_workspace_disk(&which("debugfs").unwrap(), &image, &workspace).unwrap();
         assert_eq!(
