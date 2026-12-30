@@ -9,6 +9,15 @@
 //! TLS-terminating reverse proxy. See the crate README for the deployment
 //! contract.
 
+macro_rules! log_stderr {
+    ($($arg:tt)*) => {{
+        {{
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), $($arg)*);
+        }}
+    }};
+}
+
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream};
@@ -872,14 +881,14 @@ impl SigningService {
                         };
                         if let Err(error) = result {
                             if service.config.access_log {
-                                eprintln!("{SERVICE_NAME}: connection error: {error}");
+                                log_stderr!("{SERVICE_NAME}: connection error: {error}");
                             }
                         }
                     });
                 }
                 Err(error) => {
                     if self.config.access_log {
-                        eprintln!("{SERVICE_NAME}: accept error: {error}");
+                        log_stderr!("{SERVICE_NAME}: accept error: {error}");
                     }
                 }
             }
@@ -913,15 +922,15 @@ fn key_error_to_http(error: KeyError) -> HttpError {
         KeyError::Invalid(message) => HttpError::bad_request(message),
         KeyError::External(message) => HttpError::new(502, "kms_error", message),
         KeyError::Corrupt(message) => {
-            eprintln!("{SERVICE_NAME}: keyring corrupt: {message}");
+            log_stderr!("{SERVICE_NAME}: keyring corrupt: {message}");
             HttpError::new(500, "internal_error", "signing keyring is not usable")
         }
         KeyError::Io(error) => {
-            eprintln!("{SERVICE_NAME}: keyring I/O error: {error}");
+            log_stderr!("{SERVICE_NAME}: keyring I/O error: {error}");
             HttpError::new(500, "internal_error", "signing keyring is not usable")
         }
         KeyError::Json(error) => {
-            eprintln!("{SERVICE_NAME}: keyring JSON error: {error}");
+            log_stderr!("{SERVICE_NAME}: keyring JSON error: {error}");
             HttpError::new(500, "internal_error", "signing keyring is not usable")
         }
     }
@@ -1103,9 +1112,11 @@ fn handle_stream<S: Read + Write>(
     };
     let response = service.handle(&request);
     if service.config.access_log {
-        eprintln!(
+        log_stderr!(
             "{SERVICE_NAME}: {scheme} {} {} -> {}",
-            request.method, request.path, response.status
+            request.method,
+            request.path,
+            response.status
         );
     }
     write_response(&mut stream, &response).map_err(|error| error.to_string())

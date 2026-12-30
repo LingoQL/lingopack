@@ -1,6 +1,15 @@
 //! Command-line interface for the signing service, key lifecycle, token
 //! issuance, and trust-policy verification.
 
+macro_rules! log_stderr {
+    ($($arg:tt)*) => {{
+        {{
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), $($arg)*);
+        }}
+    }};
+}
+
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -285,17 +294,17 @@ fn run_serve(globals: &Globals, args: ServeArgs) -> Result<()> {
         .map(|address| address.to_string())
         .unwrap_or_else(|_| args.bind.clone());
     let scheme = if tls.is_some() { "https" } else { "http" };
-    eprintln!(
+    log_stderr!(
         "lingopack-signing-service {SERVICE_VERSION} listening on {scheme}://{address} (provider: {}, keyring: {})",
         service.provider_kind(),
         keyring.display()
     );
     if tls.is_some() {
-        eprintln!(
+        log_stderr!(
             "bearer auth required for sign/verify/keys/rotate/revoke; built-in TLS enabled (PEM certificate and key)"
         );
     } else {
-        eprintln!(
+        log_stderr!(
             "bearer auth required for sign/verify/keys/rotate/revoke; built-in TLS not enabled (use a reverse proxy for remote workers)"
         );
     }
@@ -492,7 +501,7 @@ fn run_verify(args: VerifyArgs) -> Result<i32> {
                     "code": error.code(),
                 }))?;
             } else {
-                eprintln!("Trust policy verification failed: {error}");
+                log_stderr!("Trust policy verification failed: {error}");
             }
             Ok(error.exit_code())
         }
