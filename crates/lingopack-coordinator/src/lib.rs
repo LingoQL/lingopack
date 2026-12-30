@@ -725,6 +725,19 @@ pub(crate) trait Backend: Send + Sync {
     ) -> Result<JobRecord>;
     /// Record a single-use token jti. Returns true when this is its first use.
     fn consume_jti(&self, jti: &str, expires_at_secs: u64, now_ms: u64) -> Result<bool>;
+    /// Record one request for every rate-limit key and report the shortest
+    /// backoff when any key is exhausted. `Ok(None)` allows the request;
+    /// `Ok(Some(seconds))` means the caller must reject it. The PostgreSQL
+    /// backend keeps the buckets in a shared table so every coordinator
+    /// instance enforces the same limits; the memory backend keeps them
+    /// in-process.
+    fn rate_limit_check(
+        &self,
+        keys: &[String],
+        max_requests: u32,
+        window_seconds: u64,
+        now_ms: u64,
+    ) -> Result<Option<u64>>;
     fn quota_config(&self) -> &QuotaConfig;
 }
 
@@ -927,6 +940,20 @@ impl Coordinator {
     /// Record a single-use token jti; returns true when it was first use.
     pub fn consume_jti(&self, jti: &str, expires_at_secs: u64, now_ms: u64) -> Result<bool> {
         self.backend.consume_jti(jti, expires_at_secs, now_ms)
+    }
+
+    /// Backend rate limiting: shared across coordinator instances with the
+    /// PostgreSQL backend, in-process with the memory backend. `None`
+    /// allows the request; `Some(seconds)` is the retry-after backoff.
+    pub fn rate_limit_check(
+        &self,
+        keys: &[String],
+        max_requests: u32,
+        window_seconds: u64,
+        now_ms: u64,
+    ) -> Result<Option<u64>> {
+        self.backend
+            .rate_limit_check(keys, max_requests, window_seconds, now_ms)
     }
 }
 #[cfg(test)]

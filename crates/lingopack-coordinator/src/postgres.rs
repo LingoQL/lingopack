@@ -9,10 +9,21 @@
 //! The schema is applied automatically on connect (`CREATE TABLE IF NOT
 //! EXISTS` plus a schema version row), guarded by a session advisory lock so
 //! concurrent coordinator startups do not race.
+//!
+//! Database links: the PostgreSQL URL may carry libpq's `sslmode` parameter.
+//! `sslmode=require`, `verify-ca` and `verify-full` connect through a
+//! native-tls connector with system trust roots, certificate validation and
+//! hostname verification (verification failures close the connection).
+//! `sslmode=disable` or no `sslmode` uses the plaintext NoTls client,
+//! which the CLI guards with a fail-closed loopback/host check. `prefer`
+//! and `allow` are rejected outright because they may silently downgrade
+//! to plaintext.
 
 use std::sync::Mutex;
 
+use native_tls::TlsConnector;
 use postgres::{Client, NoTls, Row, Transaction};
+use postgres_native_tls::MakeTlsConnector;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -63,6 +74,12 @@ CREATE TABLE IF NOT EXISTS lingopack_used_jtis (
 CREATE INDEX IF NOT EXISTS lingopack_used_jtis_expiry_idx
     ON lingopack_used_jtis (expires_at_secs);
 
+CREATE TABLE IF NOT EXISTS lingopack_rate_limits (
+    key TEXT PRIMARY KEY,
+    window_start BIGINT NOT NULL,
+    count BIGINT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS lingopack_schema_migrations (
     version INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
@@ -72,12 +89,109 @@ CREATE TABLE IF NOT EXISTS lingopack_schema_migrations (
 INSERT INTO lingopack_schema_migrations (version, name, applied_at_ms)
 VALUES (1, 'initial coordinator schema', 0)
 ON CONFLICT (version) DO NOTHING;
+
+INSERT INTO lingopack_schema_migrations (version, name, applied_at_ms)
+VALUES (2, 'shared rate limits', 0)
+ON CONFLICT (version) DO NOTHING;
 "#;
+
+/// TLS modes understood by the coordinator PostgreSQL client, mirroring the
+/// libpq `sslmode` vocabulary. `verify-ca` and `verify-full` both verify
+/// the certificate chain against the system trust store and additionally
+/// verify the server hostname (the coordinator always verifies hostnames, so
+/// the two modes behave identically here).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PostgresSslMode {
+    Disable,
+    Allow,
+    Prefer,
+    Require,
+    VerifyCa,
+    VerifyFull,
+}
+
+impl PostgresSslMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Disable => "disable",
+            Self::Allow => "allow",
+            Self::Prefer => "prefer",
+            Self::Require => "require",
+            Self::VerifyCa => "verify-ca",
+            Self::VerifyFull => "verify-full",
+        }
+    }
+
+    fn uses_tls(self) -> bool {
+        matches!(self, Self::Require | Self::VerifyCa | Self::VerifyFull)
+    }
+}
+
+/// Extract the `sslmode` query parameter from a PostgreSQL URL,
+/// case-insensitively. Fails on unknown values so operators get a startup
+/// error instead of a silent plaintext fallback.
+pub(crate) fn postgres_sslmode(url: &str) -> std::result::Result<Option<PostgresSslMode>, String> {
+    let Some(query) = url.split_once('?').map(|(_, query)| query) else {
+        return Ok(None);
+    };
+    for parameter in query.split('&') {
+        let Some((name, value)) = parameter.split_once('=') else {
+            continue;
+        };
+        if !name.eq_ignore_ascii_case("sslmode") {
+            continue;
+        }
+        return match value.trim().to_ascii_lowercase().as_str() {
+            "disable" => Ok(Some(PostgresSslMode::Disable)),
+            "allow" => Ok(Some(PostgresSslMode::Allow)),
+            "prefer" => Ok(Some(PostgresSslMode::Prefer)),
+            "require" => Ok(Some(PostgresSslMode::Require)),
+            "verify-ca" => Ok(Some(PostgresSslMode::VerifyCa)),
+            "verify-full" => Ok(Some(PostgresSslMode::VerifyFull)),
+            other => Err(format!(
+                "unsupported sslmode '{other}' in PostgreSQL URL: use require, verify-ca, verify-full or disable"
+            )),
+        };
+    }
+    Ok(None)
+}
+
+/// Rewrite a PostgreSQL URL for the `postgres` crate, which only accepts
+/// the `disable`, `prefer` and `require` sslmode values. `verify-ca`
+/// and `verify-full` are rewritten to `require` so the crate still
+/// enforces that the server supports TLS while the native-tls connector
+/// performs certificate and hostname verification.
+pub(crate) fn normalize_sslmode_url(url: &str, sslmode: PostgresSslMode) -> String {
+    let value = if sslmode.uses_tls() && sslmode != PostgresSslMode::Require {
+        "require"
+    } else {
+        sslmode.as_str()
+    };
+    let Some((base, query)) = url.split_once('?') else {
+        return url.to_string();
+    };
+    let parameters: Vec<String> = query
+        .split('&')
+        .map(|parameter| match parameter.split_once('=') {
+            Some((name, _)) if name.eq_ignore_ascii_case("sslmode") => {
+                format!("sslmode={value}")
+            }
+            _ => parameter.to_string(),
+        })
+        .collect();
+    format!("{base}?{}", parameters.join("&"))
+}
+
+/// How long shared rate-limit rows are kept before the reaper prunes them;
+/// windows are epoch-anchored, so a row older than this is stale no matter
+/// how large the configured window is.
+const RATE_LIMIT_RETENTION_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 
 pub(crate) struct PostgresBackend {
     url: String,
     quota: QuotaConfig,
     pool: Mutex<Vec<Client>>,
+    tls: Option<MakeTlsConnector>,
 }
 
 fn internal(context: &str, error: impl std::fmt::Display) -> CoordinatorError {
@@ -189,14 +303,50 @@ fn bootstrap(client: &mut Client) -> Result<()> {
 
 impl PostgresBackend {
     pub(crate) fn connect(database_url: &str, quota: QuotaConfig) -> Result<Self> {
-        let mut client =
-            Client::connect(database_url, NoTls).map_err(|error| internal("connect", error))?;
+        let sslmode = postgres_sslmode(database_url).map_err(CoordinatorError::InvalidInput)?;
+        let tls = match sslmode {
+            Some(PostgresSslMode::Prefer) | Some(PostgresSslMode::Allow) => {
+                return Err(CoordinatorError::InvalidInput(format!(
+                    "sslmode={} is not supported by the coordinator PostgreSQL client: use sslmode=require or sslmode=verify-full (TLS with certificate and hostname verification) or sslmode=disable (plaintext)",
+                    sslmode.expect("matched above").as_str()
+                )));
+            }
+            Some(
+                PostgresSslMode::Require | PostgresSslMode::VerifyCa | PostgresSslMode::VerifyFull,
+            ) => {
+                let connector = TlsConnector::builder()
+                    .danger_accept_invalid_certs(false)
+                    .danger_accept_invalid_hostnames(false)
+                    .build()
+                    .map_err(|error| internal("build PostgreSQL TLS connector", error))?;
+                Some(MakeTlsConnector::new(connector))
+            }
+            Some(PostgresSslMode::Disable) | None => None,
+        };
+        let url = match sslmode {
+            Some(mode) => normalize_sslmode_url(database_url, mode),
+            None => database_url.to_string(),
+        };
+        let mut client = match &tls {
+            Some(make_tls) => Client::connect(&url, make_tls.clone())
+                .map_err(|error| internal("connect with TLS", error))?,
+            None => Client::connect(&url, NoTls).map_err(|error| internal("connect", error))?,
+        };
         bootstrap(&mut client)?;
         Ok(Self {
-            url: database_url.to_string(),
+            url,
             quota,
             pool: Mutex::new(vec![client]),
+            tls,
         })
+    }
+
+    fn connect_pooled(&self) -> Result<Client> {
+        match &self.tls {
+            Some(make_tls) => Client::connect(&self.url, make_tls.clone())
+                .map_err(|error| internal("connect with TLS", error)),
+            None => Client::connect(&self.url, NoTls).map_err(|error| internal("connect", error)),
+        }
     }
 
     fn with_client<T>(&self, operation: impl FnOnce(&mut Client) -> Result<T>) -> Result<T> {
@@ -207,9 +357,7 @@ impl PostgresBackend {
             .pop();
         let mut client = match pooled {
             Some(client) => client,
-            None => {
-                Client::connect(&self.url, NoTls).map_err(|error| internal("connect", error))?
-            }
+            None => self.connect_pooled()?,
         };
         match operation(&mut client) {
             Ok(value) => {
@@ -226,14 +374,30 @@ impl PostgresBackend {
     }
 
     fn with_tx<T>(&self, operation: impl FnOnce(&mut Transaction<'_>) -> Result<T>) -> Result<T> {
+        self.with_transaction(|tx| Ok((true, operation(tx)?)))
+    }
+
+    /// Run `operation` inside a transaction and commit only when it reports
+    /// success. Used where a rejected request must not persist partial writes
+    /// (shared rate limiting rolls back its own increments on rejection).
+    fn with_transaction<T>(
+        &self,
+        operation: impl FnOnce(&mut Transaction<'_>) -> Result<(bool, T)>,
+    ) -> Result<T> {
         self.with_client(|client| {
             let mut transaction = client
                 .transaction()
                 .map_err(|error| internal("begin transaction", error))?;
-            let value = operation(&mut transaction)?;
-            transaction
-                .commit()
-                .map_err(|error| internal("commit transaction", error))?;
+            let (commit, value) = operation(&mut transaction)?;
+            if commit {
+                transaction
+                    .commit()
+                    .map_err(|error| internal("commit transaction", error))?;
+            } else {
+                transaction
+                    .rollback()
+                    .map_err(|error| internal("rollback transaction", error))?;
+            }
             Ok(value)
         })
     }
@@ -476,6 +640,12 @@ impl Backend for PostgresBackend {
                 &[&now_secs],
             )
             .map_err(|error| internal("expire jtis", error))?;
+            let prune_before = to_i64(now.saturating_sub(RATE_LIMIT_RETENTION_MS));
+            tx.execute(
+                "DELETE FROM lingopack_rate_limits WHERE window_start < $1",
+                &[&prune_before],
+            )
+            .map_err(|error| internal("prune rate limits", error))?;
             Ok(())
         })
     }
@@ -799,7 +969,127 @@ impl Backend for PostgresBackend {
         })
     }
 
+    fn rate_limit_check(
+        &self,
+        keys: &[String],
+        max_requests: u32,
+        window_seconds: u64,
+        now_ms: u64,
+    ) -> Result<Option<u64>> {
+        if max_requests == 0 || window_seconds == 0 || keys.is_empty() {
+            return Ok(None);
+        }
+        let window_ms = window_seconds.saturating_mul(1000);
+        // Epoch-anchored windows so every coordinator instance agrees on the
+        // bucket boundaries without coordination.
+        let window_start = (now_ms / window_ms) * window_ms;
+        let window_start_i = to_i64(window_start);
+        self.with_transaction(|tx| {
+            let mut retry_after_secs: Option<u64> = None;
+            for key in keys {
+                let row = tx
+                    .query_one(
+                        "INSERT INTO lingopack_rate_limits (key, window_start, count) \
+                         VALUES ($1, $2, 1) \
+                         ON CONFLICT (key) DO UPDATE SET \
+                           count = CASE WHEN lingopack_rate_limits.window_start = $2 \
+                                        THEN lingopack_rate_limits.count + 1 ELSE 1 END, \
+                           window_start = $2 \
+                         RETURNING count",
+                        &[key, &window_start_i],
+                    )
+                    .map_err(|error| internal("rate limit upsert", error))?;
+                let count: i64 = row.get(0);
+                if count > i64::from(max_requests) {
+                    let wait_ms = window_start
+                        .saturating_add(window_ms)
+                        .saturating_sub(now_ms)
+                        .max(1);
+                    let wait_secs = wait_ms.div_ceil(1000).max(1);
+                    retry_after_secs =
+                        Some(retry_after_secs.map_or(wait_secs, |current| current.min(wait_secs)));
+                }
+            }
+            // All keys were within their limits: keep the increments.
+            // Otherwise roll the rejected request's increments back so
+            // rejected traffic cannot exhaust other buckets.
+            Ok((retry_after_secs.is_none(), retry_after_secs))
+        })
+    }
+
     fn quota_config(&self) -> &QuotaConfig {
         &self.quota
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sslmode_parsing_is_case_insensitive_and_exact() {
+        assert_eq!(postgres_sslmode("postgres://host/db").unwrap(), None);
+        assert_eq!(
+            postgres_sslmode("postgres://host/db?sslmode=disable").unwrap(),
+            Some(PostgresSslMode::Disable)
+        );
+        assert_eq!(
+            postgres_sslmode("postgres://host/db?connect_timeout=5&sslmode=Require").unwrap(),
+            Some(PostgresSslMode::Require)
+        );
+        assert_eq!(
+            postgres_sslmode("postgres://host/db?sslmode=verify-ca").unwrap(),
+            Some(PostgresSslMode::VerifyCa)
+        );
+        assert_eq!(
+            postgres_sslmode("postgres://host/db?sslmode=verify-full").unwrap(),
+            Some(PostgresSslMode::VerifyFull)
+        );
+        assert_eq!(
+            postgres_sslmode("postgres://host/db?sslmode=prefer").unwrap(),
+            Some(PostgresSslMode::Prefer)
+        );
+        assert_eq!(
+            postgres_sslmode("postgres://host/db?sslmode=allow").unwrap(),
+            Some(PostgresSslMode::Allow)
+        );
+        assert!(
+            postgres_sslmode("postgres://host/db?sslmode=invented").is_err(),
+            "unknown sslmode values must fail closed"
+        );
+        // The sslmode key must win over similarly named parameters.
+        assert_eq!(
+            postgres_sslmode("postgres://host/db?require_ssl=true&sslmode=verify-full").unwrap(),
+            Some(PostgresSslMode::VerifyFull)
+        );
+    }
+
+    #[test]
+    fn sslmode_url_rewrite_keeps_other_parameters() {
+        let url =
+            "postgres://user@db.internal:5432/lingopack?sslmode=verify-full&connect_timeout=5";
+        let rewritten = normalize_sslmode_url(url, PostgresSslMode::VerifyFull);
+        assert_eq!(
+            rewritten,
+            "postgres://user@db.internal:5432/lingopack?sslmode=require&connect_timeout=5"
+        );
+        assert_eq!(
+            normalize_sslmode_url(
+                "postgres://db/lingopack?sslmode=require",
+                PostgresSslMode::Require
+            ),
+            "postgres://db/lingopack?sslmode=require"
+        );
+        assert_eq!(
+            normalize_sslmode_url(
+                "postgres://db/lingopack?sslmode=disable",
+                PostgresSslMode::Disable
+            ),
+            "postgres://db/lingopack?sslmode=disable"
+        );
+        assert_eq!(
+            normalize_sslmode_url("postgres://db/lingopack", PostgresSslMode::Disable),
+            "postgres://db/lingopack"
+        );
     }
 }

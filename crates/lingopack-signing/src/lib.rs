@@ -17,16 +17,19 @@
 //!   claims, revocation, expiry, freshness, tenant/policy-version allowlists).
 //!
 //! The service never learns workers' long-lived signing keys: workers receive
-//! only short-lived bearer tokens. Built-in TLS is not implemented; bind to
-//! loopback by default and terminate TLS at a reverse proxy for remote
-//! workers. Sigstore/cosign keyless signing remains an optional external CLI
-//! flow (see docs/deployment/artifacts.md) and is not emulated here.
+//! only short-lived bearer tokens. Built-in TLS (rustls, PEM certificate and
+//! key) is available via --tls-cert/--tls-key; binds stay loopback by default,
+//! and non-loopback binds require built-in TLS or an explicit opt-in to a
+//! TLS-terminating reverse proxy. Sigstore/cosign keyless signing remains an
+//! optional external CLI flow (see docs/deployment/artifacts.md) and is not
+//! emulated here.
 
 pub mod attestation;
 pub mod cli;
 pub mod client;
 pub mod keys;
 pub mod server;
+pub mod tls;
 pub mod token;
 pub mod trust;
 

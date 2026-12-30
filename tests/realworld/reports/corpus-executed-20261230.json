@@ -1,0 +1,1426 @@
+{
+  "schema": "lingopack-realworld-corpus",
+  "generated_at": "2026-12-30T18:35:20Z",
+  "binary": "target/release/lingopack",
+  "cases": [
+    {
+      "id": "fastify-realworld",
+      "category": "Fastify",
+      "title": "Fastify + Knex RealWorld API (in-memory SQLite)",
+      "repository": "https://github.com/avanelli/fastify-realworld-example-app",
+      "commit": "bdb8ce4e130916a76970d8df1bf1a3291d0f5227",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "JavaScript",
+      "framework": "Fastify",
+      "size_tier": "small",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "runtime_health: container exited before health check passed"
+      ],
+      "skips": [
+        "offline_runtime: online runtime health check failed"
+      ],
+      "digests": {
+        "cold_build": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+        "warm_build": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+        "source_edit": "sha256:5d977599c8e6b5c3e2c2adf359f5cb682eb24be19b12390a6e90b8620145687d",
+        "dependency_edit": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+        "docker_image": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+        "cross_worker": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+        "reproducibility_digest_a": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+        "reproducibility_digest_b": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321"
+      },
+      "timings_ms": {
+        "checkout": 3242,
+        "cold_build": 42298,
+        "artifact_verify": 488,
+        "warm_build": 7240,
+        "reproducibility": 61124,
+        "docker_image": 50644,
+        "docker_load": 5697,
+        "runtime_health": 1280,
+        "cross_worker": 79780,
+        "source_edit": 15045,
+        "dependency_edit": 35266,
+        "total": 302627
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "bdb8ce4e130916a76970d8df1bf1a3291d0f5227",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 3242
+        },
+        "cold_build": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 42298,
+          "build_id": "744c02df-c489-46f2-8e70-4e82f0af18bf",
+          "artifact_digest": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+          "plan_digest": "sha256:b4a81799e9b78670210388a4b9c2b2bbd8728a44e4e6a2c4c36c64afe6b1f6b3",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "miss",
+            "build": "miss",
+            "finalize": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 32058,
+            "build": 1223,
+            "finalize": 7351
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 3,
+            "bytes_restored": 0,
+            "bytes_stored": 126472464
+          },
+          "output_artifact_present": true,
+          "timed_out": false
+        },
+        "artifact_verify": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 488,
+          "artifact_digest": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+          "checksums_verified": true,
+          "signature_verified": true,
+          "provenance_verified": true,
+          "files_checked": 4990,
+          "warnings": []
+        },
+        "warm_build": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 7240,
+          "build_id": "0219354a-0615-40cc-8b4f-0954ee089a88",
+          "artifact_digest": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+          "plan_digest": "sha256:b4a81799e9b78670210388a4b9c2b2bbd8728a44e4e6a2c4c36c64afe6b1f6b3",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "hit",
+            "build": "hit",
+            "finalize": "hit"
+          },
+          "stage_durations_ms": {
+            "install": 3415,
+            "build": 1,
+            "finalize": 2249
+          },
+          "cache": {
+            "hits": 3,
+            "misses": 0,
+            "bytes_restored": 45873048,
+            "bytes_stored": 0
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "digest_matches_cold": true
+        },
+        "reproducibility": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 61124,
+          "reproducible": true,
+          "payload_identical": true,
+          "identical": true,
+          "toolchains_match": true,
+          "sboms_match": true,
+          "source_digest_verified": true,
+          "cache_used_for_rebuild": false,
+          "reproducible_build_plan": false,
+          "digest_a": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+          "digest_b": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+          "differing_files": [],
+          "rebuild_build_id": "ba37ed00-01ef-42a6-9fd5-c5a2488b8a44"
+        },
+        "docker_image": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 50644,
+          "build_id": "61a9d2ef-40da-4cfb-9a14-6640b44c9d00",
+          "artifact_digest": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+          "plan_digest": "sha256:1cc1142202025508fc15f59e0ac6cb4d8f317a3b6d4d60796a980026242bce9f",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "miss",
+            "build": "miss",
+            "finalize": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 27579,
+            "build": 1301,
+            "finalize": 9003
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 3,
+            "bytes_restored": 0,
+            "bytes_stored": 126472464
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "image_ref": "lingopack-realworld/fastify-realworld:bdb8ce4e1309",
+          "archive_present": true,
+          "base_image": "node:26-bookworm",
+          "image_size_bytes": 1700917012
+        },
+        "docker_load": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 5697,
+          "image_ref": "lingopack-realworld/fastify-realworld:bdb8ce4e1309",
+          "image_id": "sha256:9a294301f91f92c72a25451a25b1668bcb800524673c030b56c88f37ae3de1d4",
+          "loaded_output": "Loaded image: lingopack-realworld/fastify-realworld:bdb8ce4e1309",
+          "stderr_tail": null
+        },
+        "runtime_health": {
+          "status": "failed",
+          "duration_ms": 1280,
+          "host_port": 59758,
+          "container_port": 5000,
+          "path": "/api/tags",
+          "attempts": 1,
+          "status_code": null,
+          "expected_status": [
+            200
+          ],
+          "expect_contains": null,
+          "body_snippet": "",
+          "logs_tail": "...1145:27)\n    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)\n    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)\n    at Module._load (node:internal/modules/cjs/loader:1370:5)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)\n    at Module.require (node:internal/modules/cjs/loader:1713:12)\n    at require (node:internal/modules/helpers:332:16)\n    at Object.<anonymous> (/app/knex/seeds/articles.js:1:19)\n    at Module._compile (node:internal/modules/cjs/loader:1968:14) {\n  code: 'MODULE_NOT_FOUND',\n  requireStack: [\n    '/app/knex/seeds/articles.js',\n    '/app/node_modules/knex/lib/migrations/util/import-file.js',\n    '/app/node_modules/knex/lib/migrations/common/MigrationsLoader.js',\n    '/app/node_modules/knex/lib/migrations/migrate/sources/fs-migrations.js',\n    '/app/node_modules/knex/lib/migrations/migrate/migrator-configuration-merger.js',\n    '/app/node_modules/knex/lib/migrations/migrate/MigrationGenerator.js',\n    '/app/node_modules/knex/lib/migrations/migrate/Migrator.js',\n    '/app/node_modules/knex/lib/knex-builder/make-knex.js',\n    '/app/node_modules/knex/lib/execution/transaction.js',\n    '/app/node_modules/knex/lib/client.js',\n    '/app/node_modules/knex/lib/knex-builder/Knex.js',\n    '/app/node_modules/knex/lib/index.js',\n    '/app/node_modules/knex/knex.js',\n    '/app/lib/plugins/knex/index.js',\n    '/app/node_modules/@fastify/autoload/index.js',\n    '/app/lib/server.js',\n    '/app/index.js'\n  ]\n}",
+          "error": "container exited before health check passed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "online runtime health check failed"
+        },
+        "cross_worker": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 79780,
+          "mode": "auth",
+          "workers": [
+            {
+              "artifact_digest": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+              "build_id": "d2484925-0afb-4749-9c28-0a3683289c73",
+              "execution_id": "repro-9fe9f658-0",
+              "worker": "realworld-w1",
+              "cache": {
+                "hits": 0,
+                "misses": 3
+              },
+              "stage_cache": {
+                "install": "miss",
+                "build": "miss",
+                "finalize": "miss"
+              },
+              "plan_digest": "sha256:b4a81799e9b78670210388a4b9c2b2bbd8728a44e4e6a2c4c36c64afe6b1f6b3",
+              "duration_ms": 77934
+            },
+            {
+              "artifact_digest": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+              "build_id": "afdfb6f0-2e76-4f9b-a476-7bc2c9975a44",
+              "execution_id": "repro-9fe9f658-1",
+              "worker": "realworld-w2",
+              "cache": {
+                "hits": 0,
+                "misses": 3
+              },
+              "stage_cache": {
+                "install": "miss",
+                "build": "miss",
+                "finalize": "miss"
+              },
+              "plan_digest": "sha256:b4a81799e9b78670210388a4b9c2b2bbd8728a44e4e6a2c4c36c64afe6b1f6b3",
+              "duration_ms": 77843
+            }
+          ],
+          "artifact_digest": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+          "distributed": true,
+          "identical": true,
+          "plan_identical": true,
+          "reproducible": true,
+          "digests_all_equal": true,
+          "workers_match_cold": true,
+          "remote_error": null,
+          "stderr_tail": ""
+        },
+        "source_edit": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 15045,
+          "build_id": "ed2b4b3a-289b-43e8-8f61-d12368a27b0f",
+          "artifact_digest": "sha256:5d977599c8e6b5c3e2c2adf359f5cb682eb24be19b12390a6e90b8620145687d",
+          "plan_digest": "sha256:be5db03da76a8bdef38ead3643128ea526c7e920b8c8278b0b05f8e51b5d29f8",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "hit",
+            "build": "miss",
+            "finalize": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 3024,
+            "build": 1022,
+            "finalize": 9052
+          },
+          "cache": {
+            "hits": 1,
+            "misses": 2,
+            "bytes_restored": 35604132,
+            "bytes_stored": 23241276
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "file": "lib/server.js",
+          "mode": "append",
+          "description": "append a comment at EOF; no behavioral change",
+          "bytes_before": 1661,
+          "bytes_after": 1713,
+          "sha256_before": "sha256:f7ebe536486dc83f6ffda6eb54b88d8046fcf816a6f087edbe9b98f7d8b771c7",
+          "sha256_after": "sha256:b4abe076619f7a9b0616740b2973a70168dca08c35a90b151467d7f072b0dbe2",
+          "cache_changes_vs_warm": {
+            "build": {
+              "before": "hit",
+              "after": "miss"
+            },
+            "finalize": {
+              "before": "hit",
+              "after": "miss"
+            }
+          },
+          "artifact_digest_changed_vs_cold": true,
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "dependency_edit": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 35266,
+          "build_id": "db95fddc-0cd9-44c1-b4fe-f3bd3aed706e",
+          "artifact_digest": "sha256:8cc417586663dc2631c51313c11c82c2ea72fccd083367fd52ffec6e108e0321",
+          "plan_digest": "sha256:9cd265e0a4dde56d9dbeef2f88b4a92ddb5add631265eb06437206e5054bf5dd",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "miss",
+            "build": "miss",
+            "finalize": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 23230,
+            "build": 1374,
+            "finalize": 8409
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 3,
+            "bytes_restored": 0,
+            "bytes_stored": 126472464
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "file": "package-lock.json",
+          "mode": "append",
+          "description": "append whitespace-only newline to package-lock.json (valid JSON; no version change)",
+          "bytes_before": 530401,
+          "bytes_after": 530402,
+          "sha256_before": "sha256:6d34e9dda250d1406fcceb36a35bf0574af2e2ef2e69ac3cbf62b9fb9241efab",
+          "sha256_after": "sha256:8b58ef91b735506e848e6466960f784e0d3e8d98da84b14950f6590694f6a7dd",
+          "cache_changes_vs_warm": {
+            "build": {
+              "before": "hit",
+              "after": "miss"
+            },
+            "finalize": {
+              "before": "hit",
+              "after": "miss"
+            },
+            "install": {
+              "before": "hit",
+              "after": "miss"
+            }
+          },
+          "artifact_digest_changed_vs_cold": false,
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "bdb8ce4e130916a76970d8df1bf1a3291d0f5227",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    },
+    {
+      "id": "hono-realworld-drizzle",
+      "category": "Hono",
+      "title": "Hono + Drizzle RealWorld API (libSQL/SQLite)",
+      "repository": "https://github.com/illright/realworld-hono-drizzle",
+      "commit": "8b1d252515cabb877ff81c8412ef74850d3d348f",
+      "license": "ISC",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "framework": "Hono",
+      "size_tier": "small",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "warm_build: warm artifact digest differs from cold build",
+        "reproducibility: reproducibility check reported reproducible=false",
+        "runtime_health: container exited before health check passed",
+        "cross_worker: distributed reproducibility failed",
+        "source_edit: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('node') exited with Some(1)\"}"
+      ],
+      "skips": [
+        "offline_runtime: online runtime health check failed"
+      ],
+      "digests": {
+        "cold_build": "sha256:99e29b1b08cfe1ac24ba20eda409e745d52ee8ec68aa146e4b696425e8637478",
+        "warm_build": "sha256:4f6f3082fd803ad0fff1b9fab2cb53566b2818807e64eb29ccc9d9a559b26a08",
+        "dependency_edit": "sha256:050125f86e3cee4a826d234c2811a79e75b9e470f368d0b065055433f40e86cb",
+        "docker_image": "sha256:2e16a42f134844ab98c846e2003eb046186a2a290bc8d4eee6cabcbcc1581b5d",
+        "cross_worker": "sha256:839fd8d26f4b29fd646cc45967b4aaf8f3177494f766bafcfbcac609c23cfd42",
+        "reproducibility_digest_a": "sha256:99e29b1b08cfe1ac24ba20eda409e745d52ee8ec68aa146e4b696425e8637478",
+        "reproducibility_digest_b": "sha256:4318f72db85e503c0c9c3d6eeb553c4a3b99addc32751c4939c30b6dd09f5e93"
+      },
+      "timings_ms": {
+        "checkout": 1349,
+        "cold_build": 47726,
+        "artifact_verify": 2684,
+        "warm_build": 5464,
+        "reproducibility": 33201,
+        "docker_image": 79221,
+        "docker_load": 4934,
+        "runtime_health": 1421,
+        "cross_worker": 64565,
+        "source_edit": 4770,
+        "dependency_edit": 34980,
+        "total": 280800
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "8b1d252515cabb877ff81c8412ef74850d3d348f",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 1349
+        },
+        "cold_build": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 47726,
+          "build_id": "672c3a7f-d146-4b02-80a6-62bd79cff9f8",
+          "artifact_digest": "sha256:99e29b1b08cfe1ac24ba20eda409e745d52ee8ec68aa146e4b696425e8637478",
+          "plan_digest": "sha256:235d252472cf790b7ac40e0126a92ec90b4d35f5593007544570c90a716f7bc0",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "provision-package-manager": "miss",
+            "install": "miss",
+            "build": "miss"
+          },
+          "stage_durations_ms": {
+            "provision-package-manager": 4363,
+            "install": 30196,
+            "build": 7857
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 3,
+            "bytes_restored": 0,
+            "bytes_stored": 215533573
+          },
+          "output_artifact_present": true,
+          "timed_out": false
+        },
+        "artifact_verify": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 2684,
+          "artifact_digest": "sha256:99e29b1b08cfe1ac24ba20eda409e745d52ee8ec68aa146e4b696425e8637478",
+          "checksums_verified": true,
+          "signature_verified": true,
+          "provenance_verified": true,
+          "files_checked": 11741,
+          "warnings": []
+        },
+        "warm_build": {
+          "status": "failed",
+          "exit_code": 0,
+          "duration_ms": 5464,
+          "build_id": "8d9766b8-ac35-426a-8768-3a88729fa099",
+          "artifact_digest": "sha256:4f6f3082fd803ad0fff1b9fab2cb53566b2818807e64eb29ccc9d9a559b26a08",
+          "plan_digest": "sha256:235d252472cf790b7ac40e0126a92ec90b4d35f5593007544570c90a716f7bc0",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "provision-package-manager": "hit",
+            "install": "hit",
+            "build": "hit"
+          },
+          "stage_durations_ms": {
+            "provision-package-manager": 320,
+            "install": 1828,
+            "build": 4
+          },
+          "cache": {
+            "hits": 3,
+            "misses": 0,
+            "bytes_restored": 210144228,
+            "bytes_stored": 0
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "digest_matches_cold": false,
+          "error": "warm artifact digest differs from cold build"
+        },
+        "reproducibility": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 33201,
+          "reproducible": false,
+          "payload_identical": false,
+          "identical": false,
+          "toolchains_match": true,
+          "sboms_match": true,
+          "source_digest_verified": true,
+          "cache_used_for_rebuild": false,
+          "reproducible_build_plan": false,
+          "digest_a": "sha256:99e29b1b08cfe1ac24ba20eda409e745d52ee8ec68aa146e4b696425e8637478",
+          "digest_b": "sha256:4318f72db85e503c0c9c3d6eeb553c4a3b99addc32751c4939c30b6dd09f5e93",
+          "differing_files": [
+            "node_modules/.modules.yaml",
+            "node_modules/.pnpm-workspace-state-v1.json"
+          ],
+          "rebuild_build_id": "9dcc9125-c30d-4162-b64b-f4c60114ab7e",
+          "stderr_tail": "...dist/index.cjs.map \u001b[22m\u001b[32m65.59 KB\u001b[39m\n\u001b[32mCJS\u001b[39m \u26a1\ufe0f Build success in 46ms\n\u001b[32mESM\u001b[39m \u001b[1mdist/index.js     \u001b[22m\u001b[32m32.59 KB\u001b[39m\n\u001b[32mESM\u001b[39m \u001b[1mdist/index.js.map \u001b[22m\u001b[32m65.98 KB\u001b[39m\n\u001b[32mESM\u001b[39m \u26a1\ufe0f Build success in 45ms\n\u001b[34mDTS\u001b[39m Build start\n\u001b[34mDTS\u001b[39m Build start\n\u001b[32mDTS\u001b[39m \u26a1\ufe0f Build success in 3861ms\n\u001b[32mDTS\u001b[39m \u001b[1mdist/index.d.cts \u001b[22m\u001b[32m19.49 KB\u001b[39m\n\u001b[32mDTS\u001b[39m \u26a1\ufe0f Build success in 3918ms\n\u001b[32mDTS\u001b[39m \u001b[1mdist/index.d.ts \u001b[22m\u001b[32m19.49 KB\u001b[39m\n[WARN] The \"pnpm\" field in package.json is no longer read by pnpm. The following keys were ignored: \"pnpm.onlyBuiltDependencies\". See https://pnpm.io/settings for the new home of each setting.\n$ tsup\n\nINFO  [build] stage 'build' succeeded in 5744 ms (cache: bypass)\nINFO  assembling artifacts, SBOMs, provenance, signatures, and deployment contract\nINFO  build 9dcc9125-c30d-4162-b64b-f4c60114ab7e completed in 29589 ms; artifact digest sha256:4318f72db85e503c0c9c3d6eeb553c4a3b99addc32751c4939c30b6dd09f5e93",
+          "error": "reproducibility check reported reproducible=false"
+        },
+        "docker_image": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 79221,
+          "build_id": "42f3a571-0feb-4e3b-9910-45763fb0dc85",
+          "artifact_digest": "sha256:2e16a42f134844ab98c846e2003eb046186a2a290bc8d4eee6cabcbcc1581b5d",
+          "plan_digest": "sha256:a266fae59b59c2c35aeacb279168573312b013a13e665391739585bd4087a680",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "provision-package-manager": "miss",
+            "install": "miss",
+            "build": "miss"
+          },
+          "stage_durations_ms": {
+            "provision-package-manager": 9034,
+            "install": 32177,
+            "build": 6492
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 3,
+            "bytes_restored": 0,
+            "bytes_stored": 215533573
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "image_ref": "lingopack-realworld/hono-realworld-drizzle:8b1d252515ca",
+          "archive_present": true,
+          "base_image": "node:26-bookworm",
+          "image_size_bytes": 1978432587
+        },
+        "docker_load": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 4934,
+          "image_ref": "lingopack-realworld/hono-realworld-drizzle:8b1d252515ca",
+          "image_id": "sha256:4d4a09edf01eb0a3dc48b3d20e72fa669db05fe9d3287db7e2e471bdac1941da",
+          "loaded_output": "Loaded image: lingopack-realworld/hono-realworld-drizzle:8b1d252515ca",
+          "stderr_tail": null
+        },
+        "runtime_health": {
+          "status": "failed",
+          "duration_ms": 1421,
+          "host_port": 55677,
+          "container_port": 3000,
+          "path": "/api/tags",
+          "attempts": 1,
+          "status_code": null,
+          "expected_status": [
+            200
+          ],
+          "expect_contains": null,
+          "body_snippet": "",
+          "logs_tail": "node:internal/modules/esm/resolve:989\n    throw error;\n    ^\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find module '/app/src/db/seed.js' imported from /app/src/index.ts\n    at finalizeResolution (node:internal/modules/esm/resolve:241:11)\n    at moduleResolve (node:internal/modules/esm/resolve:846:10)\n    at defaultResolve (node:internal/modules/esm/resolve:973:11)\n    at #cachedDefaultResolve (node:internal/modules/esm/loader:758:20)\n    at #resolveAndMaybeBlockOnLoaderThread (node:internal/modules/esm/loader:778:38)\n    at ModuleLoader.resolveSync (node:internal/modules/esm/loader:816:56)\n    at ModuleLoader.getOrCreateModuleJob (node:internal/modules/esm/loader:655:27)\n    at ModuleJobSync.syncLink (node:internal/modules/esm/module_job:328:33)\n    at ModuleJobSync.link (node:internal/modules/esm/module_job:626:17)\n    at new ModuleJobSync (node:internal/modules/esm/module_job:616:26) {\n  code: 'ERR_MODULE_NOT_FOUND',\n  url: 'file:///app/src/db/seed.js'\n}\n\nNode.js v26.15.1",
+          "error": "container exited before health check passed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "online runtime health check failed"
+        },
+        "cross_worker": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 64565,
+          "mode": "auth",
+          "workers": [
+            {
+              "artifact_digest": "sha256:839fd8d26f4b29fd646cc45967b4aaf8f3177494f766bafcfbcac609c23cfd42",
+              "build_id": "75927238-a314-44c2-8acc-303e473851c2",
+              "execution_id": "repro-e2a00258-0",
+              "worker": "realworld-w1",
+              "cache": {
+                "hits": 0,
+                "misses": 3
+              },
+              "stage_cache": {
+                "provision-package-manager": "miss",
+                "install": "miss",
+                "build": "miss"
+              },
+              "plan_digest": "sha256:235d252472cf790b7ac40e0126a92ec90b4d35f5593007544570c90a716f7bc0",
+              "duration_ms": 60831
+            },
+            {
+              "artifact_digest": "sha256:130ec2479ebab545a6cc1e23e03051adc61d5312bbd734b3af6f554921423f9e",
+              "build_id": "6cdf8771-c821-43d1-b488-74ad9689e90c",
+              "execution_id": "repro-e2a00258-1",
+              "worker": "realworld-w2",
+              "cache": {
+                "hits": 0,
+                "misses": 3
+              },
+              "stage_cache": {
+                "provision-package-manager": "miss",
+                "install": "miss",
+                "build": "miss"
+              },
+              "plan_digest": "sha256:235d252472cf790b7ac40e0126a92ec90b4d35f5593007544570c90a716f7bc0",
+              "duration_ms": 60864
+            }
+          ],
+          "artifact_digest": "sha256:839fd8d26f4b29fd646cc45967b4aaf8f3177494f766bafcfbcac609c23cfd42",
+          "distributed": true,
+          "identical": false,
+          "plan_identical": true,
+          "reproducible": false,
+          "digests_all_equal": false,
+          "workers_match_cold": false,
+          "remote_error": null,
+          "stderr_tail": "",
+          "error": "distributed reproducibility failed"
+        },
+        "source_edit": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 4770,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...pm/lib/node_modules/pnpm/dist/pnpm.mjs:93244:23)\\n    at callBoundExeca (file:///workspace/.lingopack~/lib/node_modules/pnpm/dist/pnpm.mjs:95772:23)\\n    at boundExeca (file:///workspace/.lingopack~/lib/node_modules/pnpm/dist/pnpm.mjs:95749:49)\\n    at sync2 (file:///workspace/.lingopack~/lib/node_modules/pnpm/dist/pnpm.mjs:95904:14)\\n    at runPnpmCli (file:///workspace/.lingopack~/lib/node_modules/pnpm/dist/pnpm.mjs:271525:5)\\n    at runDepsStatusCheck (file:///workspace/.lingopack~/lib/node_modules/pnpm/dist/pnpm.mjs:273323:7)\\n[WARN] The \\\"pnpm\\\" field in package.json is no longer read by pnpm. The following keys were ignored: \\\"pnpm.onlyBuiltDependencies\\\". See https://pnpm.io/settings for the new home of each setting.\\n\"}\n{\"timestamp\":\"2026-12-30T19:21:46.960Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"fec0ea63-9bc2-4b44-856c-8688e9ad9da0\",\"stage_id\":\"build\",\"message\":\"command 0 ('node') exited with Some(1)\"}\n{\"timestamp\":\"2026-12-30T19:21:47.717Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"fec0ea63-9bc2-4b44-856c-8688e9ad9da0\",\"message\":\"stage 'build' failed: command 0 ('node') exited with Some(1)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('node') exited with Some(1)\"}",
+          "file": "src/factory.ts",
+          "mode": "append",
+          "description": "append a comment at EOF; no behavioral change",
+          "bytes_before": 1121,
+          "bytes_after": 1173,
+          "sha256_before": "sha256:02e7703e8b0e47a90e9fbcb7bfe880c5ca32d00b23e35ec916d6b3e00c757d69",
+          "sha256_after": "sha256:008360b6474564f6c1687fb25bdbee11f7191208104fdbb3e5d8ab211bbe6bb0",
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "dependency_edit": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 34980,
+          "build_id": "b0bac809-d345-4b1f-bdaa-788f50f21159",
+          "artifact_digest": "sha256:050125f86e3cee4a826d234c2811a79e75b9e470f368d0b065055433f40e86cb",
+          "plan_digest": "sha256:7820cd9f022155b84a0a00349c47e746c07b1517289dca2c390cae01c5eaa5b6",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "provision-package-manager": "hit",
+            "install": "miss",
+            "build": "miss"
+          },
+          "stage_durations_ms": {
+            "provision-package-manager": 233,
+            "install": 23720,
+            "build": 6559
+          },
+          "cache": {
+            "hits": 1,
+            "misses": 2,
+            "bytes_restored": 12384462,
+            "bytes_stored": 177358271
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "file": "pnpm-lock.yaml",
+          "mode": "append",
+          "description": "append a comment/whitespace at EOF; no dependency/version change",
+          "bytes_before": 65827,
+          "bytes_after": 65882,
+          "sha256_before": "sha256:3256eb6e3552a76fa58fac2a74d292f341b2710b1d5bd6b44e66007881608192",
+          "sha256_after": "sha256:370380432c91be9b83a7c4f0beb90dd9672bd6751cda47b0be382c9e0d32fb19",
+          "cache_changes_vs_warm": {
+            "build": {
+              "before": "hit",
+              "after": "miss"
+            },
+            "install": {
+              "before": "hit",
+              "after": "miss"
+            }
+          },
+          "artifact_digest_changed_vs_cold": true,
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "8b1d252515cabb877ff81c8412ef74850d3d348f",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    },
+    {
+      "id": "go-gin-realworld",
+      "category": "Go service",
+      "title": "Go/Gin RealWorld API (GORM + SQLite)",
+      "repository": "https://github.com/realworld-apps/golang-gin-realworld-example-app",
+      "commit": "de2be2ab883217c609a22b3872f200d9fad9cfb9",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "Go",
+      "framework": "Gin",
+      "size_tier": "small",
+      "status": "partial",
+      "skip_reason": null,
+      "failures": [],
+      "skips": [
+        "offline_runtime: no automatic offline probe for ecosystem 'go'; set runtime.offline_probe in the manifest"
+      ],
+      "digests": {
+        "cold_build": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+        "warm_build": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+        "source_edit": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+        "dependency_edit": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+        "docker_image": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+        "cross_worker": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+        "reproducibility_digest_a": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+        "reproducibility_digest_b": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613"
+      },
+      "timings_ms": {
+        "checkout": 1804,
+        "cold_build": 86028,
+        "artifact_verify": 26,
+        "warm_build": 2539,
+        "reproducibility": 54048,
+        "docker_image": 81314,
+        "docker_load": 2929,
+        "runtime_health": 357,
+        "cross_worker": 80723,
+        "source_edit": 6088,
+        "dependency_edit": 45551,
+        "total": 361835
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "de2be2ab883217c609a22b3872f200d9fad9cfb9",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 1804
+        },
+        "cold_build": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 86028,
+          "build_id": "0a98b18c-8929-46bd-b30a-3e8d68d49204",
+          "artifact_digest": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+          "plan_digest": "sha256:888c7de6c2680b2763d5260f235ec596d11ae1027ee229ae47751d107cb9db31",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "miss",
+            "build": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 19537,
+            "build": 43133
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 2,
+            "bytes_restored": 0,
+            "bytes_stored": 204165816
+          },
+          "output_artifact_present": true,
+          "timed_out": false
+        },
+        "artifact_verify": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 26,
+          "artifact_digest": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+          "checksums_verified": true,
+          "signature_verified": true,
+          "provenance_verified": true,
+          "files_checked": 10,
+          "warnings": []
+        },
+        "warm_build": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 2539,
+          "build_id": "4c30137b-2a22-4ae8-8427-1e2c10662648",
+          "artifact_digest": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+          "plan_digest": "sha256:888c7de6c2680b2763d5260f235ec596d11ae1027ee229ae47751d107cb9db31",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "hit",
+            "build": "hit"
+          },
+          "stage_durations_ms": {
+            "install": 1153,
+            "build": 51
+          },
+          "cache": {
+            "hits": 2,
+            "misses": 0,
+            "bytes_restored": 203945114,
+            "bytes_stored": 0
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "digest_matches_cold": true
+        },
+        "reproducibility": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 54048,
+          "reproducible": true,
+          "payload_identical": true,
+          "identical": true,
+          "toolchains_match": true,
+          "sboms_match": true,
+          "source_digest_verified": true,
+          "cache_used_for_rebuild": false,
+          "reproducible_build_plan": false,
+          "digest_a": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+          "digest_b": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+          "differing_files": [],
+          "rebuild_build_id": "e8790334-c989-4b3e-b39e-fd01882982d5"
+        },
+        "docker_image": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 81314,
+          "build_id": "07e286af-38ba-4185-9ab8-60e39db85504",
+          "artifact_digest": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+          "plan_digest": "sha256:3e05244351973016f62726dd1b847c53a06898430008f78b613b7722a2cf710a",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "miss",
+            "build": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 24587,
+            "build": 44870
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 2,
+            "bytes_restored": 0,
+            "bytes_stored": 204165816
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "image_ref": "lingopack-realworld/go-gin-realworld:de2be2ab8832",
+          "archive_present": true,
+          "base_image": "golang:1-bookworm",
+          "image_size_bytes": 1255982568
+        },
+        "docker_load": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 2929,
+          "image_ref": "lingopack-realworld/go-gin-realworld:de2be2ab8832",
+          "image_id": "sha256:82f80de7931b81b4b3b4106c9f4237470edcaf174c88752942246e84ab9cc14c",
+          "loaded_output": "Loaded image: lingopack-realworld/go-gin-realworld:de2be2ab8832",
+          "stderr_tail": null
+        },
+        "runtime_health": {
+          "status": "passed",
+          "duration_ms": 357,
+          "host_port": 56311,
+          "container_port": 8080,
+          "path": "/api/ping/",
+          "attempts": 1,
+          "status_code": 200,
+          "expected_status": [
+            200
+          ],
+          "expect_contains": "pong",
+          "body_snippet": "{\"message\":\"pong\"}",
+          "logs_tail": "[GIN] 2026/12/30 - 19:26:11 | 200 |      50.416\u00b5s |      172.17.0.1 | GET      \"/api/ping/\""
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "no automatic offline probe for ecosystem 'go'; set runtime.offline_probe in the manifest"
+        },
+        "cross_worker": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 80723,
+          "mode": "auth",
+          "workers": [
+            {
+              "artifact_digest": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+              "build_id": "b6be9f2b-0f22-4fc7-acec-90c93e780166",
+              "execution_id": "repro-55485bc1-0",
+              "worker": "realworld-w1",
+              "cache": {
+                "hits": 0,
+                "misses": 2
+              },
+              "stage_cache": {
+                "install": "miss",
+                "build": "miss"
+              },
+              "plan_digest": "sha256:888c7de6c2680b2763d5260f235ec596d11ae1027ee229ae47751d107cb9db31",
+              "duration_ms": 78366
+            },
+            {
+              "artifact_digest": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+              "build_id": "52cd986e-600f-45ce-9bd4-b8bdb867c4c2",
+              "execution_id": "repro-55485bc1-1",
+              "worker": "realworld-w2",
+              "cache": {
+                "hits": 0,
+                "misses": 2
+              },
+              "stage_cache": {
+                "install": "miss",
+                "build": "miss"
+              },
+              "plan_digest": "sha256:888c7de6c2680b2763d5260f235ec596d11ae1027ee229ae47751d107cb9db31",
+              "duration_ms": 79074
+            }
+          ],
+          "artifact_digest": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+          "distributed": true,
+          "identical": true,
+          "plan_identical": true,
+          "reproducible": true,
+          "digests_all_equal": true,
+          "workers_match_cold": true,
+          "remote_error": null,
+          "stderr_tail": ""
+        },
+        "source_edit": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 6088,
+          "build_id": "3dc4d605-cc60-4b1a-bc94-05784ee4e93b",
+          "artifact_digest": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+          "plan_digest": "sha256:757672063b3863c3342c20ae47e85a581f4241ba7e8f92f4103bcacc96c8745c",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "hit",
+            "build": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 1002,
+            "build": 3685
+          },
+          "cache": {
+            "hits": 1,
+            "misses": 1,
+            "bytes_restored": 198020579,
+            "bytes_stored": 12540232
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "file": "hello.go",
+          "mode": "append",
+          "description": "append a comment at EOF; no behavioral change",
+          "bytes_before": 1662,
+          "bytes_after": 1714,
+          "sha256_before": "sha256:fedf6af66c1a6a316c41933fc0190603740f9e1a67839ab64e45d8d2ddc3f083",
+          "sha256_after": "sha256:30a8948d26bbc839ae4d14fc823e99653166c72b6e182b9217361794d3097679",
+          "cache_changes_vs_warm": {
+            "build": {
+              "before": "hit",
+              "after": "miss"
+            }
+          },
+          "artifact_digest_changed_vs_cold": false,
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "dependency_edit": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 45551,
+          "build_id": "403c75bd-ed13-4acb-bdf1-0382a40b6499",
+          "artifact_digest": "sha256:9611b7a17d47d2cc41794b41ad65d72d3ab2f2f7c8685716da07e68b84d80613",
+          "plan_digest": "sha256:b6b85b7e37f54bbfd3b22986b542e8cbff493911bbc390e0a99d06b9535f23b9",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "install": "miss",
+            "build": "miss"
+          },
+          "stage_durations_ms": {
+            "install": 6903,
+            "build": 37768
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 2,
+            "bytes_restored": 0,
+            "bytes_stored": 204165816
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "file": "go.mod",
+          "mode": "append",
+          "description": "append a Go comment at EOF of go.mod; no module or version change",
+          "bytes_before": 1845,
+          "bytes_after": 1901,
+          "sha256_before": "sha256:3cc88e056d0d49722d8f97d38c04bce79ae227434b38a2818cc3b45d5ac065de",
+          "sha256_after": "sha256:49fee9c638f60139d1caf1457841598003f441d96c8efbdde3356dff790649f6",
+          "cache_changes_vs_warm": {
+            "build": {
+              "before": "hit",
+              "after": "miss"
+            },
+            "install": {
+              "before": "hit",
+              "after": "miss"
+            }
+          },
+          "artifact_digest_changed_vs_cold": false,
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "de2be2ab883217c609a22b3872f200d9fad9cfb9",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    },
+    {
+      "id": "spring-petclinic",
+      "category": "Spring Boot",
+      "title": "Spring PetClinic (Spring Boot 4.2, Maven, H2)",
+      "repository": "https://github.com/spring-projects/spring-petclinic",
+      "commit": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+      "license": "Apache-2.0",
+      "app_subpath": ".",
+      "language": "Java",
+      "framework": "Spring Boot",
+      "size_tier": "medium",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('./mvnw') exited with Some(1)\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 2208,
+        "cold_build": 171046,
+        "total": 173329
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 2208
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 171046,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...------------------------------------------------\\n[INFO] Total time:  02:40 min (Wall Clock)\\n[INFO] Finished at: 2026-12-30T18:25:47Z\\n[INFO] ------------------------------------------------------------------------\\n[ERROR] Failed to execute goal org.apache.maven.plugins:maven-checkstyle-plugin:3.6.0:check (nohttp-checkstyle-validation) on project spring-petclinic: You have 1381 Checkstyle violations. -> [Help 1]\\n[ERROR] \\n[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.\\n[ERROR] Re-run Maven using the -X switch to enable full debug logging.\\n[ERROR] \\n[ERROR] For more information about the errors and possible solutions, please read the following articles:\\n[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException\\n\"}\n{\"timestamp\":\"2026-12-30T18:25:48.036Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"43baad86-0240-4f4d-84cb-9292f407ceef\",\"stage_id\":\"build\",\"message\":\"command 0 ('./mvnw') exited with Some(1)\"}\n{\"timestamp\":\"2026-12-30T18:25:48.351Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"43baad86-0240-4f4d-84cb-9292f407ceef\",\"message\":\"stage 'build' failed: command 0 ('./mvnw') exited with Some(1)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('./mvnw') exited with Some(1)\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    },
+    {
+      "id": "micronaut-realworld",
+      "category": "Micronaut",
+      "title": "Micronaut RealWorld API (Micronaut Data JPA, H2)",
+      "repository": "https://github.com/alexey-lapin/realworld-backend-micronaut",
+      "commit": "7687abbea9be3f70c5aa1609b6575ddc3d8b17d1",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "Java",
+      "framework": "Micronaut",
+      "size_tier": "medium",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('./gradlew') exited with Some(1)\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 2645,
+        "cold_build": 917735,
+        "total": 920455
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "7687abbea9be3f70c5aa1609b6575ddc3d8b17d1",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 2645
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 917735,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...o is disabled due to earlier error below:\\n         > Could not resolve io.opentelemetry:opentelemetry-bom:1.50.0.\\n            > Could not get resource 'https://repo.maven.apache.org/maven2/io/opentelemetry/opentelemetry-bom/1.50.0/opentelemetry-bom-1.50.0.module'.\\n               > Could not GET 'https://repo.maven.apache.org/maven2/io/opentelemetry/opentelemetry-bom/1.50.0/opentelemetry-bom-1.50.0.module'.\\n                  > Read timed out\\n> There are 28 more failures with identical causes.\\n\\n* Try:\\n> Run with --stacktrace option to get the stack trace.\\n> Run with --info or --debug option to get more log output.\\n> Run with --scan to get full insights from a Build Scan (powered by Develocity).\\n> Get more help at https://help.gradle.org.\\n\\nBUILD FAILED in 15m 11s\\n\"}\n{\"timestamp\":\"2026-12-30T18:41:07.043Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"bbf37b41-3aac-4d37-a175-cabcb10ef158\",\"stage_id\":\"build\",\"message\":\"command 0 ('./gradlew') exited with Some(1)\"}\n{\"timestamp\":\"2026-12-30T18:41:08.699Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"bbf37b41-3aac-4d37-a175-cabcb10ef158\",\"message\":\"stage 'build' failed: command 0 ('./gradlew') exited with Some(1)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('./gradlew') exited with Some(1)\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "7687abbea9be3f70c5aa1609b6575ddc3d8b17d1",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    },
+    {
+      "id": "symfony-demo",
+      "category": "Symfony",
+      "title": "Symfony Demo Application (Symfony 8 blog app)",
+      "repository": "https://github.com/symfony/demo",
+      "commit": "2057831c670e25acfd093d3bf07ed4646f0f37fd",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "PHP",
+      "framework": "Symfony",
+      "size_tier": "small",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('composer') exited with Some(127)\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 2186,
+        "cold_build": 3568,
+        "total": 5803
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "2057831c670e25acfd093d3bf07ed4646f0f37fd",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 2186
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 3568,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...11d0dd08-f579-4fbf-ae9b-19483421a2a3\",\"message\":\"package download store <workdir>/runs/20261230T182247Z-0f6367/cases/symfony-demo/cache/package-store (namespace pkg-5421a14b92cba0f8a40817a6d21cde5f6556be1750d27ba9b908d8e0d51e6fbe)\"}\n{\"timestamp\":\"2026-12-30T18:22:52.320Z\",\"level\":\"debug\",\"event\":\"stage_layer_scheduled\",\"build_id\":\"11d0dd08-f579-4fbf-ae9b-19483421a2a3\",\"message\":\"executing stage layer 0 with 1 stage(s) at concurrency 1\",\"fields\":{\"concurrency\":1,\"cpu_millis\":8000,\"layer_index\":0,\"memory_mib\":8192,\"stage_count\":1}}\n{\"timestamp\":\"2026-12-30T18:22:55.034Z\",\"level\":\"info\",\"event\":\"stage_output\",\"build_id\":\"11d0dd08-f579-4fbf-ae9b-19483421a2a3\",\"stage_id\":\"install\",\"message\":\"/usr/local/bin/docker-php-entrypoint: 9: exec: composer: not found\\n\"}\n{\"timestamp\":\"2026-12-30T18:22:55.034Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"11d0dd08-f579-4fbf-ae9b-19483421a2a3\",\"stage_id\":\"install\",\"message\":\"command 0 ('composer') exited with Some(127)\"}\n{\"timestamp\":\"2026-12-30T18:22:55.049Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"11d0dd08-f579-4fbf-ae9b-19483421a2a3\",\"message\":\"stage 'install' failed: command 0 ('composer') exited with Some(127)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('composer') exited with Some(127)\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "2057831c670e25acfd093d3bf07ed4646f0f37fd",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    }
+  ],
+  "notes": [
+    "Executed subset (6 of 21 pinned apps). go-gin-realworld passes all executed phases after the CGo and DB_PATH fixes. hono builds but its tsup artifact is not reproducible across machines and its runtime expects src/db seeds; fastify builds but seeds with a devDependency at boot; spring-petclinic exposes the JVM cache-inside-workspace gap; symfony-demo exposes the missing-Composer PHP image gap; micronaut failed on Maven Central read timeouts from the build container."
+  ]
+}

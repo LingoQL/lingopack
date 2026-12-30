@@ -101,17 +101,6 @@ fn go_source_looks_like_server(ctx: &RepoContext, root: &str) -> bool {
     false
 }
 
-fn go_has_cgo(ctx: &RepoContext, root: &str) -> bool {
-    for rel in ctx.files_with_extensions(root, &["go"]) {
-        if let Some(text) = ctx.read_at(root, &rel) {
-            if text.lines().any(|l| l.trim() == "import \"C\"") {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 pub struct GoProvider;
 
 impl Provider for GoProvider {
@@ -295,11 +284,10 @@ impl Provider for GoProvider {
             .env("GOPATH", &format!("{env_prefix}/{gopath}"))
             .env("GOTOOLCHAIN", "local")
             .env("GOTELEMETRY", "off");
-        if !go_has_cgo(ctx, root) {
-            build_stage
-                .environment
-                .insert("CGO_ENABLED".into(), "0".into());
-        }
+        // CGO follows the toolchain default: official Go builder images ship a
+        // C compiler, so CGO-dependent dependencies (for example mattn/go-
+        // sqlite3) build and run correctly. Operators that want portable
+        // CGO_ENABLED=0 binaries can set --env CGO_ENABLED=0 explicitly.
         build_stage.inputs = vec![global_root.clone()];
         build_stage.depends_on = deps;
         build_stage.cache.incremental_paths = vec![gocache.clone()];

@@ -228,6 +228,45 @@ fn finish_response(mut response: ureq::http::Response<ureq::Body>) -> HttpResult
     }
 }
 
+/// Generate a self-signed TLS certificate for 127.0.0.1 with rcgen and write
+/// certificate, private key, and CA bundle PEM files into `dir`. Returns the
+/// three file paths. The self-signed certificate is its own CA.
+pub fn write_self_signed_tls_files(
+    dir: &std::path::Path,
+) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
+    use std::net::{IpAddr, Ipv4Addr};
+    let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+    params.subject_alt_names = vec![rcgen::SanType::IpAddress(IpAddr::V4(Ipv4Addr::LOCALHOST))];
+    let key_pair = rcgen::KeyPair::generate().unwrap();
+    let certificate = params.self_signed(&key_pair).unwrap();
+    let cert_pem = certificate.pem();
+    let key_pem = key_pair.serialize_pem();
+    let cert_path = dir.join("tls-cert.pem");
+    let key_path = dir.join("tls-key.pem");
+    let ca_path = dir.join("tls-ca.pem");
+    std::fs::write(&cert_path, &cert_pem).unwrap();
+    std::fs::write(&key_path, &key_pem).unwrap();
+    std::fs::write(&ca_path, &cert_pem).unwrap();
+    (cert_path, key_path, ca_path)
+}
+
+/// Wait until the signing service answers an unauthenticated health probe at
+/// `base` using a client that trusts the given CA certificate.
+pub fn wait_https_ready(base: &str, ca: &std::path::Path) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if let Ok(client) = lingopack_signing::SigningClient::new_with_ca(base, "probe", Some(ca)) {
+            if let Ok(health) = client.health() {
+                if health["status"] == "ok" {
+                    return;
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("signing service did not become ready over TLS at {base}");
+}
+
 /// Minimal blocking HTTP helper for the test suite.
 pub fn http_json(method: &str, url: &str, token: Option<&str>, body: Option<&Value>) -> HttpResult {
     let agent = ureq::Agent::config_builder()

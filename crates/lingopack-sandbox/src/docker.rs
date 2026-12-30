@@ -473,6 +473,12 @@ impl ExecutionBackend for DockerBackend {
             container_env.retain(|(key, _)| !is_proxy_env_key(key));
             container_env.extend(setup.proxy_env());
         }
+        if let Some(setup) = &gateway {
+            // DNS sinkhole mode: point the build container resolver at the
+            // gateway (which refuses every query) and pin the gateway alias
+            // in /etc/hosts so proxy URLs keep resolving.
+            args.extend(setup.dns_args());
+        }
         for (key, value) in &container_env {
             // Pass the container-side value explicitly. A bare `-e KEY` makes
             // Docker copy the CLI process value, which would leak host HOME and

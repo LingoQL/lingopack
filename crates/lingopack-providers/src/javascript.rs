@@ -987,6 +987,7 @@ impl Provider for NodeProvider {
         }
         if install_needed {
             let argv = node_install_argv(pm, ctx, root, pm_provision.as_ref());
+            let install_argv = argv.clone();
             let argv_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
             let node_modules = ctx.global(root, "node_modules");
             let mut install_outputs = if yarn_pnp {
@@ -1015,6 +1016,9 @@ impl Provider for NodeProvider {
             )
             .outputs(&output_refs)
             .cache_paths(&cache_refs);
+            // husky's prepare script requires a git checkout; builds run from
+            // a source snapshot, so disable husky rather than failing install.
+            stage.environment.insert("HUSKY".into(), "0".into());
             if let Some(dep) = &provision_stage_id {
                 stage.depends_on.push(dep.clone());
             }
@@ -1102,6 +1106,46 @@ impl Provider for NodeProvider {
             if !package_store_paths.is_empty() {
                 let refs: Vec<&str> = package_store_paths.iter().map(String::as_str).collect();
                 stage = stage.package_store_paths("node", &refs);
+            }
+            // pnpm 11 refuses to run unapproved dependency build scripts and
+            // exits non-zero (ERR_PNPM_IGNORED_BUILDS). Run install once to
+            // populate the pending-approvals list, approve all pending builds
+            // non-interactively, then run install again so postinstall
+            // binaries (esbuild, biome, sqlite bindings, etc.) are built.
+            if pm == "pnpm" {
+                let major = resolved_pm
+                    .version
+                    .split('.')
+                    .next()
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .unwrap_or(0);
+                if major >= 11 {
+                    let shell_quote =
+                        |value: &str| -> String { format!("'{0}'", value.replace('\'', "'\\''")) };
+                    let install_cmd = install_argv
+                        .iter()
+                        .map(|arg| shell_quote(arg))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let approve_argv = match pm_provision.as_ref() {
+                        Some(provision) => {
+                            provision.stage_command("approve-builds", &["--all".to_string()])
+                        }
+                        None => {
+                            let mut command = node_pm_command("pnpm", "approve-builds");
+                            command.push("--all".into());
+                            command
+                        }
+                    };
+                    let approve_cmd = approve_argv
+                        .iter()
+                        .map(|arg| shell_quote(arg))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let script = format!("{install_cmd} || true; {approve_cmd}; {install_cmd}");
+                    stage.commands.clear();
+                    stage.commands.push(CommandDraft::shell(script));
+                }
             }
             apply_node_network_defaults(&mut stage, pm);
             plan.stages.push(stage);
@@ -2135,13 +2179,18 @@ mod tests {
         assert!(install
             .depends_on
             .contains(&"provision-package-manager".to_string()));
-        assert_eq!(
-            install.commands[0].argv[0], "node",
-            "pnpm install must invoke the provisioned JS entry, not Corepack"
+        // pnpm 11 refuses unapproved dependency build scripts, so the install
+        // stage runs install, approves all pending builds, and installs again
+        // through a single shell command invoking the provisioned JS entry.
+        let install_shell = install.commands[0]
+            .shell
+            .as_deref()
+            .expect("pnpm 11 install stage must use the approval shell");
+        assert!(
+            install_shell.contains(".lingopack/home/node-pm/lib/node_modules/pnpm/bin/pnpm.cjs")
         );
-        assert!(install.commands[0].argv[1]
-            .contains(".lingopack/home/node-pm/lib/node_modules/pnpm/bin/pnpm.cjs"));
-        assert!(!install.commands[0].argv.iter().any(|arg| arg == "corepack"));
+        assert!(install_shell.contains("approve-builds"));
+        assert!(!install_shell.contains("corepack"));
 
         let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
         assert_eq!(build.commands[0].argv[0], "node");

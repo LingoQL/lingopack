@@ -1802,7 +1802,9 @@ pub fn export_container_image(
 /// When `LINGOPACK_SIGNING_SERVICE_URL` and `LINGOPACK_SIGNING_TOKEN` are set,
 /// the checksum bundle and build attestation are signed by that signing
 /// service instead of loading the local long-lived signing key file. Unset both
-/// to keep the existing local Ed25519 behaviour.
+/// to keep the existing local Ed25519 behaviour. Set `LINGOPACK_SIGNING_CA_CERT`
+/// to a PEM CA bundle when the service certificate is signed by a private CA
+/// (HTTPS verification is never disabled).
 pub fn export_artifacts(
     plan: &BuildPlan,
     workspace: &Path,
@@ -3249,6 +3251,7 @@ mod tests {
             service_url,
             token,
             tenant: Some("acme".into()),
+            ca_cert: None,
         };
         (remote, key.key_id, key.public_key)
     }

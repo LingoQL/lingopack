@@ -24,7 +24,7 @@ const DEFAULT_TENANT: &str = "default";
     name = "lingopack-signing-service",
     version,
     about = "LingoPack artifact signing service, key ring, attestations, and trust policy",
-    long_about = "Runs the HTTP artifact signing service and provides operator commands for key rotation/revocation, short-lived bearer token issuance, and consumer trust-policy verification. Built-in TLS is not implemented: bind to loopback (default) and terminate TLS at a reverse proxy for remote workers."
+    long_about = "Runs the HTTP artifact signing service and provides operator commands for key rotation/revocation, short-lived bearer token issuance, and consumer trust-policy verification. Built-in TLS is available with --tls-cert/--tls-key; binds default to loopback, and non-loopback binds require built-in TLS or --allow-non-loopback behind a TLS terminator."
 )]
 pub struct Cli {
     /// Signing key ring directory (default: LINGOPACK_SIGNING_KEYRING_DIR or ~/.config/lingopack/signing-keyring)
@@ -77,7 +77,7 @@ pub struct ServeArgs {
     pub clock_skew_secs: u64,
     #[arg(long, default_value_t = 8 * 1024 * 1024)]
     pub max_body_bytes: usize,
-    /// Allow binding a non-loopback address (terminate TLS at a reverse proxy)
+    /// Allow binding a non-loopback address without built-in TLS (terminate TLS at a reverse proxy)
     #[arg(long)]
     pub allow_non_loopback: bool,
     /// Suppress access log lines on stderr
@@ -89,11 +89,11 @@ pub struct ServeArgs {
     /// Fail mutating requests closed when audit writes fail
     #[arg(long, env = "LINGOPACK_SIGNING_AUDIT_FAIL_CLOSED")]
     pub audit_fail_closed: bool,
-    /// Reserved: built-in TLS is not implemented in this build
-    #[arg(long)]
+    /// PEM certificate chain for built-in TLS on the listener
+    #[arg(long, env = "LINGOPACK_SIGNING_TLS_CERT")]
     pub tls_cert: Option<PathBuf>,
-    /// Reserved: built-in TLS is not implemented in this build
-    #[arg(long)]
+    /// PEM private key for built-in TLS on the listener
+    #[arg(long, env = "LINGOPACK_SIGNING_TLS_KEY")]
     pub tls_key: Option<PathBuf>,
 }
 
@@ -253,11 +253,15 @@ fn keyring_path(globals: &Globals) -> PathBuf {
 }
 
 fn run_serve(globals: &Globals, args: ServeArgs) -> Result<()> {
-    if args.tls_cert.is_some() || args.tls_key.is_some() {
-        return Err(LingoPackError::Unsupported(
-            "built-in TLS is not implemented in this build; bind to loopback and terminate TLS at a reverse proxy (or tunnel) for remote workers, or use --allow-non-loopback behind a trusted TLS terminator".into(),
-        ));
-    }
+    let tls = match (args.tls_cert.as_deref(), args.tls_key.as_deref()) {
+        (Some(cert), Some(key)) => Some(crate::tls::load_server_config(cert, key)?),
+        (None, None) => None,
+        _ => {
+            return Err(LingoPackError::InvalidInput(
+                "built-in TLS requires both --tls-cert and --tls-key (or LINGOPACK_SIGNING_TLS_CERT and LINGOPACK_SIGNING_TLS_KEY)".into(),
+            ));
+        }
+    };
     let secret = resolve_token_secret(globals)?;
     let keyring = keyring_path(globals);
     let provider = provider_from_config(&keyring, globals.kms_command.as_deref())
@@ -272,21 +276,29 @@ fn run_serve(globals: &Globals, args: ServeArgs) -> Result<()> {
         access_log: !args.quiet,
         audit_file: args.audit_file.clone(),
         audit_fail_closed: args.audit_fail_closed,
+        tls: tls.clone(),
     };
     let service = Arc::new(SigningService::new(provider.into(), secret, config)?);
-    let listener = bind_listener(&args.bind, args.allow_non_loopback)?;
+    let listener = bind_listener(&args.bind, args.allow_non_loopback, tls.is_some())?;
     let address = listener
         .local_addr()
         .map(|address| address.to_string())
         .unwrap_or_else(|_| args.bind.clone());
+    let scheme = if tls.is_some() { "https" } else { "http" };
     eprintln!(
-        "lingopack-signing-service {SERVICE_VERSION} listening on http://{address} (provider: {}, keyring: {})",
+        "lingopack-signing-service {SERVICE_VERSION} listening on {scheme}://{address} (provider: {}, keyring: {})",
         service.provider_kind(),
         keyring.display()
     );
-    eprintln!(
-        "bearer auth required for sign/verify/keys/rotate/revoke; built-in TLS not enabled (use a reverse proxy for remote workers)"
-    );
+    if tls.is_some() {
+        eprintln!(
+            "bearer auth required for sign/verify/keys/rotate/revoke; built-in TLS enabled (PEM certificate and key)"
+        );
+    } else {
+        eprintln!(
+            "bearer auth required for sign/verify/keys/rotate/revoke; built-in TLS not enabled (use a reverse proxy for remote workers)"
+        );
+    }
     service.serve(listener)
 }
 

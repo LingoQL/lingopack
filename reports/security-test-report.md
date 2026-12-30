@@ -27,17 +27,21 @@ Run with `LINGOPACK_TEST_BACKEND=sandbox-exec` against the standalone release CL
 `python3 tests/docker_smoke.py` passes build/export/verify/load/run on the official Node image. Build containers use read-only rootfs, `--cap-drop ALL`, `no-new-privileges`, pids/memory/CPU/file limits, network `none` under the hardened profile, only the workspace bind mount read-write, and no Docker socket.
 
 The Docker host-controlled egress gateway is exercised by
-`tests/security/network_allowlist_adversarial.py`: **66/66 checks pass on the
+`tests/security/network_allowlist_adversarial.py`: **80/80 checks pass on the
 release binary** (allow/deny, direct TCP/UDP/DNS bypass, metadata/host-service
 blocking, redirects, CONNECT tricks, wildcard edges, IPv6 transition/mapped
-forms, proxy-override scrubbing, plain-HTTP `Host`-header validation, audit
+forms, proxy-override scrubbing, plain-HTTP `Host`-header validation, TLS SNI
+match/deny/missing-SNI cases, DNS-sinkhole REFUSED/alias/proxy cases, audit
 and cleanup). The gateway additionally bounds request headers and supports
-per-entry port restrictions plus optional per-connection byte budgets
-(`LINGOPACK_EGRESS_MAX_BYTES`) and fail-closed audit
-(`LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1`). Residual limits: TLS SNI/payload is
-not inspected; Docker internal-network topology provides the routing
-boundary rather than an OS host firewall; IPv6 transport was not exercisable
-on this Docker Desktop bridge.
+per-entry port restrictions, optional per-connection byte budgets
+(`LINGOPACK_EGRESS_MAX_BYTES`), fail-closed audit
+(`LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1`) and an opt-in always-REFUSED DNS
+sinkhole (`LINGOPACK_EGRESS_DNS_SINKHOLE=1`). Residual limits: TLS payload
+remains end-to-end encrypted (only the unencrypted ClientHello SNI is
+checked), IP-literal CONNECT targets record but do not enforce SNI, non-TLS
+tunnels stay host-constrained, Docker internal-network topology provides the
+routing boundary rather than an OS host firewall, and IPv6 transport was not
+exercisable on this Docker Desktop bridge.
 
 ## Archive and cache extraction
 
@@ -50,29 +54,37 @@ a standalone proptest fuzz driver (`fuzz/`, 2048 cases per target) and
 
 ## Coordinator authentication, fencing, persistence
 
-- 35 coordinator library tests pass: HMAC and asymmetric Ed25519 (`lp2`)
+- 39 coordinator library tests pass: HMAC and asymmetric Ed25519 (`lp2`)
   tokens, role/tenant authorization, expiry/skew/jti, single-use replay,
-  lease-generation fencing, quotas, rate limits and the HTTP error matrix.
+  lease-generation fencing, quotas, rate limits (memory and shared-Postgres
+  modes), sslmode parsing/guardrails and the HTTP error matrix.
 - `tests/tls_auth.rs` proves authenticated registration/submission/lease/
   completion over rustls HTTPS and cross-tenant 403s.
 - PostgreSQL 16 integration (`postgres_integration.rs`) passes against a real
   local instance: schema bootstrap, restart persistence, two-coordinator
-  no-duplicate-leasing, fencing and quotas.
-- Fail-closed database guardrail: non-local PostgreSQL hosts and any
-  `sslmode=` URL refuse startup unless the explicit insecure opt-out is set; a
-  background lease reaper is enabled by default.
+  no-duplicate-leasing, fencing, quotas and the cross-instance shared rate
+  limiter.
+- `sslmode=require/verify-ca/verify-full` connect through a system-rooted
+  native-tls connector with hostname verification; `prefer`/`allow` and
+  unknown modes fail closed. Plaintext links keep the NoTls guardrail
+  (non-local hosts and `sslmode=` URLs refuse startup without the explicit
+  insecure opt-out), and a default background lease reaper bounds dead-worker
+  recovery.
+- `tests/coordinator/chaos_smoke.sh` passes twice consecutively: kills a
+  coordinator mid-lease, proves replacement-lease generation fencing (409 on
+  stale renew/complete) and full-restart result persistence.
 
 ## Remote signing and trust service
 
-36 signing crate tests + artifact integration tests pass: rotating/revocable
+46 signing crate tests + artifact integration tests pass: rotating/revocable
 key rings, external-command KMS bridge, scoped tokens, authenticated/
-rate-limited sign/verify/keys API, signed build attestations, consumer trust
-policy verification, remote-signed artifact export and `lingopack verify`
-attestation validation, plus a JSONL audit trail with fail-closed mode.
-Limits: built-in TLS is not implemented (loopback or a TLS reverse proxy), no
-cloud-KMS bridge is shipped, and live Fulcio/Rekor OIDC signing is not
-validated; optional external `cosign` remains a stub-flow-verified CLI
-integration.
+rate-limited sign/verify/keys API, built-in rustls HTTPS with client CA
+pinning, signed build attestations, consumer trust policy verification,
+remote-signed artifact export, `lingopack verify` attestation validation, and
+a JSONL audit trail with fail-closed mode. Limits: mTLS client certificates
+are not implemented, no cloud-KMS bridge is shipped, and live Fulcio/Rekor
+OIDC signing is not validated; optional external `cosign` remains a
+stub-flow-verified CLI integration.
 
 ## Build telemetry and tenant accounting
 
@@ -103,16 +115,23 @@ production isolation boundary yet.
 
 The bundled zero-network Node smoke passes 13/13 assertions (including local
 and cross-worker reproducibility, Docker runtime/offline checks) on both debug
-and release binaries. The 21 pinned external public applications remain
-curated-only: **0 external cases have been executed**, so framework
-compatibility for those apps is not yet claimed.
+and release binaries. Six of 21 pinned external applications have now been
+executed (evidence `tests/realworld/reports/corpus-executed-20261230.json`):
+`go-gin-realworld` passes every executed phase after the CGo-default fix;
+`hono-realworld-drizzle` builds but is not yet reproducible/runtime-healthy;
+`fastify-realworld` builds but seeds with a devDependency at boot;
+`spring-petclinic` and `symfony-demo` exposed two lingopack provider gaps
+(JVM cache materialized inside the workspace; PHP builder image lacks
+Composer) recorded as defects, and `micronaut-realworld` failed on Maven
+Central read timeouts from the build container. A weekly/manual corpus
+workflow now re-runs the full suite.
 
 ## Residual risk
 
 - Docker Engine on Linux shares the host kernel; Docker Desktop adds a VM boundary. Treat Docker daemon access as privileged.
 - Firecracker KVM runtime qualification and escape testing remain outstanding.
 - Rootless Podman concurrent/resource/networked validation is not yet demonstrated (cleanup is CI-validated).
-- Network allowlists are Docker-only; other backends fail closed. TLS SNI/payload is not inspected and no OS host firewall is shipped.
+- Network allowlists are Docker-only; other backends fail closed. TLS payload is not inspected (ClientHello SNI is enforced), IP-literal targets do not enforce SNI, non-TLS tunnels are host-constrained, and no OS host firewall is shipped (an opt-in DNS sinkhole is available).
 - Coordinator Postgres links use `NoTls` (guarded by a fail-closed startup check); fixed-window rate limiting is per instance; tokens are bearer credentials; multi-host chaos tests have not run.
 - Signing is not HSM-backed by default and has no transparency log; live OIDC is unvalidated.
 - This report is regression evidence, not a source-level penetration test or independent audit.

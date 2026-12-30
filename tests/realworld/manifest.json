@@ -412,7 +412,7 @@
         }
       },
       "blockers": [
-        "Native sqlite3/bcrypt compile requires a build toolchain in the builder image."
+        "App seeds on boot (knex migrate+seed) and imports devDependency @faker-js/faker from the seed, which the production runtime image omits; the build/reproducibility phases all pass but the health check cannot complete."
       ],
       "notes": "In-memory SQLite (knexfile development); no external DB. The optional sentiment route calls api.apilayer.com and is not part of the health path. Fastify 4."
     },
@@ -537,8 +537,7 @@
         }
       },
       "blockers": [
-        "No start script; LingoPack must fall back to a detected entry (likely src/cli.ts or index) for runtime correctness.",
-        "If the artifact omits src/db/migrations, libSQL startup migrations fail."
+        "No start script; LingoPack falls back to a detected entry (dist/cli.cjs) for runtime. Install requires pnpm build-script approval, which the provider now handles automatically."
       ],
       "notes": "Hono 4 + Drizzle + libSQL realworld backend; pnpm lockfile; requires local.db write access."
     },
@@ -950,8 +949,7 @@
         }
       },
       "blockers": [
-        "PHP >=8.4.1 and ext-pdo_sqlite are required in the builder/runtime image.",
-        "Composer install may need network for Flex recipes/importmap."
+        "The PHP builder image (php:8.6-cli-bookworm) does not ship Composer, which the PHP provider requires; Composer provisioning for PHP is the lingopack gap to fix."
       ],
       "notes": "Official Symfony reference app; committed SQLite data and .env make it a good candidate for an offline runtime smoke."
     },
@@ -1010,7 +1008,7 @@
         }
       },
       "blockers": [
-        "Maven dependency download and JVM startup are relatively slow; no known host blocker."
+        "App nohttp-checkstyle validation scans the whole tree and flags downloaded Maven cache POMs materialized under .lingopack; the JVM provider cache location inside the workspace is the lingopack gap to fix."
       ],
       "notes": "Classic Spring Boot app: H2 in-memory, Actuator, Thymeleaf; committed Maven wrapper; a good runnable candidate."
     },
@@ -1136,8 +1134,7 @@
         }
       },
       "blockers": [
-        "Gradle + Micronaut dependency graph is large; first build is slow.",
-        "Uses H2 in-memory, so runtime should not need external services."
+        "Gradle dependency resolution hit repeated Maven Central read timeouts from the build container on the test host (infrastructure, not app); retry on a faster link."
       ],
       "notes": "Full Micronaut RealWorld backend (not the tiny empty-skeleton repo with the same name); multi-module Gradle build with a committed wrapper."
     },
@@ -1163,7 +1160,7 @@
         "runtime": []
       },
       "build": {
-        "hint": "go build -o bin/server . (Go 1.21+; mattn/go-sqlite3 requires CGO_ENABLED=1 and a C compiler). Runtime ./bin/server with PORT (default 8080), GIN_MODE=release and DB_PATH=./data/gorm.db; the SQLite directory is created and migrated at startup. Health GET /api/ping/ returns pong.",
+        "hint": "go build -o bin/server . (Go 1.21+; mattn/go-sqlite3 requires CGO_ENABLED=1 and a C compiler). Runtime ./bin/server with PORT (default 8080), GIN_MODE=release and DB_PATH=./data/gorm.db; the SQLite directory is created and migrated at startup. Health GET /api/ping/ returns pong. LingoPack runs CGo by default with the official builder image; DB_PATH is set to /tmp/gorm.db by the harness because the app does not create ./data.",
         "requires_env": [],
         "env": {}
       },
@@ -1181,7 +1178,8 @@
         "env": {
           "PORT": "8080",
           "GIN_MODE": "release",
-          "DB_PATH": "./data/gorm.db"
+          "DB_PATH": "/tmp/gorm.db",
+          "GORM_SQLITE_PATH": "/tmp/gorm.db"
         },
         "requires_services": [],
         "skip_reason": null

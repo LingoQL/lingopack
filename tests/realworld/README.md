@@ -249,10 +249,26 @@ record the CLI's reproducibility fields verbatim and never fudges failures.
 
 ## Execution status
 
-### Executed: 2026-12-30 - bundled smoke self-test only
+### Executed: 2026-12-30 - bundled smoke self-test plus six real-world cases
 
-- **Real-world corpus cases executed: 0 of 21.** All 21 entries in `manifest.json` are
-  **curated only** (pinned SHAs, prerequisites and blockers recorded, never claimed as tested).
+- **Real-world corpus cases executed: 6 of 21.** Evidence:
+  [`reports/corpus-executed-20261230.json`](reports/corpus-executed-20261230.json).
+  - `go-gin-realworld` **passes** every executed phase (cold/warm/verify, reproducibility,
+    Docker image+load, runtime health, cross-worker, source/dependency edits) after the
+    Go CGo default fix and the harness DB_PATH workaround.
+  - `hono-realworld-drizzle` builds cold (install now succeeds after the provider sets
+    `HUSKY=0` and auto-approves pnpm 11 build scripts) but its tsup artifact is not
+    reproducible across machines and the runtime expects `src/db` seeds that the artifact
+    omits - recorded app/blocker notes, not yet a pass.
+  - `fastify-realworld` builds, verifies and reproduces but seeds with a devDependency at
+    boot, so the runtime health phase cannot complete.
+  - `spring-petclinic` exposes the JVM provider gap (Maven cache materialized inside the
+    workspace trips the app's own nohttp-checkstyle scan).
+  - `symfony-demo` exposes the PHP provider gap (builder image ships no Composer).
+  - `micronaut-realworld` failed on Maven Central read timeouts from the build container
+    (infrastructure, not app).
+  The remaining 15 entries stay **curated only**. A weekly/manual `Real-world application
+  corpus` GitHub Actions workflow re-runs the full suite with evidence artifacts.
 - **Smoke self-test: PASSED 13/13 assertions; raw case status `passed`** (local reproducibility
   now reports `reproducible=true`, `identical=true`, `toolchains_match=true`,
   `sboms_match=true`). Evidence:

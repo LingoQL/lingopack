@@ -21,6 +21,16 @@ fn test_url() -> Option<String> {
         .filter(|url| !url.trim().is_empty())
 }
 
+/// The integration tests share one disposable database and truncate its
+/// tables, so run them one at a time.
+static DB_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn db_lock() -> std::sync::MutexGuard<'static, ()> {
+    DB_SERIAL
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 fn caps() -> WorkerCapabilities {
     WorkerCapabilities {
         architecture: "arm64".into(),
@@ -73,6 +83,7 @@ fn postgres_restart_ha_fencing_and_quotas() {
         eprintln!("skipping: LINGOPACK_TEST_POSTGRES_URL is not set");
         return;
     };
+    let _guard = db_lock();
 
     let mut quota = QuotaConfig::default();
     quota.tenants.insert(
@@ -492,4 +503,87 @@ fn postgres_restart_ha_fencing_and_quotas() {
         "expired jti records are pruned"
     );
     assert!(!fourth.consume_jti("pg-single-use", 200, 101_001).unwrap());
+}
+
+#[test]
+fn postgres_shared_rate_limits_span_instances() {
+    let Some(url) = test_url() else {
+        eprintln!("skipping: LINGOPACK_TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let _guard = db_lock();
+
+    let quota = QuotaConfig::default();
+    let first = Coordinator::connect_postgres(&url, quota.clone()).expect("connect first");
+    let second = Coordinator::connect_postgres(&url, quota.clone()).expect("connect second");
+    let mut admin = postgres::Client::connect(&url, postgres::NoTls).expect("connect postgres");
+    admin
+        .batch_execute("TRUNCATE TABLE lingopack_rate_limits")
+        .expect("truncate rate limits");
+
+    let keys = vec!["rl-shared".to_string()];
+    for _ in 0..3 {
+        assert_eq!(
+            first.rate_limit_check(&keys, 3, 60, 1_000).unwrap(),
+            None,
+            "the first three requests must be allowed"
+        );
+    }
+    // The fourth request crosses the shared limit even from another instance.
+    let retry_after = second
+        .rate_limit_check(&keys, 3, 60, 1_000)
+        .unwrap()
+        .expect("fourth request must be limited");
+    assert!((1..=60).contains(&retry_after), "retry_after={retry_after}");
+
+    // Rejected requests must not consume other buckets.
+    let other = vec!["rl-other".to_string()];
+    for _ in 0..3 {
+        assert_eq!(first.rate_limit_check(&other, 3, 60, 1_000).unwrap(), None);
+    }
+    // After the window rolls over the shared bucket clears.
+    assert_eq!(second.rate_limit_check(&keys, 3, 60, 61_000).unwrap(), None);
+    // Disabled or empty configurations never block.
+    assert_eq!(first.rate_limit_check(&keys, 0, 60, 61_000).unwrap(), None);
+    assert_eq!(first.rate_limit_check(&keys, 3, 0, 61_000).unwrap(), None);
+    assert_eq!(first.rate_limit_check(&[], 3, 60, 61_000).unwrap(), None);
+}
+
+#[test]
+fn postgres_sslmode_fails_closed_and_disable_connects() {
+    let Some(url) = test_url() else {
+        eprintln!("skipping: LINGOPACK_TEST_POSTGRES_URL is not set");
+        return;
+    };
+    let _guard = db_lock();
+
+    // prefer/allow are rejected client-side before any network traffic.
+    for mode in ["prefer", "allow"] {
+        let error =
+            Coordinator::connect_postgres(&format!("{url}?sslmode={mode}"), QuotaConfig::default())
+                .err()
+                .unwrap_or_else(|| panic!("sslmode={mode} must fail"));
+        assert!(
+            matches!(error, CoordinatorError::InvalidInput(_))
+                && error.to_string().contains("sslmode"),
+            "sslmode={mode}: {error}"
+        );
+    }
+    // Unknown values fail closed too.
+    let error =
+        Coordinator::connect_postgres(&format!("{url}?sslmode=invented"), QuotaConfig::default())
+            .err()
+            .expect("unknown sslmode must fail");
+    assert!(matches!(error, CoordinatorError::InvalidInput(_)));
+
+    // sslmode=disable is an explicit plaintext connection and must work.
+    let coordinator =
+        Coordinator::connect_postgres(&format!("{url}?sslmode=disable"), QuotaConfig::default())
+            .expect("sslmode=disable must connect");
+    coordinator
+        .submit_job(job("pg-ssl-disable", "tls"), Some(1_000))
+        .unwrap();
+    let stored = coordinator.get_job("pg-ssl-disable").unwrap().unwrap();
+    assert_eq!(stored.status, JobStatus::Queued);
+    assert_eq!(stored.request.tenant_id, "tls");
 }
