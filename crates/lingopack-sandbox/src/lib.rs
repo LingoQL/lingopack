@@ -4,6 +4,7 @@
 pub mod docker;
 pub mod local;
 pub mod microvm;
+pub mod netgateway;
 pub mod oci;
 pub mod process;
 
@@ -159,9 +160,6 @@ pub async fn execute_stage(
     profile: SecurityProfile,
     spec: &SandboxSpec,
 ) -> Result<StageOutput> {
-    if let NetworkPolicy::Allowlist(_) = &spec.network {
-        return Err(LingoPackError::Unsupported("network allowlist enforcement is not available; no backend is allowed to weaken it to full access".into()));
-    }
     let kind = resolve_backend(requested, profile)?;
     if kind == BackendKind::BareMetal {
         if profile != SecurityProfile::TrustedBareMetal {

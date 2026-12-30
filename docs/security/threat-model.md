@@ -37,23 +37,35 @@ adversary may tamper with cache or artifact files at rest.
 
 1. **Process sandbox, not a VM.** macOS Seatbelt shares the host kernel. A
    Seatbelt or kernel escape, side-channel, or bug in the profile is possible.
-   Hardware-isolated Firecracker execution is **not operational** in 0.0.1.
+   The opt-in Firecracker `microvm` backend has a host lifecycle, per-run ext4
+   workspace disk and shipped vsock guest agent, but requires Linux KVM,
+   e2fsprogs and an operator-provisioned kernel/rootfs; it has not been
+   runtime-validated on this macOS development host and fails closed when not
+   provisioned.
 2. **Linux backends coverage differs.** Bubblewrap passed the Rust suite and
    the adversarial harness on GitHub Actions `ubuntu-latest` (Linux CI run
    `52272257831`), with explicit networked builds failing closed because
    Bubblewrap is deny-only. Rootless Podman OCI compiled and has unit tests
-   for fail-closed/availability and configuration, but its execution was not
-   exercised in local or CI evidence; validate it on your Linux runtime with a
-   pre-pulled image before relying on it.
-3. **OCI cancellation cleanup** is best-effort in 0.0.1: container cleanup may
-   not run if the async task is dropped on cancellation; operators should
-   check for leftover containers or avoid cancelling OCI builds until fixed.
+   for fail-closed/availability and configuration; a Linux integration test
+   (`rootless_oci_normal_timeout_and_cancel_cleanup`, enabled with
+   `LINGOPACK_OCI_INTEGRATION=1`) covers normal, timeout and cancellation
+   cleanup. Rootless Podman 5.7 on Linux GitHub Actions CI passes that test
+   (CI run 52770909836); it is not executable on macOS development hosts.
+3. **OCI cleanup guard.** OCI containers use a synchronous `Drop` cleanup
+   guard that runs `podman rm -f <name>` on normal exit, timeout and dropped
+   async futures, in addition to `--rm`. This is unit-tested; operators should
+   still monitor for leftover containers on unusual runtime/Podman failures.
 4. **Bare metal has no isolation.** `trusted-bare-metal` only limits resources
    and scrubs environment in a dedicated workspace. Only use with explicitly
    trusted workloads and operator authorization.
-5. **Network allowlists are not implemented.** They are modeled in policy and
-   fail closed as Unsupported. Explicit networked mode permits public network
-   without domain restrictions.
+5. **Network allowlists are Docker-only.** The Docker backend enforces domain,
+   `*.` wildcard, IP and IP/CIDR allowlists through a host-controlled gateway
+   sidecar on an internal network, blocks private/reserved/metadata ranges,
+   resolves once and connects only to the validated public IP, and writes
+   JSONL audit logs. TLS/SNI is not inspected (CONNECT traffic is end-to-end
+   encrypted). OCI, Seatbelt, Bubblewrap and microVM fail closed for allowlist
+   policies. Explicit networked mode without an allowlist permits public
+   network without domain restrictions.
 6. **Signing keys are local files.** Ed25519 keys live on the host
    (`LINGOPACK_SIGNING_KEY_FILE` / config dir / cache root). There is no HSM,
    KMS, Sigstore keyless flow, transparency log, or revocation. Verification

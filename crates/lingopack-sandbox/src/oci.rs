@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
@@ -10,6 +11,24 @@ use tokio::process::Command;
 use crate::local::which;
 use crate::process::run_command;
 use crate::{BackendCapabilities, ExecutionBackend, SandboxSpec, StageOutput};
+
+/// Synchronous cleanup guard for deterministic cancellation/timeout cleanup.
+/// `--rm` handles normal exits; this also runs when the async execute future is
+/// dropped before the post-run cleanup could execute.
+struct ContainerCleanup {
+    podman: PathBuf,
+    name: String,
+}
+
+impl Drop for ContainerCleanup {
+    fn drop(&mut self) {
+        let _ = StdCommand::new(&self.podman)
+            .args(["rm", "-f", &self.name])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
 
 fn probe_output(program: &Path, args: &[&str]) -> Option<String> {
     let output = StdCommand::new(program).args(args).output().ok()?;
@@ -153,6 +172,10 @@ impl ExecutionBackend for OciBackend {
             return Err(LingoPackError::Backend(format!("OCI image '{image}' is not present locally; pre-pull it explicitly and pin a digest with LINGOPACK_OCI_IMAGE")));
         }
         let name = container_name();
+        let _cleanup = ContainerCleanup {
+            podman: podman.clone(),
+            name: name.clone(),
+        };
         let host_cpus = std::thread::available_parallelism()
             .map(|n| n.get() as u32)
             .unwrap_or(4)
@@ -224,21 +247,45 @@ impl ExecutionBackend for OciBackend {
                 format!("{}:{}:ro", source.display(), target),
             ]);
         }
-        // Environment values travel through the podman client environment, not argv.
-        let mut container_env: Vec<(String, String)> = Vec::new();
+        // Environment values travel through the podman client environment, not argv,
+        // except keys that the podman client itself also needs from the host. Those
+        // are passed explicitly so rootless podman keeps its host HOME/XDG runtime
+        // directory while the container receives the intended sandbox values.
+        const HOST_CLIENT_KEYS: [&str; 15] = [
+            "PATH",
+            "HOME",
+            "XDG_RUNTIME_DIR",
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "XDG_CACHE_HOME",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "USER",
+            "LOGNAME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "CONTAINERS_CONF",
+            "CONTAINERS_STORAGE_CONF",
+            "REGISTRY_AUTH_FILE",
+        ];
+        let mut container_env: BTreeMap<String, String> = BTreeMap::new();
         for (key, value) in &spec.environment {
             let rewritten = value.replace("${WORKSPACE}", "/workspace");
-            container_env.push((key.clone(), rewritten));
+            container_env.insert(key.clone(), rewritten);
         }
-        container_env.push(("HOME".into(), "/workspace/.lingopack/home".into()));
-        container_env.push(("TMPDIR".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("TMP".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("TEMP".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("LANG".into(), "C.UTF-8".into()));
-        container_env.push(("LC_ALL".into(), "C.UTF-8".into()));
-        container_env.push(("TZ".into(), "UTC".into()));
-        for (key, _) in &container_env {
-            args.extend(["-e".into(), key.clone()]);
+        container_env.insert("HOME".into(), "/workspace/.lingopack/home".into());
+        container_env.insert("TMPDIR".into(), "/workspace/.lingopack/tmp".into());
+        container_env.insert("TMP".into(), "/workspace/.lingopack/tmp".into());
+        container_env.insert("TEMP".into(), "/workspace/.lingopack/tmp".into());
+        container_env.insert("LANG".into(), "C.UTF-8".into());
+        container_env.insert("LC_ALL".into(), "C.UTF-8".into());
+        container_env.insert("TZ".into(), "UTC".into());
+        for (key, value) in &container_env {
+            if HOST_CLIENT_KEYS.contains(&key.as_str()) {
+                args.extend(["-e".into(), format!("{key}={value}")]);
+            } else {
+                args.extend(["-e".into(), key.clone()]);
+            }
         }
         args.push(image);
         args.extend(spec.command.clone());
@@ -249,6 +296,11 @@ impl ExecutionBackend for OciBackend {
         for (key, value) in &container_env {
             command.env(key, value);
         }
+        for key in HOST_CLIENT_KEYS {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
         let output = run_command(
             command,
             spec.timeout,
@@ -256,14 +308,6 @@ impl ExecutionBackend for OciBackend {
             BackendKind::Oci,
         )
         .await;
-        // Always attempt forced cleanup; --rm handles normal exits, this covers
-        // timeouts, cancellation, and container-runtime wedges.
-        let _ = tokio::process::Command::new(&podman)
-            .args(["rm", "-f", &name])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .await;
         output
     }
 }
@@ -297,5 +341,117 @@ mod tests {
             image: None,
         };
         assert!(image_name(&spec).contains("ubuntu"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cleanup_guard_removes_container_forcibly() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("podman.log");
+        let script = dir.path().join("fake-podman");
+        std::fs::write(
+            &script,
+            format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n", log.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        {
+            let _cleanup = ContainerCleanup {
+                podman: script,
+                name: "lingopack-test-cleanup".into(),
+            };
+        }
+        let recorded = std::fs::read_to_string(log).unwrap();
+        assert_eq!(recorded.trim(), "rm -f lingopack-test-cleanup");
+    }
+
+    /// Real Linux rootless lifecycle validation. Enable with
+    /// LINGOPACK_OCI_INTEGRATION=1 and a pre-pulled image pinned through
+    /// LINGOPACK_OCI_IMAGE; skipped elsewhere because this repository's macOS
+    /// development hosts have no OCI runtime.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn rootless_oci_normal_timeout_and_cancel_cleanup() {
+        if std::env::var("LINGOPACK_OCI_INTEGRATION").as_deref() != Ok("1") {
+            return;
+        }
+        let caps = capabilities();
+        assert!(
+            caps.available,
+            "rootless podman required: {:?}",
+            caps.reason
+        );
+        let podman = podman_rootless().expect("rootless podman");
+        let workspace = tempfile::tempdir().unwrap();
+        let spec = |command: Vec<String>, timeout: std::time::Duration| SandboxSpec {
+            workspace: workspace.path().to_path_buf(),
+            working_directory: ".".into(),
+            command,
+            environment: Default::default(),
+            network: NetworkPolicy::Deny,
+            resources: lingopack_core::model::ResourceLimits::default(),
+            timeout,
+            allowed_read_paths: vec![],
+            image: None,
+        };
+        let containers = || -> Vec<String> {
+            let output = StdCommand::new(&podman)
+                .args(["ps", "-a", "--format", "{{.Names}}"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .filter(|name| name.starts_with("lingopack-"))
+                .map(str::to_string)
+                .collect()
+        };
+        let before = containers();
+
+        let normal = OciBackend
+            .execute(&spec(
+                vec!["sh".into(), "-c".into(), "echo oci-ok".into()],
+                std::time::Duration::from_secs(60),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            normal.exit_code,
+            Some(0),
+            "oci stdout/stderr: {}",
+            normal.stdio
+        );
+        assert!(normal.stdio.contains("oci-ok"));
+
+        let timed_out = OciBackend
+            .execute(&spec(
+                vec!["sleep".into(), "30".into()],
+                std::time::Duration::from_secs(2),
+            ))
+            .await
+            .unwrap();
+        assert!(timed_out.timed_out);
+        assert_eq!(containers(), before, "timeout left an OCI container behind");
+
+        let cancelled = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            OciBackend.execute(&spec(
+                vec!["sleep".into(), "30".into()],
+                std::time::Duration::from_secs(60),
+            )),
+        )
+        .await;
+        assert!(cancelled.is_err(), "long stage should have been cancelled");
+        for _ in 0..20 {
+            if containers() == before {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        assert_eq!(
+            containers(),
+            before,
+            "cancellation left an OCI container behind"
+        );
     }
 }

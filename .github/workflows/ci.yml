@@ -39,7 +39,7 @@ jobs:
           cargo --version
       - name: Install Linux native build dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev bubblewrap curl
+        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev bubblewrap curl podman e2fsprogs
       - name: Formatting
         if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
@@ -47,6 +47,15 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Workspace tests
         run: cargo test --workspace --all-targets
+      - name: Rootless OCI lifecycle validation (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/podman-run-$(id -u)}"
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          podman info --format '{{.Host.Security.Rootless}}'
+          podman pull docker.io/library/ubuntu:27.04
+          LINGOPACK_OCI_INTEGRATION=1 LINGOPACK_OCI_IMAGE=docker.io/library/ubuntu:27.04 cargo test --locked -p lingopack-sandbox --lib rootless_oci_normal_timeout_and_cancel_cleanup -- --nocapture
       - name: Build release binary with embedded evidence
         run: |
           export LINGOPACK_VERIFIED_EVIDENCE="$(cat tests/verified.json)"

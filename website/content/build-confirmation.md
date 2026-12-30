@@ -15,6 +15,12 @@ lingopack build . --build-confirmation --json
 - All stages in DAG order, including compile/typecheck/static-generation
 - Stage cache lookup/restore and cache writes/refresh, so a later real deploy build can reuse completed work
 
+## Warm confirmation fast path
+
+Confirmation mode first validates the plan against a scan-only source pass. If cache reuse is enabled and every stage key has a valid signed cache entry, LingoPack records all stages as cache hits and returns without copying the full source workspace or extracting any stage cache archives. This is safe for a build-success verdict because no artifact or image is being assembled; a normal export build still restores the declared outputs. The executor logs `build_confirmation_fast_path` for this path.
+
+Cold confirmation builds still perform the real dependency installation, compilation and static generation — that work is the point of a confirmation check. On a measured Next.js project the cold confirmation took about 327 s (about 87 s dependency install, 120 s Next compile, 71 s TypeScript, 17 s static generation), while warm confirmation dropped from about 9 s of cache extraction to about 1 s with the fast path. See [Cold-build performance](performance.html#warm-confirmation-and-source-snapshot-costs).
+
 ## What is skipped
 
 - Artifact assembly and copying (including static-site output copy)

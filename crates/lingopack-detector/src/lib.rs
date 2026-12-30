@@ -210,7 +210,7 @@ pub fn inspect_source(root: &Path) -> Result<Inspection> {
             root.display()
         )));
     }
-    let source = scan_source_tree(root, &SourceSnapshotOptions::for_source_tree())?;
+    let source = scan_source_tree(root, &SourceSnapshotOptions::for_source_tree_at(root))?;
     let files = detection_file_list(root)?;
     let ctx = RepoContext {
         root,

@@ -35,6 +35,7 @@ PAGE_DEFS = [
     Page("getting-started", "Getting started", CUSTOM / "getting-started.md", "Start here", "Install LingoPack and run your first sandboxed, reproducible build."),
     Page("cli", "CLI reference", CUSTOM / "cli.md", "Start here", "Every command, build flag, exit code, and machine-readable output."),
     Page("configuration", "Configuration", CUSTOM / "configuration.md", "Guides", "Annotated lingopack.toml, policy precedence, resources, and custom builds."),
+    Page("distributed", "Distributed builds & verification", CUSTOM / "distributed.md", "Guides", "Lease-based coordinator, cache-aware workers, safe cancellation, and cross-machine reproducibility."),
     Page("environment", "Environment variables", CUSTOM / "environment.md", "Guides", "Host and build-stage environment variables, provider tuning defaults, and override precedence."),
     Page("languages", "Languages & providers", ROOT / "reports" / "language-compatibility.md", "Guides", "Automatic detection, provider support, and the 97-fixture verification matrix."),
     Page("how-builds-run", "How builds run", CUSTOM / "how-builds-run.md", "Guides", "Detect, plan, snapshot, execute DAG stages, cache, and export."),

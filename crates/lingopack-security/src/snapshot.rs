@@ -83,6 +83,43 @@ impl SourceSnapshotOptions {
             ..Self::default()
         }
     }
+
+    /// Source-tree options aware of the project root. In addition to the
+    /// universal excludes, omit host-generated build directories whose
+    /// ecosystem manifest is present. Copying a multi-gigabyte host `target`
+    /// tree into every LingoPack workspace wastes snapshot time and disk while
+    /// providers always compile into their own `.lingopack/target` output.
+    pub fn for_source_tree_at(root: &Path) -> Self {
+        let mut options = Self::for_source_tree();
+        options.exclude.push(".lingopack/target".into());
+        options.exclude.push(".lingopack/out".into());
+        if root.join("Cargo.toml").is_file() {
+            options.exclude.push("target".into());
+        }
+        if root.join("pom.xml").is_file()
+            || root.join("build.gradle").is_file()
+            || root.join("build.gradle.kts").is_file()
+        {
+            options.exclude.push("target".into());
+            options.exclude.push("build".into());
+        }
+        if root.join("pyproject.toml").is_file()
+            || root.join("requirements.txt").is_file()
+            || root.join("setup.py").is_file()
+        {
+            for dir in [
+                ".venv",
+                "venv",
+                "__pycache__",
+                ".pytest_cache",
+                ".mypy_cache",
+                ".ruff_cache",
+            ] {
+                options.exclude.push(dir.into());
+            }
+        }
+        options
+    }
 }
 
 fn security(message: impl Into<String>) -> LingoPackError {
@@ -724,6 +761,26 @@ mod tests {
             .entries
             .iter()
             .any(|entry| entry.path.contains(".lingopack-tmp-")));
+    }
+
+    #[test]
+    fn for_source_tree_at_excludes_generated_host_build_directories() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "Cargo.toml", b"[package]\nname = \"x\"\n");
+        write(dir.path(), "target/debug/generated", b"huge");
+        write(dir.path(), ".lingopack/target/generated", b"huge");
+        write(dir.path(), "main.rs", b"fn main() {}");
+        let manifest = scan_source_tree(
+            dir.path(),
+            &SourceSnapshotOptions::for_source_tree_at(dir.path()),
+        )
+        .unwrap();
+        assert!(manifest
+            .entries
+            .iter()
+            .all(|entry| !entry.path.starts_with("target")
+                && (entry.path == ".lingopack" || !entry.path.starts_with(".lingopack/"))));
+        assert!(manifest.entries.iter().any(|entry| entry.path == "main.rs"));
     }
 
     #[test]

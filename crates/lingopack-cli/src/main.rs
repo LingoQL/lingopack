@@ -86,6 +86,15 @@ enum Commands {
     Init(InitArgs),
     /// Deploy the project to LingoQL (MCP API): zip upload, deploy, watch logs, final URL
     Deploy(DeployArgs),
+    /// Distributed build coordinator and worker agent
+    #[command(name = "coordinator", hide = true)]
+    Coordinator(CoordinatorArgs),
+}
+
+#[derive(Args, Debug, Clone)]
+struct CoordinatorArgs {
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    args: Vec<String>,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -494,6 +503,18 @@ struct VerifyArgs {
 struct ReproducibilityArgs {
     /// Build id recorded in the local build state directory
     build_id: String,
+    /// Coordinator URL for distributed cross-machine verification
+    #[arg(long)]
+    coordinator: Option<String>,
+    /// Workers to pin the two verification builds to (comma separated)
+    #[arg(long, value_delimiter = ',')]
+    workers: Vec<String>,
+    /// Project path as seen on the remote workers (defaults to the recorded source path)
+    #[arg(long)]
+    remote_project: Option<PathBuf>,
+    /// Maximum seconds to wait for both remote builds
+    #[arg(long, default_value_t = 900)]
+    timeout_seconds: u64,
     #[arg(long)]
     json: bool,
     #[arg(long)]
@@ -2174,6 +2195,14 @@ fn cmd_verify(args: VerifyArgs) -> Result<i32> {
 
 async fn cmd_verify_reproducibility(args: ReproducibilityArgs) -> Result<i32> {
     let record = load_build_record(&args.build_id, None)?;
+    if args.coordinator.is_some() {
+        return cmd_verify_reproducibility_distributed(args, &record).await;
+    }
+    if !args.workers.is_empty() || args.remote_project.is_some() {
+        return Err(LingoPackError::InvalidInput(
+            "--workers and --remote-project require --coordinator URL".into(),
+        ));
+    }
     let recorded_output = record.output_dir.clone().ok_or_else(|| {
         LingoPackError::InvalidInput(
             "build record has no file artifact output; reproducibility checks require a directory artifact (pass --output DIR)".into(),
@@ -2284,6 +2313,172 @@ async fn cmd_verify_reproducibility(args: ReproducibilityArgs) -> Result<i32> {
         }
     }
     Ok(if reproducible_pass { 0 } else { 1 })
+}
+
+async fn cmd_verify_reproducibility_distributed(
+    args: ReproducibilityArgs,
+    record: &lingopack_executor::BuildRecord,
+) -> Result<i32> {
+    let base = args
+        .coordinator
+        .clone()
+        .unwrap_or_default()
+        .trim_end_matches('/')
+        .to_string();
+    if args.workers.len() < 2 {
+        return Err(LingoPackError::InvalidInput(
+            "distributed reproducibility requires at least two --workers entries".into(),
+        ));
+    }
+    let mut workers = args.workers.clone();
+    workers.sort();
+    workers.dedup();
+    if workers.len() < 2 {
+        return Err(LingoPackError::InvalidInput(
+            "distributed reproducibility requires two distinct workers".into(),
+        ));
+    }
+    let remote_project = args
+        .remote_project
+        .clone()
+        .unwrap_or_else(|| record.request.source_dir.clone())
+        .to_string_lossy()
+        .to_string();
+    let agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .timeout_global(Some(std::time::Duration::from_secs(30)))
+            .build(),
+    );
+    let post = |path: &str, body: &Value| -> Result<Value> {
+        let mut response = agent
+            .post(&format!("{base}{path}"))
+            .send_json(body.clone())
+            .map_err(|e| LingoPackError::Other(format!("coordinator request failed: {e}")))?;
+        response
+            .body_mut()
+            .read_json::<Value>()
+            .map_err(|e| LingoPackError::Other(format!("invalid coordinator response: {e}")))
+    };
+    let get = |path: &str| -> Result<Value> {
+        let mut response = agent
+            .get(&format!("{base}{path}"))
+            .call()
+            .map_err(|e| LingoPackError::Other(format!("coordinator request failed: {e}")))?;
+        response
+            .body_mut()
+            .read_json::<Value>()
+            .map_err(|e| LingoPackError::Other(format!("invalid coordinator response: {e}")))
+    };
+    let run_id = uuid::Uuid::new_v4().to_string();
+    let mut execution_ids = Vec::new();
+    let mut arguments = Vec::new();
+    if record.request.reproducible {
+        arguments.push("--reproducible".to_string());
+    }
+    for (index, worker) in workers.iter().enumerate() {
+        let execution_id = format!("repro-{}-{index}", &run_id[..8]);
+        post(
+            "/jobs",
+            &json!({
+                "execution_id": execution_id,
+                "idempotency_key": format!("repro:{run_id}:{index}"),
+                "project_path": remote_project,
+                "arguments": arguments,
+                "architecture": record.request.architecture,
+                "target_worker": worker,
+                "max_attempts": 1,
+                "cpu_millis": 1000,
+                "memory_mib": 512,
+                "disk_mib": 1024
+            }),
+        )?;
+        execution_ids.push((execution_id, worker.clone()));
+    }
+    let deadline =
+        std::time::Instant::now() + std::time::Duration::from_secs(args.timeout_seconds.max(1));
+    let mut results: Vec<(String, String, Value)> = Vec::new();
+    let mut failure: Option<String> = None;
+    loop {
+        let mut pending = false;
+        results.clear();
+        for (execution_id, worker) in &execution_ids {
+            let job = get(&format!("/jobs/{execution_id}"))?;
+            match job["status"].as_str().unwrap_or("unknown") {
+                "succeeded" => {
+                    let artifact = job["result"]["artifact_digest"]
+                        .as_str()
+                        .unwrap_or("null")
+                        .to_string();
+                    if artifact == "null" || artifact.is_empty() {
+                        failure = Some(format!("worker {worker} produced no artifact digest (use a file artifact build)"));
+                    }
+                    results.push((worker.clone(), artifact, job));
+                }
+                "failed" | "cancelled" => {
+                    failure = Some(format!(
+                        "worker {worker} ended with status {}: {}",
+                        job["status"], job["last_error"]
+                    ));
+                }
+                _ => pending = true,
+            }
+        }
+        if failure.is_some() || (!pending && results.len() == execution_ids.len()) {
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            failure = Some(format!(
+                "timed out after {} seconds waiting for workers",
+                args.timeout_seconds
+            ));
+            for (execution_id, _) in &execution_ids {
+                let _ = post(&format!("/jobs/{execution_id}/cancel"), &json!({}));
+            }
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    let first_digest = results.first().map(|(_, digest, _)| digest.clone());
+    let identical = failure.is_none()
+        && results.len() == execution_ids.len()
+        && first_digest.as_deref().is_some_and(|first| {
+            !first.is_empty() && results.iter().all(|(_, digest, _)| digest == first)
+        });
+    let plan_identical = results.len() == execution_ids.len()
+        && results
+            .first()
+            .map(|(_, _, job)| job["result"]["metadata"]["plan_digest"].clone())
+            .is_some_and(|first| {
+                !first.is_null()
+                    && results
+                        .iter()
+                        .all(|(_, _, job)| job["result"]["metadata"]["plan_digest"] == first)
+            });
+    let reproducible = identical && plan_identical;
+    if args.json {
+        print_json(&json!({
+            "distributed": true,
+            "reproducible": reproducible,
+            "identical": identical,
+            "plan_identical": plan_identical,
+            "build_id": record.build_id,
+            "artifact_digest": first_digest,
+            "workers": results.iter().map(|(worker, digest, job)| json!({"worker": worker, "artifact_digest": digest, "execution_id": job["request"]["execution_id"], "build_id": job["result"]["metadata"]["build_id"]})).collect::<Vec<_>>(),
+            "error": failure
+        }))?;
+    } else {
+        println!(
+            "Distributed reproducibility check {}",
+            if reproducible { "PASSED" } else { "FAILED" }
+        );
+        for (worker, digest, _) in &results {
+            println!("  {worker}: {digest}");
+        }
+        if let Some(error) = failure {
+            println!("  Error: {error}");
+        }
+    }
+    Ok(if reproducible { 0 } else { 1 })
 }
 
 fn ascii_box_line(text: &str) -> String {
@@ -3459,6 +3654,9 @@ async fn run(cli: Cli) -> Result<i32> {
         }
         Some(Commands::Init(args)) => cmd_init(args),
         Some(Commands::Deploy(args)) => cmd_deploy(args),
+        Some(Commands::Coordinator(args)) => lingopack_coordinator::cli::run_cli(args.args)
+            .map(|()| 0)
+            .map_err(LingoPackError::Other),
     }
 }
 

@@ -12,7 +12,7 @@ detector       planner ── policy          benchmark/reports
    │             │
 providers       ir (BuildPlan, DAG, canonicalization, validation)
    │             │
-toolchains ── executor ── sandbox (Seatbelt / Bubblewrap / OCI / microVM config / bare metal)
+toolchains ── executor ── sandbox (Seatbelt / Bubblewrap / OCI / Firecracker microVM / bare metal)
                  │            │
                  │       security (safe paths, archives, snapshots, secret redaction)
                  ├── cache (tenant-scoped signed CAS)
@@ -38,6 +38,8 @@ toolchains ── executor ── sandbox (Seatbelt / Bubblewrap / OCI / microVM
 | `lingopack-logging` | Redacted structured build logger and metrics |
 | `lingopack-executor` | DAG scheduling, toolchain resolution, cache orchestration, execution, artifact export, build records |
 | `lingopack-benchmark` | Local benchmark runner, timing/RSS parsing, summaries, report compare |
+| `lingopack-coordinator` | Lease-based distributed build coordinator, cache-aware placement, idempotent result publication, worker agent CLI, HTTP protocol |
+| `lingopack-microvm-agent` | Linux guest init and vsock JSON command agent installed in the Firecracker rootfs (`/opt/lingopack/guest-init`) |
 | `lingopack-cli` | Clap command-line interface, reporting, doctor |
 
 ## Trust flow

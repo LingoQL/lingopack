@@ -87,3 +87,10 @@ the source tree digest is unchanged, rebuilds in a fresh cache with cache reuse
 disabled, and compares artifact payload trees. Signatures, timestamps, and
 metadata are excluded from the payload comparison. Builds with source
 modifications fail; use `--reproducible` to enforce this during the build.
+
+For cross-machine verification, pass `--coordinator URL --workers w1,w2 --remote-project PATH`.
+The command submits two pinned coordinator jobs (one per worker) for the same
+recorded source, waits for immutable result publication, and exits 0 only when
+both artifact digests and plan digests match. Workers must have the source and
+compatible toolchains/images available; see the
+[Distributed builds guide](../../website/content/distributed.md).

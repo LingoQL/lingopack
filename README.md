@@ -201,7 +201,8 @@ a stage runs.
 | `lingopack detect [PATH]` | Show automatic language/framework detections for a project. |
 | `lingopack validate [PATH]` | Check that a project can be planned (config, policy, inputs). |
 | `lingopack verify <OUTPUT>` | Verify artifact checksums, Ed25519 signature, provenance, SBOM and tree consistency. |
-| `lingopack verify-reproducibility <OUTPUT>` | Rebuild a recorded build with a fresh cache and compare artifact payload digests. |
+| `lingopack verify-reproducibility <BUILD_ID>` | Rebuild a recorded build with a fresh cache and compare artifact payload digests. Add `--coordinator URL --workers w1,w2` to reproduce the recorded build on two coordinator workers and compare artifact/plan digests across machines. |
+| `lingopack coordinator serve --listen HOST:PORT` / `worker --coordinator URL` | Run the lease-based distributed build coordinator or a worker agent. Jobs are deduplicated, leases expire and requeue, placement is cache-aware, completion is idempotent, and cancelled builds are killed on the worker. See [Distributed builds](https://lingoql.github.io/lingopack/docs/distributed.html). |
 | `lingopack security check [PATH]` | Plan, evaluate policy and preflight the selected execution backend. |
 | `lingopack security advisories` | Query published GitHub security advisories for a dependency or package. |
 | `lingopack toolchain list` | List built-in verified toolchain acquisition sources and installed toolchains. |
@@ -319,7 +320,7 @@ The documentation website has the complete host and provider reference, includin
 | `LINGOPACK_TENANT_ID` | OS user identity | Tenant identifier used in standalone cache namespaces. |
 | `LINGOPACK_CACHE_PROJECT_ID` | canonical path hash | Stable project identifier for remote-only or multi-worker caches. |
 | `LINGOPACK_SHARED_CACHE_DIR` | unset | Shared filesystem L2 cache directory; must differ from the local cache root. |
-| `LINGOPACK_SHARED_PACKAGE_STORE_DIR` | unset | Cross-project shared package download store scoped to tenant and toolchain. |
+| `LINGOPACK_SHARED_PACKAGE_STORE_DIR` | unset (default `<LINGOPACK_CACHE_DIR>/package-store`) | Cross-project shared package download store scoped to tenant and toolchain. A tenant-scoped local store is enabled by default; set this variable to an operator-managed path or to an empty string to disable it. |
 | `LINGOPACK_CACHE_MAX_MB` | `10240` | Global cache quota in MiB shown by `cache status` and used by `cache gc` unless overridden by `--max-size-mb`. |
 | `LINGOPACK_CACHE_NAMESPACE_MAX_MB` | unlimited | Per-tenant/project namespace quota in MiB for `cache status` and `cache gc`. |
 | `LINGOPACK_REMOTE_CACHE_URL` | unset | Base URL for signed HTTP/object-store L2 cache; HTTPS is required unless explicitly allowed. |
@@ -337,7 +338,7 @@ The documentation website has the complete host and provider reference, includin
 | `LINGOPACK_ADVISORY_POLICY` | `off` | Default OSV advisory policy when `--advisory-policy` is not passed: `off`, `warn`, or `fail`. |
 | `LINGOPACK_NETWORK_CHECK` | enabled | Set to `0` to skip network checks in `lingopack doctor`. |
 | `LINGOPACK_BARE_METAL_AUTHORIZED` | unset | Set to `1` only for explicitly trusted workloads; bare metal also requires the trusted profile, backend, and policy. |
-| `LINGOPACK_FIRECRACKER_BIN`, `LINGOPACK_MICROVM_KERNEL`, `LINGOPACK_MICROVM_ROOTFS`, `LINGOPACK_MICROVM_GUEST_AGENT` | unset | Preflight paths and expected guest-agent version for the experimental microVM backend. |
+| `LINGOPACK_FIRECRACKER_BIN`, `LINGOPACK_MICROVM_KERNEL`, `LINGOPACK_MICROVM_ROOTFS`, `LINGOPACK_MICROVM_GUEST_AGENT` | unset | Provisioning for the opt-in Firecracker `microvm` backend: Firecracker binary, kernel image, rootfs image containing `/opt/lingopack/guest-init`, and guest protocol version `v1`. Requires Linux KVM and e2fsprogs (`mke2fs`/`debugfs`). |
 | `LINGOQL_API_KEY` | unset | LingoQL MCP API key for the public `lingopack deploy` command; `LINGOPACK_API_KEY` is accepted as a legacy alias. Never written to disk, logs, or artifacts. |
 | `LINGOQL_MCP_URL` | `https://api.lingoql.com/mcp` | Override the MCP endpoint for `lingopack deploy` (same as `--endpoint`). |
 
@@ -560,6 +561,7 @@ Build failures print suggested next commands (for example `--verbose --keep-work
 - **Without Docker**, macOS falls back to the Seatbelt sandbox and Linux falls
   back to Bubblewrap (or rootless Podman OCI if configured). Windows requires
   Docker.
+- **Host-controlled network allowlists (Docker backend).** Configure `[security] network = { allowlist = ["registry.npmjs.org", "*.githubusercontent.com", "203.0.113.10", "203.0.113.0/24"] }` and activate the networked profile (`--security-profile networked` for custom stage egress; registry install stages use it automatically when permitted). The Docker backend attaches the build container only to an internal network and forces HTTP/HTTPS through a trusted host-controlled gateway sidecar. The gateway enforces exact hostnames, `*.` subdomain wildcards and IP/CIDR entries, always blocks private/loopback/link-local/CGNAT/cloud-metadata ranges, resolves once and connects only to the validated public IP, and writes allow/deny audit records to `$LINGOPACK_STATE_DIR/egress-audit/egress-audit.jsonl`. Other backends fail closed for allowlist policies. HTTPS is tunnelled with hostname/IP validation, not TLS interception. See [Network allowlist gateway](https://lingoql.github.io/lingopack/docs/configuration.html#network-allowlist-gateway).
 - **Base images are pulled automatically when absent.** By default a locally
   present image is reused (`--image-pull missing`); `--image-pull always`
   refreshes the mutable tag before the cache key is computed, and `never`
@@ -580,9 +582,7 @@ Build failures print suggested next commands (for example `--verbose --keep-work
   projects). `LINGOPACK_CONTAINER_IMAGE` sets the same override.
 - **Use the native sandbox explicitly** with `--backend sandbox-exec` (macOS)
   or `--backend bubblewrap` (Linux).
-- **Firecracker is opt-in** via `--backend microvm`. It is still a
-  preflight/config model and does not execute builds in 0.0.1. It does not
-  affect default builds.
+- **Firecracker is opt-in** via `--backend microvm`. The backend builds a per-run ext4 workspace disk from the build workspace, boots Firecracker with no network device, mounts the rootfs read-only, runs the stage through the shipped `guest-init` vsock protocol, and extracts the workspace disk back after completion or timeout. It requires a Linux host with `/dev/kvm`, `mke2fs`/`debugfs` from e2fsprogs, and an operator-provisioned kernel and rootfs containing the guest agent (`LINGOPACK_MICROVM_GUEST_AGENT=v1`). When any prerequisite is absent it fails closed; it does not affect default builds. The workspace-disk round-trip passes Linux CI, but this macOS-based development environment cannot execute KVM microVMs, so the boot/stage lifecycle is not yet runtime-validated on KVM.
 
 ### Base images and `--image`
 
@@ -745,6 +745,23 @@ stage and exits non-zero on failure, but skips artifact assembly, static output
 copying, signing, Docker image creation/save, and runtime base-image pulls; no
 output directory is written. Stage caches are still populated/reused so a later
 real deploy build can reuse the completed work.
+
+On a fully warm cache, confirmation takes a **scan-only fast path**: it validates
+the plan against a scan-only source pass, checks that every stage key has a
+valid signed cache entry, reports all stages as hits and returns without copying
+the full source workspace or extracting any cache archives (`build_confirmation_fast_path`).
+Measured on an 8-logical-CPU Apple Silicon host: a large Next.js site dropped
+from ~9 s warm confirmation (extracting ~1.18 GB of cache archives) to ~1.0 s
+engine / ~1.2 s wall. Its cold confirmation remained ~327 s because the real
+work dominates (~87 s dependency install, ~120 s Next compile, ~71 s TypeScript,
+~17 s static generation). A large Rust workspace warm confirmation previously
+spent most of its time snapshotting a ~2.5 GB host `target/` directory; source
+snapshots now exclude manifest-aware generated host build directories, reducing
+that project to ~1,038 files / ~585 MB and a release plan time of ~0.6 s.
+Warm confirmation after the one-time cache repopulation takes the same fast
+path (~1 s). See
+[Build confirmation](https://lingoql.github.io/lingopack/docs/build-confirmation.html)
+and [Cold-build performance](https://lingoql.github.io/lingopack/docs/performance.html#warm-confirmation-and-source-snapshot-costs).
 
 Measured on this host (real builds, real container run/HTTP probe, 2/2 checks passed):
 
@@ -1041,12 +1058,14 @@ It is the recommended default for building untrusted-ish repositories when
 the worker is dedicated and holds no unrelated secrets.
 
 For arbitrary code from arbitrary users, build on **ephemeral, dedicated
-workers** (no host secrets, short-lived credentials, network egress
-restrictions at the host/firewall) and move to a **VM/microVM boundary**
-(e.g. Firecracker on a KVM-capable Linux runner) once that backend is
-operational. LingoPack's `microvm` backend currently fails closed at preflight;
-do not treat it as an isolation guarantee in v0.0.1. Never run untrusted builds
-with `--backend bare-metal` or `trusted-bare-metal`.
+workers** (no host secrets, short-lived credentials, network egress restrictions
+at the host/firewall) and use a **VM/microVM boundary** where available. The
+opt-in Firecracker `microvm` backend implements a per-run workspace disk, vsock
+guest agent protocol and timeout/cancellation VM cleanup, but requires a
+provisioned KVM-capable Linux host and verified kernel/rootfs; it is not
+runtime-validated in this macOS development environment, so verify it on your
+Linux infrastructure before relying on it for hostile workloads. Never run
+untrusted builds with `--backend bare-metal` or `trusted-bare-metal`.
 
 | Check (executed against the real CLI) | Result |
 |---------------------------------------|--------|
@@ -1064,8 +1083,10 @@ with `--backend bare-metal` or `trusted-bare-metal`.
 
 macOS Seatbelt: 11/11 adversarial checks passed. Linux CI runs the same harness
 on Bubblewrap (11/11, with explicit networked builds failing closed because
-Bubblewrap is deny-only). Docker smoke test: build, image export, `docker load`,
-and run container successfully; see `reports/docker-smoke-evidence.json`.
+Bubblewrap is deny-only). Linux CI also validates rootless Podman OCI normal
+execution plus timeout and cancellation cleanup (CI run 52770909836). Docker
+smoke test: build, image export, `docker load`, and run container successfully;
+see `reports/docker-smoke-evidence.json`.
 
 ### How LingoPack compares on security
 
@@ -1081,8 +1102,9 @@ and run container successfully; see `reports/docker-smoke-evidence.json`.
 Competitor cells are evaluated from the official binaries' CLI surfaces and executed build probes on this host (Nixpacks build UID/network, Railpack build UID); see [reports/competitor-security-evaluation.md](reports/competitor-security-evaluation.md). This is not an independent penetration test; "Not built in" means no such feature was found in the evaluated CLI/output.
 See [docs/security/threat-model.md](docs/security/threat-model.md) for LingoPack's
 own limitations: Docker on Linux shares the host kernel, Docker Desktop uses a
-Linux VM, Firecracker is not operational, network allowlists and Sigstore
-keyless signing are not implemented.
+Linux VM, Firecracker requires operator-provisioned KVM infrastructure, network
+allowlists are implemented for the Docker backend via a host-controlled gateway
+(other backends fail closed), and Sigstore keyless signing is not implemented.
 
 ## Caching
 
@@ -1187,7 +1209,9 @@ entries remain isolated per local user/project and signed.
   `builder` cache hit; any missing, stale, or tampered layer falls back to
   normal L2/build execution. Builder images are local-only and never pulled
   during builds.
-- **Cross-project shared package-manager download store.** Set
+- **Cross-project shared package-manager download store.** A tenant-scoped local
+  store is enabled by default at `<LINGOPACK_CACHE_DIR>/package-store`.
+  Set
   `LINGOPACK_SHARED_PACKAGE_STORE_DIR` to an operator-managed host directory
   to reuse package downloads across projects in the same tenant, trust domain,
   platform/architecture, toolchain and policy scope (project/application
@@ -1201,7 +1225,17 @@ entries remain isolated per local user/project and signed.
   download caches, Cargo registry/git, Go module cache, pip/uv, Maven/Gradle/SBT,
   NuGet, Composer, Hex, pub and Gleam where manifests/lockfiles make reuse
   meaningful. The store is an untrusted cache hint and package managers still
-  verify lockfile integrity.
+  verify lockfile integrity. Set the variable to an empty string to opt out of
+  the default store.
+- **Confirmation fast path and snapshot excludes.** With
+  `--build-confirmation`, a scan-only source pass runs first; if every stage key
+  has a valid signed cache entry, stages are marked hit without copying the
+  source workspace or extracting cache archives. Source snapshots exclude
+  generated host directories rebuilt inside the isolated workspace: `.lingopack/target`,
+  `.lingopack/out`, `node_modules`, `.next`, and manifest-aware `target`/`build`
+  (Rust, Maven/Gradle) or Python `.venv`/`venv`/`__pycache__`/`.pytest_cache`/
+  `.mypy_cache`/`.ruff_cache`. Projects that previously included those host
+  directories in their source digest repopulate the cache once after upgrading.
 - **Concurrency.** Independent stages in the same DAG layer run concurrently
   when their write scopes do not overlap each other or any explicit read path
   of the other stage. Declared write sets (`outputs`, `cache.paths`,

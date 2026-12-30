@@ -10,7 +10,7 @@ LingoPack treats caching as a content-addressed, signed, tenant-isolated system 
 | **Shared filesystem L2** | `LINGOPACK_SHARED_CACHE_DIR` | Same tenant namespace and signature/trust/toolchain/policy validation; verified hit is promoted to L1; failures warn rather than break builds |
 | **Remote HTTP/object-store L2** | `LINGOPACK_REMOTE_CACHE_URL` | Signed manifests + archives, trusted Ed25519 reader public keys or writer key; HTTPS required (HTTP only for loopback/explicit insecure override); optional bearer token; streaming/size/digest/signature verification; disabled by `--offline` |
 | **Builder layers** | `lingopack prewarm PATH --layers` | Local Docker images containing verified cache entries for each cacheable stage, with manifests bound to namespace, stage key, base image and full image/base IDs; cold-L1 builds restore as `builder` layer with fail-open fallback |
-| **Package download store** | `LINGOPACK_SHARED_PACKAGE_STORE_DIR` | Tenant/trust/toolchain/platform-scoped (project-independent) store seeded into workspace caches before cache-missed stages and mirrored back after success; create-only atomic writes, secret scan, symlink rejection, size/count limits |
+| **Package download store** | Default tenant-scoped store under `LINGOPACK_CACHE_DIR/package-store`; override with `LINGOPACK_SHARED_PACKAGE_STORE_DIR` | Tenant/trust/toolchain/platform-scoped (project-independent) store seeded into workspace caches before cache-missed stages and mirrored back after success; create-only atomic writes, secret scan, symlink rejection, size/count limits. Set the variable to an empty string to opt out of the default store. |
 | **Incremental compiler caches** | `Stage.cache.incremental_paths` | Restored only on full stage miss, refreshed after success, keyed with dependency-stage keys; never satisfies a stage by themselves and is not copied into exported artifacts |
 
 ## What is cached
@@ -42,9 +42,15 @@ Every full stage key includes source-independent plan digest, stage IR, declared
 - changing/adding/removing a `LINGOPACK_SECRET_*` rotates the keyed secret digest and invalidates cached stages and images without exposing the secret;
 - switching artifact format does not rotate stage keys; container image reuse additionally verifies full live image/base IDs.
 
+Source snapshots exclude generated host directories that LingoPack rebuilds inside the isolated workspace: `.lingopack/target`, `.lingopack/out`, `node_modules`, `.next`, plus manifest-aware exclusions (`target` and `build` for Rust/Maven/Gradle; `.venv`, `venv`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache` for Python). This prevents a host `target/` or dependency tree from dominating snapshot and digest time. Because the source tree digest changes when those directories were previously included, pre-upgrade cache keys for affected projects miss once and repopulate.
+
+## Build-confirmation fast path
+
+With `--build-confirmation`, a scan-only source pass runs first. When cache reuse is enabled and every stage key has a valid signed cache manifest, the executor marks all stages as hits without copying the source workspace or restoring any cache archives, then returns a build-success verdict. No artifact is claimed to be verified (`artifact_verified: false`). On a miss, normal snapshot, cache restore and stage execution run. Log event: `build_confirmation_fast_path`.
+
 ## Package stores by ecosystem
 
-Providers declare package-store scopes where lockfiles/manifests pin the dependency graph: Node/npm/pnpm/Yarn, Bun, Deno, Python (pip/uv/poetry/pipenv), Cargo (registry/git), Go modules, JVM managers, NuGet, Composer, Bundler (Ruby/Jekyll), Hex, Gleam, pub, Shards, SwiftPM, Zig and Julia depot. Enable cross-project sharing with `LINGOPACK_SHARED_PACKAGE_STORE_DIR=/path/to/store`.
+Providers declare package-store scopes where lockfiles/manifests pin the dependency graph: Node/npm/pnpm/Yarn, Bun, Deno, Python (pip/uv/poetry/pipenv), Cargo (registry/git), Go modules, JVM managers, NuGet, Composer, Bundler (Ruby/Jekyll), Hex, Gleam, pub, Shards, SwiftPM, Zig and Julia depot. By default LingoPack enables a tenant-scoped local download store at `<LINGOPACK_CACHE_DIR>/package-store`, so repeated builds and different projects reuse package downloads without configuration. Set `LINGOPACK_SHARED_PACKAGE_STORE_DIR=/path/to/store` for an operator-managed cross-project location, or set it to an empty string to disable package-store seeding/mirroring.
 
 ## Cache management
 

@@ -23,7 +23,7 @@ Large Rust workspaces are CPU-bound during release compilation. LingoPack's Rust
   - All six are defaults and can be overridden with `--env` or `[build.environment]`; for example, set `CARGO_PROFILE_RELEASE_OPT_LEVEL=3` and `CARGO_PROFILE_RELEASE_LTO=thin` when maximum runtime optimization matters more than compile speed.
 - **Targeted workspace builds:** when workspace binaries map to packages, LingoPack runs `cargo build --release --locked --package <pkg> --bin <bin>` instead of `--workspace`, avoiding unrelated workspace members.
 - **Smaller cache writes:** disabling incremental compilation significantly reduces the target tree stored to L1/L2 and the time spent scanning and packaging it.
-- **Build confirmation:** skips artifact/image export and runtime base pulls when only a build check is needed.
+- **Build confirmation:** skips artifact/image export and runtime base pulls; on a fully warm cache it takes a scan-only fast path with no source workspace copy or cache archive extraction (about 1 s in the measured Next.js and Rust projects below).
 
 Tune further per project:
 
@@ -44,7 +44,7 @@ Or use `--build-confirmation`, `--cpu 8`, or warm caches via `lingopack prewarm 
 - **Package-manager provisioning is separate and cached:** pnpm and Yarn install into `.lingopack/home/node-pm` in a stage with empty source inputs, so source edits do not reinstall managers. Dependency installs are manifest-narrowed and use lockfile/package-store caches.
 - **Incremental framework caches** (`.next/cache`, `.angular/cache`, `tsconfig.tsbuildinfo`, `.turbo`, Vite/Parcel/Astro/SvelteKit/Nuxt caches, and more) make source-edit rebuilds much faster.
 - **Build confirmation** skips image export and runtime slim-base pulls; use it for compile checks where no artifact is needed.
-- **Shared package download store:** point `LINGOPACK_SHARED_PACKAGE_STORE_DIR` at a persistent path to reuse npm/pnpm/Yarn/Bun/Deno downloads across projects and rebuilds.
+- **Package download store:** a tenant-scoped local store at `<LINGOPACK_CACHE_DIR>/package-store` is enabled by default to reuse npm/pnpm/Yarn/Bun/Deno and other declared package downloads across projects and rebuilds. Point `LINGOPACK_SHARED_PACKAGE_STORE_DIR` at an operator-managed path to relocate it, or set it to an empty string to opt out.
 - **Prewarm builder layers:** `lingopack prewarm . --layers` captures built install stages as signed Docker layer images for cold-cache workers.
 
 ## Python
@@ -111,10 +111,22 @@ Or use `--build-confirmation`, `--cpu 8`, or warm caches via `lingopack prewarm 
 
 1. Install LingoPack and run `lingopack doctor --security`.
 2. Prewarm base images: `lingopack prewarm --all` or `lingopack prewarm PATH`.
-3. Optional: enable shared filesystem L2 (`LINGOPACK_SHARED_CACHE_DIR`) or signed HTTP L2 (`LINGOPACK_REMOTE_CACHE_URL`), and `LINGOPACK_SHARED_PACKAGE_STORE_DIR`.
+3. Optional: enable shared filesystem L2 (`LINGOPACK_SHARED_CACHE_DIR`) or signed HTTP L2 (`LINGOPACK_REMOTE_CACHE_URL`). Package-download reuse is on by default under the local cache root; use `LINGOPACK_SHARED_PACKAGE_STORE_DIR` to relocate it or an empty value to opt out.
 4. For project-specific prebuilt builder layers: `lingopack prewarm PATH --layers` on a worker that builds the project; cold workers restore these as builder hits.
 5. Use `--build-confirmation` for pre-deploy build checks; keep normal export for actual deploys.
 
 ## Measured context
+
+### Warm confirmation and source snapshot costs
+
+Measurements on an 8-logical-CPU Apple Silicon macOS arm64 host with Docker Desktop linux/arm64:
+
+| Workload | Before | After |
+|---|---:|---:|
+| Next.js site, cold `--build-confirmation` | ~327 s | ~327 s (full install/compile/typecheck/static generation; confirmation never skipped these) |
+| Next.js site, warm `--build-confirmation` | ~9 s (restore/extract ~1.18 GB stage caches) | ~1.0 s engine (`973–1,100 ms`) and ~1.0–1.2 s wall (`build_confirmation_fast_path`; no source workspace copy or archive extraction) |
+| Rust workspace project, plan/snapshot inputs | ~6,578 files / ~3.8 GB, dominated by a ~2.5 GB host `target/` and copied into the snapshot | ~1,038 files / ~585 MB after manifest-aware snapshot excludes; release `plan` ~0.6 s; warm confirmation after cache repopulation takes the same ~1 s fast path |
+
+The cold Next.js time is real work, not confirmation overhead: the recorded breakdown was about 87 s dependency installation, 120 s Next compile, 71 s TypeScript checking and 17 s static generation. Cold times are network- and CPU-bound and vary by machine. Warm times depend on cache hits; the first warm build after upgrading snapshot exclusions for a project that previously included host `target/` repopulates its cache once.
 
 On the benchmark host (Apple Silicon macOS arm64, 8 logical CPUs, Docker Desktop linux/arm64 VM), LingoPack Docker image-only warm builds of the zero-dependency Node fixture run around 0.3 s versus 1.57 s cold. Real seven-ecosystem dependency workloads and cold/warm evidence are committed in `reports/dependency-workload-evidence.json`. Full details and methodology are in [Benchmarks & evidence](benchmarks.html). First-run network downloads remain a floor for cold builds; caching, shared package stores, and prewarming remove repeated download and compile work.

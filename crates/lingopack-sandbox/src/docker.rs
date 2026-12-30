@@ -15,8 +15,27 @@ use lingopack_core::{LingoPackError, Result};
 use tokio::process::Command;
 
 use crate::local::which;
+use crate::netgateway::{start_gateway, GatewaySetup};
 use crate::process::run_command;
 use crate::{BackendCapabilities, ExecutionBackend, SandboxSpec, StageOutput};
+
+/// Synchronous cleanup guard so cancellation, timeout, and dropped futures
+/// always remove the build container. `--rm` handles normal exits; this covers
+/// the cancellation window where the async handler never resumes.
+struct ContainerCleanup {
+    docker: PathBuf,
+    name: String,
+}
+
+impl Drop for ContainerCleanup {
+    fn drop(&mut self) {
+        let _ = StdCommand::new(&self.docker)
+            .args(["rm", "-f", &self.name])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
 
 fn docker_program() -> Option<PathBuf> {
     which("docker").or_else(|| which("docker.exe"))
@@ -351,11 +370,6 @@ impl ExecutionBackend for DockerBackend {
                     .unwrap_or_else(|| "Docker backend unavailable".into()),
             ));
         }
-        if matches!(spec.network, NetworkPolicy::Allowlist(_)) {
-            return Err(LingoPackError::Unsupported(
-                "network allowlists are not enforced by the Docker backend".into(),
-            ));
-        }
         let docker = docker_program().ok_or_else(|| {
             LingoPackError::Backend("docker CLI disappeared during preflight".into())
         })?;
@@ -365,9 +379,17 @@ impl ExecutionBackend for DockerBackend {
         // Executor preflights with the configured policy before computing the
         // cache identity; this fallback handles direct backend callers.
         ensure_image(&image, ImagePullPolicy::Missing)?;
+        let gateway: Option<GatewaySetup> = match &spec.network {
+            NetworkPolicy::Allowlist(entries) => Some(start_gateway(&docker, &workspace, entries)?),
+            _ => None,
+        };
         let _ = fs::create_dir_all(workspace.join(".lingopack/home"));
         let _ = fs::create_dir_all(workspace.join(".lingopack/tmp"));
         let name = container_name();
+        let _cleanup = ContainerCleanup {
+            docker: docker.clone(),
+            name: name.clone(),
+        };
         let host_cpus = std::thread::available_parallelism()
             .map(|n| n.get() as u32)
             .unwrap_or(4)
@@ -413,10 +435,13 @@ impl ExecutionBackend for DockerBackend {
         }
         args.extend([
             "--network".into(),
-            if spec.network == NetworkPolicy::Deny {
-                "none".into()
-            } else {
-                "bridge".into()
+            match &spec.network {
+                NetworkPolicy::Deny => "none".into(),
+                NetworkPolicy::Allow => "bridge".into(),
+                NetworkPolicy::Allowlist(_) => gateway
+                    .as_ref()
+                    .map(|setup| setup.network.clone())
+                    .unwrap_or_else(|| "none".into()),
             },
         ]);
         let mut cwd = "/workspace".to_string();
@@ -434,7 +459,26 @@ impl ExecutionBackend for DockerBackend {
             format!("{}:/workspace:rw", workspace.display()),
         ]);
         let image_path = image_default_path(&docker, &image);
-        let container_env = docker_container_env(&spec.environment, &image_path);
+        let mut container_env = docker_container_env(&spec.environment, &image_path);
+        if let Some(setup) = &gateway {
+            let proxy_keys = [
+                "HTTP_PROXY",
+                "HTTPS_PROXY",
+                "ALL_PROXY",
+                "http_proxy",
+                "https_proxy",
+                "all_proxy",
+                "NPM_CONFIG_PROXY",
+                "NPM_CONFIG_HTTPS_PROXY",
+                "npm_config_proxy",
+                "npm_config_https_proxy",
+                "CARGO_HTTP_PROXY",
+                "NO_PROXY",
+                "no_proxy",
+            ];
+            container_env.retain(|(key, _)| !proxy_keys.contains(&key.as_str()));
+            container_env.extend(setup.proxy_env());
+        }
         for (key, value) in &container_env {
             // Pass the container-side value explicitly. A bare `-e KEY` makes
             // Docker copy the CLI process value, which would leak host HOME and
@@ -492,12 +536,6 @@ impl ExecutionBackend for DockerBackend {
             BackendKind::Docker,
         )
         .await;
-        let _ = tokio::process::Command::new(&docker)
-            .args(["rm", "-f", &name])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .await;
         output
     }
 }

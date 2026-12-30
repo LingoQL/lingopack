@@ -52,7 +52,7 @@ max_output = "16MiB"
 [security]
 # Repository config may only tighten policy; it cannot weaken platform policy.
 profile = "hardened"          # hardened, networked, trusted-bare-metal
-network = "deny"              # deny or allow
+network = "deny"              # deny, allow, or { allowlist = ["registry.npmjs.org", "*.githubusercontent.com"] }
 execution_backend = "docker"  # optional backend preference
 
 [cache]
@@ -145,9 +145,21 @@ arguments = ["--release"]
 | Key | Type | Notes |
 |-----|------|-------|
 | `profile` | string | `hardened` (default), `networked`, or `trusted-bare-metal`. Auto-networked dependency stages are selected only when policy permits. |
-| `network` | string | `deny` or `allow`. CLI `--network` and `--offline` can tighten further. |
+| `network` | string or table | `deny`, `allow`, or `{ allowlist = [...] }`. Allowlist entries are exact domains, `*.` wildcards, IP literals, or IP/CIDR networks. See [Network allowlist gateway](#network-allowlist-gateway). CLI `--network` and `--offline` can tighten further. |
 | `execution_backend` | string | Optional backend: `auto`, `docker`, `sandbox-exec`, `bubblewrap`, `oci`, `microvm`, or `bare-metal`. |
 | `allow_bare_metal` | boolean | Parsed only so validation can reject repository attempts to self-authorize bare metal. |
+
+### Network allowlist gateway
+
+An allowlist restricts build-stage egress to named public destinations. It is enforced by the Docker backend through a host-controlled gateway sidecar: the build container is attached only to an internal Docker network with no external route, and all HTTP/HTTPS traffic must pass through the gateway, which applies the allowlist, blocks private/loopback/link-local/CGNAT/cloud-metadata ranges, validates the resolved public IP and connects only to that validated address. Proxy variables are injected and any user-supplied proxy/`NO_PROXY` values are overridden so direct egress cannot bypass the gateway.
+
+```toml
+[security]
+profile = "networked"
+network = { allowlist = ["registry.npmjs.org", "*.githubusercontent.com", "203.0.113.10", "203.0.113.0/24"] }
+```
+
+Use the networked profile explicitly (`lingopack build . --security-profile networked`) when a custom or non-install stage needs egress; repository `[security] profile` cannot weaken the default hardened platform policy on its own. Auto-networked dependency-install stages also use the allowlist when configured. Wildcards match subdomains only for `*.example.com` entries; ports are not part of allowlist entries. HTTPS is tunnelled with `CONNECT` to the allowlisted hostname; the gateway validates hostname and DNS-resolved destination, while TLS content/SNI is end-to-end encrypted and not inspected. The OCI, Seatbelt, Bubblewrap and microVM backends fail closed for allowlist policies. Audit decisions are appended as JSONL under `$LINGOPACK_STATE_DIR/egress-audit/egress-audit.jsonl` (or the XDG/HOME state default).
 
 ### `[cache]`
 
