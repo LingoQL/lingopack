@@ -226,16 +226,12 @@ struct StageContext {
     /// only their workspace; the host executor seeds/syncs declared paths.
     package_store: Option<SharedPackageStore>,
     cache_reuse_allowed: bool,
-    stage_plan_digest: Digest,
     toolchains: ToolchainResolution,
     redactor: SecretRedactor,
     logger: BuildLogger,
     cancel: CancelToken,
     allowed_read_paths: Vec<PathBuf>,
     secret_vars: BTreeMap<String, String>,
-    /// Keyed digest of `secret_vars` (names + values) for cache keys. Raw
-    /// values are never serialized into plans, cache manifests, or logs.
-    secret_environment_digest: Option<Digest>,
     cache_summary: Arc<Mutex<CacheSummary>>,
     actual_backend: BackendKind,
     /// Selected image for the Docker backend (None for native backends).
@@ -411,18 +407,26 @@ fn incremental_cache_key(
     stage: &Stage,
     toolchain_fingerprint: &str,
     environment_digest: &Digest,
-) -> Digest {
+    dependency_keys: &BTreeMap<String, Digest>,
+) -> Result<Digest> {
     let paths = stage.cache.incremental_paths.join("\0");
-    Digest::tagged(
-        "lingopack-stage-incremental-cache-v2",
-        &[
-            stage_plan_digest.as_bytes(),
-            stage.id.as_bytes(),
-            toolchain_fingerprint.as_bytes(),
-            environment_digest.as_bytes(),
-            paths.as_bytes(),
-        ],
-    )
+    let mut writer = DigestWriter::new("lingopack-stage-incremental-cache-v3");
+    writer.field(stage_plan_digest.as_bytes());
+    writer.field(stage.id.as_bytes());
+    writer.field(toolchain_fingerprint.as_bytes());
+    writer.field(environment_digest.as_bytes());
+    writer.field(paths.as_bytes());
+    writer.field_u64(stage.depends_on.len() as u64);
+    for dep in &stage.depends_on {
+        let key = dependency_keys.get(dep).ok_or_else(|| {
+            LingoPackError::InvalidPlan(format!(
+                "internal scheduler error: dependency '{dep}' has no cache key"
+            ))
+        })?;
+        writer.field_str(dep);
+        writer.field(key.as_bytes());
+    }
+    Ok(writer.finish())
 }
 
 /// Key the local container-image reuse index by the complete set of stage keys
@@ -459,6 +463,13 @@ fn stage_cache_plan_digest(plan: &BuildPlan) -> Result<Digest> {
     cache_plan.source.revision = None;
     cache_plan.source.file_count = 0;
     cache_plan.source.total_bytes = 0;
+    // Detection evidence often contains source-derived counts (for example
+    // "12 Java source file(s)"). Adding or removing one source file must not
+    // rotate every stage cache key; stage commands and declared inputs already
+    // capture the executable plan.
+    for detection in &mut cache_plan.detections {
+        detection.evidence.clear();
+    }
     cache_plan.plan_digest()
 }
 
@@ -1105,6 +1116,7 @@ async fn execute_one_stage(
     ctx: Arc<StageContext>,
     stage: Stage,
     key: Digest,
+    incremental_key: Option<Digest>,
     resources: ResourceLimits,
 ) -> Result<StageResult> {
     if ctx.cancel.is_cancelled() {
@@ -1161,24 +1173,6 @@ async fn execute_one_stage(
     if !cacheable {
         cache_state = "disabled".into();
     }
-    let incremental_key = if !stage.cache.incremental_paths.is_empty() {
-        let environment_digest = stage_environment_digest(
-            &ctx.plan,
-            &stage,
-            ctx.actual_backend,
-            &ctx.toolchains,
-            ctx.secret_environment_digest.as_ref(),
-        );
-        Some(incremental_cache_key(
-            &ctx.stage_plan_digest,
-            &stage,
-            &ctx.toolchains.fingerprint,
-            &environment_digest,
-        ))
-    } else {
-        None
-    };
-
     if stage.requires_network() && ctx.plan.security.network.denies() {
         return Err(LingoPackError::Policy(format!(
             "stage '{}' requires network access but the effective network policy is deny; dependency-install stages select the networked profile automatically when policy allows, but this build used an explicit hardened profile, --offline/--network deny, or a policy that forbids networked builds",
@@ -2134,14 +2128,12 @@ async fn execute_inner(
         remote_cache,
         package_store,
         cache_reuse_allowed: plan.cache.enabled && plan.cache.reuse_allowed,
-        stage_plan_digest,
         toolchains: toolchains.clone(),
         redactor: redactor.clone(),
         logger: logger.clone(),
         cancel: options.cancel.clone(),
         allowed_read_paths,
         secret_vars,
-        secret_environment_digest,
         cache_summary: cache_summary.clone(),
         actual_backend,
         container_image: if actual_backend == BackendKind::Docker {
@@ -2165,6 +2157,7 @@ async fn execute_inner(
     // all-cache-hit image-only fast path that avoids extracting gigabytes of
     // stage caches only to reuse an identical Docker image.
     let mut stage_keys: BTreeMap<String, Digest> = BTreeMap::new();
+    let mut stage_incremental_keys: BTreeMap<String, Digest> = BTreeMap::new();
     {
         let mut dependency_keys: BTreeMap<String, Digest> = BTreeMap::new();
         for stage in &plan.stages {
@@ -2178,6 +2171,23 @@ async fn execute_inner(
                 secret_environment_digest,
                 &initial_manifest,
             )?;
+            if !stage.cache.incremental_paths.is_empty() {
+                let environment_digest = stage_environment_digest(
+                    &plan,
+                    stage,
+                    actual_backend,
+                    &toolchains,
+                    secret_environment_digest.as_ref(),
+                );
+                let incremental_key = incremental_cache_key(
+                    &stage_plan_digest,
+                    stage,
+                    &toolchains.fingerprint,
+                    &environment_digest,
+                    &dependency_keys,
+                )?;
+                stage_incremental_keys.insert(stage.id.clone(), incremental_key);
+            }
             dependency_keys.insert(stage.id.clone(), key);
             stage_keys.insert(stage.id.clone(), key);
         }
@@ -2297,6 +2307,7 @@ async fn execute_inner(
                         context.clone(),
                         (*stage).clone(),
                         key,
+                        stage_incremental_keys.get(&stage.id).copied(),
                         stage_resources.clone(),
                     )
                     .await?;
@@ -2308,10 +2319,12 @@ async fn execute_inner(
                     let ctx = context.clone();
                     let stage = (*stage).clone();
                     let key = stage_keys[&stage.id];
+                    let incremental_key = stage_incremental_keys.get(&stage.id).copied();
                     let resources = stage_resources.clone();
                     join_set.spawn(async move {
                         let id = stage.id.clone();
-                        let result = execute_one_stage(ctx, stage, key, resources).await;
+                        let result =
+                            execute_one_stage(ctx, stage, key, incremental_key, resources).await;
                         (id, result)
                     });
                 }
@@ -2641,28 +2654,58 @@ mod tests {
         };
         let plan = Digest::sha256(b"plan");
         let env_a = Digest::sha256(b"env-a");
-        let a = incremental_cache_key(&plan, &stage, "toolchain-a", &env_a);
+        let deps_a: BTreeMap<String, Digest> = BTreeMap::new();
+        let mut deps_b = deps_a.clone();
+        deps_b.insert("install".into(), Digest::sha256(b"install-key"));
+        let a = incremental_cache_key(&plan, &stage, "toolchain-a", &env_a, &deps_a).unwrap();
         assert_eq!(
             a,
-            incremental_cache_key(&plan, &stage, "toolchain-a", &env_a)
+            incremental_cache_key(&plan, &stage, "toolchain-a", &env_a, &deps_a).unwrap()
         );
         assert_ne!(
             a,
-            incremental_cache_key(&Digest::sha256(b"plan-2"), &stage, "toolchain-a", &env_a)
+            incremental_cache_key(
+                &Digest::sha256(b"plan-2"),
+                &stage,
+                "toolchain-a",
+                &env_a,
+                &deps_a
+            )
+            .unwrap()
         );
         assert_ne!(
             a,
-            incremental_cache_key(&plan, &stage, "toolchain-b", &env_a)
+            incremental_cache_key(&plan, &stage, "toolchain-b", &env_a, &deps_a).unwrap()
         );
         assert_ne!(
             a,
-            incremental_cache_key(&plan, &stage, "toolchain-a", &Digest::sha256(b"env-b"))
+            incremental_cache_key(
+                &plan,
+                &stage,
+                "toolchain-a",
+                &Digest::sha256(b"env-b"),
+                &deps_a,
+            )
+            .unwrap()
         );
         let mut other = stage.clone();
         other.id = "build-2".into();
         assert_ne!(
             a,
-            incremental_cache_key(&plan, &other, "toolchain-a", &env_a)
+            incremental_cache_key(&plan, &other, "toolchain-a", &env_a, &deps_a).unwrap()
+        );
+        let mut dependent = stage.clone();
+        dependent.depends_on = vec!["install".into()];
+        let deps_install_a = deps_b.clone();
+        let mut deps_install_b = deps_install_a.clone();
+        deps_install_b.insert("install".into(), Digest::sha256(b"install-key-2"));
+        let before_dep_change =
+            incremental_cache_key(&plan, &dependent, "toolchain-a", &env_a, &deps_install_a)
+                .unwrap();
+        assert_ne!(
+            before_dep_change,
+            incremental_cache_key(&plan, &dependent, "toolchain-a", &env_a, &deps_install_b)
+                .unwrap()
         );
     }
 

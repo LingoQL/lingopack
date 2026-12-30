@@ -254,8 +254,10 @@ impl Provider for DotnetProvider {
         build_stage
             .environment
             .insert("NuGetAudit".into(), "false".into());
-        // Restore the NuGet package cache and (when a single project is the
-        // target) the MSBuild intermediate `obj` tree across source edits.
+        // Restore the NuGet package cache and the MSBuild intermediate `obj`
+        // trees across source edits. Solution builds can contain many projects;
+        // discover each project directory instead of only handling a single
+        // project target.
         let mut incremental_paths = vec![nuget_cache.clone()];
         if !target.to_ascii_lowercase().ends_with(".sln") {
             let project_dir = target.rsplit_once('/').map(|(dir, _)| dir).unwrap_or(".");
@@ -265,7 +267,37 @@ impl Provider for DotnetProvider {
                 ctx.global(root, &format!("{project_dir}/obj"))
             };
             incremental_paths.push(obj_dir);
+        } else {
+            let mut project_dirs: Vec<String> = Vec::new();
+            for file in ctx.rel_files(root) {
+                let lower = file.to_ascii_lowercase();
+                if !(lower.ends_with(".csproj")
+                    || lower.ends_with(".fsproj")
+                    || lower.ends_with(".vbproj")
+                    || lower.ends_with(".proj"))
+                {
+                    continue;
+                }
+                let dir = file.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+                if !project_dirs.iter().any(|existing| existing == dir) {
+                    project_dirs.push(dir.to_string());
+                }
+            }
+            if project_dirs.is_empty() {
+                project_dirs.push(String::new());
+            }
+            project_dirs.sort();
+            for dir in project_dirs {
+                let obj = if dir.is_empty() {
+                    "obj".to_string()
+                } else {
+                    format!("{dir}/obj")
+                };
+                incremental_paths.push(ctx.global(root, &obj));
+            }
         }
+        incremental_paths.sort();
+        incremental_paths.dedup();
         build_stage.cache.incremental_paths = incremental_paths;
         if has_packages {
             build_stage = build_stage.package_store_paths("nuget", &[nuget_cache.as_str()]);

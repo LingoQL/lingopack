@@ -170,6 +170,7 @@ impl Provider for RubyProvider {
         let mut deps = Vec::new();
         if has_gemfile && has_deps {
             let bundle_dir = ctx.global(root, ".lingopack/bundle");
+            let bundle_cache = ctx.global(root, ".lingopack/bundler-cache");
             let mut install = StageDraft::new(
                 "install",
                 StageKind::Install,
@@ -178,9 +179,13 @@ impl Provider for RubyProvider {
             .with_desc("Install Ruby gems into the workspace")
             .in_dir(root)
             .with_network(StageNetwork::Registries)
-            .outputs(&[bundle_dir.as_str()])
-            .cache_paths(&[bundle_dir.as_str()])
+            .outputs(&[bundle_dir.as_str(), bundle_cache.as_str()])
+            .cache_paths(&[bundle_dir.as_str(), bundle_cache.as_str()])
             .env("BUNDLE_PATH", &format!("${{WORKSPACE}}/{bundle_dir}"))
+            .env(
+                "BUNDLE_USER_CACHE",
+                &format!("${{WORKSPACE}}/{bundle_cache}"),
+            )
             .env("BUNDLE_JOBS", "2");
             install.inputs = manifest_inputs(
                 ctx,
@@ -193,8 +198,10 @@ impl Provider for RubyProvider {
                     "**/*.gemspec",
                 ],
             );
+            install = install.package_store_paths("bundler", &[bundle_cache.as_str()]);
             plan.stages.push(install);
             plan.cache_paths.push(bundle_dir);
+            plan.cache_paths.push(bundle_cache);
             deps.push("install".into());
         }
         let check_target = entry.clone().unwrap_or_else(|| "config.ru".into());
@@ -550,8 +557,14 @@ impl Provider for PhpProvider {
                 ));
         }
         plan.runtime_kind = plan.runtime.kind;
+        let mut artifact_include = vec![global_root.clone()];
+        if composer && has_deps {
+            // `vendor` is installed by the explicit stage above and is part of
+            // the runtime artifact; heavy-artifact pruning must not drop it.
+            artifact_include.push(ctx.global(root, "vendor"));
+        }
         plan.artifact = ArtifactDraft {
-            include: vec![global_root.clone()],
+            include: artifact_include,
             exclude: vec![
                 ctx.global(root, ".lingopack"),
                 ctx.global(root, "lingopack-output"),

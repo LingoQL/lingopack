@@ -364,6 +364,10 @@ impl Provider for JvmProvider {
                 .cache_paths(&[
                     ctx.global(root, ".lingopack/out").as_str(),
                     ctx.global(root, ".lingopack/classes").as_str(),
+                ])
+                .incremental_cache_paths(&[
+                    ctx.global(root, ".lingopack/classes").as_str(),
+                    ctx.global(root, ".lingopack/out").as_str(),
                 ]);
             build_stage.inputs = vec![global_root.clone()];
             plan.stages.push(build_stage);
@@ -526,7 +530,10 @@ impl Provider for JvmProvider {
                         vec![ctx.global(root, "build")],
                         includes,
                         excludes,
-                        vec![ctx.global(root, ".lingopack/gradle")],
+                        vec![
+                            ctx.global(root, ".lingopack/gradle"),
+                            ctx.global(root, ".gradle"),
+                        ],
                     )
                 }
                 "ant" => {
@@ -567,6 +574,7 @@ impl Provider for JvmProvider {
                             ctx.global(root, ".lingopack/ivy"),
                             ctx.global(root, ".lingopack/sbt-boot"),
                             ctx.global(root, ".lingopack/sbt-global"),
+                            ctx.global(root, ".lingopack/coursier"),
                         ],
                     )
                 }
@@ -590,6 +598,10 @@ impl Provider for JvmProvider {
                 build_stage
                     .environment
                     .insert("MAVEN_OPTS".into(), home_cache);
+                build_stage.environment.insert(
+                    "MAVEN_USER_HOME".into(),
+                    format!("{workspace_prefix}/{}/m2", ctx.global(root, ".lingopack")),
+                );
             }
             "gradle" => {
                 build_stage.environment.insert(
@@ -611,6 +623,13 @@ impl Provider for JvmProvider {
                     ctx.global(root, ".lingopack/sbt-global")
                 );
                 build_stage.environment.insert("SBT_OPTS".into(), format!("-Dsbt.ivy.home={ivy} -Dsbt.boot.directory={boot} -Dsbt.global.base={global}"));
+                build_stage.environment.insert(
+                    "COURSIER_CACHE".into(),
+                    format!(
+                        "{workspace_prefix}/{}/coursier",
+                        ctx.global(root, ".lingopack")
+                    ),
+                );
             }
             _ => {}
         }

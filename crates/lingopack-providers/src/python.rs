@@ -379,19 +379,47 @@ impl Provider for PythonProvider {
                 plan.toolchains.push(toolchain("pipenv", &["pipenv"], None));
             }
         }
+        // Compile to workspace-relative cache paths with checked-hash pyc
+        // headers. PYTHONPYCACHEPREFIX embeds the absolute temporary workspace
+        // path, so restored cache entries would never match a fresh workspace.
+        let compile_script = r#"set -eu
+python3 - <<'PY'
+import importlib.util
+import pathlib
+import py_compile
+
+root = pathlib.Path(".").resolve()
+out = root / ".lingopack" / "pycache"
+skip = {".lingopack", ".venv", "venv", "node_modules", "__pycache__"}
+for source in sorted(root.rglob("*.py")):
+    rel = source.relative_to(root)
+    if any(part in skip for part in rel.parts):
+        continue
+    dest = out / rel.with_suffix(".pyc")
+    data = source.read_bytes()
+    digest = importlib.util.source_hash(data)
+    if dest.exists():
+        header = dest.read_bytes()[:16]
+        if (
+            len(header) == 16
+            and header[:4] == importlib.util.MAGIC_NUMBER
+            and (int.from_bytes(header[4:8], "little") & 3) == 3
+            and header[8:16] == digest
+        ):
+            continue
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    py_compile.compile(
+        str(source),
+        cfile=str(dest),
+        doraise=True,
+        invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH,
+    )
+PY
+"#;
         let mut build_stage = StageDraft::new(
             "build",
             StageKind::Build,
-            vec![CommandDraft::argv([
-                "python3",
-                "-m",
-                "compileall",
-                "-q",
-                "-f",
-                "-x",
-                "(\\.lingopack|__pycache__|\\.venv)",
-                ".",
-            ])],
+            vec![CommandDraft::shell(compile_script)],
         )
         .with_desc("Byte-compile Python sources to validate syntax")
         .in_dir(root);
@@ -400,10 +428,6 @@ impl Provider for PythonProvider {
         // Keep compiled bytecode outside the source tree so it can be
         // restored as an incremental cache on source edits.
         let pycache = ctx.global(root, ".lingopack/pycache");
-        build_stage.environment.insert(
-            "PYTHONPYCACHEPREFIX".into(),
-            format!("${{WORKSPACE}}/{pycache}"),
-        );
         build_stage.cache.incremental_paths = vec![pycache.clone()];
         plan.stages.push(build_stage);
 
@@ -546,12 +570,11 @@ mod tests {
             .cache
             .incremental_paths
             .contains(&".lingopack/pycache".to_string()));
-        assert_eq!(
-            build
-                .environment
-                .get("PYTHONPYCACHEPREFIX")
-                .map(String::as_str),
-            Some("${WORKSPACE}/.lingopack/pycache")
-        );
+        // Bytecode paths are workspace-relative; PYTHONPYCACHEPREFIX embeds
+        // the transient absolute workspace path and is deliberately not used.
+        assert!(!build.environment.contains_key("PYTHONPYCACHEPREFIX"));
+        let script = build.commands[0].shell.as_deref().unwrap_or("");
+        assert!(script.contains("CHECKED_HASH"));
+        assert!(script.contains(".lingopack\" / \"pycache"));
     }
 }

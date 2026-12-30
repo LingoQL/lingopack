@@ -85,6 +85,7 @@ impl Provider for StaticProvider {
                 detection.kind = RuntimeKind::StaticSite;
                 detection.toolchains = vec!["hugo".into()];
                 detection.metadata.insert("mode".into(), "hugo".into());
+                detection.metadata.insert("config".into(), config.clone());
                 detection
                     .metadata
                     .insert("static_root".into(), ".lingopack/out".into());
@@ -214,6 +215,7 @@ impl Provider for StaticProvider {
             let out_rel = ".lingopack/out";
             let out = ctx.global(root, out_rel);
             let cache = ctx.global(root, ".lingopack/hugo-cache");
+            let modcache = ctx.global(root, ".lingopack/hugo-modcache");
             let mut build = StageDraft::new(
                 "build",
                 StageKind::Build,
@@ -230,10 +232,25 @@ impl Provider for StaticProvider {
             .cache_paths(&[out.as_str(), cache.as_str()])
             .incremental_cache_paths(&[cache.as_str()])
             .env("HUGO_CACHEDIR", &format!("${{WORKSPACE}}/{cache}"));
-            let hugo_config = ctx.read_at(root, "hugo.toml").unwrap_or_default()
-                + &ctx.read_at(root, "config.toml").unwrap_or_default();
+            let config_path = detection
+                .metadata
+                .get("config")
+                .cloned()
+                .unwrap_or_else(|| "hugo.toml".into());
+            let hugo_config = ctx.read_at(root, &config_path).unwrap_or_default()
+                + &ctx.read_at(root, "config.toml").unwrap_or_default()
+                + &ctx
+                    .read_at(root, "config/_default/hugo.toml")
+                    .unwrap_or_default();
             if hugo_config.contains("[module") || hugo_config.contains("module.") {
-                build = build.with_network(lingopack_core::model::StageNetwork::Registries);
+                build = build
+                    .with_network(lingopack_core::model::StageNetwork::Registries)
+                    .outputs(&[out.as_str(), cache.as_str(), modcache.as_str()])
+                    .cache_paths(&[out.as_str(), cache.as_str(), modcache.as_str()])
+                    .incremental_cache_paths(&[cache.as_str(), modcache.as_str()])
+                    .env("GOMODCACHE", &format!("${{WORKSPACE}}/{modcache}"))
+                    .package_store_paths("go", &[modcache.as_str()]);
+                plan.cache_paths.push(modcache);
             }
             build.inputs = vec![global_root.clone()];
             plan.stages.push(build);
@@ -257,6 +274,7 @@ impl Provider for StaticProvider {
             if has_gemfile {
                 plan.toolchains = vec![toolchain("ruby", &["ruby", "bundle", "jekyll"], None)];
                 let bundle_dir = ctx.global(root, ".lingopack/bundle");
+                let bundle_cache = ctx.global(root, ".lingopack/bundler-cache");
                 let mut install = StageDraft::new(
                     "install",
                     StageKind::Install,
@@ -265,17 +283,23 @@ impl Provider for StaticProvider {
                 .with_desc("Install Jekyll gems into the workspace")
                 .in_dir(root)
                 .with_network(lingopack_core::model::StageNetwork::Registries)
-                .outputs(&[bundle_dir.as_str()])
-                .cache_paths(&[bundle_dir.as_str()])
+                .outputs(&[bundle_dir.as_str(), bundle_cache.as_str()])
+                .cache_paths(&[bundle_dir.as_str(), bundle_cache.as_str()])
                 .env("BUNDLE_PATH", &format!("${{WORKSPACE}}/{bundle_dir}"))
+                .env(
+                    "BUNDLE_USER_CACHE",
+                    &format!("${{WORKSPACE}}/{bundle_cache}"),
+                )
                 .env("BUNDLE_FROZEN", "true");
                 install.inputs = manifest_inputs(
                     ctx,
                     root,
                     &["Gemfile", "Gemfile.lock", "_config.yml", "_config.yaml"],
                 );
+                install = install.package_store_paths("bundler", &[bundle_cache.as_str()]);
                 plan.stages.push(install);
                 plan.cache_paths.push(bundle_dir);
+                plan.cache_paths.push(bundle_cache);
                 deps.push("install".into());
             } else {
                 plan.toolchains = vec![toolchain("jekyll", &["jekyll"], None)];

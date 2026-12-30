@@ -399,6 +399,7 @@ impl Provider for CProvider {
                 .in_dir(root)
                 .outputs(&[build_dir.as_str()])
                 .cache_paths(&[build_dir.as_str()]);
+                let configure = attach_inputs(configure, ctx, root);
                 let compile = StageDraft::new(
                     "build",
                     StageKind::Build,
@@ -413,8 +414,7 @@ impl Provider for CProvider {
                 .in_dir(root)
                 .after("configure")
                 .outputs(&[build_dir.as_str()])
-                .cache_paths(&[build_dir.as_str()])
-                .incremental_cache_paths(&[build_dir.as_str()]);
+                .cache_paths(&[build_dir.as_str()]);
                 stages.push(configure);
                 stages.push(attach_inputs(compile, ctx, root));
                 plan.toolchains.push(toolchain("cmake", &["cmake"], None));
@@ -436,6 +436,7 @@ impl Provider for CProvider {
                 .in_dir(root)
                 .outputs(&[build_dir.as_str()])
                 .cache_paths(&[build_dir.as_str()]);
+                let setup = attach_inputs(setup, ctx, root);
                 let compile = StageDraft::new(
                     "build",
                     StageKind::Build,
@@ -450,8 +451,7 @@ impl Provider for CProvider {
                 .in_dir(root)
                 .after("configure")
                 .outputs(&[build_dir.as_str()])
-                .cache_paths(&[build_dir.as_str()])
-                .incremental_cache_paths(&[build_dir.as_str()]);
+                .cache_paths(&[build_dir.as_str()]);
                 stages.push(setup);
                 stages.push(attach_inputs(compile, ctx, root));
                 plan.toolchains.push(toolchain("meson", &["meson"], None));
@@ -635,6 +635,9 @@ impl Provider for SwiftProvider {
                 .cloned()
                 .unwrap_or_else(|| "app".into());
             let bin_path = ctx.global(root, &format!(".build/release/{bin}"));
+            let swift_cache = ctx.global(root, ".lingopack/swiftpm-cache");
+            let swift_config = ctx.global(root, ".lingopack/swiftpm-config");
+            let swift_security = ctx.global(root, ".lingopack/swiftpm-security");
             let mut build = StageDraft::new(
                 "build",
                 StageKind::Build,
@@ -644,15 +647,29 @@ impl Provider for SwiftProvider {
                     "-c",
                     "release",
                     "--disable-sandbox",
+                    "--cache-path",
+                    ".lingopack/swiftpm-cache",
+                    "--config-path",
+                    ".lingopack/swiftpm-config",
+                    "--security-path",
+                    ".lingopack/swiftpm-security",
                 ])],
             )
             .with_desc("Build the Swift package in release mode")
             .in_dir(root)
             .outputs(&[ctx.global(root, ".build").as_str()])
-            .cache_paths(&[ctx.global(root, ".build").as_str()])
-            .incremental_cache_paths(&[ctx.global(root, ".build").as_str()]);
+            .cache_paths(&[
+                ctx.global(root, ".build").as_str(),
+                swift_cache.as_str(),
+                swift_config.as_str(),
+                swift_security.as_str(),
+            ])
+            .incremental_cache_paths(&[ctx.global(root, ".build").as_str(), swift_cache.as_str()]);
             if detection.metadata.contains_key("has_dependencies") {
                 build = build.with_network(StageNetwork::Registries);
+            }
+            if ctx.has(root, "Package.swift") {
+                build = build.package_store_paths("swift", &[swift_cache.as_str()]);
             }
             plan.stages.push(attach_inputs(build, ctx, root));
             plan.artifact = ArtifactDraft {
@@ -772,21 +789,32 @@ impl Provider for ZigProvider {
         let global_root = ctx.global(root, ".");
         let mut plan = base_plan(detection);
         plan.toolchains = vec![toolchain("zig", &["zig"], None)];
+        let global_cache = ctx.global(root, ".lingopack/zig-global-cache");
         if ctx.has(root, "build.zig") {
-            let build = StageDraft::new(
+            let mut build = StageDraft::new(
                 "build",
                 StageKind::Build,
                 vec![CommandDraft::argv([
                     "zig",
                     "build",
                     "-Doptimize=ReleaseSafe",
+                    "--global-cache-dir",
+                    ".lingopack/zig-global-cache",
                 ])],
             )
             .with_desc("Build with Zig in ReleaseSafe mode")
             .in_dir(root)
             .outputs(&[ctx.global(root, "zig-out").as_str()])
             .cache_paths(&[ctx.global(root, "zig-out").as_str()])
-            .incremental_cache_paths(&[ctx.global(root, ".zig-cache").as_str()]);
+            .incremental_cache_paths(&[
+                ctx.global(root, ".zig-cache").as_str(),
+                global_cache.as_str(),
+            ]);
+            if ctx.has(root, "build.zig.zon") {
+                build = build
+                    .with_network(StageNetwork::Registries)
+                    .package_store_paths("zig", &[global_cache.as_str()]);
+            }
             plan.stages.push(attach_inputs(build, ctx, root));
             plan.artifact = ArtifactDraft {
                 include: Vec::new(),
@@ -803,16 +831,27 @@ impl Provider for ZigProvider {
                 "build-exe".into(),
                 "-O".into(),
                 "ReleaseSafe".into(),
+                "--global-cache-dir".into(),
+                ".lingopack/zig-global-cache".into(),
                 "-femit-bin=.lingopack/out/app".into(),
             ];
             argv.extend(files);
             let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-            let build = StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(refs)])
-                .with_desc("Compile the Zig program")
-                .in_dir(root)
-                .outputs(&[ctx.global(root, ".lingopack/out/app").as_str()])
-                .cache_paths(&[ctx.global(root, ".lingopack/out/app").as_str()])
-                .incremental_cache_paths(&[ctx.global(root, ".zig-cache").as_str()]);
+            let mut build =
+                StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(refs)])
+                    .with_desc("Compile the Zig program")
+                    .in_dir(root)
+                    .outputs(&[ctx.global(root, ".lingopack/out/app").as_str()])
+                    .cache_paths(&[ctx.global(root, ".lingopack/out/app").as_str()])
+                    .incremental_cache_paths(&[
+                        ctx.global(root, ".zig-cache").as_str(),
+                        global_cache.as_str(),
+                    ]);
+            if ctx.has(root, "build.zig.zon") {
+                build = build
+                    .with_network(StageNetwork::Registries)
+                    .package_store_paths("zig", &[global_cache.as_str()]);
+            }
             plan.stages.push(attach_inputs(build, ctx, root));
             plan.artifact = ArtifactDraft {
                 include: vec![ctx.global(root, ".lingopack/out/app")],
@@ -961,8 +1000,18 @@ impl Provider for DartProvider {
                 .with_desc("Resolve Dart/Flutter packages")
                 .in_dir(root)
                 .with_network(StageNetwork::Registries)
-                .outputs(&[pub_cache.as_str(), ctx.global(root, ".dart_tool").as_str()])
-                .cache_paths(&[pub_cache.as_str(), ctx.global(root, ".dart_tool").as_str()])
+                // `.dart_tool/package_config.json` embeds absolute temporary
+                // workspace paths and is regenerated by the offline `pub get`
+                // in the build stage. Cache only the relocatable pub cache and
+                // resolved lockfile here.
+                .outputs(&[
+                    pub_cache.as_str(),
+                    ctx.global(root, "pubspec.lock").as_str(),
+                ])
+                .cache_paths(&[
+                    pub_cache.as_str(),
+                    ctx.global(root, "pubspec.lock").as_str(),
+                ])
                 .env("PUB_CACHE", &format!("${{WORKSPACE}}/{pub_cache}"))
                 .env("FLUTTER_SUPPRESS_ANALYTICS", "true");
             stage.inputs = manifest_inputs(
@@ -971,6 +1020,7 @@ impl Provider for DartProvider {
                 &[
                     "pubspec.yaml",
                     "pubspec.lock",
+                    "**/pubspec.lock",
                     "analysis_options.yaml",
                     "**/pubspec.yaml",
                 ],
@@ -980,34 +1030,36 @@ impl Provider for DartProvider {
             }
             plan.stages.push(stage);
             deps.push("install".into());
-            plan.cache_paths.push(pub_cache);
-            plan.cache_paths.push(ctx.global(root, ".dart_tool"));
+            plan.cache_paths.push(pub_cache.clone());
+            plan.cache_paths.push(ctx.global(root, "pubspec.lock"));
         }
         if flutter {
-            let build = StageDraft::new(
-                "build",
-                StageKind::Build,
-                vec![CommandDraft::shell(flutter_tool_script(
-                    "build web --release",
-                ))],
-            )
-            .with_desc("Build the Flutter web application")
-            .in_dir(root)
-            .outputs(&[ctx.global(root, "build/web").as_str()])
-            .cache_paths(&[ctx.global(root, "build/web").as_str()])
-            .incremental_cache_paths(&[ctx.global(root, ".dart_tool").as_str()])
-            // Flutter may fetch the matching web SDK artifacts on first use,
-            // so the build stage declares registry access (auto-networked when
-            // policy permits) and shares the tenant-isolated pub cache.
-            .with_network(StageNetwork::Registries)
-            .env(
-                "PUB_CACHE",
-                &format!(
-                    "${{WORKSPACE}}/{}",
-                    ctx.global(root, ".lingopack/pub-cache")
-                ),
-            )
-            .env("FLUTTER_SUPPRESS_ANALYTICS", "true");
+            let mut build_commands = Vec::new();
+            if has_deps {
+                build_commands.push(CommandDraft::shell(flutter_tool_script(
+                    "pub get --offline",
+                )));
+            }
+            build_commands.push(CommandDraft::shell(flutter_tool_script(
+                "build web --release",
+            )));
+            let build = StageDraft::new("build", StageKind::Build, build_commands)
+                .with_desc("Build the Flutter web application")
+                .in_dir(root)
+                .outputs(&[ctx.global(root, "build/web").as_str()])
+                .cache_paths(&[ctx.global(root, "build/web").as_str()])
+                // Flutter may fetch the matching web SDK artifacts on first use,
+                // so the build stage declares registry access (auto-networked when
+                // policy permits) and shares the tenant-isolated pub cache.
+                .with_network(StageNetwork::Registries)
+                .env(
+                    "PUB_CACHE",
+                    &format!(
+                        "${{WORKSPACE}}/{}",
+                        ctx.global(root, ".lingopack/pub-cache")
+                    ),
+                )
+                .env("FLUTTER_SUPPRESS_ANALYTICS", "true");
             let mut build = attach_inputs(build, ctx, root);
             build.depends_on = deps;
             plan.stages.push(build);
@@ -1046,13 +1098,17 @@ impl Provider for DartProvider {
                 "-o",
                 ".lingopack/out/app",
             ];
-            let mut build =
-                StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(argv)])
-                    .with_desc("Compile the Dart executable")
-                    .in_dir(root)
-                    .outputs(&[ctx.global(root, ".lingopack/out/app").as_str()])
-                    .cache_paths(&[ctx.global(root, ".lingopack/out/app").as_str()])
-                    .incremental_cache_paths(&[ctx.global(root, ".dart_tool").as_str()]);
+            let mut build_commands = Vec::new();
+            if has_deps {
+                build_commands.push(CommandDraft::argv(["dart", "pub", "get", "--offline"]));
+            }
+            build_commands.push(CommandDraft::argv(argv));
+            let mut build = StageDraft::new("build", StageKind::Build, build_commands)
+                .with_desc("Compile the Dart executable")
+                .in_dir(root)
+                .outputs(&[ctx.global(root, ".lingopack/out/app").as_str()])
+                .cache_paths(&[ctx.global(root, ".lingopack/out/app").as_str()])
+                .env("PUB_CACHE", &format!("${{WORKSPACE}}/{pub_cache}"));
             build = attach_inputs(build, ctx, root);
             build.depends_on = deps;
             plan.stages.push(build);
@@ -1149,6 +1205,7 @@ impl Provider for CrystalProvider {
         let global_root = ctx.global(root, ".");
         let mut plan = base_plan(detection);
         plan.toolchains = vec![toolchain("crystal", &["crystal", "shards"], None)];
+        let crystal_cache = ctx.global(root, ".lingopack/crystal-cache");
         let mut deps = Vec::new();
         if ctx.has(root, "shard.yml") {
             plan.package_manager = Some("shards".into());
@@ -1166,6 +1223,7 @@ impl Provider for CrystalProvider {
                 .cache_paths(&[lib_dir.as_str()]);
                 let mut stage = attach_inputs(stage, ctx, root);
                 stage.inputs = manifest_inputs(ctx, root, &["shard.yml", "shard.lock"]);
+                stage = stage.package_store_paths("shards", &[lib_dir.as_str()]);
                 plan.stages.push(stage);
                 plan.cache_paths.push(lib_dir);
                 deps.push("install".into());
@@ -1189,7 +1247,12 @@ impl Provider for CrystalProvider {
             .with_desc("Build the Crystal shard")
             .in_dir(root)
             .outputs(&[bin_path.as_str()])
-            .cache_paths(&[bin_path.as_str()]);
+            .cache_paths(&[bin_path.as_str(), crystal_cache.as_str()])
+            .incremental_cache_paths(&[crystal_cache.as_str()])
+            .env(
+                "CRYSTAL_CACHE_DIR",
+                &format!("${{WORKSPACE}}/{crystal_cache}"),
+            );
             build = attach_inputs(build, ctx, root);
             build.depends_on = deps;
             plan.stages.push(build);
@@ -1223,7 +1286,15 @@ impl Provider for CrystalProvider {
                     .with_desc("Compile the Crystal program")
                     .in_dir(root)
                     .outputs(&[ctx.global(root, ".lingopack/out/app").as_str()])
-                    .cache_paths(&[ctx.global(root, ".lingopack/out/app").as_str()]);
+                    .cache_paths(&[
+                        ctx.global(root, ".lingopack/out/app").as_str(),
+                        crystal_cache.as_str(),
+                    ])
+                    .incremental_cache_paths(&[crystal_cache.as_str()])
+                    .env(
+                        "CRYSTAL_CACHE_DIR",
+                        &format!("${{WORKSPACE}}/{crystal_cache}"),
+                    );
             build = attach_inputs(build, ctx, root);
             plan.stages.push(build);
             plan.artifact = ArtifactDraft {
