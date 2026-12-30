@@ -772,6 +772,23 @@ impl Coordinator {
         })
     }
 
+    /// Connect to PostgreSQL with an optional extra CA certificate bundle
+    /// trusted in addition to the system roots for `sslmode=require`,
+    /// `verify-ca` and `verify-full` connections.
+    pub fn connect_postgres_with_ca(
+        database_url: &str,
+        quota: QuotaConfig,
+        ca_cert: Option<&std::path::Path>,
+    ) -> Result<Self> {
+        Ok(Self {
+            backend: Arc::new(postgres::PostgresBackend::connect_with_ca(
+                database_url,
+                quota,
+                ca_cert,
+            )?),
+        })
+    }
+
     /// Open the backend selected by an optional database URL.
     pub fn open(database_url: Option<&str>, quota: QuotaConfig) -> Result<Self> {
         match database_url.map(str::trim).filter(|url| !url.is_empty()) {

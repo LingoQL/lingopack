@@ -307,6 +307,124 @@ impl Provider for RubyProvider {
 
 pub struct PhpProvider;
 
+/// Composer release provisioned inside the build workspace for PHP projects.
+///
+/// The default PHP builder image (`php:8.6-cli-bookworm`) ships PHP 8.6 but no
+/// Composer, so the provider downloads this exact release and verifies its
+/// SHA-256 before running it. Bump the version and checksum together; the
+/// values must match `getcomposer.org/download/<version>/composer.phar.sha256sum`.
+const COMPOSER_VERSION: &str = "2.11.4";
+const COMPOSER_SHA256: &str = "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de";
+const COMPOSER_TOOLS_DIR: &str = ".lingopack/tools";
+
+/// Minimal `unzip -qq <archive> -d <dir>` compatibility shim for PHP images
+/// that have the Phar extension but neither ext-zip nor the `unzip` binary.
+/// Composer invokes `unzip` for GitHub/Packagist dist archives; PharData reads
+/// zip archives without any external command or extension. The shim is only
+/// put on PATH when the image has no native zip support.
+const COMPOSER_UNZIP_SHIM: &str = r#"#!/usr/bin/env php
+<?php
+// Minimal `unzip -qq <archive> -d <dir>` shim for PHP images that have the
+// Phar extension but neither ext-zip nor the `unzip` binary. Composer only
+// calls it as `unzip [-qq] archive -d destination`; list modes are supported
+// for diagnostics but are not used for package installs.
+$args = array_slice($argv, 1);
+$archive = null;
+$dest = null;
+$list = false;
+for ($i = 0; $i < count($args); $i++) {
+    $arg = $args[$i];
+    if ($arg === '-d') {
+        $dest = $args[++$i] ?? null;
+    } elseif ($arg === '-l' || $arg === '-Z' || $arg === '-v') {
+        $list = true;
+    } elseif ($arg !== '' && $arg[0] === '-') {
+        continue;
+    } elseif ($archive === null) {
+        $archive = $arg;
+    }
+}
+if ($archive === null || (!$list && $dest === null)) {
+    fwrite(STDERR, "usage: unzip [-qq] <archive> -d <dir>\n");
+    exit(2);
+}
+try {
+    $phar = new PharData($archive);
+    if ($list) {
+        $prefix = 'phar://' . str_replace('\\', '/', realpath($archive) ?: $archive) . '/';
+        foreach (new RecursiveIteratorIterator($phar) as $entry) {
+            echo substr($entry->getPathname(), strlen($prefix)), "\n";
+        }
+        exit(0);
+    }
+    if (!is_dir($dest) && !@mkdir($dest, 0777, true) && !is_dir($dest)) {
+        fwrite(STDERR, "unzip: cannot create $dest\n");
+        exit(1);
+    }
+    $phar->extractTo($dest, null, true);
+    exit(0);
+} catch (Throwable $error) {
+    fwrite(STDERR, 'unzip: ' . $error->getMessage() . "\n");
+    exit(1);
+}
+"#;
+
+/// Provisioning script run before the Composer install stage. It is
+/// idempotent: a previously downloaded PHAR is reused only when its checksum
+/// matches, and a checksum mismatch fails the stage instead of running it.
+const COMPOSER_PROVISION_TEMPLATE: &str = r#"set -eu
+tools='.lingopack/tools'
+phar="$tools/composer.phar"
+sha='__COMPOSER_SHA256__'
+mkdir -p "$tools"
+if [ ! -f "$phar" ] || ! printf '%s  %s\n' "$sha" "$phar" | sha256sum -c - >/dev/null 2>&1; then
+  rm -f "$phar" "$phar.part"
+  if ! curl -fsSL --retry 3 --connect-timeout 20 -o "$phar.part" 'https://github.com/composer/composer/releases/download/__COMPOSER_VERSION__/composer.phar'; then
+    curl -fsSL --retry 3 --connect-timeout 20 -o "$phar.part" 'https://getcomposer.org/download/__COMPOSER_VERSION__/composer.phar'
+  fi
+  printf '%s  %s\n' "$sha" "$phar.part" | sha256sum -c -
+  mv "$phar.part" "$phar"
+fi
+# Dist archives need ext-zip or an unzip/7z executable. The default PHP image
+# ships neither, so provide the small PharData-based shim alongside the PHAR.
+cat > "$tools/unzip" <<'LINGOPACK_UNZIP_SHIM_EOF'
+__COMPOSER_UNZIP_SHIM__
+LINGOPACK_UNZIP_SHIM_EOF
+chmod +x "$tools/unzip"
+"#;
+
+/// Composer install script.
+///
+/// The full lockfile is installed (no `--no-dev`), matching upstream
+/// `composer install`. Symfony Demo's committed `.env` selects the `dev`
+/// environment, so its own post-install scripts need the dev bundles; a
+/// `--no-dev` install fails its `cache:clear` auto-script and cannot boot.
+/// Projects that want production-only dependencies can still override
+/// `build.install_command` in lingopack.toml.
+const COMPOSER_INSTALL_TEMPLATE: &str = r#"set -eu
+tools='.lingopack/tools'
+phar="$tools/composer.phar"
+if [ ! -f "$phar" ]; then
+  echo "Composer PHAR was not provisioned at $phar" >&2
+  exit 1
+fi
+if command -v unzip >/dev/null 2>&1 || php -r 'exit(class_exists("ZipArchive") ? 0 : 1);' >/dev/null 2>&1; then
+  exec php "$phar" install --no-interaction --no-progress --prefer-dist --optimize-autoloader
+fi
+PATH="$PWD/$tools:$PATH" exec php "$phar" install --no-interaction --no-progress --prefer-dist --optimize-autoloader
+"#;
+
+fn composer_provision_script() -> String {
+    COMPOSER_PROVISION_TEMPLATE
+        .replace("__COMPOSER_VERSION__", COMPOSER_VERSION)
+        .replace("__COMPOSER_SHA256__", COMPOSER_SHA256)
+        .replace("__COMPOSER_UNZIP_SHIM__", COMPOSER_UNZIP_SHIM.trim_end())
+}
+
+fn composer_install_script() -> String {
+    COMPOSER_INSTALL_TEMPLATE.to_string()
+}
+
 impl Provider for PhpProvider {
     fn id(&self) -> &'static str {
         "php"
@@ -451,28 +569,46 @@ impl Provider for PhpProvider {
             .get("has_dependencies")
             .is_some_and(|v| v == "true");
         let mut plan = base_plan(detection);
+        // PHP is the only system toolchain requirement: Composer is provisioned
+        // as a checksum-pinned PHAR inside the workspace, so builder images and
+        // hosts do not need a `composer` executable on PATH.
         plan.toolchains = vec![toolchain("php", &["php"], None)];
-        if composer {
-            plan.toolchains
-                .push(toolchain("composer", &["composer"], None));
-        }
         plan.package_manager = composer.then(|| "composer".into());
         plan.build_system = Some(if composer { "composer" } else { "php" }.into());
         let mut deps = Vec::new();
         if composer && has_deps && !ctx.exists_on_disk(root, "vendor") {
             let vendor = ctx.global(root, "vendor");
             let cache = ctx.global(root, ".lingopack/composer-cache");
+            let tools = ctx.global(root, COMPOSER_TOOLS_DIR);
+            let provision_script = composer_provision_script();
+            let mut provision = StageDraft::new(
+                "provision-composer",
+                StageKind::Install,
+                vec![CommandDraft::argv([
+                    "/bin/sh",
+                    "-c",
+                    provision_script.as_str(),
+                ])],
+            )
+            .with_desc("Provision a checksum-pinned Composer PHAR")
+            .in_dir(root)
+            .with_network(StageNetwork::Registries)
+            .outputs(&[tools.as_str()])
+            .cache_paths(&[tools.as_str()]);
+            // The pinned version, checksum and commands fully define this
+            // stage: source and manifest edits must not re-download Composer.
+            provision.inputs.clear();
+            plan.stages.push(provision);
+            plan.cache_paths.push(tools);
+
+            let install_script = composer_install_script();
             let mut install = StageDraft::new(
                 "install",
                 StageKind::Install,
                 vec![CommandDraft::argv([
-                    "composer",
-                    "install",
-                    "--no-dev",
-                    "--no-interaction",
-                    "--no-progress",
-                    "--prefer-dist",
-                    "--optimize-autoloader",
+                    "/bin/sh",
+                    "-c",
+                    install_script.as_str(),
                 ])],
             )
             .with_desc("Install PHP dependencies with Composer")
@@ -487,6 +623,7 @@ impl Provider for PhpProvider {
                 &["composer.json", "composer.lock", "composer.phar"],
             );
             install = install.package_store_paths("composer", &[cache.as_str()]);
+            install.depends_on.push("provision-composer".into());
             plan.stages.push(install);
             plan.cache_paths.push(vendor);
             plan.cache_paths.push(cache);
@@ -578,5 +715,100 @@ impl Provider for PhpProvider {
         plan.cache_paths.sort();
         plan.cache_paths.dedup();
         Ok(plan)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::util::collect_test_files;
+    use std::fs;
+
+    fn write(root: &std::path::Path, rel: &str, content: &str) {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, content).unwrap();
+    }
+
+    fn php_plan(files: &[(&str, &str)]) -> (tempfile::TempDir, ProviderPlan) {
+        let dir = tempfile::tempdir().unwrap();
+        for (rel, content) in files {
+            write(dir.path(), rel, content);
+        }
+        let collected = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &collected,
+        };
+        let detection = PhpProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = PhpProvider.plan(&ctx, &detection).unwrap();
+        (dir, plan)
+    }
+
+    #[test]
+    fn php_composer_plan_provisions_checksum_pinned_composer() {
+        let (_dir, plan) = php_plan(&[
+            (
+                "composer.json",
+                r#"{"require":{"symfony/framework-bundle":"^8"}}"#,
+            ),
+            ("composer.lock", "{}"),
+            ("public/index.php", "<?php echo 'hi';"),
+        ]);
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-composer")
+            .expect("composer provision stage");
+        assert!(provision.inputs.is_empty());
+        assert_eq!(provision.cache.paths, vec![".lingopack/tools".to_string()]);
+        assert!(provision.outputs.contains(&".lingopack/tools".to_string()));
+        let script = provision.commands[0].argv.join(" ");
+        assert!(script.contains(COMPOSER_VERSION));
+        assert!(script.contains(COMPOSER_SHA256));
+        assert!(script.contains("sha256sum -c"));
+        assert!(script.contains("PharData"));
+        let install = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "install")
+            .expect("composer install stage");
+        assert!(install
+            .depends_on
+            .contains(&"provision-composer".to_string()));
+        let install_script = install.commands[0].argv.join(" ");
+        assert!(install_script.contains("install --no-interaction"));
+        assert!(!install_script.contains("--no-dev"));
+        assert!(install
+            .cache
+            .package_store
+            .get("composer")
+            .unwrap()
+            .contains(&".lingopack/composer-cache".to_string()));
+        // Composer is provisioned, not expected from the builder image.
+        assert!(plan.toolchains.iter().all(|t| t.id != "composer"));
+        // Tool downloads are excluded from the runtime artifact.
+        assert!(plan.artifact.exclude.contains(&".lingopack".to_string()));
+    }
+
+    #[test]
+    fn php_non_composer_plan_keeps_lint_only_build() {
+        let (_dir, plan) = php_plan(&[("index.php", "<?php echo 'hi';")]);
+        assert!(!plan
+            .stages
+            .iter()
+            .any(|s| s.id == "provision-composer" || s.id == "install"));
+        assert_eq!(plan.toolchains.len(), 1);
+        assert_eq!(plan.toolchains[0].id, "php");
+        assert!(plan.stages.iter().any(|s| s.id == "build"));
+    }
+
+    #[test]
+    fn composer_install_script_only_uses_shim_without_native_zip() {
+        let script = composer_install_script();
+        assert!(script.contains("command -v unzip"));
+        assert!(script.contains(r#"class_exists("ZipArchive")"#));
+        assert!(script.contains(r#"PATH="$PWD/$tools:$PATH" exec php"#));
     }
 }

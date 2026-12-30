@@ -22,6 +22,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import socket
@@ -30,6 +31,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -129,6 +131,15 @@ class Sanitizer:
             if old and old != '/' and len(old) > 1 and old not in seen:
                 seen.add(old)
                 self.replacements.append((old, new))
+        # `/private/tmp/...` and `/tmp/...` are the same directory on macOS but
+        # build-tool output can use either spelling; redact both.
+        for spelling in (str(workdir), str(workdir.resolve())):
+            for variant in (spelling, spelling[len('/private'):] if spelling.startswith('/private/') else '/private' + spelling):
+                if variant and variant != '/' and variant not in seen:
+                    seen.add(variant)
+                    self.replacements.append((variant, '<workdir>'))
+        if '/tmp' not in seen:
+            self.replacements.append(('/tmp', '<tmp>'))
         self.replacements.sort(key=lambda pair: len(pair[0]), reverse=True)
         self.home = str(Path.home())
         self.username = Path.home().name
@@ -254,6 +265,82 @@ def probe_git():
     return {'available': result['exit_code'] == 0, 'version': result['stdout'].strip() or None}
 
 
+SERVICE_NAME = re.compile(r'^[a-z0-9][a-z0-9_-]{0,31}$')
+SERVICE_TEMPLATE = re.compile(r'\{([a-z0-9][a-z0-9_-]*)\.([a-z0-9_]+)\}')
+SERVICE_KINDS = {
+    'postgres': {'image': 'postgres:16-alpine', 'port': 5432},
+    'mysql': {'image': 'mysql:8', 'port': 3306},
+    'redis': {'image': 'redis:7-alpine', 'port': 6379},
+    'memcached': {'image': 'memcached:1.6-alpine', 'port': 11211},
+}
+# Build stages run in their own containers on the default Docker bridge, so
+# host-published service ports are addressed through host.docker.internal on
+# Docker Desktop. Override for a host where that name is unavailable.
+SERVICE_BUILD_HOST = os.environ.get('LINGOPACK_REALWORLD_BUILD_SERVICE_HOST', 'host.docker.internal')
+
+
+def service_identity(defn, env):
+    """Credentials a service exports to the case (from the manifest or image defaults)."""
+    kind = str(defn.get('kind') or 'generic')
+    if kind == 'postgres':
+        user = defn.get('user') or env.get('POSTGRES_USER') or 'postgres'
+        password = defn.get('password') or env.get('POSTGRES_PASSWORD') or ''
+        database = defn.get('database') or env.get('POSTGRES_DB') or user
+    elif kind == 'mysql':
+        user = defn.get('user') or env.get('MYSQL_USER') or 'root'
+        password = (defn.get('password') or env.get('MYSQL_PASSWORD')
+                    or env.get('MYSQL_ROOT_PASSWORD') or '')
+        database = defn.get('database') or env.get('MYSQL_DATABASE') or 'mysql'
+    else:
+        user = defn.get('user')
+        password = defn.get('password')
+        database = defn.get('database')
+    return {'kind': kind, 'user': user, 'password': password, 'database': database}
+
+
+def service_exports(info, host, port):
+    """Connection exports for one service, expanding {name.field} placeholders."""
+    exports = {'host': str(host), 'port': str(port)}
+    kind = info.get('kind')
+    if kind == 'postgres':
+        user = info.get('user') or 'postgres'
+        password = info.get('password') or ''
+        database = info.get('database') or user
+        exports.update(user=user, password=password, database=database)
+        exports['url'] = 'postgresql://%s:%s@%s:%s/%s' % (
+            urllib.parse.quote(user, safe=''), urllib.parse.quote(password, safe=''), host, port,
+            urllib.parse.quote(database, safe=''))
+        exports['jdbc_url'] = 'jdbc:postgresql://%s:%s/%s' % (host, port, database)
+    elif kind == 'mysql':
+        user = info.get('user') or 'root'
+        password = info.get('password') or ''
+        database = info.get('database') or 'mysql'
+        exports.update(user=user, password=password, database=database)
+        exports['url'] = 'mysql://%s:%s@%s:%s/%s' % (
+            urllib.parse.quote(user, safe=''), urllib.parse.quote(password, safe=''), host, port,
+            urllib.parse.quote(database, safe=''))
+        exports['jdbc_url'] = 'jdbc:mysql://%s:%s/%s' % (host, port, database)
+    elif kind == 'redis':
+        exports['url'] = 'redis://%s:%s' % (host, port)
+    elif kind == 'memcached':
+        exports['address'] = '%s:%s' % (host, port)
+    return exports
+
+
+def service_ready_command(defn, info):
+    """Return the exec argv used to decide a provisioned service is ready, or None for TCP."""
+    if defn.get('ready_command'):
+        return [str(x) for x in defn['ready_command']]
+    kind = info.get('kind')
+    if kind == 'postgres':
+        return ['pg_isready', '-U', str(info.get('user') or 'postgres'), '-d', str(info.get('database') or 'postgres')]
+    if kind == 'mysql':
+        return ['sh', '-c', 'mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT 1" >/dev/null 2>&1']
+    if kind == 'redis':
+        return ['redis-cli', 'ping']
+    return None
+
+
 def read_json_file(path: Path):
     try:
         return json.loads(path.read_text(encoding='utf-8'))
@@ -337,6 +424,11 @@ class CaseRun:
         self.health_timeout = int((case.get('timeouts') or {}).get('health_seconds', 120))
         self.coord_timeout = int((case.get('timeouts') or {}).get('coordinator_seconds', ctx['args'].coordinator_timeout))
         self.capabilities = ctx.get('capabilities') or {}
+        self.services = {}
+        self.service_order = []
+        self.service_network = None
+        self.service_offline_network = None
+        self.services_ok = False
 
     # ---- report helpers ----
     def add(self, name, status, **fields):
@@ -462,7 +554,302 @@ class CaseRun:
         if not self.app_dir.is_dir():
             self.fail('checkout', 'app_subpath does not exist in checkout: %s' % subpath)
             return False
+        try:
+            self._apply_overlay_files()
+        except Exception as exc:
+            self.fail('overlay_files', 'could not apply overlay files: %s' % exc)
+            return False
         return True
+
+    def _apply_overlay_files(self):
+        specs = self.case.get('overlay_files') or []
+        if not specs:
+            return
+        applied = []
+        exclude_lines = []
+        for spec in specs:
+            if not isinstance(spec, dict):
+                raise RuntimeError('overlay_files entries must be objects')
+            rel = spec.get('path')
+            content = spec.get('content')
+            if not isinstance(rel, str) or not rel or not isinstance(content, str):
+                raise RuntimeError('overlay_files entries need string path and content')
+            target = self.checkout / rel
+            if not safe_relative(self.checkout, target):
+                raise RuntimeError('overlay file path escapes the checkout: %s' % rel)
+            data = content.encode('utf-8')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            applied.append({'path': rel, 'bytes': len(data),
+                            'sha256': 'sha256:' + hashlib.sha256(data).hexdigest()})
+            exclude_lines.append(rel)
+        # Overlay files are untracked build inputs (for example a config file
+        # copied from a committed .example); mark them ignored so the pinned
+        # tree check still verifies that no tracked file changed.
+        exclude_path = self.checkout / '.git' / 'info' / 'exclude'
+        try:
+            existing = exclude_path.read_text(encoding='utf-8') if exclude_path.is_file() else ''
+            known = set(existing.splitlines())
+            missing = [line for line in exclude_lines if line not in known]
+            if missing:
+                exclude_path.parent.mkdir(parents=True, exist_ok=True)
+                with open(exclude_path, 'a', encoding='utf-8') as handle:
+                    if existing and not existing.endswith('\n'):
+                        handle.write('\n')
+                    handle.write('# lingopack-realworld overlay files\n')
+                    for line in missing:
+                        handle.write(line + '\n')
+        except Exception as exc:
+            raise RuntimeError('could not update .git/info/exclude: %s' % exc)
+        self.add('overlay_files', 'passed', files=applied)
+
+    # ---- provisioned local Docker services ----
+    def _service_exports(self, mode='runtime'):
+        exports = {}
+        for name, info in self.services.items():
+            if mode == 'runtime':
+                host, port = name, info['container_port']
+            else:
+                host, port = SERVICE_BUILD_HOST, info['host_port']
+            exports[name] = service_exports(info, host, port)
+        return exports
+
+    def _expand_template(self, value, mode='runtime'):
+        if not isinstance(value, str) or '{' not in value:
+            return value
+        exports = self._service_exports(mode)
+
+        def replace(match):
+            found = (exports.get(match.group(1)) or {}).get(match.group(2))
+            return str(found) if found is not None else match.group(0)
+
+        return SERVICE_TEMPLATE.sub(replace, value)
+
+    def _expand_env_map(self, mapping, mode='runtime'):
+        return {str(key): self._expand_template(str(value), mode=mode) for key, value in (mapping or {}).items()}
+
+    def _network_name(self, suffix):
+        token = hashlib.sha1((self.ctx['run_id'] + ':' + self.id).encode('utf-8')).hexdigest()[:10]
+        return 'lprw-' + token + '-' + suffix
+
+    def _runtime_command(self, runtime):
+        raw = runtime.get('container_command') or runtime.get('docker_command')
+        if not raw:
+            return []
+        if isinstance(raw, str):
+            return shlex.split(raw)
+        return [str(x) for x in raw]
+
+    def _service_fields(self):
+        return [{'name': info['name'], 'kind': info['kind'], 'image': info['image'],
+                 'container_port': info['container_port'], 'host_port': info['host_port'],
+                 'ready_ms': info.get('ready_ms'), 'ready_attempts': info.get('ready_attempts')}
+                for info in self.services.values()]
+
+    def _start_service(self, defn):
+        if not isinstance(defn, dict):
+            raise RuntimeError('service declaration must be an object')
+        name = str(defn.get('name') or '')
+        if not SERVICE_NAME.match(name) or name in self.services:
+            raise RuntimeError('invalid or duplicate service name: %r' % name)
+        kind = str(defn.get('kind') or 'generic')
+        spec = SERVICE_KINDS.get(kind, {})
+        image = defn.get('image') or spec.get('image')
+        if not image:
+            raise RuntimeError('service %s: no image declared for kind %s' % (name, kind))
+        container_port = int(defn.get('port') or spec.get('port') or 0)
+        if container_port <= 0:
+            raise RuntimeError('service %s: no container port declared' % name)
+        env = self._expand_env_map(defn.get('env') or {}, mode='runtime')
+        host_port = find_free_port()
+        container = self._container_name('svc-' + name)
+        argv = ['docker', 'run', '-d', '--name', container,
+                '--label', 'lingopack.realworld=1', '--label', 'lingopack.realworld.run=' + self.ctx['run_id'],
+                '--network', self.service_network, '--network-alias', name,
+                '-p', '127.0.0.1:%d:%d' % (host_port, container_port)]
+        for key, value in env.items():
+            argv += ['-e', '%s=%s' % (key, value)]
+        for extra in (defn.get('docker_args') or []):
+            argv.append(str(extra))
+        argv.append(str(image))
+        for part in (defn.get('command') or []):
+            argv.append(str(part))
+        launch = run_process(argv, env=self.ctx['base_env'], timeout=600)
+        if launch['exit_code'] != 0:
+            raise RuntimeError('service %s docker run failed: %s' % (
+                name, tail_text((launch['stderr'] or '') + (launch['stdout'] or ''), 700)))
+        info = {'name': name, 'kind': kind, 'image': str(image), 'container': container,
+                'container_port': container_port, 'host_port': host_port, 'env': env}
+        info.update(service_identity(defn, env))
+        info['ready_ms'] = None
+        info['ready_attempts'] = 0
+        self.services[name] = info
+        self.service_order.append(name)
+        self._wait_service_ready(defn, info)
+        for index, command in enumerate(defn.get('init') or []):
+            argv = shlex.split(command) if isinstance(command, str) else [str(x) for x in command]
+            result = run_process(['docker', 'exec', container] + argv, timeout=120)
+            if result['exit_code'] != 0:
+                raise RuntimeError('service %s init step %d failed: %s' % (name, index, tail_text(
+                    (result['stderr'] or '') + (result['stdout'] or ''), 500)))
+        return info
+
+    def _wait_service_ready(self, defn, info):
+        timeout = int(defn.get('ready_timeout_seconds') or 120)
+        started = time.monotonic()
+        deadline = started + timeout
+        attempts = 0
+        last_error = 'no readiness probe attempted'
+        while time.monotonic() < deadline:
+            running = run_process(['docker', 'inspect', '-f', '{{.State.Running}}', info['container']], timeout=20)
+            if running['exit_code'] != 0 or running['stdout'].strip() != 'true':
+                logs = run_process(['docker', 'logs', '--tail', '40', info['container']], timeout=30)
+                raise RuntimeError('service %s exited before readiness: %s' % (info['name'], tail_text(
+                    (logs.get('stdout') or '') + (logs.get('stderr') or ''), 700)))
+            attempts += 1
+            command = service_ready_command(defn, info)
+            if command:
+                result = run_process(['docker', 'exec', info['container']] + command, timeout=30)
+                if result['exit_code'] == 0:
+                    info['ready_ms'] = int((time.monotonic() - started) * 1000)
+                    info['ready_attempts'] = attempts
+                    return
+                last_error = tail_text((result['stderr'] or '') + (result['stdout'] or ''), 300)
+            else:
+                try:
+                    with socket.create_connection(('127.0.0.1', info['host_port']), timeout=0.5):
+                        info['ready_ms'] = int((time.monotonic() - started) * 1000)
+                        info['ready_attempts'] = attempts
+                        return
+                except OSError as exc:
+                    last_error = str(exc)
+            time.sleep(0.5)
+        logs = run_process(['docker', 'logs', '--tail', '40', info['container']], timeout=30)
+        raise RuntimeError('service %s not ready after %ds: %s | %s' % (info['name'], timeout, last_error,
+            tail_text((logs.get('stdout') or '') + (logs.get('stderr') or ''), 600)))
+
+    def start_services(self):
+        declarations = self.case.get('services') or []
+        if not declarations:
+            return True
+        if self.args.no_services:
+            self.skip('services', 'disabled by --no-services')
+            return False
+        docker = self.ctx['probes']['docker']
+        if not docker.get('available'):
+            self.skip('services', 'Docker not available on host: %s' % (docker.get('error') or 'docker version failed'))
+            return False
+        started = time.monotonic()
+        try:
+            network = self._network_name('svc')
+            result = run_process(['docker', 'network', 'create', '--label', 'lingopack.realworld=1', network],
+                                 env=self.ctx['base_env'], timeout=60)
+            if result['exit_code'] != 0:
+                raise RuntimeError('docker network create failed: ' + tail_text(result['stderr'] or result['stdout'], 500))
+            self.service_network = network
+            for defn in declarations:
+                self._start_service(defn)
+            offline = self._network_name('svc-offline')
+            result = run_process(['docker', 'network', 'create', '--internal', '--label', 'lingopack.realworld=1', offline],
+                                 env=self.ctx['base_env'], timeout=60)
+            if result['exit_code'] != 0:
+                raise RuntimeError('docker internal network create failed: ' + tail_text(result['stderr'] or result['stdout'], 500))
+            self.service_offline_network = offline
+            for name in self.service_order:
+                result = run_process(['docker', 'network', 'connect', '--alias', name, offline,
+                                      self.services[name]['container']], env=self.ctx['base_env'], timeout=60)
+                if result['exit_code'] != 0:
+                    raise RuntimeError('docker network connect failed for %s: %s' % (
+                        name, tail_text(result['stderr'] or result['stdout'], 500)))
+            self.services_ok = True
+            self.add('services', 'passed', duration_ms=int((time.monotonic() - started) * 1000),
+                     network=network, offline_network=offline, services=self._service_fields())
+            return True
+        except Exception as exc:
+            self.fail('services', 'service orchestration failed: %s' % exc,
+                      duration_ms=int((time.monotonic() - started) * 1000), services=self._service_fields())
+            self.stop_services()
+            return False
+
+    def stop_services(self):
+        if not self.services and not self.service_network and not self.service_offline_network:
+            return
+        removed = []
+        errors = []
+        for name in reversed(self.service_order):
+            container = (self.services.get(name) or {}).get('container')
+            if not container:
+                continue
+            result = run_process(['docker', 'rm', '-f', container], env=self.ctx['base_env'], timeout=60)
+            if result['exit_code'] == 0:
+                removed.append(container)
+            else:
+                errors.append('rm %s: %s' % (container, tail_text(result['stderr'] or result['stdout'], 300)))
+        removed_networks = []
+        for network in (self.service_offline_network, self.service_network):
+            if not network:
+                continue
+            result = run_process(['docker', 'network', 'rm', network], env=self.ctx['base_env'], timeout=60)
+            if result['exit_code'] == 0:
+                removed_networks.append(network)
+            else:
+                errors.append('network rm %s: %s' % (network, tail_text(result['stderr'] or result['stdout'], 300)))
+        self.services, self.service_order = {}, []
+        self.service_network = None
+        self.service_offline_network = None
+        self.services_ok = False
+        if 'services' in self.checks:
+            self.checks['services']['teardown'] = {'removed_containers': len(removed),
+                                                   'removed_networks': len(removed_networks),
+                                                   'errors': errors}
+
+    def _execute_setup_steps(self, container, steps):
+        results = []
+        ok = True
+        started = time.monotonic()
+        for index, step in enumerate(steps or []):
+            if isinstance(step, dict):
+                argv = step.get('argv') or step.get('command') or []
+                timeout = int(step.get('timeout_seconds') or 180)
+                description = step.get('description')
+                optional = bool(step.get('optional'))
+            else:
+                argv, timeout, description, optional = step, 180, None, False
+            if isinstance(argv, str):
+                argv = shlex.split(argv)
+            argv = [str(x) for x in argv]
+            if not argv:
+                results.append({'index': index, 'argv': [], 'exit_code': None, 'error': 'empty command',
+                                'optional': optional, 'description': description})
+                ok = False
+                if not optional:
+                    break
+                continue
+            result = run_process(['docker', 'exec', container] + argv, timeout=timeout)
+            results.append({'index': index, 'argv': argv, 'exit_code': result['exit_code'],
+                            'duration_ms': result['duration_ms'], 'timed_out': result['timed_out'],
+                            'stdout_tail': tail_text(result['stdout'], 800),
+                            'stderr_tail': tail_text(result['stderr'], 800),
+                            'optional': optional, 'description': description})
+            if result['exit_code'] != 0 and not optional:
+                ok = False
+                break
+        return ok, results, int((time.monotonic() - started) * 1000)
+
+    def run_runtime_setup(self, container, runtime, check_name='runtime_setup'):
+        steps = runtime.get('setup') or []
+        if not steps:
+            return True
+        ok, results, duration_ms = self._execute_setup_steps(container, steps)
+        fields = {'duration_ms': duration_ms, 'steps': results}
+        if ok:
+            self.add(check_name, 'passed', **fields)
+        else:
+            failed = next((step for step in results if step.get('exit_code') not in (0, None) or step.get('error')),
+                          results[-1] if results else {})
+            detail = (failed.get('stderr_tail') or '') + ' ' + (failed.get('stdout_tail') or '')
+            self.fail(check_name, 'runtime setup step failed: ' + tail_text(detail.strip() or 'no output', 800), **fields)
+        return ok
 
     # ---- build ----
     def _build_fields(self, data, result, out_dir):
@@ -498,7 +885,7 @@ class CaseRun:
         argv = [str(self.ctx['binary']), 'build', str(self.app_dir), '--output', str(out_dir),
                 '--json', '--progress', 'none', '--timeout', str(self.build_timeout)]
         for key, value in (build.get('env') or {}).items():
-            argv += ['--env', '%s=%s' % (key, value)]
+            argv += ['--env', '%s=%s' % (key, self._expand_template(value, mode='build'))]
         for item in (build.get('extra_args') or []):
             argv.append(str(item))
         if backend:
@@ -650,7 +1037,12 @@ class CaseRun:
         requires = runtime.get('requires_services') or []
         skip_reason = runtime.get('skip_reason')
         if requires and not skip_reason:
-            skip_reason = 'external services not provisioned: ' + ', '.join(requires)
+            if self.services_ok:
+                pass  # the manifest's provisioned services satisfy these requirements
+            elif self.case.get('services'):
+                skip_reason = 'declared services were not provisioned: ' + ', '.join(requires)
+            else:
+                skip_reason = 'external services not provisioned: ' + ', '.join(requires)
         if not runtime or not runtime.get('health'):
             skip_reason = skip_reason or 'no runtime health contract declared in manifest'
         if skip_reason:
@@ -664,18 +1056,21 @@ class CaseRun:
         contains = health.get('expect_contains')
         timeout = min(int(health.get('timeout_seconds') or self.health_timeout), self.health_timeout)
         port = int(runtime.get('port') or 3000)
-        renv = {str(k): str(v) for k, v in (runtime.get('env') or {}).items()}
+        renv = self._expand_env_map(runtime.get('env') or {}, mode='runtime')
         container_port = int(renv.get('PORT') or port)
         renv['PORT'] = str(container_port)
         host_port = find_free_port()
         name = self._container_name('on')
         run_argv = ['docker', 'run', '-d', '--name', name, '--label', 'lingopack.realworld=1',
                     '-p', '127.0.0.1:%d:%d' % (host_port, container_port)]
+        if self.services_ok and self.service_network:
+            run_argv += ['--network', self.service_network]
         for key, value in renv.items():
             run_argv += ['-e', '%s=%s' % (key, value)]
         for extra in (runtime.get('docker_args') or []):
             run_argv.append(str(extra))
         run_argv.append(image_ref)
+        run_argv += self._runtime_command(runtime)
         started = time.monotonic()
         attempts = 0
         status_code = None
@@ -687,6 +1082,8 @@ class CaseRun:
             if launch['exit_code'] != 0:
                 last_error = 'docker run failed: ' + tail_text(launch['stderr'] or launch['stdout'], 800)
             else:
+                if runtime.get('setup'):
+                    self.run_runtime_setup(name, runtime)
                 health_url = 'http://127.0.0.1:%d%s' % (host_port, path if path.startswith('/') else '/' + path)
                 deadline = time.monotonic() + timeout
                 while time.monotonic() < deadline:
@@ -755,12 +1152,15 @@ class CaseRun:
                 return
             probe_contains = None
         name = self._container_name('off')
-        run_argv = ['docker', 'run', '-d', '--name', name, '--label', 'lingopack.realworld=1', '--network', 'none']
+        offline_network = self.service_offline_network if (self.services_ok and self.service_offline_network) else 'none'
+        run_argv = ['docker', 'run', '-d', '--name', name, '--label', 'lingopack.realworld=1',
+                    '--network', offline_network]
         for key, value in renv.items():
             run_argv += ['-e', '%s=%s' % (key, value)]
         for extra in (runtime.get('docker_args') or []):
             run_argv.append(str(extra))
         run_argv.append(image_ref)
+        run_argv += self._runtime_command(runtime)
         started = time.monotonic()
         attempts = 0
         status_code = None
@@ -768,11 +1168,18 @@ class CaseRun:
         last_error = None
         success = False
         logs_tail = ''
+        setup_fields = {}
         try:
             launch = run_process(run_argv, env=self.ctx['base_env'], timeout=120)
             if launch['exit_code'] != 0:
-                last_error = 'docker run --network none failed: ' + tail_text(launch['stderr'] or launch['stdout'], 800)
+                last_error = 'docker run --network %s failed: ' % offline_network + tail_text(launch['stderr'] or launch['stdout'], 800)
             else:
+                if runtime.get('offline_setup'):
+                    steps = runtime.get('setup') or [] if runtime.get('offline_setup') is True else runtime.get('offline_setup')
+                    if isinstance(steps, dict):
+                        steps = [steps]
+                    setup_ok, setup_results, setup_ms = self._execute_setup_steps(name, steps)
+                    setup_fields = {'setup_steps': setup_results, 'setup_ok': setup_ok, 'setup_duration_ms': setup_ms}
                 deadline = time.monotonic() + timeout
                 while time.monotonic() < deadline:
                     running = run_process(['docker', 'inspect', '-f', '{{.State.Running}}', name], timeout=20)
@@ -796,9 +1203,10 @@ class CaseRun:
             logs_tail = tail_text((logs.get('stdout') or '') + (logs.get('stderr') or ''), 1200)
         finally:
             self._rm_container(name)
-        fields = {'duration_ms': int((time.monotonic() - started) * 1000), 'network': 'none',
+        fields = {'duration_ms': int((time.monotonic() - started) * 1000), 'network': offline_network,
                   'probe': probe_desc, 'attempts': attempts, 'status_code': status_code,
                   'expected_status': expected, 'stdout_tail': tail_text(stdout, 500), 'logs_tail': logs_tail}
+        fields.update(setup_fields)
         if success:
             self.add('offline_runtime', 'passed', **fields)
         else:
@@ -1114,6 +1522,15 @@ class CaseRun:
         if not self.prepare():
             self.finalize()
             return self.report()
+        try:
+            self.start_services()
+            self._run_phases()
+        finally:
+            self.stop_services()
+        self.finalize()
+        return self.report()
+
+    def _run_phases(self):
         cold = self.run_build('cold_build', self.case_run / 'cold-out')
         self.cold = cold['fields'] if cold['ok'] else None
         if cold['ok']:
@@ -1136,8 +1553,6 @@ class CaseRun:
             for name in ('artifact_verify', 'warm_build', 'reproducibility', 'docker_image', 'docker_load',
                          'runtime_health', 'offline_runtime', 'cross_worker', 'source_edit', 'dependency_edit'):
                 self.skip(name, 'cold build failed')
-        self.finalize()
-        return self.report()
 
 
 def materialize_smoke_origin(case, workdir):
@@ -1295,6 +1710,8 @@ def parse_args(argv=None):
     parser.add_argument('--timeout', type=int, default=1800, help='Per-build timeout seconds when a case has none (default 1800)')
     parser.add_argument('--coordinator-timeout', type=int, default=1800, help='Cross-worker verification timeout seconds (default 1800)')
     parser.add_argument('--no-docker', action='store_true', help='Skip Docker image build/load/health/offline phases')
+    parser.add_argument('--no-package-store', action='store_true', help='Disable the shared package-download store for this run (LINGOPACK_SHARED_PACKAGE_STORE_DIR="") to test per-case caches only')
+    parser.add_argument('--no-services', action='store_true', help='Do not provision per-case Docker services declared in the manifest; cases that need them skip runtime/offline')
     parser.add_argument('--no-coordinator', action='store_true', help='Skip the cross-worker coordinator phase')
     parser.add_argument('--no-network-check', action='store_true', help='Do not preflight-probe github.com:443')
     parser.add_argument('--strict', action='store_true', help='Exit 1 if any case is partial or skipped')
@@ -1382,6 +1799,8 @@ def main(argv=None):
     run_dir = workdir / 'runs' / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     base_env = build_base_env(workdir)
+    if args.no_package_store:
+        base_env['LINGOPACK_SHARED_PACKAGE_STORE_DIR'] = ''
     probes = {
         'docker': probe_docker(),
         'git': probe_git(),
@@ -1434,7 +1853,8 @@ def main(argv=None):
         'platform': {'os': sys.platform, 'machine': platform.machine(), 'python': platform.python_version()},
         'host': probes,
         'selection': {'case_ids': [case['id'] for case in selected], 'filter': args.filter,
-                      'limit': args.limit, 'backend': args.backend},
+                      'limit': args.limit, 'backend': args.backend,
+                      'services': not args.no_services, 'package_store': not args.no_package_store},
         'summary': summary,
         'cases': reports,
     }
@@ -1447,6 +1867,7 @@ def main(argv=None):
     top = sanitizer.value(top)
     serialized = json.dumps(top, indent=2, ensure_ascii=False) + '\n'
     leak_checks = [str(workdir), str(REPO_ROOT), str(Path.home())]
+    leak_checks += [str(workdir.resolve()), str(REPO_ROOT.resolve()), str(Path.home().resolve())]
     for leak in leak_checks:
         if leak and len(leak) > 3 and leak in serialized:
             serialized = serialized.replace(leak, '<redacted-path>')

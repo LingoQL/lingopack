@@ -18,9 +18,12 @@
 //!
 //! The service never learns workers' long-lived signing keys: workers receive
 //! only short-lived bearer tokens. Built-in TLS (rustls, PEM certificate and
-//! key) is available via --tls-cert/--tls-key; binds stay loopback by default,
-//! and non-loopback binds require built-in TLS or an explicit opt-in to a
-//! TLS-terminating reverse proxy. Sigstore/cosign keyless signing remains an
+//! key) is available via --tls-cert/--tls-key, and --tls-client-ca additionally
+//! requires and verifies client certificates (mTLS). --tls-bind can serve HTTPS
+//! on a second listener while --bind stays plain HTTP on loopback. Binds stay
+//! loopback by default, and non-loopback binds require built-in TLS or an
+//! explicit opt-in to a TLS-terminating reverse proxy. Sigstore/cosign keyless
+//! signing remains an
 //! optional external CLI flow (see docs/deployment/artifacts.md) and is not
 //! emulated here.
 

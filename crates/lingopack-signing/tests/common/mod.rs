@@ -188,11 +188,18 @@ pub fn start_server(service: Arc<SigningService>) -> String {
         let _ = service.serve(listener);
     });
     let base = format!("http://{address}");
+    wait_http_ready(&base);
+    base
+}
+
+/// Wait until the signing service answers an unauthenticated health probe at
+/// a plain HTTP `base` URL.
+pub fn wait_http_ready(base: &str) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
         if let Ok(response) = ureq::get(&format!("{base}/v1/health")).call() {
             if response.status().as_u16() == 200 {
-                return base;
+                return;
             }
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -248,6 +255,97 @@ pub fn write_self_signed_tls_files(
     std::fs::write(&key_path, &key_pem).unwrap();
     std::fs::write(&ca_path, &cert_pem).unwrap();
     (cert_path, key_path, ca_path)
+}
+
+/// PEM files for an mTLS test PKI: one CA, a server certificate for
+/// 127.0.0.1, a client certificate signed by that CA, a combined
+/// certificate+key client PEM, and a client certificate signed by a second,
+/// untrusted CA.
+pub struct MutualTlsFiles {
+    pub ca_cert: std::path::PathBuf,
+    pub server_cert: std::path::PathBuf,
+    pub server_key: std::path::PathBuf,
+    pub client_cert: std::path::PathBuf,
+    pub client_key: std::path::PathBuf,
+    pub combined_client_pem: std::path::PathBuf,
+    pub other_ca_cert: std::path::PathBuf,
+    pub other_client_cert: std::path::PathBuf,
+    pub other_client_key: std::path::PathBuf,
+}
+
+fn write_test_ca(
+    dir: &std::path::Path,
+    file_stem: &str,
+    common_name: &str,
+) -> rcgen::CertifiedIssuer<'static, rcgen::KeyPair> {
+    let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+    params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+    params.key_usages = vec![
+        rcgen::KeyUsagePurpose::KeyCertSign,
+        rcgen::KeyUsagePurpose::CrlSign,
+    ];
+    params
+        .distinguished_name
+        .push(rcgen::DnType::CommonName, common_name);
+    let key = rcgen::KeyPair::generate().unwrap();
+    let issuer = rcgen::CertifiedIssuer::self_signed(params, key).unwrap();
+    std::fs::write(dir.join(format!("{file_stem}.pem")), issuer.pem()).unwrap();
+    issuer
+}
+
+fn write_test_leaf(
+    dir: &std::path::Path,
+    file_stem: &str,
+    common_name: &str,
+    issuer: &rcgen::CertifiedIssuer<'_, rcgen::KeyPair>,
+    client: bool,
+) -> (std::path::PathBuf, std::path::PathBuf) {
+    let mut params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+    params
+        .distinguished_name
+        .push(rcgen::DnType::CommonName, common_name);
+    if !client {
+        params.subject_alt_names = vec![rcgen::SanType::IpAddress(std::net::IpAddr::V4(
+            std::net::Ipv4Addr::LOCALHOST,
+        ))];
+    }
+    params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+    params.extended_key_usages = vec![if client {
+        rcgen::ExtendedKeyUsagePurpose::ClientAuth
+    } else {
+        rcgen::ExtendedKeyUsagePurpose::ServerAuth
+    }];
+    let key = rcgen::KeyPair::generate().unwrap();
+    let certificate = params.signed_by(&key, &**issuer).unwrap();
+    let cert_path = dir.join(format!("{file_stem}.pem"));
+    let key_path = dir.join(format!("{file_stem}.key"));
+    std::fs::write(&cert_path, certificate.pem()).unwrap();
+    std::fs::write(&key_path, key.serialize_pem()).unwrap();
+    (cert_path, key_path)
+}
+
+pub fn write_mutual_tls_files(dir: &std::path::Path) -> MutualTlsFiles {
+    let ca = write_test_ca(dir, "mtls-ca", "LingoPack test CA");
+    let other_ca = write_test_ca(dir, "mtls-other-ca", "LingoPack other CA");
+    let (server_cert, server_key) = write_test_leaf(dir, "mtls-server", "localhost", &ca, false);
+    let (client_cert, client_key) = write_test_leaf(dir, "mtls-client", "worker-test", &ca, true);
+    let (other_client_cert, other_client_key) =
+        write_test_leaf(dir, "mtls-other-client", "other-worker", &other_ca, true);
+    let mut combined = std::fs::read_to_string(&client_cert).unwrap();
+    combined.push_str(&std::fs::read_to_string(&client_key).unwrap());
+    let combined_client_pem = dir.join("mtls-client-combined.pem");
+    std::fs::write(&combined_client_pem, combined).unwrap();
+    MutualTlsFiles {
+        ca_cert: dir.join("mtls-ca.pem"),
+        server_cert,
+        server_key,
+        client_cert,
+        client_key,
+        combined_client_pem,
+        other_ca_cert: dir.join("mtls-other-ca.pem"),
+        other_client_cert,
+        other_client_key,
+    }
 }
 
 /// Wait until the signing service answers an unauthenticated health probe at

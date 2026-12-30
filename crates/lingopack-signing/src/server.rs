@@ -65,7 +65,9 @@ pub struct ServiceConfig {
     /// signing/administration requests start failing closed with 503.
     pub audit_fail_closed: bool,
     /// Built-in TLS configuration. When set, every accepted connection is
-    /// served as HTTPS; when unset, connections are plain HTTP.
+    /// served as HTTPS; when unset, connections are plain HTTP. In dual
+    /// listener mode ([`SigningService::serve_dual`]) this configuration
+    /// applies only to the HTTPS listener.
     pub tls: Option<Arc<ServerConfig>>,
 }
 
@@ -869,6 +871,46 @@ impl SigningService {
     /// as plain HTTP.
     pub fn serve(self: Arc<Self>, listener: TcpListener) -> Result<()> {
         let tls = self.config.tls.clone();
+        self.serve_listener(listener, tls)
+    }
+
+    /// Serve plain HTTP on `http_listener` and HTTPS on `https_listener`
+    /// simultaneously. The TLS configuration is taken from
+    /// [`ServiceConfig::tls`] and applies only to `https_listener`; the
+    /// primary listener stays plain HTTP, so a loopback HTTP front door can
+    /// coexist with an mTLS-protected HTTPS listener.
+    pub fn serve_dual(
+        self: Arc<Self>,
+        http_listener: TcpListener,
+        https_listener: TcpListener,
+    ) -> Result<()> {
+        let tls = self.config.tls.clone().ok_or_else(|| {
+            LingoPackError::InvalidInput(
+                "dual HTTP/HTTPS listeners require built-in TLS configuration".into(),
+            )
+        })?;
+        let https_service = Arc::clone(&self);
+        std::thread::Builder::new()
+            .name("lingopack-signing-https".into())
+            .spawn(move || {
+                if let Err(error) = https_service.serve_listener(https_listener, Some(tls)) {
+                    log_stderr!("{SERVICE_NAME}: HTTPS listener stopped: {error}");
+                }
+            })
+            .map_err(|error| {
+                LingoPackError::Io(std::io::Error::new(
+                    error.kind(),
+                    format!("cannot start HTTPS listener thread: {error}"),
+                ))
+            })?;
+        self.serve_listener(http_listener, None)
+    }
+
+    fn serve_listener(
+        self: Arc<Self>,
+        listener: TcpListener,
+        tls: Option<Arc<ServerConfig>>,
+    ) -> Result<()> {
         for stream in listener.incoming() {
             match stream {
                 Ok(stream) => {

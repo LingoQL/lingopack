@@ -1,0 +1,1916 @@
+{
+  "schema_version": 1,
+  "harness": "tests/realworld/run_corpus.py",
+  "mode": "corpus-rest",
+  "generated_at": "2026-12-30T21:19:19Z",
+  "manifest": "tests/realworld/manifest.json",
+  "manifest_sha256": "sha256:1c19b89555bd0d4be755458d6dcec8fea9049ca3f1dc6bd35897488ad3d5589b",
+  "harness_sha256": "sha256:39aef1aa6a3a9b105b2ab7e378dba1600fe62e7db95097aaa5d61dc3fb499f76",
+  "binary": {
+    "path": "target/release/lingopack",
+    "version": "0.0.1",
+    "release_mtime_local": "2026-12-30T21:55:44+01:00",
+    "rebuild": "cargo build --release --locked -p lingopack-cli"
+  },
+  "scope": "remaining 15 curated cases + micronaut-realworld retry (21-curated corpus; prior 6 executed separately)",
+  "selection": {
+    "case_ids": [
+      "nextjs-saas-starter",
+      "nuxt-movies",
+      "sveltejs-realworld",
+      "remix-indie-stack",
+      "nestjs-realworld-mikroorm",
+      "express-realworld",
+      "django-djangoproject",
+      "fastapi-realworld",
+      "flask-microblog",
+      "rails-rubygems",
+      "laravel-bookstack",
+      "quarkus-super-heroes-rest-villains",
+      "micronaut-realworld",
+      "kellnr",
+      "t3-turbo-monorepo",
+      "audiobookshelf-native"
+    ],
+    "all_no_coordinator": true,
+    "services_provisioning": true
+  },
+  "summary": {
+    "total": 16,
+    "passed": 0,
+    "partial": 0,
+    "failed": 7,
+    "skipped": 9,
+    "timebox_terminated": 3,
+    "completed_harness_reports": 6
+  },
+  "prior_executed": {
+    "source": "tests/realworld/reports/corpus-executed-20261230.json",
+    "summary": {
+      "total": 6,
+      "failed": 5,
+      "partial": 1
+    },
+    "cases": [
+      {
+        "id": "fastify-realworld",
+        "status": "failed",
+        "failures": [
+          "runtime_health: container exited before health check passed"
+        ]
+      },
+      {
+        "id": "hono-realworld-drizzle",
+        "status": "failed",
+        "failures": [
+          "warm_build: warm artifact digest differs from cold build",
+          "reproducibility: reproducibility check reported reproducible=false"
+        ]
+      },
+      {
+        "id": "go-gin-realworld",
+        "status": "partial",
+        "failures": []
+      },
+      {
+        "id": "spring-petclinic",
+        "status": "failed",
+        "failures": [
+          "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('./mvnw') exited with Some(1)\"}"
+        ]
+      },
+      {
+        "id": "micronaut-realworld",
+        "status": "failed",
+        "failures": [
+          "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('./gradlew') exited with Some(1)\"}"
+        ]
+      },
+      {
+        "id": "symfony-demo",
+        "status": "failed",
+        "failures": [
+          "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('composer') exited with Some(127)\"}"
+        ]
+      }
+    ],
+    "note": "Prior report (before this assignment) recorded 0 passed, 1 partial (go-gin), 5 failed. README later states go-gin passes after CGo/DB_PATH fixes in a subsequent run; see repo reports for that evidence."
+  },
+  "attempt_history": [
+    {
+      "case": "quarkus-super-heroes-rest-villains",
+      "run_id": "20261230T205605Z-7c5a21",
+      "outcome": "cold_build failed: Maven Central transfer truncated (org.apache.groovy:groovy 8,058,591 expected / 4,276,224 received); MAVEN_ARGS=-Dmaven.test.skip=true added for retry"
+    },
+    {
+      "case": "quarkus-super-heroes-rest-villains",
+      "run_id": "20261230T205937Z-ae77ea",
+      "outcome": "cold_build+artifact_verify passed; warm/repro/docker/edits failed on package-store mvn exec permission (final record above)"
+    },
+    {
+      "case": "micronaut-realworld",
+      "run_id": "prior 20261230T182247Z-0f6367 (other agent)",
+      "outcome": "next build failed after 917.7s: Maven Central read timeouts"
+    },
+    {
+      "case": "micronaut-realworld",
+      "run_id": "20261230T211228Z-c9a52d",
+      "outcome": "retry timebox-terminated at ~5m34s while Gradle tasks running (no result)"
+    },
+    {
+      "case": "kellnr",
+      "run_id": "20261230T210936Z-c5d53f",
+      "outcome": "timebox-terminated at ~8m26s during cargo fetch --locked (no result)"
+    },
+    {
+      "case": "remix-indie-stack",
+      "run_id": "20261230T211101Z-a8dfba",
+      "outcome": "timebox-terminated during reproducibility after cold pass (332.6s) and warm digest mismatch (public/build missing)"
+    }
+  ],
+  "timebox_terminated_cases": [
+    "kellnr",
+    "micronaut-realworld",
+    "remix-indie-stack"
+  ],
+  "cases": [
+    {
+      "id": "nextjs-saas-starter",
+      "category": "Next.js",
+      "title": "Next.js SaaS Starter (Next.js 15 App Router, Drizzle, Stripe)",
+      "repository": "https://github.com/nextjs/saas-starter",
+      "commit": "6e33e58b1e553a41fe22e6b941a7229a002de361",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "framework": "Next.js",
+      "size_tier": "medium",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('node') exited with Some(1)\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 1408,
+        "services": 2526,
+        "cold_build": 134490,
+        "total": 139211
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "6e33e58b1e553a41fe22e6b941a7229a002de361",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 1408
+        },
+        "services": {
+          "status": "passed",
+          "duration_ms": 2526,
+          "network": "lprw-90d9d3e9db-svc",
+          "offline_network": "lprw-90d9d3e9db-svc-offline",
+          "services": [
+            {
+              "name": "postgres",
+              "kind": "postgres",
+              "image": "postgres:16-alpine",
+              "container_port": 5432,
+              "host_port": 56865,
+              "ready_ms": 2033,
+              "ready_attempts": 4
+            }
+          ],
+          "teardown": {
+            "removed_containers": 1,
+            "removed_networks": 2,
+            "errors": []
+          }
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 134490,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...re: https://nextjs.org/docs/messages/prerender-error\\nError: Invalid API Key provided: sk_test_******************ummy\\n    at ignore-listed frames {\\n  type: 'StripeAuthenticationError',\\n  raw: [Object],\\n  rawType: 'invalid_request_error',\\n  code: undefined,\\n  doc_url: undefined,\\n  param: undefined,\\n  detail: undefined,\\n  headers: [Object],\\n  requestId: undefined,\\n  statusCode: 401,\\n  userMessage: undefined,\\n  charge: undefined,\\n  decline_code: undefined,\\n  payment_intent: undefined,\\n  payment_method: undefined,\\n  payment_method_type: undefined,\\n  setup_intent: undefined,\\n  source: undefined,\\n  digest: '1121385620'\\n}\\nExport encountered an error on /(dashboard)/pricing/page: /pricing, exiting the build.\\n ⨯ Next.js build worker exited with code: 1 and signal: null\\n\"}\n{\"timestamp\":\"2026-12-30T21:08:59.692Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"0e286d78-d57a-4616-b4e2-171f6802cdb6\",\"stage_id\":\"build\",\"message\":\"command 0 ('node') exited with Some(1)\"}\n{\"timestamp\":\"2026-12-30T21:09:06.810Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"0e286d78-d57a-4616-b4e2-171f6802cdb6\",\"message\":\"stage 'build' failed: command 0 ('node') exited with Some(1)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('node') exited with Some(1)\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "6e33e58b1e553a41fe22e6b941a7229a002de361",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      },
+      "run_id": "20261230T210647Z-a2536f",
+      "classification": {
+        "services": [
+          "PostgreSQL via POSTGRES_URL (provisioned postgres:16-alpine)"
+        ],
+        "env": [
+          "POSTGRES_URL",
+          "AUTH_SECRET",
+          "STRIPE_SECRET_KEY",
+          "STRIPE_WEBHOOK_SECRET",
+          "BASE_URL"
+        ],
+        "external_network": {
+          "build": [
+            "registry.npmjs.org",
+            "fonts.googleapis.com",
+            "fonts.gstatic.com"
+          ],
+          "runtime": [
+            "PostgreSQL",
+            "api.stripe.com"
+          ]
+        },
+        "credentials": [
+          "Stripe secret key and webhook signing secret (build pre-renders /pricing and calls Stripe prices.list; dummy key returns 401)"
+        ],
+        "build_weight": "medium (pnpm install + next build; Next 15 canary, Google Fonts fetch at build)",
+        "assessment": "blocked: build-time Stripe API call requires a real test key; dummy value fails /pricing prerender with StripeAuthenticationError 401. PostgreSQL service and Drizzle migration setup are in place."
+      }
+    },
+    {
+      "id": "nuxt-movies",
+      "category": "Nuxt",
+      "title": "Nuxt Movies (Nuxt 5 alpha TMDB client)",
+      "repository": "https://github.com/nuxt/movies",
+      "commit": "e4653339df48f19f0b7fe349a2d6ffd8578ec228",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "framework": "Nuxt",
+      "size_tier": "medium",
+      "status": "skipped",
+      "skip_reason": "not run: runtime depends on hosted TMDB proxy https://movies-proxy.vercel.app (offline check not meaningful); devEngines pins Node ^24.15.0 + pnpm 11.1.2 with onFail download on the Node 26 builder -> medium/heavy Nuxt 5 alpha build, not attempted in the timebox",
+      "failures": [],
+      "skips": [
+        "not run: runtime depends on hosted TMDB proxy https://movies-proxy.vercel.app (offline check not meaningful); devEngines pins Node ^24.15.0 + pnpm 11.1.2 with onFail download on the Node 26 builder -> medium/heavy Nuxt 5 alpha build, not attempted in the timebox"
+      ],
+      "digests": {},
+      "timings_ms": {},
+      "checks": {},
+      "not_run": true,
+      "classification": {
+        "services": [],
+        "env": [
+          "BASE_URL (optional)"
+        ],
+        "external_network": {
+          "build": [
+            "registry.npmjs.org"
+          ],
+          "runtime": [
+            "https://movies-proxy.vercel.app (TMDB proxy data)"
+          ]
+        },
+        "credentials": [],
+        "build_weight": "medium (Nuxt 5.0.0-alpha build; devEngines pins Node ^24.15.0 + pnpm 11.1.2 with onFail download on a Node 26 builder)",
+        "assessment": "not run: runtime data comes from a hosted TMDB proxy; offline runtime check is not meaningful, and devEngines downloads a different Node runtime."
+      }
+    },
+    {
+      "id": "sveltejs-realworld",
+      "category": "SvelteKit",
+      "title": "SvelteKit RealWorld (Conduit) app",
+      "repository": "https://github.com/sveltejs/realworld",
+      "commit": "df796708040f5200ec572b28ab7f88ecee5794dd",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "framework": "SvelteKit",
+      "size_tier": "small",
+      "status": "skipped",
+      "skip_reason": "not run: @sveltejs/adapter-vercel emits .vercel/output while the SvelteKit provider expects build/ server output; SSR calls external https://api.realworld.show/api (offline not meaningful)",
+      "failures": [],
+      "skips": [
+        "not run: @sveltejs/adapter-vercel emits .vercel/output while the SvelteKit provider expects build/ server output; SSR calls external https://api.realworld.show/api (offline not meaningful)"
+      ],
+      "digests": {},
+      "timings_ms": {},
+      "checks": {},
+      "not_run": true,
+      "classification": {
+        "services": [],
+        "env": [],
+        "external_network": {
+          "build": [
+            "registry.npmjs.org"
+          ],
+          "runtime": [
+            "https://api.realworld.show/api (SSR data)"
+          ]
+        },
+        "credentials": [],
+        "build_weight": "small (vite build, pnpm 10.20.0)",
+        "assessment": "not run: @sveltejs/adapter-vercel emits .vercel/output while the SvelteKit provider expects build/ server output; SSR calls external api.realworld.show; offline not meaningful."
+      }
+    },
+    {
+      "id": "remix-indie-stack",
+      "category": "Remix",
+      "title": "Remix Indie Stack (Remix + Prisma + SQLite notes app)",
+      "repository": "https://github.com/remix-run/indie-stack",
+      "commit": "56abb93bf81f635b574d9ca23eed05602699458a",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "framework": "Remix",
+      "size_tier": "small",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "warm_build: warm artifact digest differs from cold build (cold sha256:a6996ce2... vs warm sha256:dc63c025...): cold artifact contains public/build, warm artifact omits it (19 files fewer). Run was terminated during reproducibility by the lead timebox; checks reconstructed from cold-out/warm-out metadata and artifact diff."
+      ],
+      "skips": [
+        "artifact_verify: not reached before termination (cold metadata exists)",
+        "reproducibility: terminated per lead timebox while in progress",
+        "docker_image: terminated per lead timebox",
+        "docker_load: terminated per lead timebox",
+        "runtime_health: terminated per lead timebox",
+        "offline_runtime: terminated per lead timebox",
+        "cross_worker: disabled by --no-coordinator",
+        "source_edit: terminated per lead timebox",
+        "dependency_edit: terminated per lead timebox"
+      ],
+      "digests": {
+        "cold_build": "sha256:a6996ce2014f347cb32baac4aa33f482c3ccd46fc26e6fdea963e4d83ec02a2b",
+        "warm_build": "sha256:dc63c0257d86bee0150b5279832977a798a6fe2a00269f06ffa5d749fcf9384c"
+      },
+      "timings_ms": {
+        "cold_build": 332645,
+        "warm_build": 8902,
+        "total": 421000
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "head": "56abb93bf81f635b574d9ca23eed05602699458a",
+          "head_matches_commit": true
+        },
+        "cold_build": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 332645,
+          "build_id": "cf13f851-9f05-49c2-b969-8e69df23059c",
+          "artifact_digest": "sha256:a6996ce2014f347cb32baac4aa33f482c3ccd46fc26e6fdea963e4d83ec02a2b",
+          "cache": {
+            "hits": 0,
+            "misses": 3,
+            "bytes_restored": 0,
+            "bytes_stored": 456382949
+          },
+          "reconstructed_from_metadata": true
+        },
+        "warm_build": {
+          "status": "failed",
+          "exit_code": 0,
+          "duration_ms": 8902,
+          "build_id": "7cc63a71-13d5-45d2-b757-08fd8729308c",
+          "artifact_digest": "sha256:dc63c0257d86bee0150b5279832977a798a6fe2a00269f06ffa5d749fcf9384c",
+          "digest_matches_cold": false,
+          "cache": {
+            "hits": 3,
+            "misses": 0,
+            "bytes_restored": 451100458,
+            "bytes_stored": 0
+          },
+          "error": "warm artifact digest differs from cold build (public/build missing in warm artifact)",
+          "reconstructed_from_metadata": true
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "56abb93bf81f635b574d9ca23eed05602699458a",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      },
+      "reconstructed_after_termination": true,
+      "run_id": "20261230T211101Z-a8dfba",
+      "notes": "SIGTERM sent at lead request at 22:18:02 local; cold/warm metadata read from runs/20261230T211101Z-a8dfba/cases/remix-indie-stack. diff -rq: only cold-out/artifact/public/build exists (19 files); warm build restored 3/3 cache hits but public/build is not a declared build output/cache path. cold build 332.6s, warm 8.9s. Reproducibility phase was in progress.",
+      "classification": {
+        "services": [],
+        "env": [
+          "DATABASE_URL=file:./data.db?connection_limit=1",
+          "SESSION_SECRET"
+        ],
+        "external_network": {
+          "build": [
+            "registry.npmjs.org",
+            "binaries.prisma.sh"
+          ],
+          "runtime": []
+        },
+        "credentials": [],
+        "build_weight": "small (npm install without a lockfile; wildcard Remix deps; prisma engines; remix build)",
+        "setup": [
+          "prisma migrate deploy via runtime.setup",
+          "optional prisma db seed"
+        ],
+        "assessment": "cold_build passed (332.6s) and warm_build completed (8.9s, 3/3 cache hits) but the artifact digest changed: cold sha256:a6996ce2014f347cb32baac4aa33f482c3ccd46fc26e6fdea963e4d83ec02a2b vs warm sha256:dc63c0257d86bee0150b5279832977a798a6fe2a00269f06ffa5d749fcf9384c. The warm artifact is missing public/build (19 files fewer) because the build-stage outputs/cache declare only build, while artifact includes public. Run was terminated during reproducibility at lead timebox; cold/warm metadata reconstructed from disc."
+      }
+    },
+    {
+      "id": "nestjs-realworld-mikroorm",
+      "category": "NestJS",
+      "title": "NestJS + MikroORM RealWorld API (MySQL)",
+      "repository": "https://github.com/mikro-orm/nestjs-realworld-example-app",
+      "commit": "f6dcc383eb92182b4f25408c19e56b5e8365b683",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "framework": "NestJS",
+      "size_tier": "small",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('node') exited with Some(1)\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 1450,
+        "services": 8676,
+        "cold_build": 50091,
+        "total": 60727
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "f6dcc383eb92182b4f25408c19e56b5e8365b683",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 1450
+        },
+        "overlay_files": {
+          "status": "passed",
+          "files": [
+            {
+              "path": "src/config.ts",
+              "bytes": 55,
+              "sha256": "sha256:4a2057d67007234e3476a83ba0a087e25173fb3135ec8e9bada7ca926354c2f8"
+            },
+            {
+              "path": "src/mikro-orm.config.ts",
+              "bytes": 666,
+              "sha256": "sha256:752dba547c5bc013144869c06213c885078da7f07a168bdf6c81f1850bf5f1e2"
+            }
+          ]
+        },
+        "services": {
+          "status": "passed",
+          "duration_ms": 8676,
+          "network": "lprw-471a86f42e-svc",
+          "offline_network": "lprw-471a86f42e-svc-offline",
+          "services": [
+            {
+              "name": "mysql",
+              "kind": "mysql",
+              "image": "mysql:8",
+              "container_port": 3306,
+              "host_port": 56515,
+              "ready_ms": 8309,
+              "ready_attempts": 14
+            }
+          ],
+          "teardown": {
+            "removed_containers": 1,
+            "removed_networks": 2,
+            "errors": []
+          }
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 50091,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...01b[31m\\n      at aggregateBindingErrorsIntoJsError (file:///workspace/node_modules/rolldown/dist/shared/error-CU4ae_tH.mjs:142:18)\\n      at unwrapBindingResult (file:///workspace/node_modules/rolldown/dist/shared/error-CU4ae_tH.mjs:110:128)\\n      at #build (file:///workspace/node_modules/rolldown/dist/shared/rolldown-bwPoLpsE.mjs:120:26)\\n      at async buildEnvironment (file:///workspace/node_modules/vite/dist/node/chunks/node.js:36185:66)\\n      at async Object.build (file:///workspace/node_modules/vite/dist/node/chunks/node.js:36647:19)\\n      at async Object.buildApp (file:///workspace/node_modules/vite/dist/node/chunks/node.js:36644:153)\\n      at async CAC.<anonymous> (file:///workspace/node_modules/vite/dist/node/cli.js:1045:3) {\\n    errors: [Getter/Setter]\\n  }\\u001b[39m\\n\"}\n{\"timestamp\":\"2026-12-30T21:00:36.852Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"9143c7f8-3493-4fa2-a004-b2a778c4e3bf\",\"stage_id\":\"build\",\"message\":\"command 0 ('node') exited with Some(1)\"}\n{\"timestamp\":\"2026-12-30T21:00:38.184Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"9143c7f8-3493-4fa2-a004-b2a778c4e3bf\",\"message\":\"stage 'build' failed: command 0 ('node') exited with Some(1)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('node') exited with Some(1)\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "f6dcc383eb92182b4f25408c19e56b5e8365b683",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      },
+      "run_id": "20261230T205937Z-507cd9",
+      "classification": {
+        "services": [
+          "MySQL 8 via mysql:8 (MYSQL_DATABASE=nestjsrealworld, user lingopack)"
+        ],
+        "env": [],
+        "external_network": {
+          "build": [
+            "registry.npmjs.org"
+          ],
+          "runtime": []
+        },
+        "credentials": [
+          "MySQL user/password (harness dummy values)"
+        ],
+        "build_weight": "small (yarn 4.19.0 install + tsc; no build script)",
+        "setup": [
+          "overlay_files: src/config.ts and src/mikro-orm.config.ts from committed .example (gitignored upstream)",
+          "app runs its own MikroORM migrations on boot"
+        ],
+        "assessment": "blocked by lingopack defect: Node provider detects devDependency vite as framework Vite (static-site) and runs `yarn vite build` instead of the TypeScript fallback; plan shows application.kind=static-site/framework=Vite."
+      }
+    },
+    {
+      "id": "express-realworld",
+      "category": "Express",
+      "title": "Express + Prisma RealWorld API (Nx workspace)",
+      "repository": "https://github.com/gothinkster/node-express-realworld-example-app",
+      "commit": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b",
+      "license": "MIT (declared in package.json; no LICENSE file)",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "framework": "Express",
+      "size_tier": "small",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('npx') exited with Some(127)\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 1560,
+        "services": 1900,
+        "cold_build": 78743,
+        "total": 82789
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 1560
+        },
+        "services": {
+          "status": "passed",
+          "duration_ms": 1900,
+          "network": "lprw-d4e53279bd-svc",
+          "offline_network": "lprw-d4e53279bd-svc-offline",
+          "services": [
+            {
+              "name": "postgres",
+              "kind": "postgres",
+              "image": "postgres:16-alpine",
+              "container_port": 5432,
+              "host_port": 56867,
+              "ready_ms": 1369,
+              "ready_attempts": 3
+            }
+          ],
+          "teardown": {
+            "removed_containers": 1,
+            "removed_networks": 2,
+            "errors": []
+          }
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 78743,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...241ac42ea8ed66b25)\"}\n{\"timestamp\":\"2026-12-30T21:08:08.414Z\",\"level\":\"debug\",\"event\":\"stage_layer_scheduled\",\"build_id\":\"fd961445-62e7-4ef8-be7d-e372daef508b\",\"message\":\"executing stage layer 0 with 1 stage(s) at concurrency 1\",\"fields\":{\"concurrency\":1,\"cpu_millis\":8000,\"layer_index\":0,\"memory_mib\":8192,\"stage_count\":1}}\n{\"timestamp\":\"2026-12-30T21:08:10.582Z\",\"level\":\"info\",\"event\":\"stage_output\",\"build_id\":\"fd961445-62e7-4ef8-be7d-e372daef508b\",\"stage_id\":\"build\",\"message\":\"docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: \\\"npx\\\": executable file not found in $PATH\\n\\nRun 'docker run --help' for more information\\n\"}\n{\"timestamp\":\"2026-12-30T21:08:10.582Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"fd961445-62e7-4ef8-be7d-e372daef508b\",\"stage_id\":\"build\",\"message\":\"command 0 ('npx') exited with Some(127)\"}\n{\"timestamp\":\"2026-12-30T21:08:10.592Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"fd961445-62e7-4ef8-be7d-e372daef508b\",\"message\":\"stage 'build' failed: command 0 ('npx') exited with Some(127)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('npx') exited with Some(127)\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      },
+      "run_id": "20261230T210647Z-6b36b9",
+      "classification": {
+        "services": [
+          "PostgreSQL via DATABASE_URL (provisioned postgres:16-alpine)"
+        ],
+        "env": [
+          "DATABASE_URL",
+          "JWT_SECRET",
+          "NODE_ENV"
+        ],
+        "external_network": {
+          "build": [
+            "registry.npmjs.org",
+            "binaries.prisma.sh"
+          ],
+          "runtime": []
+        },
+        "credentials": [],
+        "build_weight": "small (npm ci + prisma generate + nx build)",
+        "setup": [
+          "prisma migrate deploy via runtime.setup"
+        ],
+        "assessment": "blocked by lingopack defect: build-system provider selects Nx as sole provider (language Nx) -> plan has one build stage `npx --yes nx run-many -t build`, no install stage, and ubuntu:27.04 image where npx is not found (exit 127)."
+      }
+    },
+    {
+      "id": "django-djangoproject",
+      "category": "Django",
+      "title": "djangoproject.com (Django 6.1 website)",
+      "repository": "https://github.com/django/djangoproject.com",
+      "commit": "c3b014683d670f4834d68d854455e7d9bd92b52b",
+      "license": "BSD-3-Clause",
+      "app_subpath": ".",
+      "language": "Python",
+      "framework": "Django",
+      "size_tier": "large",
+      "status": "skipped",
+      "skip_reason": "not run (blocked): requires exactly Python 3.12.* while builder is python:3.15-bookworm (image has neither uv nor poetry; project uses uv); needs PostgreSQL x2 (djangoproject, code.djangoproject), conf/secrets.json, migrations and a large SCSS/collectstatic build",
+      "failures": [],
+      "skips": [
+        "not run (blocked): requires exactly Python 3.12.* while builder is python:3.15-bookworm (image has neither uv nor poetry; project uses uv); needs PostgreSQL x2 (djangoproject, code.djangoproject), conf/secrets.json, migrations and a large SCSS/collectstatic build"
+      ],
+      "digests": {},
+      "timings_ms": {},
+      "checks": {},
+      "not_run": true,
+      "classification": {
+        "services": [
+          "PostgreSQL databases djangoproject and code.djangoproject",
+          "conf/secrets.json in DJANGOPROJECT_DATA_DIR",
+          "Django migrations",
+          "Redis/Sentry optional production bits"
+        ],
+        "env": [
+          "DJANGOPROJECT_DATA_DIR",
+          "secrets.json"
+        ],
+        "external_network": {
+          "build": [
+            "pypi.org",
+            "files.pythonhosted.org",
+            "github.com"
+          ],
+          "runtime": []
+        },
+        "credentials": [
+          "Django SECRET_KEY and other secrets in conf/secrets.json"
+        ],
+        "build_weight": "large (uv sync; requires-python ==3.12.*; git dependency django-push from GitHub; SCSS/collectstatic)",
+        "assessment": "not run: builder is python:3.15-bookworm (image has neither uv nor poetry) and project requires exactly Python 3.12.*; also needs two databases plus a secrets.json. Heavy."
+      }
+    },
+    {
+      "id": "fastapi-realworld",
+      "category": "FastAPI",
+      "title": "FastAPI RealWorld API (async SQLAlchemy + PostgreSQL)",
+      "repository": "https://github.com/nsidnev/fastapi-realworld-example-app",
+      "commit": "029eb7781c60d5f563ee8990a0cbfb79b244538c",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "Python",
+      "framework": "FastAPI",
+      "size_tier": "small",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('/bin/sh') exited with Some(127)\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 1938,
+        "services": 4012,
+        "cold_build": 1795,
+        "total": 8459
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "029eb7781c60d5f563ee8990a0cbfb79b244538c",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 1938
+        },
+        "services": {
+          "status": "passed",
+          "duration_ms": 4012,
+          "network": "lprw-83f8ec6306-svc",
+          "offline_network": "lprw-83f8ec6306-svc-offline",
+          "services": [
+            {
+              "name": "postgres",
+              "kind": "postgres",
+              "image": "postgres:16-alpine",
+              "container_port": 5432,
+              "host_port": 57020,
+              "ready_ms": 2872,
+              "ready_attempts": 5
+            }
+          ],
+          "teardown": {
+            "removed_containers": 1,
+            "removed_networks": 2,
+            "errors": []
+          }
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 1795,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...kage_store_opened\",\"build_id\":\"8f6afdcb-5f70-4d93-bae6-784eb7decd64\",\"message\":\"package download store <workdir>/runs/20261230T210848Z-330a08/cases/fastapi-realworld/cache/package-store (namespace pkg-9459f1da9120cb86361ea02d04938f247e3484a20a7aafc40992639d92ff3662)\"}\n{\"timestamp\":\"2026-12-30T21:08:54.858Z\",\"level\":\"debug\",\"event\":\"stage_layer_scheduled\",\"build_id\":\"8f6afdcb-5f70-4d93-bae6-784eb7decd64\",\"message\":\"executing stage layer 0 with 1 stage(s) at concurrency 1\",\"fields\":{\"concurrency\":1,\"cpu_millis\":8000,\"layer_index\":0,\"memory_mib\":8192,\"stage_count\":1}}\n{\"timestamp\":\"2026-12-30T21:08:56.135Z\",\"level\":\"info\",\"event\":\"stage_output\",\"build_id\":\"8f6afdcb-5f70-4d93-bae6-784eb7decd64\",\"stage_id\":\"install\",\"message\":\"/bin/sh: 1: poetry: not found\\n\"}\n{\"timestamp\":\"2026-12-30T21:08:56.135Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"8f6afdcb-5f70-4d93-bae6-784eb7decd64\",\"stage_id\":\"install\",\"message\":\"command 0 ('/bin/sh') exited with Some(127)\"}\n{\"timestamp\":\"2026-12-30T21:08:56.147Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"8f6afdcb-5f70-4d93-bae6-784eb7decd64\",\"message\":\"stage 'install' failed: command 0 ('/bin/sh') exited with Some(127)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('/bin/sh') exited with Some(127)\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "029eb7781c60d5f563ee8990a0cbfb79b244538c",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      },
+      "run_id": "20261230T210848Z-330a08",
+      "classification": {
+        "services": [
+          "PostgreSQL via DATABASE_URL (provisioned postgres:16-alpine)"
+        ],
+        "env": [
+          "SECRET_KEY",
+          "DATABASE_URL",
+          "PYTHONPATH"
+        ],
+        "external_network": {
+          "build": [
+            "pypi.org",
+            "files.pythonhosted.org"
+          ],
+          "runtime": []
+        },
+        "credentials": [],
+        "build_weight": "small (poetry install; 2022-era pins; Python ^3.9)",
+        "setup": [
+          "python3 -m alembic upgrade head via runtime.setup",
+          "container_command python3 -m uvicorn app.main:app (provider does not detect app/main.py)"
+        ],
+        "assessment": "blocked by lingopack defect: install stage runs `poetry export ...` but python:3.15-bookworm has no poetry and the provider provisions none -> /bin/sh: 1: poetry: not found (exit 127)."
+      }
+    },
+    {
+      "id": "flask-microblog",
+      "category": "Flask",
+      "title": "Microblog (Flask 3 mega-tutorial application)",
+      "repository": "https://github.com/miguelgrinberg/microblog",
+      "commit": "a975ef64864354867c88e0ed3a17ba7d17dca752",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "Python",
+      "framework": "Flask",
+      "size_tier": "small",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('/bin/sh') exited with Some(1)\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 1429,
+        "cold_build": 124880,
+        "total": 126386
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "a975ef64864354867c88e0ed3a17ba7d17dca752",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 1429
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 124880,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...trash’\\n       1340 |     return PyLong_FromLong(tstate->trash.delete_nesting);\\n            |                                    ^~~~~\\n      error: Command ['/usr/bin/g++', '-fno-omit-frame-pointer', '-mno-omit-leaf-frame-pointer', '-fno-strict-overflow', '-Wsign-compare', '-DNDEBUG', '-g', '-O3', '-Wall', '-fPIC', '-I/usr/local/include/python3.15', '-c', 'src/greenlet/greenlet.cpp', '-o', 'build/temp.linux-aarch64-cpython-315/src/greenlet/greenlet.o'] returned non-zero exit status 1.\\n      [end of output]\\n  \\n  note: This error originates from a subprocess, and is likely not a problem with pip.\\n  ERROR: Failed building wheel for greenlet\\nerror: failed-wheel-build-for-install\\n\\n× Failed to build installable wheels for some pyproject.toml based projects\\n╰─> greenlet\\n\"}\n{\"timestamp\":\"2026-12-30T21:10:54.606Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"7923bf52-e4a5-4f26-9743-fc2694894cdd\",\"stage_id\":\"install\",\"message\":\"command 0 ('/bin/sh') exited with Some(1)\"}\n{\"timestamp\":\"2026-12-30T21:10:54.709Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"7923bf52-e4a5-4f26-9743-fc2694894cdd\",\"message\":\"stage 'install' failed: command 0 ('/bin/sh') exited with Some(1)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('/bin/sh') exited with Some(1)\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "a975ef64864354867c88e0ed3a17ba7d17dca752",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      },
+      "run_id": "20261230T210848Z-0eb481",
+      "classification": {
+        "services": [],
+        "env": [
+          "FLASK_APP=microblog.py",
+          "PYTHONPATH=.lingopack/deps"
+        ],
+        "external_network": {
+          "build": [
+            "pypi.org",
+            "files.pythonhosted.org"
+          ],
+          "runtime": []
+        },
+        "credentials": [],
+        "build_weight": "small (pip install -r requirements.txt; 2023 pins)",
+        "setup": [
+          "python3 -m flask --app microblog db upgrade via runtime.setup (and offline_setup)",
+          "container_command python3 -m flask --app microblog run (provider does not detect microblog.py)"
+        ],
+        "assessment": "blocked on builder compatibility: install fails building pinned greenlet==3.0.1 on Python 3.15 (C++ compile error in greenlet.cpp). SQLite migration setup was prepared."
+      }
+    },
+    {
+      "id": "rails-rubygems",
+      "category": "Rails",
+      "title": "RubyGems.org (production Rails 8 application)",
+      "repository": "https://github.com/rubygems/rubygems.org",
+      "commit": "d574e6c5c79db89ba2fc66759f2dd45636cbff87",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "Ruby",
+      "framework": "Rails",
+      "size_tier": "large",
+      "status": "skipped",
+      "skip_reason": "not run (blocked): needs PostgreSQL + Redis + memcached, production Rails config/secrets, Ruby 4.0.10 native extensions (libpq/build-essential/libyaml/zlib) and Node assets; very heavy",
+      "failures": [],
+      "skips": [
+        "not run (blocked): needs PostgreSQL + Redis + memcached, production Rails config/secrets, Ruby 4.0.10 native extensions (libpq/build-essential/libyaml/zlib) and Node assets; very heavy"
+      ],
+      "digests": {},
+      "timings_ms": {},
+      "checks": {},
+      "not_run": true,
+      "classification": {
+        "services": [
+          "PostgreSQL",
+          "Redis",
+          "memcached"
+        ],
+        "env": [
+          "RAILS_ENV=production",
+          "DATABASE_URL",
+          "SECRET_KEY_BASE plus production config"
+        ],
+        "external_network": {
+          "build": [
+            "rubygems.org",
+            "index.rubygems.org",
+            "github.com"
+          ],
+          "runtime": []
+        },
+        "credentials": [
+          "Production Rails secrets"
+        ],
+        "build_weight": "large (Ruby 4.0.10; huge Gemfile.lock with native gems requiring libpq-dev/build-essential/libyaml/zlib; Node asset build)",
+        "assessment": "not run: three backing services plus production config/secrets and a very heavy native Ruby/asset build; not a realistic timebox target."
+      }
+    },
+    {
+      "id": "laravel-bookstack",
+      "category": "Laravel",
+      "title": "BookStack (Laravel 13 documentation platform)",
+      "repository": "https://github.com/BookStackApp/BookStack",
+      "commit": "173fd868bc41f676d291984c444b8acca4537c36",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "PHP",
+      "framework": "Laravel",
+      "size_tier": "large",
+      "status": "skipped",
+      "skip_reason": "not run (blocked): needs MySQL/MariaDB, APP_KEY/DB_* env, PHP extensions (gd, xml, zip, etc.), composer install + npm asset build; php:8.6-cli-bookworm lacked Composer at last execution (provider fix in progress)",
+      "failures": [],
+      "skips": [
+        "not run (blocked): needs MySQL/MariaDB, APP_KEY/DB_* env, PHP extensions (gd, xml, zip, etc.), composer install + npm asset build; php:8.6-cli-bookworm lacked Composer at last execution (provider fix in progress)"
+      ],
+      "digests": {},
+      "timings_ms": {},
+      "checks": {},
+      "not_run": true,
+      "classification": {
+        "services": [
+          "MySQL/MariaDB"
+        ],
+        "env": [
+          "APP_KEY",
+          "APP_URL",
+          "DB_HOST",
+          "DB_DATABASE",
+          "DB_USERNAME",
+          "DB_PASSWORD"
+        ],
+        "external_network": {
+          "build": [
+            "repo.packagist.org",
+            "registry.npmjs.org",
+            "github.com"
+          ],
+          "runtime": []
+        },
+        "credentials": [
+          "Laravel APP_KEY (dummy generator possible)"
+        ],
+        "build_weight": "large (composer install + npm asset build; PHP extensions curl/dom/fileinfo/gd/mbstring/xml/zip)",
+        "assessment": "not run: needs MySQL, PHP extensions not verified in php:8.6-cli-bookworm, Node asset build and Composer (Composer provisioning was being fixed in providers during this run)."
+      }
+    },
+    {
+      "id": "quarkus-super-heroes-rest-villains",
+      "category": "Quarkus",
+      "title": "Quarkus Super Heroes - rest-villains microservice",
+      "repository": "https://github.com/quarkusio/quarkus-super-heroes",
+      "commit": "2c653a50944e8d8fda6071c1079dd998627c65ec",
+      "license": "Apache-2.0",
+      "app_subpath": "rest-villains",
+      "language": "Java",
+      "framework": "Quarkus",
+      "size_tier": "medium",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "warm_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}",
+        "reproducibility: reproducibility check failed to produce JSON",
+        "docker_image: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}",
+        "source_edit: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}",
+        "dependency_edit: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}"
+      ],
+      "skips": [
+        "docker_load: docker image build failed",
+        "runtime_health: docker image build failed",
+        "offline_runtime: docker image build failed",
+        "cross_worker: disabled by flag or manifest"
+      ],
+      "digests": {
+        "cold_build": "sha256:bb19cd2af4aaefec2ba0e567bfee8f655029228f475e34a1b967c42a5cbb3719"
+      },
+      "timings_ms": {
+        "checkout": 49,
+        "services": 1717,
+        "cold_build": 259791,
+        "artifact_verify": 25,
+        "warm_build": 24058,
+        "reproducibility": 20761,
+        "docker_image": 3895,
+        "source_edit": 22056,
+        "dependency_edit": 22431,
+        "total": 356081
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": true,
+          "head": "2c653a50944e8d8fda6071c1079dd998627c65ec",
+          "head_matches_commit": true,
+          "method": "reuse",
+          "duration_ms": 49
+        },
+        "services": {
+          "status": "passed",
+          "duration_ms": 1717,
+          "network": "lprw-1100d8e688-svc",
+          "offline_network": "lprw-1100d8e688-svc-offline",
+          "services": [
+            {
+              "name": "postgres",
+              "kind": "postgres",
+              "image": "postgres:16-alpine",
+              "container_port": 5432,
+              "host_port": 56511,
+              "ready_ms": 1328,
+              "ready_attempts": 3
+            }
+          ],
+          "teardown": {
+            "removed_containers": 1,
+            "removed_networks": 2,
+            "errors": []
+          }
+        },
+        "cold_build": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 259791,
+          "build_id": "41e2dbea-5f5c-4c9c-be5a-80447096cd60",
+          "artifact_digest": "sha256:bb19cd2af4aaefec2ba0e567bfee8f655029228f475e34a1b967c42a5cbb3719",
+          "plan_digest": "sha256:66e00d0b316a3e95a2ec33fa0e4b68d675b788855dd6a19eb7fa8d8d70ab3759",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "build": "miss"
+          },
+          "stage_durations_ms": {
+            "build": 257771
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 1,
+            "bytes_restored": 0,
+            "bytes_stored": 658999680
+          },
+          "output_artifact_present": true,
+          "timed_out": false
+        },
+        "artifact_verify": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 25,
+          "artifact_digest": "sha256:bb19cd2af4aaefec2ba0e567bfee8f655029228f475e34a1b967c42a5cbb3719",
+          "checksums_verified": true,
+          "signature_verified": true,
+          "provenance_verified": true,
+          "files_checked": 10,
+          "warnings": []
+        },
+        "warm_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 24058,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...ge_layer_scheduled\",\"build_id\":\"9749a6d8-be4f-4b86-904c-591a4e54e72d\",\"message\":\"executing stage layer 0 with 1 stage(s) at concurrency 1\",\"fields\":{\"concurrency\":1,\"cpu_millis\":8000,\"layer_index\":0,\"memory_mib\":8192,\"stage_count\":1}}\n{\"timestamp\":\"2026-12-30T21:04:07.348Z\",\"level\":\"debug\",\"event\":\"package_store_seeded\",\"build_id\":\"9749a6d8-be4f-4b86-904c-591a4e54e72d\",\"stage_id\":\"build\",\"message\":\"seeded 7114 package-cache file(s) (574067979 bytes) for scope 'jvm' from the shared package store\"}\n{\"timestamp\":\"2026-12-30T21:04:22.989Z\",\"level\":\"info\",\"event\":\"stage_output\",\"build_id\":\"9749a6d8-be4f-4b86-904c-591a4e54e72d\",\"stage_id\":\"build\",\"message\":\"./mvnw: 150: exec: <tmp>/lingopack-jvm-cache.X5IqSZ/m2/wrapper/dists/apache-maven-3.10.2/56124771/bin/mvn: Permission denied\\n\"}\n{\"timestamp\":\"2026-12-30T21:04:22.989Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"9749a6d8-be4f-4b86-904c-591a4e54e72d\",\"stage_id\":\"build\",\"message\":\"command 0 ('/bin/sh') exited with Some(126)\"}\n{\"timestamp\":\"2026-12-30T21:04:23.599Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"9749a6d8-be4f-4b86-904c-591a4e54e72d\",\"message\":\"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}"
+        },
+        "reproducibility": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 20761,
+          "reproducible": false,
+          "payload_identical": false,
+          "identical": null,
+          "toolchains_match": null,
+          "sboms_match": null,
+          "source_digest_verified": null,
+          "cache_used_for_rebuild": null,
+          "reproducible_build_plan": null,
+          "digest_a": null,
+          "digest_b": null,
+          "differing_files": [],
+          "rebuild_build_id": null,
+          "stderr_tail": "INFO  verified source snapshot bec80371145c4c35 (289 files)\nINFO  execution backend: docker (requested auto) image eclipse-temurin:27-jdk\nINFO  [build] ./mvnw: 150: exec: <tmp>/lingopack-jvm-cache.d3Mldi/m2/wrapper/dists/apache-maven-3.10.2/56124771/bin/mvn: Permission denied\n\nERROR [build] command 0 ('/bin/sh') exited with Some(126)\nERROR stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\nerror: stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)",
+          "error": "reproducibility check failed to produce JSON"
+        },
+        "docker_image": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 3895,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...rivate<workdir>/runs/20261230T205937Z-ae77ea/cases/quarkus-super-heroes-rest-villains/cache/package-store (namespace pkg-16bff9ff73e76b718c0b4160895fe2d5c0eef544c604dcde2a8478ab2bd03dc4)\"}\n{\"timestamp\":\"2026-12-30T21:04:44.770Z\",\"level\":\"debug\",\"event\":\"stage_layer_scheduled\",\"build_id\":\"b24936d4-53e5-48da-92b6-3f412dbb36e7\",\"message\":\"executing stage layer 0 with 1 stage(s) at concurrency 1\",\"fields\":{\"concurrency\":1,\"cpu_millis\":8000,\"layer_index\":0,\"memory_mib\":8192,\"stage_count\":1}}\n{\"timestamp\":\"2026-12-30T21:04:48.232Z\",\"level\":\"info\",\"event\":\"stage_output\",\"build_id\":\"b24936d4-53e5-48da-92b6-3f412dbb36e7\",\"stage_id\":\"build\",\"message\":\"./mvnw: 150: exec: <tmp>/lingopack-jvm-cache.Sg9WAW/m2/wrapper/dists/apache-maven-3.10.2/56124771/bin/mvn: Permission denied\\n\"}\n{\"timestamp\":\"2026-12-30T21:04:48.232Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"b24936d4-53e5-48da-92b6-3f412dbb36e7\",\"stage_id\":\"build\",\"message\":\"command 0 ('/bin/sh') exited with Some(126)\"}\n{\"timestamp\":\"2026-12-30T21:04:48.258Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"b24936d4-53e5-48da-92b6-3f412dbb36e7\",\"message\":\"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}",
+          "image_ref": "lingopack-realworld/quarkus-super-heroes-rest-villains:2c653a50944e",
+          "archive_present": false
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "docker image build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "docker image build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "docker image build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "disabled by flag or manifest"
+        },
+        "source_edit": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 22056,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...ge_layer_scheduled\",\"build_id\":\"1bb38f47-abfc-4a46-b776-54bcba0ff886\",\"message\":\"executing stage layer 0 with 1 stage(s) at concurrency 1\",\"fields\":{\"concurrency\":1,\"cpu_millis\":8000,\"layer_index\":0,\"memory_mib\":8192,\"stage_count\":1}}\n{\"timestamp\":\"2026-12-30T21:04:55.077Z\",\"level\":\"debug\",\"event\":\"package_store_seeded\",\"build_id\":\"1bb38f47-abfc-4a46-b776-54bcba0ff886\",\"stage_id\":\"build\",\"message\":\"seeded 7114 package-cache file(s) (574067979 bytes) for scope 'jvm' from the shared package store\"}\n{\"timestamp\":\"2026-12-30T21:05:09.764Z\",\"level\":\"info\",\"event\":\"stage_output\",\"build_id\":\"1bb38f47-abfc-4a46-b776-54bcba0ff886\",\"stage_id\":\"build\",\"message\":\"./mvnw: 150: exec: <tmp>/lingopack-jvm-cache.4DNryk/m2/wrapper/dists/apache-maven-3.10.2/56124771/bin/mvn: Permission denied\\n\"}\n{\"timestamp\":\"2026-12-30T21:05:09.764Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"1bb38f47-abfc-4a46-b776-54bcba0ff886\",\"stage_id\":\"build\",\"message\":\"command 0 ('/bin/sh') exited with Some(126)\"}\n{\"timestamp\":\"2026-12-30T21:05:10.319Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"1bb38f47-abfc-4a46-b776-54bcba0ff886\",\"message\":\"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}",
+          "file": "rest-villains/src/main/java/io/quarkus/sample/superheroes/villain/rest/VillainResource.java",
+          "mode": "append",
+          "description": "append a comment at EOF; no behavioral change",
+          "bytes_before": 4140,
+          "bytes_after": 4192,
+          "sha256_before": "sha256:30c4899fb2a124a2195e008506b59bf1cdf446f3e99d4a9dbc179017986c958b",
+          "sha256_after": "sha256:1d855ff82eac360dc8d8d0aa43b8cc61507bc904b3ec98e005aaec97e7afbdca",
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "dependency_edit": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 22431,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...ge_layer_scheduled\",\"build_id\":\"25380151-f04b-4e1f-9edd-4504a07ce86b\",\"message\":\"executing stage layer 0 with 1 stage(s) at concurrency 1\",\"fields\":{\"concurrency\":1,\"cpu_millis\":8000,\"layer_index\":0,\"memory_mib\":8192,\"stage_count\":1}}\n{\"timestamp\":\"2026-12-30T21:05:18.363Z\",\"level\":\"debug\",\"event\":\"package_store_seeded\",\"build_id\":\"25380151-f04b-4e1f-9edd-4504a07ce86b\",\"stage_id\":\"build\",\"message\":\"seeded 7114 package-cache file(s) (574067979 bytes) for scope 'jvm' from the shared package store\"}\n{\"timestamp\":\"2026-12-30T21:05:32.564Z\",\"level\":\"info\",\"event\":\"stage_output\",\"build_id\":\"25380151-f04b-4e1f-9edd-4504a07ce86b\",\"stage_id\":\"build\",\"message\":\"./mvnw: 150: exec: <tmp>/lingopack-jvm-cache.YKFlVz/m2/wrapper/dists/apache-maven-3.10.2/56124771/bin/mvn: Permission denied\\n\"}\n{\"timestamp\":\"2026-12-30T21:05:32.564Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"25380151-f04b-4e1f-9edd-4504a07ce86b\",\"stage_id\":\"build\",\"message\":\"command 0 ('/bin/sh') exited with Some(126)\"}\n{\"timestamp\":\"2026-12-30T21:05:33.263Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"25380151-f04b-4e1f-9edd-4504a07ce86b\",\"message\":\"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}",
+          "file": "rest-villains/pom.xml",
+          "mode": "insert_before",
+          "description": "insert an XML comment before </project> in rest-villains/pom.xml; no dependency/version change",
+          "bytes_before": 13768,
+          "bytes_after": 13832,
+          "sha256_before": "sha256:9ac7969cf39a03288058a8819609592751bef95866df3d0ae4dac4271733f07a",
+          "sha256_after": "sha256:19b295fd3123f5303e3fe7d5114f7220cf7c5dcf301a938a2ae7b839307125c6",
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "2c653a50944e8d8fda6071c1079dd998627c65ec",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      },
+      "run_id": "20261230T205937Z-ae77ea",
+      "classification": {
+        "services": [
+          "PostgreSQL (provisioned postgres:16-alpine; QUARKUS_DATASOURCE_* injected)"
+        ],
+        "env": [
+          "QUARKUS_DATASOURCE_JDBC_URL",
+          "QUARKUS_DATASOURCE_USERNAME",
+          "QUARKUS_DATASOURCE_PASSWORD",
+          "QUARKUS_OTEL_SDK_DISABLED=true"
+        ],
+        "external_network": {
+          "build": [
+            "repo.maven.apache.org",
+            "repo1.maven.org"
+          ],
+          "runtime": []
+        },
+        "credentials": [
+          "PostgreSQL credentials (harness dummy values)"
+        ],
+        "build_weight": "medium/heavy (Maven, Java 25 release on temurin 27, Quarkus 3.40.1.2, OpenAPI generator; cold build 259.8s with MAVEN_ARGS=-Dmaven.test.skip=true)",
+        "setup": [
+          "Hibernate drop-and-create schema management on startup; no explicit migration step"
+        ],
+        "assessment": "cold build PASSED with provisioned PostgreSQL and did not need DB at build time; artifact_verify passed. warm_build/reproducibility/docker_image/source_edit/dependency_edit FAILED with exit 126 because package-store-restored Maven wrapper mvn lacks execute permission (lingopack defect)."
+      }
+    },
+    {
+      "id": "micronaut-realworld",
+      "category": "Micronaut",
+      "title": "Micronaut RealWorld API (Micronaut Data JPA, H2)",
+      "repository": "https://github.com/alexey-lapin/realworld-backend-micronaut",
+      "commit": "7687abbea9be3f70c5aa1609b6575ddc3d8b17d1",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "Java",
+      "framework": "Micronaut",
+      "size_tier": "medium",
+      "status": "skipped",
+      "skip_reason": "lead timebox termination at 22:18:02 local (~5m34s): Gradle 9.3.1 distribution downloaded and build tasks were running (:plugins:common:jar); no cold build result",
+      "failures": [],
+      "skips": [
+        "lead timebox termination at 22:18:02 local (~5m34s): Gradle 9.3.1 distribution downloaded and build tasks were running (:plugins:common:jar); no cold build result"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "total": 334000
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "head": "7687abbea9be3f70c5aa1609b6575ddc3d8b17d1",
+          "head_matches_commit": true
+        }
+      },
+      "run_id": "20261230T211228Z-c9a52d",
+      "notes": "Retry with a 600s build cap; no services needed (H2 + Liquibase). Prior attempt (2026-12-30 18:xx) failed after 917.7s with Maven Central read timeouts; this retry got past dependency resolution into Gradle tasks before being stopped.",
+      "terminated_by_timebox": true,
+      "classification": {
+        "services": [],
+        "env": [
+          "PORT=8080"
+        ],
+        "external_network": {
+          "build": [
+            "repo.maven.apache.org",
+            "plugins.gradle.org",
+            "repo1.maven.org"
+          ],
+          "runtime": []
+        },
+        "credentials": [],
+        "build_weight": "heavy (multi-module Gradle Kotlin DSL, Micronaut 4, Java toolchain; prior cold attempt 917.7s and failed on Maven Central read timeouts)",
+        "assessment": "retry timebox-terminated at ~5m34s: Gradle 9.3.1 distribution downloaded and dependency resolution progressed to tasks :plugins:common:jar; no cold-build result. Prior attempt failed after 917.7s on Maven Central read timeouts (infrastructure). No services needed (H2 + Liquibase)."
+      }
+    },
+    {
+      "id": "kellnr",
+      "category": "Rust web service",
+      "title": "Kellnr (self-hosted Rust crate registry, Axum)",
+      "repository": "https://github.com/kellnr/kellnr",
+      "commit": "244513821ada78f7102e015e4c2352717ce6c0ea",
+      "license": "MIT OR Apache-2.0",
+      "app_subpath": ".",
+      "language": "Rust",
+      "framework": "Axum",
+      "size_tier": "large",
+      "status": "skipped",
+      "skip_reason": "lead timebox termination at 22:18:02 local (~8m26s): cargo fetch --locked was still downloading crates (836 log lines; no progress after ~22:15:54); no cold build or runtime result",
+      "failures": [],
+      "skips": [
+        "lead timebox termination at 22:18:02 local (~8m26s): cargo fetch --locked was still downloading crates (836 log lines; no progress after ~22:15:54); no cold build or runtime result"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "total": 506000
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "head": "244513821ada78f7102e015e4c2352717ce6c0ea",
+          "head_matches_commit": true
+        }
+      },
+      "run_id": "20261230T210936Z-c5d53f",
+      "notes": "checkout at pinned commit verified; service declaration: none (SQLite default). Runtime container_command and offline bash probe were prepared in manifest. No failure was observed; process was stopped during cargo fetch.",
+      "terminated_by_timebox": true,
+      "classification": {
+        "services": [],
+        "env": [
+          "KELLNR_REGISTRY__DATA_DIR=<tmp>/kellnr-data",
+          "KELLNR_ORIGIN__HOSTNAME=localhost",
+          "KELLNR_SETUP__ADMIN_PWD=admin"
+        ],
+        "external_network": {
+          "build": [
+            "index.crates.io",
+            "static.crates.io",
+            "github.com"
+          ],
+          "runtime": []
+        },
+        "credentials": [],
+        "build_weight": "heavy (Cargo release workspace, hundreds of crates, Rust edition 2024)",
+        "setup": [
+          "container_command: sh -c \"exec ./.lingopack/target/release/kellnr start --local-port 8000\" (kellnr requires the start subcommand)"
+        ],
+        "assessment": "timebox-terminated: cargo fetch --locked was still downloading crates after ~8m26s (836 log lines; no new line after ~22:15:54) when the run was stopped -> no cold build/runtime result. Range command override prepared for `start --local-port 8000`; no service needed (SQLite default)."
+      }
+    },
+    {
+      "id": "t3-turbo-monorepo",
+      "category": "Multi-app monorepo",
+      "title": "create-t3-turbo (Turborepo: Next.js, Expo, TanStack Start)",
+      "repository": "https://github.com/t3-oss/create-t3-turbo",
+      "commit": "8f945b7bb3bfb3ca8358d48b1ff0214079bc11ee",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "framework": "Turborepo + Next.js/Expo/TanStack Start",
+      "size_tier": "large",
+      "status": "skipped",
+      "skip_reason": "not run (blocked): manifest runtime.skip_reason; requires PostgreSQL + Discord OAuth credentials (AUTH_DISCORD_ID/SECRET) and Expo/React Native cannot build headless; turbo builds 3 apps",
+      "failures": [],
+      "skips": [
+        "not run (blocked): manifest runtime.skip_reason; requires PostgreSQL + Discord OAuth credentials (AUTH_DISCORD_ID/SECRET) and Expo/React Native cannot build headless; turbo builds 3 apps"
+      ],
+      "digests": {},
+      "timings_ms": {},
+      "checks": {},
+      "not_run": true,
+      "classification": {
+        "services": [
+          "PostgreSQL via POSTGRES_URL"
+        ],
+        "env": [
+          "POSTGRES_URL",
+          "AUTH_SECRET",
+          "AUTH_DISCORD_ID",
+          "AUTH_DISCORD_SECRET",
+          "AUTH_REDIRECT_PROXY_URL"
+        ],
+        "external_network": {
+          "build": [
+            "registry.npmjs.org"
+          ],
+          "runtime": []
+        },
+        "credentials": [
+          "Discord OAuth client id/secret",
+          "better-auth AUTH_SECRET"
+        ],
+        "build_weight": "large (pnpm turbo builds apps/nextjs, apps/expo, apps/tanstack-start and packages)",
+        "assessment": "not run: manifest runtime.skip_reason; Expo/React Native build cannot run headless and Next.js env validation needs Postgres + Discord OAuth credentials."
+      }
+    },
+    {
+      "id": "audiobookshelf-native",
+      "category": "Native dependencies/system packages",
+      "title": "Audiobookshelf (Node server: native sqlite3, nunicode SQLite, ffmpeg)",
+      "repository": "https://github.com/audiobookshelf/audiobookshelf",
+      "commit": "c4ad87dea88cd9df437b07d5be143210dcf3d2e7",
+      "license": "GPL-3.0",
+      "app_subpath": ".",
+      "language": "JavaScript",
+      "framework": "Express + React (Next.js client)",
+      "size_tier": "large",
+      "status": "skipped",
+      "skip_reason": "not run (blocked): manifest runtime.skip_reason; needs OS/native packages (ffmpeg/ffprobe, libnusqlite3 via NUSQLITE3_PATH), fetched React client runtime (REACT_CLIENT_PATH) and node-gyp toolchain",
+      "failures": [],
+      "skips": [
+        "not run (blocked): manifest runtime.skip_reason; needs OS/native packages (ffmpeg/ffprobe, libnusqlite3 via NUSQLITE3_PATH), fetched React client runtime (REACT_CLIENT_PATH) and node-gyp toolchain"
+      ],
+      "digests": {},
+      "timings_ms": {},
+      "checks": {},
+      "not_run": true,
+      "classification": {
+        "services": [
+          "ffmpeg/ffprobe",
+          "libnusqlite3 (NUSQLITE3_PATH)",
+          "fetched React client runtime (REACT_CLIENT_PATH)",
+          "node-gyp toolchain"
+        ],
+        "env": [
+          "NUSQLITE3_PATH",
+          "REACT_CLIENT_PATH",
+          "SOURCE",
+          "PORT=3333",
+          "HOST=0.0.0.0",
+          "SKIP_BINARIES_CHECK=1"
+        ],
+        "external_network": {
+          "build": [
+            "registry.npmjs.org",
+            "github.com"
+          ],
+          "runtime": []
+        },
+        "credentials": [],
+        "build_weight": "large (native sqlite3 addon, libnusqlite3 GitHub release, fetch-client from GitHub release, tsc server build)",
+        "assessment": "not run: manifest runtime.skip_reason; requires OS/native packages (ffmpeg, libnusqlite3) and separately fetched client runtime that the generic Node image does not provide."
+      }
+    }
+  ],
+  "defects": [
+    {
+      "id": "jvm-package-store-exec-bit",
+      "case": "quarkus-super-heroes-rest-villains",
+      "severity": "high",
+      "component": "crates/lingopack-cache/src/package_store.rs (copy_regular_file_atomic) / JVM package store",
+      "summary": "Package-store seeding dropped the executable bit from cached files. After a cold build passed, warm_build / reproducibility / docker_image / source_edit / dependency_edit rebuilds failed with exit 126: mvn wrapper bin/mvn was restored with 0644 and could not be executed.",
+      "evidence": [
+        "cold_build: passed, 259791 ms, artifact_digest sha256:bb19cd2af4aaefec2ba0e567bfee8f655029228f475e34a1b967c42a5cbb3719",
+        "log: package_store_seeded ... seeded 7114 package-cache file(s) (574067979 bytes) for scope jvm from the shared package store",
+        "log: ./mvnw: 150: exec: <tmp>/lingopack-jvm-cache.X5IqSZ/m2/wrapper/dists/apache-maven-3.10.2/56124771/bin/mvn: Permission denied",
+        "warm_build: stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)",
+        "artifact_verify passed before warm_build"
+      ],
+      "status_at_handoff": "providers-php-jvm added a mode-preserving fix in crates/lingopack-cache/src/package_store.rs (source mode | 0o600, test sync_and_seed_preserve_executable_mode) after this evidence; uncommitted at report time. Rebuild + rerun needed.",
+      "reproduce": "python3 tests/realworld/run_corpus.py --case quarkus-super-heroes-rest-villains --binary target/release/lingopack --workdir <workdir> --no-coordinator"
+    },
+    {
+      "id": "node-vite-false-positive",
+      "case": "nestjs-realworld-mikroorm",
+      "severity": "high",
+      "component": "crates/lingopack-providers/src/javascript.rs detect_framework",
+      "summary": "Node framework detection treats any package.json devDependency named vite as framework Vite (static-site). NestJS (with vite/vitest devDependencies and no vite config or index.html) is planned as Vite: kind static-site, command `yarn vite build`; the TypeScript tsc fallback is never reached and build fails in rolldown.",
+      "evidence": [
+        "plan: application.kind=static-site, framework=Vite; providers=[node]; stages: install (yarn --immutable), build [yarn, vite, build]; runtime kind static-site",
+        "plan evidence: \"framework: Vite\" though repo has tsconfig main=dist, NestJS main.ts, no vite.config/index.html",
+        "cold_build: stage build failed: command 0 (node) exited with Some(1); stderr tail shows rolldown/Vite build error",
+        "npm ci/yarn install succeeded and the harness MySQL service + overlay config files passed (services check passed, overlay_files check passed)"
+      ]
+    },
+    {
+      "id": "nx-build-system-hijack",
+      "case": "express-realworld",
+      "severity": "high",
+      "component": "crates/lingopack-providers/src/build_systems.rs (nx plan) + default container image fallback",
+      "summary": "Nx detection replaced the Node provider as the sole provider: plan language Nx -> default container image ubuntu:27.04 (no node/npx), one build stage `npx --yes nx run-many -t build`, no install stage. Docker run fails with exec: npx not found.",
+      "evidence": [
+        "plan: providers=[build-system language=Nx]; application.build_system=nx; one stage build [npx --yes nx run-many -t build]; no install stage; toolchains node executables=[npx]",
+        "docker pull ubuntu:27.04 triggered by the build (build container image)",
+        "docker: Error response from daemon: ... exec: \"npx\": executable file not found in $PATH",
+        "cold_build: stage 'build' failed: command 0 ('npx') exited with Some(127)"
+      ]
+    },
+    {
+      "id": "python-poetry-uv-not-provisioned",
+      "case": "fastapi-realworld",
+      "severity": "high",
+      "component": "crates/lingopack-providers/src/python.rs + python:3.15-bookworm image",
+      "summary": "Python provider runs `poetry export --without-hashes --without dev -f requirements.txt ...` (and `uv export` for uv projects) but python:3.15-bookworm has neither poetry nor uv and the provider provisions none; install fails exit 127. Also blocks django-djangoproject (uv).",
+      "evidence": [
+        "docker run --rm python:3.15-bookworm: command -v poetry -> NO_POETRY; command -v uv -> NO_UV (pip present)",
+        "cold_build: /bin/sh: 1: poetry: not found; stage install failed exit 127",
+        "fastapi plan: package_manager=poetry, install stage uses poetry export command"
+      ]
+    },
+    {
+      "id": "python-entry-not-detected",
+      "case": "fastapi-realworld / flask-microblog",
+      "severity": "medium",
+      "component": "crates/lingopack-providers/src/python.rs python_entry / python_server_command",
+      "summary": "Python entry detection only checks root app.py/main.py/server.py/manage.py etc. It misses app/main.py (FastAPI) and microblog.py when several top-level .py files exist (Flask). Both plans are kind=library with runtime.command=[] even though FastAPI app=/app/main.py:app and Flask app=microblog.py are valid server apps.",
+      "evidence": [
+        "fastapi plan: application.kind=library, runtime.command=[] (app/main.py contains FastAPI(...))",
+        "flask plan: application.kind=library, runtime.command=[] (microblog.py defines app via create_app, plus config.py/tests.py at root)",
+        "manifest container_command overrides were added to describe the correct runtime commands"
+      ]
+    },
+    {
+      "id": "remix-public-build-not-cached",
+      "case": "remix-indie-stack",
+      "severity": "high",
+      "component": "crates/lingopack-providers/src/javascript.rs Remix plan outputs/cache",
+      "summary": "Remix build stage declares outputs/cache only [build], while the artifact includes [build, node_modules, package.json, public]. Cold build creates public/build under public; warm build gets 3/3 cache hits but restores only build, so public/build is absent and the artifact digest changes (also missing static client assets in the runtime image).",
+      "evidence": [
+        "cold artifact digest sha256:a6996ce2014f347cb32baac4aa33f482c3ccd46fc26e6fdea963e4d83ec02a2b; warm digest sha256:dc63c0257d86bee0150b5279832977a798a6fe2a00269f06ffa5d749fcf9384c",
+        "diff -rq cold-out/artifact warm-out/artifact: Only in cold-out/artifact/public: build (cold 2494 files, warm 2475 files; identical sizes 63M)",
+        "plan: build stage outputs=[build], cache paths=[build]; artifact include=[build, node_modules, package.json, public]",
+        "warm_build cache hits=3 misses=0 (9s); cold build 332.6s",
+        "run terminated during reproducibility (cold/warm metadata read from the run directory)"
+      ]
+    }
+  ],
+  "non_defect_blockers": [
+    {
+      "case": "nextjs-saas-starter",
+      "detail": "Build pre-renders /pricing and calls api.stripe.com; a dummy STRIPE_SECRET_KEY is rejected with StripeAuthenticationError 401 (Invalid API Key provided: sk_test_****). Real Stripe test credentials are required at build time; PostgreSQL provisioning and Drizzle migrate setup themselves passed (service + checkout)."
+    },
+    {
+      "case": "flask-microblog",
+      "detail": "Pinned greenlet==3.0.1 fails to compile from source on Python 3.15 (C++ error in greenlet.cpp); an old-pin/Python-version incompatibility, not a provider crash."
+    },
+    {
+      "case": "django-djangoproject",
+      "detail": "requires-python ==3.12.* on a 3.15 builder, uv absent, two Postgres DBs + secrets.json; not run."
+    },
+    {
+      "case": "nuxt-movies / sveltejs-realworld",
+      "detail": "runtime data comes from external hosted APIs (TMDB proxy / api.realworld.show); offline runtime check would not be meaningful; svelte adapter-vercel output mismatch; not run."
+    },
+    {
+      "case": "rails-rubygems / laravel-bookstack / t3-turbo-monorepo / audiobookshelf-native",
+      "detail": "multi-service/production-config/native-dependency/OAuth+Expo blockers; not run in this timebox (see classification)."
+    }
+  ],
+  "harness_changes": {
+    "files": [
+      "tests/realworld/run_corpus.py",
+      "tests/realworld/manifest.json"
+    ],
+    "features": [
+      "per-case manifest.services (postgres/mysql/redis/memcached/generic): per-case docker network + host-published port + network alias, readiness probes, docker exec init steps, reliable teardown in finally",
+      "connection exports via {service.field} placeholders in build.env/runtime.env: host/port/user/password/database/url/jdbc_url; build-time host = host.docker.internal (override LINGOPACK_REALWORLD_BUILD_SERVICE_HOST), runtime host = service alias",
+      "runtime.setup steps executed via docker exec before health polling; runtime.offline_setup in the offline container; runtime.container_command override; overlay_files (manifest content; git info/exclude so pinned tree stays clean)",
+      "service-isolated offline runtime: internal Docker network with only services attached (network=service-isolated) instead of --network none; no-service cases unchanged",
+      "new flags --no-services, --no-package-store; multiple case manifests revised (quarkus/nest/express/next/fastapi/flask/remix/kellnr) with blockers updated from observed results",
+      "Sanitizer now redacts both /tmp and /private/tmp spellings; report selection records services/package_store flags"
+    ],
+    "verification": [
+      "python3 -m py_compile tests/realworld/run_corpus.py",
+      "json.load(tests/realworld/manifest.json)",
+      "service start/exports/teardown exercised on postgres and mysql (leftover containers/networks = 0 after runs)",
+      "all 6 completed harness reports show services passed + teardown removed containers/networks with no errors",
+      "smoke self-test PASSED 13/13 assertions after the changes (run 20261230T211958Z-1cc387, /tmp/corpus-rest-smoke.json)"
+    ],
+    "not_modified": [
+      "crates/**",
+      "README/docs/website",
+      "root manifests",
+      "tests/realworld/reports/**",
+      "git history"
+    ]
+  },
+  "evidence_files": {
+    "quarkus": "<tmp>/corpus-rest-quarkus.json",
+    "nestjs": "<tmp>/corpus-rest-nestjs.json",
+    "express": "<tmp>/corpus-rest-express.json",
+    "nextjs": "<tmp>/corpus-rest-nextjs.json",
+    "fastapi": "<tmp>/corpus-rest-fastapi.json",
+    "flask": "<tmp>/corpus-rest-flask.json",
+    "run_root": "<workdir>/runs",
+    "summary": "<tmp>/corpus-rest-summary.md"
+  },
+  "limitations": [
+    "All harness runs used --no-coordinator, so cross_worker was skipped in every case (and --no-services not exercised against a live case).",
+    "Quarkus warm/repro/docker/edit failures occurred with a release binary built at 21:55 from a tree that already contained providers-php-jvm WIP (jvm cache relocation); the package_store mode fix landed in the working tree after the evidence and was not rebuilt/retested.",
+    "Remix, micronaut, kellnr records were affected by the lead-requested timebox termination; remix checks were reconstructed from cold-out/warm-out metadata and diff; micronaut/kellnr have no final build result.",
+    "No postgres/mysql/redis service containers remain after cleanup; the harness finally removed all per-case containers/networks seen in reports."
+  ],
+  "smoke_self_test": {
+    "passed": true,
+    "assertions": 13,
+    "run_id": "20261230T211958Z-1cc387",
+    "report": "/tmp/corpus-rest-smoke.json",
+    "note": "bundled smoke self-test re-run after harness changes: 13/13 assertions passed, case status passed"
+  }
+}

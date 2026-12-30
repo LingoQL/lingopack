@@ -113,25 +113,34 @@ production isolation boundary yet.
 
 ## Real-world application corpus
 
-The bundled zero-network Node smoke passes 13/13 assertions (including local
-and cross-worker reproducibility, Docker runtime/offline checks) on both debug
-and release binaries. Six of 21 pinned external applications have now been
-executed (evidence `tests/realworld/reports/corpus-executed-20261230.json`):
-`go-gin-realworld` passes every executed phase after the CGo-default fix;
-`hono-realworld-drizzle` builds but is not yet reproducible/runtime-healthy;
-`fastify-realworld` builds but seeds with a devDependency at boot;
-`spring-petclinic` and `symfony-demo` exposed two lingopack provider gaps
-(JVM cache materialized inside the workspace; PHP builder image lacks
-Composer) recorded as defects, and `micronaut-realworld` failed on Maven
-Central read timeouts from the build container. A weekly/manual corpus
-workflow now re-runs the full suite.
+The bundled zero-network Node smoke passes 13/13 assertions. 14 of 21 pinned
+external applications have now been attempted with real builds (7 remain
+blocked/unrun: nuxt, svelte, django, rails, laravel, t3, audiobookshelf).
+Evidence: tests/realworld/reports/corpus-executed-20261230.json,
+corpus-attempts-round2-20261230.json, corpus-provider-fixes-20261230.json.
+Passing all executed phases: go-gin-realworld (CGo-default fix).
+spring-petclinic cold build + cached rebuild + runtime health verified after
+moving Maven/Gradle caches under target/ and build/ (full harness rerun not
+run post-fix). symfony-demo cold build, image, runtime health and offline
+runtime pass after Composer provisioning, but warm artifact digest differs
+and dev-mode output is not byte-reproducible. quarkus cold build passes;
+warm-after-seed failed on a package-store exec-bit loss, fixed in
+package_store.rs (not yet rerun via harness). remix cold build passes but
+warm artifact omits public/build. nestjs (vite devDependency misdetected as
+Vite static site), express (Nx provider hijack + image without npx), fastapi
+(poetry not provisioned) and flask (greenlet 3.0.1 fails on Python 3.15) are
+recorded provider defects; nextjs-saas-starter needs real Stripe credentials
+at build; hono builds but is not yet reproducible/runtime-healthy; fastify
+builds but seeds with a devDependency at boot; micronaut hit Maven Central
+read timeouts and was timeboxed; kellnr was timeboxed during cargo fetch. A
+weekly/manual corpus workflow re-runs the suite.
 
 ## Residual risk
 
 - Docker Engine on Linux shares the host kernel; Docker Desktop adds a VM boundary. Treat Docker daemon access as privileged.
 - Firecracker KVM runtime qualification and escape testing remain outstanding.
 - Rootless Podman concurrent/resource/networked validation is not yet demonstrated (cleanup is CI-validated).
-- Network allowlists are Docker-only; other backends fail closed. TLS payload is not inspected (ClientHello SNI is enforced), IP-literal targets do not enforce SNI, non-TLS tunnels are host-constrained, and no OS host firewall is shipped (an opt-in DNS sinkhole is available).
+- Network allowlists are Docker-only; other backends fail closed. TLS payload stays end-to-end encrypted (ClientHello SNI enforced, including allowlisted-SNI checks on IP-literal targets); non-TLS CONNECT tunnels are denied by default; missing SNI on IP-literal targets relies on destination allowlisting; IPv6 transport was not exercisable locally; the optional Linux nftables helper is not validated on a live Linux host; Docker daemon access remains privileged.
 - Coordinator Postgres links use `NoTls` (guarded by a fail-closed startup check); fixed-window rate limiting is per instance; tokens are bearer credentials; multi-host chaos tests have not run.
 - Signing is not HSM-backed by default and has no transparency log; live OIDC is unvalidated.
 - This report is regression evidence, not a source-level penetration test or independent audit.

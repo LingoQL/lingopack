@@ -249,6 +249,13 @@ record the CLI's reproducibility fields verbatim and never fudges failures.
 
 ## Execution status
 
+### Round 2 (2026-12-30): remaining apps attempted
+
+- 14 of 21 cases have been attempted (7 blocked/unrun: nuxt-movies, sveltejs-realworld, django-djangoproject, rails-rubygems, laravel-bookstack, t3-turbo-monorepo, audiobookshelf-native). Evidence: reports/corpus-attempts-round2-20261230.json.
+- The harness now supports per-case Docker services (postgres/mysql/redis/memcached), env placeholders, overlays and service-isolated offline networks; smoke still passes 13/13.
+- Provider fixes landed after these runs: PHP Composer provisioning, Maven/Gradle caches moved under target/ and build/, and package_store permission preservation. spring-petclinic cold build + cached rebuild + runtime health were verified directly; symfony-demo cold build/runtime pass but warm digest differs; quarkus cold build passed before the exec-bit fix.
+- Remaining recorded defects: nestjs vite misdetection, express Nx provider hijack, fastapi poetry provisioning, flask greenlet on Python 3.15, remix missing public/build in warm artifact, hono tsup reproducibility/seed runtime, fastify devDependency seed, symfony warm/repro; micronaut and kellnr were timeboxed.
+
 ### Executed: 2026-12-30 - bundled smoke self-test plus six real-world cases
 
 - **Real-world corpus cases executed: 6 of 21.** Evidence:

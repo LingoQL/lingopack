@@ -13,15 +13,18 @@
 //! Database links: the PostgreSQL URL may carry libpq's `sslmode` parameter.
 //! `sslmode=require`, `verify-ca` and `verify-full` connect through a
 //! native-tls connector with system trust roots, certificate validation and
-//! hostname verification (verification failures close the connection).
+//! hostname verification (verification failures close the connection). An
+//! optional operator-supplied CA bundle is added to the system roots so private
+//! CAs work without weakening verification.
 //! `sslmode=disable` or no `sslmode` uses the plaintext NoTls client,
 //! which the CLI guards with a fail-closed loopback/host check. `prefer`
 //! and `allow` are rejected outright because they may silently downgrade
 //! to plaintext.
 
+use std::path::Path;
 use std::sync::Mutex;
 
-use native_tls::TlsConnector;
+use native_tls::{Certificate, TlsConnector};
 use postgres::{Client, NoTls, Row, Transaction};
 use postgres_native_tls::MakeTlsConnector;
 use serde::de::DeserializeOwned;
@@ -302,7 +305,55 @@ fn bootstrap(client: &mut Client) -> Result<()> {
 }
 
 impl PostgresBackend {
+    /// Build the native-tls connector shared by every PostgreSQL connection.
+    ///
+    /// The system trust store is always used. When `ca_cert` is provided its
+    /// PEM certificates are added on top of the system roots; certificate and
+    /// hostname verification remain enabled for `require`, `verify-ca` and
+    /// `verify-full`.
+    fn tls_connector(ca_cert: Option<&Path>) -> Result<TlsConnector> {
+        let mut builder = TlsConnector::builder();
+        builder
+            .danger_accept_invalid_certs(false)
+            .danger_accept_invalid_hostnames(false);
+        if let Some(path) = ca_cert {
+            let pem = std::fs::read(path).map_err(|error| {
+                CoordinatorError::InvalidInput(format!(
+                    "cannot read PostgreSQL CA certificate {}: {error}",
+                    path.display()
+                ))
+            })?;
+            let certificates = Certificate::stack_from_pem(&pem).map_err(|error| {
+                CoordinatorError::InvalidInput(format!(
+                    "cannot parse PostgreSQL CA certificate {}: {error}",
+                    path.display()
+                ))
+            })?;
+            if certificates.is_empty() {
+                return Err(CoordinatorError::InvalidInput(format!(
+                    "PostgreSQL CA certificate {} contains no certificates",
+                    path.display()
+                )));
+            }
+            for certificate in certificates {
+                builder.add_root_certificate(certificate);
+            }
+        }
+        builder
+            .build()
+            .map_err(|error| internal("build PostgreSQL TLS connector", error))
+    }
+
     pub(crate) fn connect(database_url: &str, quota: QuotaConfig) -> Result<Self> {
+        Self::connect_with_ca(database_url, quota, None)
+    }
+
+    /// Connect with an optional extra CA certificate bundle for PostgreSQL TLS.
+    pub(crate) fn connect_with_ca(
+        database_url: &str,
+        quota: QuotaConfig,
+        ca_cert: Option<&Path>,
+    ) -> Result<Self> {
         let sslmode = postgres_sslmode(database_url).map_err(CoordinatorError::InvalidInput)?;
         let tls = match sslmode {
             Some(PostgresSslMode::Prefer) | Some(PostgresSslMode::Allow) => {
@@ -314,15 +365,16 @@ impl PostgresBackend {
             Some(
                 PostgresSslMode::Require | PostgresSslMode::VerifyCa | PostgresSslMode::VerifyFull,
             ) => {
-                let connector = TlsConnector::builder()
-                    .danger_accept_invalid_certs(false)
-                    .danger_accept_invalid_hostnames(false)
-                    .build()
-                    .map_err(|error| internal("build PostgreSQL TLS connector", error))?;
+                let connector = Self::tls_connector(ca_cert)?;
                 Some(MakeTlsConnector::new(connector))
             }
             Some(PostgresSslMode::Disable) | None => None,
         };
+        if ca_cert.is_some() && tls.is_none() {
+            return Err(CoordinatorError::InvalidInput(
+                "a PostgreSQL CA certificate was provided but the URL does not enable TLS: use sslmode=require, verify-ca or verify-full".into(),
+            ));
+        }
         let url = match sslmode {
             Some(mode) => normalize_sslmode_url(database_url, mode),
             None => database_url.to_string(),

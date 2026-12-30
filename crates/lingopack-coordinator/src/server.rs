@@ -30,9 +30,15 @@ pub const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 /// Bearer-token verifier: either the shared HMAC secret or a pinned Ed25519
 /// public key. The Ed25519 mode separates the issuer (who holds the private
 /// key and mints tokens) from the verifier (who only holds the public key).
+///
+/// Previous HMAC secrets or Ed25519 public keys may be accepted alongside the
+/// current key so credentials can be rotated without downtime: tokens signed
+/// by a previous key keep verifying during the overlap window, and stop being
+/// accepted as soon as that previous key is removed from the configuration.
 #[derive(Clone)]
 pub struct AuthConfig {
     verifier: TokenVerifier,
+    previous: Vec<TokenVerifier>,
 }
 
 #[derive(Clone)]
@@ -45,34 +51,120 @@ impl AuthConfig {
     pub fn new(secret: impl AsRef<[u8]>) -> Self {
         Self {
             verifier: TokenVerifier::Hmac(secret.as_ref().to_vec()),
+            previous: Vec::new(),
         }
     }
 
     pub fn from_ed25519_public_hex(hex_key: &str) -> Result<Self, String> {
-        let bytes = hex::decode(hex_key.trim())
-            .map_err(|_| "Ed25519 auth public key is not hex".to_string())?;
-        let bytes: [u8; 32] = bytes.try_into().map_err(|_| {
-            "Ed25519 auth public key must be 32 bytes (64 hex characters)".to_string()
-        })?;
-        let key = ed25519_dalek::VerifyingKey::from_bytes(&bytes)
-            .map_err(|_| "Ed25519 auth public key is invalid".to_string())?;
         Ok(Self {
-            verifier: TokenVerifier::Ed25519(key),
+            verifier: TokenVerifier::Ed25519(parse_ed25519_public_hex(hex_key)?),
+            previous: Vec::new(),
         })
+    }
+
+    /// Accept tokens signed by a previous HMAC secret during a rotation overlap.
+    ///
+    /// Fails when the current verifier is Ed25519 (the key type must not be
+    /// mixed) or the previous secret is empty.
+    pub fn with_previous_secret(mut self, secret: impl AsRef<[u8]>) -> Result<Self, String> {
+        if self.is_ed25519() {
+            return Err(
+                "a previous HMAC secret cannot be combined with an Ed25519 public key".into(),
+            );
+        }
+        let secret = secret.as_ref();
+        if secret.is_empty() {
+            return Err("previous auth secret must not be empty".into());
+        }
+        self.previous.push(TokenVerifier::Hmac(secret.to_vec()));
+        Ok(self)
+    }
+
+    /// Accept tokens signed by a previous Ed25519 issuer key during a rotation
+    /// overlap. Fails when the current verifier is HMAC or the key is malformed.
+    pub fn with_previous_ed25519_public_hex(mut self, hex_key: &str) -> Result<Self, String> {
+        if !self.is_ed25519() {
+            return Err(
+                "a previous Ed25519 public key cannot be combined with an HMAC secret".into(),
+            );
+        }
+        self.previous
+            .push(TokenVerifier::Ed25519(parse_ed25519_public_hex(hex_key)?));
+        Ok(self)
+    }
+
+    /// Number of previous keys accepted alongside the current key.
+    pub fn previous_key_count(&self) -> usize {
+        self.previous.len()
+    }
+
+    /// Convenience constructor for callers that configure several previous
+    /// HMAC secrets programmatically.
+    pub fn new_with_previous_secret(
+        secret: impl AsRef<[u8]>,
+        previous: impl IntoIterator<Item = impl AsRef<[u8]>>,
+    ) -> Result<Self, String> {
+        let mut config = Self::new(secret);
+        for previous_secret in previous {
+            config = config.with_previous_secret(previous_secret)?;
+        }
+        Ok(config)
     }
 
     pub fn is_ed25519(&self) -> bool {
         matches!(self.verifier, TokenVerifier::Ed25519(_))
     }
 
-    pub fn verify(&self, token: &str, now_unix_secs: u64) -> crate::Result<TokenClaims> {
-        match &self.verifier {
+    fn verify_with(
+        verifier: &TokenVerifier,
+        token: &str,
+        now_unix_secs: u64,
+    ) -> crate::Result<TokenClaims> {
+        match verifier {
             TokenVerifier::Hmac(secret) => verify_token(secret, token, now_unix_secs),
             TokenVerifier::Ed25519(public_key) => {
                 verify_token_ed25519(public_key, token, now_unix_secs)
             }
         }
     }
+
+    pub fn verify(&self, token: &str, now_unix_secs: u64) -> crate::Result<TokenClaims> {
+        let mut signature_error = None;
+        for verifier in std::iter::once(&self.verifier).chain(self.previous.iter()) {
+            match Self::verify_with(verifier, token, now_unix_secs) {
+                Ok(claims) => return Ok(claims),
+                Err(error) => {
+                    // A signature mismatch just means this token belongs to a
+                    // different key in the rotation ring; keep trying. Any
+                    // other failure means the signature was produced by a
+                    // configured key and the token itself is invalid (expired,
+                    // not yet valid, malformed claims), so report it at once.
+                    let signature_mismatch = matches!(
+                        &error,
+                        CoordinatorError::Unauthorized(message)
+                            if message == "invalid bearer token signature"
+                    );
+                    if !signature_mismatch {
+                        return Err(error);
+                    }
+                    signature_error.get_or_insert(error);
+                }
+            }
+        }
+        Err(signature_error.unwrap_or_else(|| {
+            CoordinatorError::Unauthorized("invalid bearer token signature".into())
+        }))
+    }
+}
+
+fn parse_ed25519_public_hex(hex_key: &str) -> Result<ed25519_dalek::VerifyingKey, String> {
+    let bytes = hex::decode(hex_key.trim())
+        .map_err(|_| "Ed25519 auth public key is not hex".to_string())?;
+    let bytes: [u8; 32] = bytes
+        .try_into()
+        .map_err(|_| "Ed25519 auth public key must be 32 bytes (64 hex characters)".to_string())?;
+    ed25519_dalek::VerifyingKey::from_bytes(&bytes)
+        .map_err(|_| "Ed25519 auth public key is invalid".to_string())
 }
 
 impl std::fmt::Debug for AuthConfig {
@@ -1466,5 +1558,134 @@ mod tests {
             "e-beta-lease"
         );
         assert_eq!(lease["lease"]["job"]["request"]["tenant_id"], "beta");
+    }
+
+    const PREVIOUS_SECRET: &[u8] = b"previous-rotation-secret-0123456789";
+
+    fn rotation_options(config: AuthConfig) -> ServerOptions {
+        ServerOptions {
+            auth: AuthMode::Required(Arc::new(config)),
+            rate_limit: RateLimitConfig {
+                max_requests: 0,
+                window_seconds: 0,
+            },
+            tls: None,
+        }
+    }
+
+    #[test]
+    fn previous_hmac_secret_verifies_during_overlap_and_fails_after_removal() {
+        let now = now_ms() / 1000;
+        let claims = client_claims(
+            "rotation-client",
+            "acme",
+            now,
+            3600,
+            "rotation-old-jti".into(),
+            false,
+        );
+        let old_token = sign_token(PREVIOUS_SECRET, &claims).unwrap();
+        let current_claims = client_claims(
+            "rotation-client",
+            "acme",
+            now,
+            3600,
+            "rotation-current-jti".into(),
+            false,
+        );
+        let current_token = sign_token(SECRET, &current_claims).unwrap();
+
+        let overlap = AuthConfig::new(SECRET)
+            .with_previous_secret(PREVIOUS_SECRET)
+            .unwrap();
+        assert_eq!(overlap.previous_key_count(), 1);
+        assert_eq!(overlap.verify(&old_token, now).unwrap(), claims);
+        assert_eq!(overlap.verify(&current_token, now).unwrap(), current_claims);
+
+        // Old tokens expire naturally or stop working the moment the previous
+        // secret is removed (the post-overlap configuration).
+        let after_overlap = AuthConfig::new(SECRET);
+        assert!(after_overlap.verify(&old_token, now).is_err());
+
+        // End-to-end HTTP: the overlap server accepts the old token, and a
+        // server restarted without the previous secret rejects it with 401.
+        let agent = client::build_agent(None).unwrap();
+        let overlap_base = start(Arc::new(Coordinator::new()), rotation_options(overlap));
+        let submitted = post(
+            &agent,
+            &format!("{overlap_base}/jobs"),
+            Some(&old_token),
+            &job_body("rotation-old-job", Some("acme")),
+        )
+        .expect("a token signed by the previous secret must verify during overlap");
+        assert_eq!(submitted["status"], "queued");
+
+        let removed_base = start(
+            Arc::new(Coordinator::new()),
+            rotation_options(after_overlap),
+        );
+        let rejected = post(
+            &agent,
+            &format!("{removed_base}/jobs"),
+            Some(&old_token),
+            &job_body("rotation-old-job-after", Some("acme")),
+        )
+        .unwrap_err();
+        assert_eq!(rejected.status, Some(401));
+    }
+
+    #[test]
+    fn previous_ed25519_key_verifies_during_overlap_and_fails_after_removal() {
+        let now = now_ms() / 1000;
+        let current_key = ed25519_dalek::SigningKey::from_bytes(&[11u8; 32]);
+        let old_key = ed25519_dalek::SigningKey::from_bytes(&[23u8; 32]);
+        let current_hex = hex::encode(current_key.verifying_key().to_bytes());
+        let old_hex = hex::encode(old_key.verifying_key().to_bytes());
+        let claims = client_claims(
+            "rotation-ed25519",
+            "acme",
+            now,
+            3600,
+            "rotation-ed25519-jti".into(),
+            false,
+        );
+        let old_token = crate::auth::sign_token_ed25519(&old_key, &claims).unwrap();
+
+        let overlap = AuthConfig::from_ed25519_public_hex(&current_hex)
+            .unwrap()
+            .with_previous_ed25519_public_hex(&old_hex)
+            .unwrap();
+        assert!(overlap.is_ed25519());
+        assert_eq!(overlap.verify(&old_token, now).unwrap(), claims);
+        assert!(
+            overlap.with_previous_secret(PREVIOUS_SECRET).is_err(),
+            "HMAC and Ed25519 rotation keys must not be mixed"
+        );
+
+        let after_overlap = AuthConfig::from_ed25519_public_hex(&current_hex).unwrap();
+        assert!(after_overlap.verify(&old_token, now).is_err());
+    }
+
+    #[test]
+    fn invalid_tokens_signed_by_previous_keys_report_the_real_failure() {
+        let now = now_ms() / 1000;
+        let expired_claims = client_claims(
+            "rotation-expired",
+            "acme",
+            now - 3600,
+            60,
+            "rotation-expired-jti".into(),
+            false,
+        );
+        let expired_token = sign_token(PREVIOUS_SECRET, &expired_claims).unwrap();
+        let overlap = AuthConfig::new(SECRET)
+            .with_previous_secret(PREVIOUS_SECRET)
+            .unwrap();
+        let error = overlap.verify(&expired_token, now).unwrap_err();
+        assert!(error.to_string().contains("expired"), "{error}");
+        assert!(AuthConfig::new(SECRET).with_previous_secret(b"").is_err());
+        assert!(AuthConfig::new(SECRET)
+            .with_previous_ed25519_public_hex(&"00".repeat(32))
+            .is_err());
     }
 }

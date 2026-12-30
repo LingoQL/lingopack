@@ -33,3 +33,4 @@ ureq = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }

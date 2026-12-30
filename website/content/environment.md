@@ -244,12 +244,14 @@ These variables are primarily for release builds, CI, and development and are no
 | `LINGOPACK_COORDINATOR_AUTH_SECRET` | unset (required unless `--insecure-dev`) | Shared HMAC-SHA256 secret (minimum 16 bytes) for coordinator bearer tokens. |
 | `LINGOPACK_COORDINATOR_AUTH_PUBLIC_KEY` | unset | Asymmetric `lp2` Ed25519 mode: verify tokens with only the issuer's public key (64 hex chars). Mutually exclusive with the HMAC secret. |
 | `LINGOPACK_COORDINATOR_AUTH_SIGNING_KEY` | unset | Ed25519 private signing key (64 hex chars) used only by the token issuer (`lingopack coordinator token --signing-key-hex`); never needed on coordinators/workers. |
+| `LINGOPACK_COORDINATOR_AUTH_SECRET_PREVIOUS`, `LINGOPACK_COORDINATOR_AUTH_PUBLIC_KEY_PREVIOUS` | unset | Previous key(s) accepted during token-rotation overlap; remove after outstanding tokens expire. |
 | `LINGOPACK_COORDINATOR_LISTEN` | `127.0.0.1:8787` | Coordinator listen address. Non-loopback requires TLS certificates unless `--insecure-dev`. |
 | `LINGOPACK_COORDINATOR_URL` | `http://127.0.0.1:8787` | Coordinator base URL used by `lingopack coordinator worker`. |
 | `LINGOPACK_COORDINATOR_TOKEN` | unset | Short-lived bearer token for worker, health and distributed reproducibility commands (or pass `--token`). |
 | `LINGOPACK_COORDINATOR_CA_CERT` | system webpki roots | PEM CA certificate trusted for an HTTPS coordinator (or `--ca-cert`); certificate verification is never disabled. |
 | `LINGOPACK_COORDINATOR_TLS_CERT`, `LINGOPACK_COORDINATOR_TLS_KEY` | unset | PEM certificate chain and private key for HTTPS coordinator serving. |
-| `LINGOPACK_COORDINATOR_DATABASE_URL` | unset (in-memory) | PostgreSQL URL for persistent, multi-coordinator state. Database transport TLS is not built into this release; use a trusted link/tunnel. |
+| `LINGOPACK_COORDINATOR_DATABASE_URL` | unset (in-memory) | PostgreSQL URL for persistent, multi-coordinator state. Supports `sslmode=require/verify-ca/verify-full` (native-tls with hostname verification); `disable`/absent uses NoTls with the fail-closed guardrail. |
+| `LINGOPACK_COORDINATOR_DATABASE_CA_CERT` | system roots | Optional PEM CA added to system roots for PostgreSQL TLS verification. |
 | `LINGOPACK_COORDINATOR_ALLOW_INSECURE_DATABASE` | unset | Deliberate opt-out allowing plaintext NoTls to a non-local PostgreSQL host. Remote hosts and `sslmode=` URLs otherwise refuse startup (fail closed). |
 | `LINGOPACK_COORDINATOR_REAPER_INTERVAL_MS` | `5000` | Lease-expiry reaper interval (100-60000 ms; `0` disables the background reaper). |
 | `LINGOPACK_COORDINATOR_QUOTA_CONFIG` | in-built defaults | JSON file of per-tenant queue/concurrency/CPU/memory/disk/execution-time quotas and rate limits. |
@@ -263,9 +265,13 @@ These variables are primarily for release builds, CI, and development and are no
 | `LINGOPACK_SIGNING_AUDIT_FAIL_CLOSED` | unset | Set to `1` to fail mutating signing requests closed with 503 after an audit write failure. |
 | `LINGOPACK_SIGNING_TLS_CERT`, `LINGOPACK_SIGNING_TLS_KEY` | unset | PEM certificate/key enabling built-in HTTPS on the signing service. |
 | `LINGOPACK_SIGNING_CA_CERT` | system roots | Optional PEM CA trusted by the signing client and the artifact remote-signing path. | Set to `1` to fail mutating signing requests closed with 503 after an audit write failure. |
+| `LINGOPACK_SIGNING_TLS_CLIENT_CA` | unset | PEM CA that client certificates must chain to; when set the signing service requires mTLS. |
+| `LINGOPACK_SIGNING_TLS_CLIENT_CERT`, `LINGOPACK_SIGNING_TLS_CLIENT_KEY` | unset | Client identity for signing clients/artifact remote signing (pair or combined PEM). |
+| `LINGOPACK_SIGNING_TLS_BIND` | unset | Optional second listener serving HTTPS (and mTLS when configured) while `--bind` stays plain HTTP. |
 | `LINGOPACK_EGRESS_MAX_BYTES` | unset | Optional per-connection byte budget in each direction for the Docker allowlist gateway. |
 | `LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED` | unset | Set to `1` so the gateway returns 503 for new requests after its egress audit log becomes unwritable. |
 | `LINGOPACK_EGRESS_DNS_SINKHOLE` | unset | Set to `1` to bind an always-REFUSED DNS sinkhole on the gateway (UDP+TCP port 53) and route the build container upstream DNS to it, blocking DNS-label exfiltration while the proxy still resolves allowlisted names itself. | Set to `1` so the gateway returns 503 for new requests after its egress audit log becomes unwritable. |
+| `LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS` | unset | Non-TLS CONNECT tunnels are denied by default; set to `1` to restore the legacy host-constrained plain-tunnel relay. Plain HTTP proxy requests are unaffected. |
 | `LINGOPACK_OTEL_TRACES_FILE`, `LINGOPACK_OTEL_METRICS_FILE` | unset | Optional OTLP JSON-compatible trace/metric file exporters; disabled by default and best-effort. |
 
 ## See also

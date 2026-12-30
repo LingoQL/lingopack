@@ -59,10 +59,33 @@ struct ServeArgs {
         hide_env_values = true
     )]
     auth_secret: Option<String>,
+    /// Previous HMAC secret(s) still accepted during a rotation overlap.
+    /// Repeat the flag or pass a comma-separated list in
+    /// LINGOPACK_COORDINATOR_AUTH_SECRET_PREVIOUS; remove the entry once all
+    /// tokens minted with it have expired (default: none)
+    #[arg(
+        long = "auth-secret-previous",
+        env = "LINGOPACK_COORDINATOR_AUTH_SECRET_PREVIOUS",
+        hide_env_values = true,
+        value_delimiter = ',',
+        action = clap::ArgAction::Append
+    )]
+    auth_secret_previous: Vec<String>,
     /// Ed25519 public key (64 hex characters) used to verify asymmetric lp2
     /// bearer tokens; when set, this coordinator cannot mint tokens itself
     #[arg(long, env = "LINGOPACK_COORDINATOR_AUTH_PUBLIC_KEY")]
     auth_public_key: Option<String>,
+    /// Previous Ed25519 public key(s) (64 hex characters each) still accepted
+    /// during a rotation overlap. Repeat the flag or pass a comma-separated list
+    /// in LINGOPACK_COORDINATOR_AUTH_PUBLIC_KEY_PREVIOUS; remove an entry once
+    /// all lp2 tokens minted with it have expired (default: none)
+    #[arg(
+        long = "auth-public-key-previous",
+        env = "LINGOPACK_COORDINATOR_AUTH_PUBLIC_KEY_PREVIOUS",
+        value_delimiter = ',',
+        action = clap::ArgAction::Append
+    )]
+    auth_public_key_previous: Vec<String>,
     /// Local development only: disable bearer authentication and allow plain HTTP
     #[arg(long)]
     insecure_dev: bool,
@@ -74,7 +97,8 @@ struct ServeArgs {
     tls_key: Option<PathBuf>,
     /// PostgreSQL URL; selects the persistent backend. sslmode=require,
     /// sslmode=verify-ca or sslmode=verify-full enables TLS with system roots
-    /// and hostname verification; sslmode=disable or no sslmode is plaintext
+    /// (plus --database-ca-cert when given) and hostname verification;
+    /// sslmode=disable or no sslmode is plaintext
     /// (default: LINGOPACK_COORDINATOR_DATABASE_URL)
     #[arg(
         long,
@@ -82,6 +106,11 @@ struct ServeArgs {
         hide_env_values = true
     )]
     database_url: Option<String>,
+    /// PEM CA certificate bundle trusted in addition to the system roots for
+    /// PostgreSQL TLS; requires sslmode=require, verify-ca or verify-full
+    /// (default: LINGOPACK_COORDINATOR_DATABASE_CA_CERT)
+    #[arg(long, env = "LINGOPACK_COORDINATOR_DATABASE_CA_CERT")]
+    database_ca_cert: Option<PathBuf>,
     /// Allow plaintext NoTls connections to a non-local PostgreSQL host.
     /// Remote databases should use a trusted private link, local socket, or
     /// TLS tunnel; this flag is a deliberate local/operator escape hatch.
@@ -262,8 +291,14 @@ fn listen_is_loopback(listen: &str) -> bool {
 }
 
 fn build_serve_runtime(args: &ServeArgs) -> Result<ServeRuntime, String> {
+    let has_previous_secret = !args.auth_secret_previous.is_empty();
+    let has_previous_public_key = !args.auth_public_key_previous.is_empty();
     let auth = if args.insecure_dev {
-        if args.auth_secret.is_some() || args.auth_public_key.is_some() {
+        if args.auth_secret.is_some()
+            || args.auth_public_key.is_some()
+            || has_previous_secret
+            || has_previous_public_key
+        {
             eprintln!(
                 "warning: --insecure-dev set; ignoring auth keys/secrets and disabling bearer authentication"
             );
@@ -276,14 +311,36 @@ fn build_serve_runtime(args: &ServeArgs) -> Result<ServeRuntime, String> {
                     .into(),
             );
         }
+        if has_previous_secret {
+            return Err(
+                "--auth-secret-previous can only be used with --auth-secret, not --auth-public-key"
+                    .into(),
+            );
+        }
         let public_key = args.auth_public_key.clone().unwrap_or_default();
-        AuthMode::Required(Arc::new(
-            AuthConfig::from_ed25519_public_hex(&public_key)
-                .map_err(|error| format!("invalid --auth-public-key: {error}"))?,
-        ))
+        let mut config = AuthConfig::from_ed25519_public_hex(&public_key)
+            .map_err(|error| format!("invalid --auth-public-key: {error}"))?;
+        for previous in &args.auth_public_key_previous {
+            config = config
+                .with_previous_ed25519_public_hex(previous)
+                .map_err(|error| format!("invalid --auth-public-key-previous: {error}"))?;
+        }
+        AuthMode::Required(Arc::new(config))
     } else {
+        if has_previous_public_key {
+            return Err(
+                "--auth-public-key-previous requires --auth-public-key (Ed25519), not --auth-secret"
+                    .into(),
+            );
+        }
         let secret = args.auth_secret.clone().unwrap_or_default();
         if secret.is_empty() {
+            if has_previous_secret {
+                return Err(
+                    "--auth-secret-previous requires the current --auth-secret / LINGOPACK_COORDINATOR_AUTH_SECRET"
+                        .into(),
+                );
+            }
             return Err(
                 "refusing to start without an auth secret: pass --auth-secret or set LINGOPACK_COORDINATOR_AUTH_SECRET (or pass --insecure-dev for local development)"
                     .into(),
@@ -292,7 +349,19 @@ fn build_serve_runtime(args: &ServeArgs) -> Result<ServeRuntime, String> {
         if secret.len() < 16 {
             return Err("auth secret is too short: use at least 16 bytes of shared secret".into());
         }
-        AuthMode::Required(Arc::new(AuthConfig::new(secret)))
+        let mut config = AuthConfig::new(secret);
+        for previous in &args.auth_secret_previous {
+            if previous.len() < 16 {
+                return Err(
+                    "previous auth secret is too short: use at least 16 bytes of shared secret"
+                        .into(),
+                );
+            }
+            config = config
+                .with_previous_secret(previous)
+                .map_err(|error| format!("invalid --auth-secret-previous: {error}"))?;
+        }
+        AuthMode::Required(Arc::new(config))
     };
 
     let tls = match (&args.tls_cert, &args.tls_key) {
@@ -349,8 +418,22 @@ fn build_serve_runtime(args: &ServeArgs) -> Result<ServeRuntime, String> {
     let persistent = database_url
         .as_deref()
         .is_some_and(|url| !url.trim().is_empty());
-    let coordinator = Coordinator::open(database_url.as_deref(), quota)
-        .map_err(|error| format!("cannot initialize coordinator state: {error}"))?;
+    if args.database_ca_cert.is_some() && !persistent {
+        return Err(
+            "--database-ca-cert requires --database-url / LINGOPACK_COORDINATOR_DATABASE_URL with PostgreSQL TLS enabled"
+                .into(),
+        );
+    }
+    let coordinator = if persistent {
+        Coordinator::connect_postgres_with_ca(
+            database_url.as_deref().unwrap_or_default(),
+            quota,
+            args.database_ca_cert.as_deref(),
+        )
+    } else {
+        Coordinator::open(None, quota)
+    }
+    .map_err(|error| format!("cannot initialize coordinator state: {error}"))?;
     let options = ServerOptions {
         auth,
         rate_limit,
@@ -388,8 +471,14 @@ fn run_serve(args: ServeArgs) -> Result<(), String> {
             }
         }
     };
+    let rotation = match &runtime.options.auth {
+        AuthMode::Required(config) if config.previous_key_count() > 0 => {
+            format!(", rotation={} previous", config.previous_key_count())
+        }
+        _ => String::new(),
+    };
     eprintln!(
-        "lingopack coordinator listening on {} ({scheme}, auth={auth}, state={state})",
+        "lingopack coordinator listening on {} ({scheme}, auth={auth}{rotation}, state={state})",
         runtime.listen
     );
     let reaper_interval = args.reaper_interval_ms.clamp(100, 60_000);
@@ -487,7 +576,274 @@ fn resolve_worker_identity(
         .ok_or_else(|| "--worker-id is required when no worker token is provided".into())
 }
 
+/// Shared per-worker state cloned into each job execution thread.
+#[derive(Clone)]
+struct WorkerJobContext {
+    coordinator: String,
+    token: Option<String>,
+    worker_id: String,
+    lingopack: String,
+    work_dir: PathBuf,
+    lease_ms: u64,
+    max_concurrency: u32,
+    agent: ureq::Agent,
+}
+
+impl WorkerJobContext {
+    fn post(&self, path: &str, body: &Value) -> Result<Value, client::ClientError> {
+        client::post_json(
+            &self.agent,
+            &format!("{}{path}", self.coordinator),
+            self.token.as_deref(),
+            body,
+        )
+    }
+
+    fn worker_post(&self, action: &str, body: &Value) -> Result<Value, client::ClientError> {
+        self.post(&format!("/workers/{}/{action}", self.worker_id), body)
+    }
+}
+
+/// Pick the working directory for one lease attempt.
+///
+/// A worker always uses its own working directory. When several jobs run in
+/// parallel, each lease also gets a fresh child directory so concurrent
+/// `lingopack build` processes never share mutable working-directory state.
+fn job_work_directory(
+    context: &WorkerJobContext,
+    execution_id: &str,
+    attempt: u32,
+    lease_generation: u64,
+) -> Result<PathBuf, String> {
+    if context.max_concurrency <= 1 {
+        return Ok(context.work_dir.clone());
+    }
+    let sanitized: String = execution_id
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .take(80)
+        .collect();
+    let sanitized = if sanitized.is_empty() {
+        "job".to_string()
+    } else {
+        sanitized
+    };
+    let unique = uuid::Uuid::new_v4().simple().to_string();
+    let directory = context.work_dir.join("jobs").join(format!(
+        "{sanitized}-{attempt}-{lease_generation}-{}",
+        &unique[..8]
+    ));
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("cannot create job directory: {error}"))?;
+    Ok(directory)
+}
+
+fn execute_leased_job(context: &WorkerJobContext, lease: &Value) {
+    let execution_id = lease
+        .pointer("/job/request/execution_id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let project = lease
+        .pointer("/job/request/project_path")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let attempt = lease.get("attempt").and_then(Value::as_u64).unwrap_or(0) as u32;
+    let lease_generation = lease
+        .get("lease_generation")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let arguments: Vec<String> = lease
+        .pointer("/job/request/arguments")
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(|value| value.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    eprintln!(
+        "leasing {execution_id} attempt {attempt} generation {lease_generation} for {project}"
+    );
+    let working_directory =
+        match job_work_directory(context, &execution_id, attempt, lease_generation) {
+            Ok(directory) => directory,
+            Err(error) => {
+                eprintln!("cannot create job directory for {execution_id}: {error}");
+                let _ = context.post(
+                    &format!("/jobs/{execution_id}/fail"),
+                    &json!({
+                        "worker_id": context.worker_id,
+                        "attempt": attempt,
+                        "lease_generation": lease_generation,
+                        "retryable": true,
+                        "error": format!("cannot create job directory: {error}")
+                    }),
+                );
+                return;
+            }
+        };
+    // Parallel jobs get isolated child directories. Resolve a relative project
+    // path against the worker directory first so it still means the same thing
+    // as it did in the single-job layout.
+    let project_argument = if working_directory == context.work_dir {
+        project.clone()
+    } else {
+        let path = std::path::Path::new(&project);
+        if path.is_absolute() {
+            project.clone()
+        } else {
+            context.work_dir.join(path).to_string_lossy().into_owned()
+        }
+    };
+    let mut command = Command::new(&context.lingopack);
+    command
+        .arg("build")
+        .arg(&project_argument)
+        .args(&arguments)
+        .arg("--json");
+    command
+        .current_dir(&working_directory)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            eprintln!("spawn failed for {execution_id}: {error}");
+            let _ = context.post(
+                &format!("/jobs/{execution_id}/fail"),
+                &json!({
+                    "worker_id": context.worker_id,
+                    "attempt": attempt,
+                    "lease_generation": lease_generation,
+                    "retryable": true,
+                    "error": format!("spawn failed: {error}")
+                }),
+            );
+            return;
+        }
+    };
+    let started = Instant::now();
+    let mut last_renew = Instant::now();
+    let mut lease_lost = false;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) => {
+                if last_renew.elapsed() >= Duration::from_millis((context.lease_ms / 3).max(100)) {
+                    match context.post(
+                        &format!("/jobs/{execution_id}/renew"),
+                        &json!({
+                            "worker_id": context.worker_id,
+                            "attempt": attempt,
+                            "lease_generation": lease_generation,
+                            "lease_ms": context.lease_ms
+                        }),
+                    ) {
+                        Ok(_) => last_renew = Instant::now(),
+                        Err(error) => {
+                            eprintln!("lease renew failed for {execution_id}: {error}");
+                            if matches!(error.status, Some(401) | Some(403) | Some(404) | Some(409))
+                            {
+                                lease_lost = true;
+                            }
+                            let _ = child.kill();
+                            break None;
+                        }
+                    }
+                }
+                if started.elapsed() > Duration::from_secs(6 * 3600) {
+                    let _ = child.kill();
+                    break None;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            Err(error) => {
+                eprintln!("wait failed for {execution_id}: {error}");
+                let _ = child.kill();
+                break None;
+            }
+        }
+    };
+    let output = child.wait_with_output().ok();
+    let stdout = output
+        .as_ref()
+        .map(|output| String::from_utf8_lossy(&output.stdout).to_string())
+        .unwrap_or_default();
+    let parsed: Option<Value> = serde_json::from_str(stdout.trim()).ok();
+    let success = status.is_some_and(|status| status.success())
+        && parsed
+            .as_ref()
+            .and_then(|parsed| parsed.get("success"))
+            .and_then(Value::as_bool)
+            != Some(false);
+    if lease_lost {
+        eprintln!("lease for {execution_id} was lost; not publishing a result");
+    } else if success {
+        let result_digest = parsed
+            .as_ref()
+            .and_then(|parsed| {
+                parsed
+                    .get("artifact_digest")
+                    .or_else(|| parsed.get("plan_digest"))
+                    .or_else(|| parsed.get("build_id"))
+            })
+            .and_then(Value::as_str)
+            .unwrap_or("completed")
+            .to_string();
+        let artifact_digest = parsed
+            .as_ref()
+            .and_then(|parsed| parsed.get("artifact_digest"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        if let Err(error) = context.post(
+            &format!("/jobs/{execution_id}/complete"),
+            &json!({
+                "worker_id": context.worker_id,
+                "attempt": attempt,
+                "lease_generation": lease_generation,
+                "result": {
+                    "result_digest": result_digest,
+                    "artifact_digest": artifact_digest,
+                    "metadata": parsed
+                }
+            }),
+        ) {
+            eprintln!("completion publish failed for {execution_id}: {error}");
+        } else {
+            eprintln!("published result for {execution_id}");
+        }
+    } else {
+        let code = status.and_then(|status| status.code()).unwrap_or(-1);
+        if let Err(error) = context.post(
+            &format!("/jobs/{execution_id}/fail"),
+            &json!({
+                "worker_id": context.worker_id,
+                "attempt": attempt,
+                "lease_generation": lease_generation,
+                "retryable": false,
+                "error": format!("build exited with {code}")
+            }),
+        ) {
+            eprintln!("failure publish failed for {execution_id}: {error}");
+        } else {
+            eprintln!("failed {execution_id}");
+        }
+    }
+}
+
 fn run_worker(args: &WorkerArgs) -> Result<(), String> {
+    if args.max_concurrency == 0 {
+        return Err("--max-concurrency must be at least 1".into());
+    }
     let coordinator = args.coordinator.trim_end_matches('/').to_string();
     let token = args.token.clone();
     let worker_id = resolve_worker_identity(args.worker_id.as_deref(), token.as_deref())?;
@@ -513,29 +869,62 @@ fn run_worker(args: &WorkerArgs) -> Result<(), String> {
         cache_projects: cache_project.into_iter().collect(),
     };
     let agent = client::build_agent(args.ca_cert.as_deref()).map_err(|error| error.to_string())?;
-    let post = |path: &str, body: &Value| -> Result<Value, client::ClientError> {
-        client::post_json(
-            &agent,
-            &format!("{coordinator}{path}"),
-            token.as_deref(),
-            body,
-        )
-    };
-    post(
-        "/workers/register",
+    client::post_json(
+        &agent,
+        &format!("{coordinator}/workers/register"),
+        token.as_deref(),
         &json!({"worker_id": worker_id, "capabilities": capabilities}),
     )
     .map_err(|error| format!("worker registration failed: {error}"))?;
-    eprintln!("worker {worker_id} registered with {coordinator}");
+    eprintln!(
+        "worker {worker_id} registered with {coordinator} (max_concurrency={})",
+        args.max_concurrency
+    );
+    let context = WorkerJobContext {
+        coordinator,
+        token,
+        worker_id,
+        lingopack: args.lingopack.clone(),
+        work_dir,
+        lease_ms: args.lease_ms,
+        max_concurrency: args.max_concurrency,
+        agent,
+    };
+    let max_concurrency = context.max_concurrency as usize;
+    let mut active_jobs: Vec<std::thread::JoinHandle<()>> = Vec::new();
+    // Heartbeat on the first loop iteration, then at most every five seconds
+    // while jobs run; each running job also refreshes its lease and heartbeat.
+    let mut last_heartbeat = Instant::now() - Duration::from_secs(6);
     loop {
-        let _ = post(&format!("/workers/{worker_id}/heartbeat"), &json!({}));
-        let lease = match post(
-            &format!("/workers/{worker_id}/lease"),
-            &json!({"lease_ms": args.lease_ms}),
-        ) {
+        let mut still_running = Vec::with_capacity(active_jobs.len());
+        for handle in active_jobs.drain(..) {
+            if handle.is_finished() {
+                if handle.join().is_err() {
+                    eprintln!("a worker job thread panicked");
+                }
+            } else {
+                still_running.push(handle);
+            }
+        }
+        active_jobs = still_running;
+
+        if last_heartbeat.elapsed() >= Duration::from_secs(5) {
+            let _ = context.worker_post("heartbeat", &json!({}));
+            last_heartbeat = Instant::now();
+        }
+
+        if active_jobs.len() >= max_concurrency {
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        }
+
+        let lease = match context.worker_post("lease", &json!({"lease_ms": context.lease_ms})) {
             Ok(value) => value.get("lease").cloned().unwrap_or(Value::Null),
             Err(error) => {
                 if matches!(error.status, Some(401) | Some(403)) {
+                    for handle in active_jobs {
+                        let _ = handle.join();
+                    }
                     return Err(format!("lease request rejected: {error}"));
                 }
                 eprintln!("lease request failed: {error}");
@@ -547,179 +936,22 @@ fn run_worker(args: &WorkerArgs) -> Result<(), String> {
             if args.once {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(500));
+            let delay_ms = if active_jobs.is_empty() { 500 } else { 200 };
+            std::thread::sleep(Duration::from_millis(delay_ms));
             continue;
         }
-        let execution_id = lease
-            .pointer("/job/request/execution_id")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let project = lease
-            .pointer("/job/request/project_path")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let attempt = lease.get("attempt").and_then(Value::as_u64).unwrap_or(0) as u32;
-        let lease_generation = lease
-            .get("lease_generation")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        let arguments: Vec<String> = lease
-            .pointer("/job/request/arguments")
-            .and_then(Value::as_array)
-            .map(|values| {
-                values
-                    .iter()
-                    .filter_map(|value| value.as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        eprintln!(
-            "leasing {execution_id} attempt {attempt} generation {lease_generation} for {project}"
-        );
-        let mut command = Command::new(&args.lingopack);
-        command
-            .arg("build")
-            .arg(&project)
-            .args(&arguments)
-            .arg("--json");
-        command
-            .current_dir(&work_dir)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit());
-        let mut child = match command.spawn() {
-            Ok(child) => child,
-            Err(error) => {
-                eprintln!("spawn failed for {execution_id}: {error}");
-                let _ = post(
-                    &format!("/jobs/{execution_id}/fail"),
-                    &json!({
-                        "worker_id": worker_id,
-                        "attempt": attempt,
-                        "lease_generation": lease_generation,
-                        "retryable": true,
-                        "error": format!("spawn failed: {error}")
-                    }),
-                );
-                if args.once {
-                    break;
-                }
-                continue;
-            }
-        };
-        let started = Instant::now();
-        let mut last_renew = Instant::now();
-        let mut lease_lost = false;
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break Some(status),
-                Ok(None) => {
-                    if last_renew.elapsed() >= Duration::from_millis((args.lease_ms / 3).max(100)) {
-                        match post(
-                            &format!("/jobs/{execution_id}/renew"),
-                            &json!({
-                                "worker_id": worker_id,
-                                "attempt": attempt,
-                                "lease_generation": lease_generation,
-                                "lease_ms": args.lease_ms
-                            }),
-                        ) {
-                            Ok(_) => last_renew = Instant::now(),
-                            Err(error) => {
-                                eprintln!("lease renew failed for {execution_id}: {error}");
-                                if matches!(
-                                    error.status,
-                                    Some(401) | Some(403) | Some(404) | Some(409)
-                                ) {
-                                    lease_lost = true;
-                                }
-                                let _ = child.kill();
-                                break None;
-                            }
-                        }
-                    }
-                    if started.elapsed() > Duration::from_secs(6 * 3600) {
-                        let _ = child.kill();
-                        break None;
-                    }
-                    std::thread::sleep(Duration::from_millis(200));
-                }
-                Err(error) => {
-                    eprintln!("wait failed for {execution_id}: {error}");
-                    let _ = child.kill();
-                    break None;
-                }
-            }
-        };
-        let output = child.wait_with_output().ok();
-        let stdout = output
-            .as_ref()
-            .map(|output| String::from_utf8_lossy(&output.stdout).to_string())
-            .unwrap_or_default();
-        let parsed: Option<Value> = serde_json::from_str(stdout.trim()).ok();
-        let success = status.is_some_and(|status| status.success())
-            && parsed
-                .as_ref()
-                .and_then(|parsed| parsed.get("success"))
-                .and_then(Value::as_bool)
-                != Some(false);
-        if lease_lost {
-            eprintln!("lease for {execution_id} was lost; not publishing a result");
-        } else if success {
-            let result_digest = parsed
-                .as_ref()
-                .and_then(|parsed| {
-                    parsed
-                        .get("artifact_digest")
-                        .or_else(|| parsed.get("plan_digest"))
-                        .or_else(|| parsed.get("build_id"))
-                })
-                .and_then(Value::as_str)
-                .unwrap_or("completed")
-                .to_string();
-            let artifact_digest = parsed
-                .as_ref()
-                .and_then(|parsed| parsed.get("artifact_digest"))
-                .and_then(Value::as_str)
-                .map(str::to_string);
-            if let Err(error) = post(
-                &format!("/jobs/{execution_id}/complete"),
-                &json!({
-                    "worker_id": worker_id,
-                    "attempt": attempt,
-                    "lease_generation": lease_generation,
-                    "result": {
-                        "result_digest": result_digest,
-                        "artifact_digest": artifact_digest,
-                        "metadata": parsed
-                    }
-                }),
-            ) {
-                eprintln!("completion publish failed for {execution_id}: {error}");
-            } else {
-                eprintln!("published result for {execution_id}");
-            }
-        } else {
-            let code = status.and_then(|status| status.code()).unwrap_or(-1);
-            if let Err(error) = post(
-                &format!("/jobs/{execution_id}/fail"),
-                &json!({
-                    "worker_id": worker_id,
-                    "attempt": attempt,
-                    "lease_generation": lease_generation,
-                    "retryable": false,
-                    "error": format!("build exited with {code}")
-                }),
-            ) {
-                eprintln!("failure publish failed for {execution_id}: {error}");
-            } else {
-                eprintln!("failed {execution_id}");
-            }
-        }
+        let job_context = context.clone();
+        let job_lease = lease.clone();
+        let handle = std::thread::spawn(move || execute_leased_job(&job_context, &job_lease));
         if args.once {
+            let _ = handle.join();
             break;
         }
+        active_jobs.push(handle);
+    }
+    // Only `--once` reaches this point; no job handles are active there.
+    for handle in active_jobs {
+        let _ = handle.join();
     }
     Ok(())
 }
@@ -1222,6 +1454,61 @@ mod tests {
     }
 
     #[test]
+    fn database_ca_cert_requires_postgres_tls_and_reads_its_bundle() {
+        // A CA bundle without a PostgreSQL URL is a configuration mistake.
+        let error = serve_err(&[
+            "serve",
+            "--insecure-dev",
+            "--database-ca-cert",
+            "/nonexistent/ca.pem",
+        ]);
+        assert!(error.contains("requires --database-url"), "{error}");
+
+        // A CA bundle cannot silently apply to a plaintext connection.
+        let error = serve_err(&[
+            "serve",
+            "--insecure-dev",
+            "--database-url",
+            "postgres://127.0.0.1:1/lingopack?sslmode=disable",
+            "--database-ca-cert",
+            "/nonexistent/ca.pem",
+        ]);
+        assert!(error.contains("does not enable TLS"), "{error}");
+
+        // With TLS selected, an unreadable CA bundle fails startup before any
+        // database connection is attempted.
+        let error = serve_err(&[
+            "serve",
+            "--insecure-dev",
+            "--database-url",
+            "postgres://db.internal:5432/lingopack?sslmode=verify-full",
+            "--database-ca-cert",
+            "/nonexistent/ca.pem",
+        ]);
+        assert!(
+            error.contains("cannot read PostgreSQL CA certificate"),
+            "{error}"
+        );
+
+        // An empty or non-PEM file is rejected too.
+        let directory = tempfile::tempdir().unwrap();
+        let empty = directory.path().join("empty-ca.pem");
+        std::fs::write(&empty, "not a certificate\n").unwrap();
+        let error = serve_err(&[
+            "serve",
+            "--insecure-dev",
+            "--database-url",
+            "postgres://db.internal:5432/lingopack?sslmode=verify-full",
+            "--database-ca-cert",
+            empty.to_str().unwrap(),
+        ]);
+        assert!(
+            error.contains("cannot parse PostgreSQL CA certificate"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn ed25519_tokens_mint_and_verify_without_a_shared_secret() {
         let seed = [5u8; 32];
         let signing_key = ed25519_dalek::SigningKey::from_bytes(&seed);
@@ -1255,5 +1542,154 @@ mod tests {
             &public_hex,
         ]);
         assert!(error.contains("not both"), "{error}");
+    }
+
+    #[test]
+    fn serve_accepts_previous_auth_keys_for_rotation() {
+        const OLD_SECRET: &str = "previous-rotation-secret-0123456789";
+        const OLDER_SECRET: &str = "older-rotation-secret-0123456789abc";
+
+        // Repeatable flags accept several previous HMAC secrets at once.
+        let runtime = build_serve_runtime(&serve_args(&[
+            "serve",
+            "--auth-secret",
+            SECRET,
+            "--auth-secret-previous",
+            OLD_SECRET,
+            "--auth-secret-previous",
+            OLDER_SECRET,
+            "--listen",
+            "127.0.0.1:8787",
+        ]))
+        .unwrap();
+        let AuthMode::Required(config) = &runtime.options.auth else {
+            panic!("expected bearer auth");
+        };
+        assert_eq!(config.previous_key_count(), 2);
+        let claims = client_claims("rotate", "acme", 1_000, 60, "jti-old".into(), false);
+        for secret in [SECRET, OLD_SECRET, OLDER_SECRET] {
+            let token = auth::sign_token(secret.as_bytes(), &claims).unwrap();
+            assert_eq!(config.verify(&token, 1_000).unwrap(), claims);
+        }
+
+        // A comma-separated list (the env-var form) is accepted too.
+        let runtime = build_serve_runtime(&serve_args(&[
+            "serve",
+            "--auth-secret",
+            SECRET,
+            "--auth-secret-previous",
+            &format!("{OLD_SECRET},{OLDER_SECRET}"),
+            "--listen",
+            "127.0.0.1:8787",
+        ]))
+        .unwrap();
+        let AuthMode::Required(config) = &runtime.options.auth else {
+            panic!("expected bearer auth");
+        };
+        assert_eq!(config.previous_key_count(), 2);
+
+        // Removing the previous secret from configuration rejects old tokens.
+        let runtime = build_serve_runtime(&serve_args(&[
+            "serve",
+            "--auth-secret",
+            SECRET,
+            "--listen",
+            "127.0.0.1:8787",
+        ]))
+        .unwrap();
+        let AuthMode::Required(config) = &runtime.options.auth else {
+            panic!("expected bearer auth");
+        };
+        assert_eq!(config.previous_key_count(), 0);
+        let old_token = auth::sign_token(OLD_SECRET.as_bytes(), &claims).unwrap();
+        assert!(config.verify(&old_token, 1_000).is_err());
+
+        // Previous HMAC secrets must be paired with a current HMAC secret.
+        let error = serve_err(&[
+            "serve",
+            "--auth-secret-previous",
+            OLD_SECRET,
+            "--listen",
+            "127.0.0.1:8787",
+        ]);
+        assert!(error.contains("requires the current"), "{error}");
+        let error = serve_err(&[
+            "serve",
+            "--auth-secret-previous",
+            "short",
+            "--auth-secret",
+            SECRET,
+            "--listen",
+            "127.0.0.1:8787",
+        ]);
+        assert!(
+            error.contains("previous auth secret is too short"),
+            "{error}"
+        );
+        let current_key = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
+        let current_hex = hex::encode(current_key.verifying_key().to_bytes());
+        let error = serve_err(&[
+            "serve",
+            "--auth-public-key",
+            &current_hex,
+            "--auth-secret-previous",
+            OLD_SECRET,
+            "--listen",
+            "127.0.0.1:8787",
+        ]);
+        assert!(
+            error.contains("can only be used with --auth-secret"),
+            "{error}"
+        );
+        let error = serve_err(&[
+            "serve",
+            "--auth-secret",
+            SECRET,
+            "--auth-public-key-previous",
+            &current_hex,
+            "--listen",
+            "127.0.0.1:8787",
+        ]);
+        assert!(error.contains("requires --auth-public-key"), "{error}");
+    }
+
+    #[test]
+    fn serve_accepts_previous_ed25519_public_keys_for_rotation() {
+        let current_key = ed25519_dalek::SigningKey::from_bytes(&[31u8; 32]);
+        let old_key = ed25519_dalek::SigningKey::from_bytes(&[37u8; 32]);
+        let current_hex = hex::encode(current_key.verifying_key().to_bytes());
+        let old_hex = hex::encode(old_key.verifying_key().to_bytes());
+        let runtime = build_serve_runtime(&serve_args(&[
+            "serve",
+            "--auth-public-key",
+            &current_hex,
+            "--auth-public-key-previous",
+            &old_hex,
+            "--listen",
+            "127.0.0.1:8787",
+        ]))
+        .unwrap();
+        let AuthMode::Required(config) = &runtime.options.auth else {
+            panic!("expected bearer auth");
+        };
+        assert_eq!(config.previous_key_count(), 1);
+        let claims = client_claims("rotate-ed", "acme", 1_000, 60, "jti-ed-old".into(), false);
+        let old_token = auth::sign_token_ed25519(&old_key, &claims).unwrap();
+        assert_eq!(config.verify(&old_token, 1_000).unwrap(), claims);
+        let current_token = auth::sign_token_ed25519(&current_key, &claims).unwrap();
+        assert_eq!(config.verify(&current_token, 1_000).unwrap(), claims);
+        let error = serve_err(&[
+            "serve",
+            "--auth-public-key",
+            &current_hex,
+            "--auth-public-key-previous",
+            "not-hex",
+            "--listen",
+            "127.0.0.1:8787",
+        ]);
+        assert!(
+            error.contains("invalid --auth-public-key-previous"),
+            "{error}"
+        );
     }
 }

@@ -467,119 +467,116 @@ impl Provider for JvmProvider {
             return Ok(plan);
         }
         // Maven / Gradle / Ant / SBT
-        let workspace_prefix = "${WORKSPACE}";
-        let home_cache = match method {
+        //
+        // Maven and Gradle dependency caches live under the conventional build
+        // output directory (target/ or build/), not in a dot-directory at the
+        // project root. Applications that lint or checkstyle the whole project
+        // tree conventionally exclude their own build output; Spring PetClinic's
+        // nohttp scan, for example, excludes **/target/** but scans everything
+        // else. The cache paths stay workspace-relative so cache restore,
+        // incremental restore and the package store keep working, and the
+        // package-store scope points only at the dependency-cache subtree.
+        let (
+            commands,
+            outputs,
+            artifact_includes,
+            artifact_excludes,
+            cache_extra,
+            package_store_extra,
+        ) = match method {
             "maven" => {
-                "-Dmaven.repo.local=${WORKSPACE}/".to_string() + &ctx.global(root, ".lingopack/m2")
+                let runner = if ctx.has(root, "mvnw") {
+                    "./mvnw"
+                } else {
+                    "mvn"
+                };
+                let script = format!(
+                    "set -eu\nexec {runner} -B -T 1C -DskipTests \"-Dmaven.repo.local=$MAVEN_USER_HOME\" package\n"
+                );
+                let root_target = ctx.global(root, "target");
+                let includes = vec![ctx.global(root, "target/*.jar")];
+                let excludes = vec![
+                    ctx.global(root, "target/*-sources.jar"),
+                    ctx.global(root, "target/*-javadoc.jar"),
+                    ctx.global(root, "target/original-*.jar"),
+                ];
+                (
+                    vec![CommandDraft::argv(["/bin/sh", "-c", script.as_str()])],
+                    vec![root_target],
+                    includes,
+                    excludes,
+                    Vec::new(),
+                    vec![ctx.global(root, "target/.lingopack-m2")],
+                )
             }
-            _ => String::new(),
+            "gradle" => {
+                let runner = if ctx.has(root, "gradlew") {
+                    "./gradlew"
+                } else {
+                    "gradle"
+                };
+                let script = format!(
+                    "set -eu\nexec {runner} build -x test --no-daemon --parallel --project-cache-dir \"$LINGOPACK_JVM_GRADLE_PROJECT_CACHE\"\n"
+                );
+                let includes = vec![ctx.global(root, "build/libs/*.jar")];
+                let excludes = vec![
+                    ctx.global(root, "build/libs/*-sources.jar"),
+                    ctx.global(root, "build/libs/*-javadoc.jar"),
+                    ctx.global(root, "build/libs/*-plain.jar"),
+                ];
+                (
+                    vec![CommandDraft::argv(["/bin/sh", "-c", script.as_str()])],
+                    vec![ctx.global(root, "build")],
+                    includes,
+                    excludes,
+                    Vec::new(),
+                    vec![ctx.global(root, "build/.lingopack-gradle")],
+                )
+            }
+            "ant" => {
+                let argv = ["ant".to_string()];
+                let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+                let includes = vec![
+                    ctx.global(root, "dist/*.jar"),
+                    ctx.global(root, "build/*.jar"),
+                    ctx.global(root, "target/*.jar"),
+                ];
+                (
+                    vec![CommandDraft::argv(refs)],
+                    vec![
+                        ctx.global(root, "dist"),
+                        ctx.global(root, "build"),
+                        ctx.global(root, "target"),
+                    ],
+                    includes,
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                )
+            }
+            _ => {
+                let argv = [
+                    "sbt".to_string(),
+                    "-batch".to_string(),
+                    "compile".to_string(),
+                ];
+                let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+                let sbt_caches = vec![
+                    ctx.global(root, ".lingopack/ivy"),
+                    ctx.global(root, ".lingopack/sbt-boot"),
+                    ctx.global(root, ".lingopack/sbt-global"),
+                    ctx.global(root, ".lingopack/coursier"),
+                ];
+                (
+                    vec![CommandDraft::argv(refs)],
+                    vec![ctx.global(root, "target")],
+                    vec![],
+                    Vec::new(),
+                    sbt_caches.clone(),
+                    sbt_caches,
+                )
+            }
         };
-        let (commands, args_debug, outputs, artifact_includes, artifact_excludes, cache_extra) =
-            match method {
-                "maven" => {
-                    let wrapper = ctx.has(root, "mvnw");
-                    let mut argv: Vec<String> = vec![if wrapper {
-                        "./mvnw".into()
-                    } else {
-                        "mvn".into()
-                    }];
-                    argv.extend(
-                        ["-B", "-T", "1C", "-DskipTests", "package"]
-                            .iter()
-                            .map(|s| s.to_string()),
-                    );
-                    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-                    let root_target = ctx.global(root, "target");
-                    let includes = vec![ctx.global(root, "target/*.jar")];
-                    let excludes = vec![
-                        ctx.global(root, "target/*-sources.jar"),
-                        ctx.global(root, "target/*-javadoc.jar"),
-                        ctx.global(root, "target/original-*.jar"),
-                    ];
-                    (
-                        vec![CommandDraft::argv(refs)],
-                        argv,
-                        vec![root_target],
-                        includes,
-                        excludes,
-                        vec![ctx.global(root, ".lingopack/m2")],
-                    )
-                }
-                "gradle" => {
-                    let wrapper = ctx.has(root, "gradlew");
-                    let mut argv: Vec<String> = vec![if wrapper {
-                        "./gradlew".into()
-                    } else {
-                        "gradle".into()
-                    }];
-                    argv.extend(
-                        ["build", "-x", "test", "--no-daemon", "--parallel"]
-                            .iter()
-                            .map(|s| s.to_string()),
-                    );
-                    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-                    let includes = vec![ctx.global(root, "build/libs/*.jar")];
-                    let excludes = vec![
-                        ctx.global(root, "build/libs/*-sources.jar"),
-                        ctx.global(root, "build/libs/*-javadoc.jar"),
-                        ctx.global(root, "build/libs/*-plain.jar"),
-                    ];
-                    (
-                        vec![CommandDraft::argv(refs)],
-                        argv,
-                        vec![ctx.global(root, "build")],
-                        includes,
-                        excludes,
-                        vec![
-                            ctx.global(root, ".lingopack/gradle"),
-                            ctx.global(root, ".gradle"),
-                        ],
-                    )
-                }
-                "ant" => {
-                    let argv = vec!["ant".to_string()];
-                    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-                    let includes = vec![
-                        ctx.global(root, "dist/*.jar"),
-                        ctx.global(root, "build/*.jar"),
-                        ctx.global(root, "target/*.jar"),
-                    ];
-                    (
-                        vec![CommandDraft::argv(refs)],
-                        argv,
-                        vec![
-                            ctx.global(root, "dist"),
-                            ctx.global(root, "build"),
-                            ctx.global(root, "target"),
-                        ],
-                        includes,
-                        Vec::new(),
-                        Vec::new(),
-                    )
-                }
-                _ => {
-                    let argv = vec![
-                        "sbt".to_string(),
-                        "-batch".to_string(),
-                        "compile".to_string(),
-                    ];
-                    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-                    (
-                        vec![CommandDraft::argv(refs)],
-                        argv,
-                        vec![ctx.global(root, "target")],
-                        vec![],
-                        Vec::new(),
-                        vec![
-                            ctx.global(root, ".lingopack/ivy"),
-                            ctx.global(root, ".lingopack/sbt-boot"),
-                            ctx.global(root, ".lingopack/sbt-global"),
-                            ctx.global(root, ".lingopack/coursier"),
-                        ],
-                    )
-                }
-            };
-        let _args_debug = &args_debug;
         let output_refs: Vec<&str> = outputs.iter().map(String::as_str).collect();
         let cache_refs: Vec<&str> = outputs
             .iter()
@@ -595,24 +592,29 @@ impl Provider for JvmProvider {
         build_stage.inputs = vec![global_root.clone()];
         match method {
             "maven" => {
+                let m2 = ctx.global(root, "target/.lingopack-m2");
                 build_stage
                     .environment
-                    .insert("MAVEN_OPTS".into(), home_cache);
-                build_stage.environment.insert(
-                    "MAVEN_USER_HOME".into(),
-                    format!("{workspace_prefix}/{}/m2", ctx.global(root, ".lingopack")),
-                );
+                    .insert("MAVEN_USER_HOME".into(), format!("${{WORKSPACE}}/{m2}"));
             }
             "gradle" => {
                 build_stage.environment.insert(
                     "GRADLE_USER_HOME".into(),
                     format!(
-                        "{workspace_prefix}/{}",
-                        ctx.global(root, ".lingopack/gradle")
+                        "${{WORKSPACE}}/{}",
+                        ctx.global(root, "build/.lingopack-gradle")
+                    ),
+                );
+                build_stage.environment.insert(
+                    "LINGOPACK_JVM_GRADLE_PROJECT_CACHE".into(),
+                    format!(
+                        "${{WORKSPACE}}/{}",
+                        ctx.global(root, "build/.lingopack-gradle-project")
                     ),
                 );
             }
             "sbt" => {
+                let workspace_prefix = "${WORKSPACE}";
                 let ivy = format!("{workspace_prefix}/{}", ctx.global(root, ".lingopack/ivy"));
                 let boot = format!(
                     "{workspace_prefix}/{}",
@@ -638,8 +640,8 @@ impl Provider for JvmProvider {
         // stage miss, then reuse them for an incremental rebuild.
         build_stage.cache.incremental_paths =
             cache_refs.iter().map(|path| (*path).to_string()).collect();
-        if !cache_extra.is_empty() {
-            let store_refs: Vec<&str> = cache_extra.iter().map(String::as_str).collect();
+        if !package_store_extra.is_empty() {
+            let store_refs: Vec<&str> = package_store_extra.iter().map(String::as_str).collect();
             build_stage = build_stage.package_store_paths("jvm", &store_refs);
         }
         plan.stages.push(build_stage);
@@ -707,4 +709,109 @@ fn scala_main_class(ctx: &RepoContext, root: &str) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::util::collect_test_files;
+    use std::fs;
+
+    fn write(root: &std::path::Path, rel: &str, content: &str) {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, content).unwrap();
+    }
+
+    fn plan_for(files: &[(&str, &str)]) -> (tempfile::TempDir, ProviderPlan) {
+        let dir = tempfile::tempdir().unwrap();
+        for (rel, content) in files {
+            write(dir.path(), rel, content);
+        }
+        let collected = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &collected,
+        };
+        let detection = JvmProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = JvmProvider.plan(&ctx, &detection).unwrap();
+        (dir, plan)
+    }
+
+    #[test]
+    fn maven_plan_keeps_repository_cache_out_of_the_scanned_tree() {
+        let (_dir, plan) = plan_for(&[
+            ("pom.xml", "<project></project>"),
+            (
+                "src/main/java/App.java",
+                "public class App { public static void main(String[] args) {} }",
+            ),
+        ]);
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert_eq!(build.commands[0].argv[0], "/bin/sh");
+        let script = build.commands[0].argv.join(" ");
+        assert!(script.contains("-Dmaven.repo.local=$MAVEN_USER_HOME"));
+        assert!(!script.contains(".lingopack/m2"));
+        assert!(!script.contains("/tmp/"));
+        assert!(!build.environment.contains_key("MAVEN_OPTS"));
+        assert_eq!(
+            build.environment.get("MAVEN_USER_HOME").map(String::as_str),
+            Some("${WORKSPACE}/target/.lingopack-m2")
+        );
+        // The Maven repository is part of the target output, so a stage-cache
+        // hit restores the entire build state and the source scan never sees
+        // a project-root cache directory.
+        assert_eq!(build.cache.paths, vec!["target".to_string()]);
+        assert_eq!(build.cache.incremental_paths, vec!["target".to_string()]);
+        assert_eq!(
+            build.cache.package_store.get("jvm").unwrap(),
+            &vec!["target/.lingopack-m2".to_string()]
+        );
+        assert!(build
+            .cache
+            .paths
+            .iter()
+            .all(|p| !p.starts_with(".lingopack")));
+    }
+
+    #[test]
+    fn gradle_plan_keeps_caches_under_build_output() {
+        let (_dir, plan) = plan_for(&[
+            ("build.gradle", "plugins { id 'java' }"),
+            (
+                "src/main/java/App.java",
+                "public class App { public static void main(String[] args) {} }",
+            ),
+        ]);
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        let script = build.commands[0].argv.join(" ");
+        assert!(script.contains("--project-cache-dir \"$LINGOPACK_JVM_GRADLE_PROJECT_CACHE\""));
+        assert_eq!(
+            build
+                .environment
+                .get("GRADLE_USER_HOME")
+                .map(String::as_str),
+            Some("${WORKSPACE}/build/.lingopack-gradle")
+        );
+        assert_eq!(
+            build
+                .environment
+                .get("LINGOPACK_JVM_GRADLE_PROJECT_CACHE")
+                .map(String::as_str),
+            Some("${WORKSPACE}/build/.lingopack-gradle-project")
+        );
+        assert_eq!(build.cache.paths, vec!["build".to_string()]);
+        assert_eq!(build.cache.incremental_paths, vec!["build".to_string()]);
+        assert_eq!(
+            build.cache.package_store.get("jvm").unwrap(),
+            &vec!["build/.lingopack-gradle".to_string()]
+        );
+        assert!(build
+            .cache
+            .paths
+            .iter()
+            .all(|p| !p.starts_with(".lingopack")));
+    }
 }

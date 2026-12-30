@@ -42,12 +42,12 @@ Revoked, unknown or expired keys, unknown builders, missing source/policy claims
 
 ## Transport security
 
-`lingopack signing serve` supports built-in HTTPS with `--tls-cert`/`--tls-key` (env `LINGOPACK_SIGNING_TLS_CERT`/`LINGOPACK_SIGNING_TLS_KEY`); non-loopback binds require TLS or the explicit `--allow-non-loopback` behind a trusted terminator. Clients and the artifact remote-signing path accept a custom CA through `--ca-cert` / `LINGOPACK_SIGNING_CA_CERT` (verification is never disabled). mTLS client certificates are not implemented yet.
+`lingopack signing serve` supports built-in HTTPS with `--tls-cert`/`--tls-key` (env `LINGOPACK_SIGNING_TLS_CERT`/`LINGOPACK_SIGNING_TLS_KEY`); non-loopback binds require TLS or the explicit `--allow-non-loopback` behind a trusted terminator. Clients and the artifact remote-signing path accept a custom CA through `--ca-cert` / `LINGOPACK_SIGNING_CA_CERT` (verification is never disabled). Mutual TLS is supported: `--tls-client-ca`/`LINGOPACK_SIGNING_TLS_CLIENT_CA` makes client certificates mandatory, and `LINGOPACK_SIGNING_TLS_CLIENT_CERT`/`LINGOPACK_SIGNING_TLS_CLIENT_KEY` (pair or combined PEM) supplies the client identity for `SigningClient`, the artifact remote-signing path and the `lingopack signing probe` command. `--tls-bind`/`LINGOPACK_SIGNING_TLS_BIND` adds a second HTTPS listener while `--bind` stays plain HTTP. A sample AWS KMS bridge for the external-command key provider is in `scripts/examples/aws-kms-sign-ed25519.sh` (example only, not live-tested against AWS).
 
 ## Current limitations
 
 
-- mTLS client certificates are not implemented; one listener serves either plain HTTP or TLS (no dual-port mode). For strongest service-to-service identity terminate mutual TLS at a reverse proxy or pin client identities through scoped tokens plus trust policies.
+- mTLS is implemented for the built-in listener but the optional cloud-KMS bridge example is not live-tested against AWS and key revoke/retire in the local key ring does not disable a cloud KMS key; manage KMS IAM/key state separately. Live OIDC/Sigstore transparency still requires external credentials and is not validated in repository evidence.
 - File-backed keys are not an HSM/KMS; the KMS bridge is the operator integration point.
 - Token revocation is by short TTL or rotating the shared HMAC secret; there is no token denylist or distributed rate limiter.
 - The audit trail is a local append-only JSONL file; use a monitored volume and the fail-closed switch for durable audit posture.

@@ -4,7 +4,7 @@
 mod common;
 
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -167,4 +167,62 @@ fn health_probe_waits_for_the_tls_listener() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(healthy, "health probe never succeeded over TLS at {base}");
+}
+
+#[test]
+fn dual_listener_serves_plain_http_and_https_simultaneously() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cert_path, key_path, ca_path) = write_self_signed_tls_files(dir.path());
+    let keyring = dir.path().join("signing-keyring");
+    let provider: Arc<dyn KeyProvider> = Arc::new(FileKeyProvider::open(&keyring).unwrap());
+    provider.rotate(&RotateOptions::new("acme")).unwrap();
+    let secret = b"dual-tls-test-token-secret-0123456789abcdef-64-bytes".to_vec();
+    let tls = load_server_config(&cert_path, &key_path).unwrap();
+    let config = ServiceConfig {
+        access_log: false,
+        tls: Some(tls),
+        ..ServiceConfig::default()
+    };
+    let service = Arc::new(SigningService::new(provider, &secret, config).unwrap());
+    let http_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let https_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let http_address = http_listener.local_addr().unwrap();
+    let https_address = https_listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let _ = service.serve_dual(http_listener, https_listener);
+    });
+    let http_base = format!("http://{http_address}");
+    let https_base = format!("https://{https_address}");
+    wait_http_ready(&http_base);
+    wait_https_ready(&https_base, &ca_path);
+
+    let response = ureq::get(&format!("{http_base}/v1/health")).call().unwrap();
+    assert_eq!(response.status().as_u16(), 200);
+    let client =
+        SigningClient::new_with_ca(&https_base, "probe", Some(Path::new(&ca_path))).unwrap();
+    assert_eq!(client.health().unwrap()["status"], "ok");
+
+    // The dual-mode HTTPS listener still refuses plain HTTP bytes.
+    let mut stream = TcpStream::connect(https_address).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    stream
+        .write_all(b"GET /v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .unwrap();
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 256];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(read) => buffer.extend_from_slice(&chunk[..read]),
+            Err(_) => break,
+        }
+    }
+    assert!(
+        !buffer
+            .windows(b"HTTP/1.1".len())
+            .any(|window| window == b"HTTP/1.1"),
+        "dual-mode HTTPS listener answered plain HTTP"
+    );
 }
