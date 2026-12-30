@@ -22,8 +22,10 @@ use crate::local::which;
 use crate::{BackendCapabilities, ExecutionBackend, SandboxSpec, StageOutput};
 
 pub const GUEST_PROTOCOL_VERSION: &str = "v1";
+#[cfg(unix)]
 const GUEST_VSOCK_PORT: u32 = 5000;
 const MIN_WORKSPACE_DISK_BYTES: u64 = 64 * 1024 * 1024;
+#[cfg(unix)]
 const MAX_GUEST_STREAM_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -264,7 +266,9 @@ fn extract_workspace_disk(debugfs: &Path, image: &Path, workspace: &Path) -> Res
     fs::create_dir_all(&destination).map_err(|e| {
         LingoPackError::Backend(format!("cannot prepare extraction directory: {e}"))
     })?;
-    let rdump = format!("rdump /workspace {}", destination.display());
+    // mke2fs -d workspace populates the image root with workspace entries, so
+    // the guest sees them under /workspace and the host extracts the root.
+    let rdump = format!("rdump / {}", destination.display());
     let output = StdCommand::new(debugfs)
         .arg("-R")
         .arg(&rdump)
@@ -277,8 +281,11 @@ fn extract_workspace_disk(debugfs: &Path, image: &Path, workspace: &Path) -> Res
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }
-    let nested = destination.join("workspace");
-    let source = if nested.is_dir() { nested } else { destination };
+    let lost_and_found = destination.join("lost+found");
+    if lost_and_found.is_dir() {
+        let _ = fs::remove_dir_all(&lost_and_found);
+    }
+    let source = destination;
     if !source.is_dir() {
         return Err(LingoPackError::Backend(
             "debugfs did not produce an extracted workspace directory".into(),
@@ -301,6 +308,7 @@ fn extract_workspace_disk(debugfs: &Path, image: &Path, workspace: &Path) -> Res
     Ok(())
 }
 
+#[cfg(unix)]
 async fn guest_rpc(uds: &Path, request: &GuestRequest) -> Result<GuestResponse> {
     use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
     let stream = tokio::net::UnixStream::connect(uds).await.map_err(|e| {
@@ -349,6 +357,13 @@ async fn guest_rpc(uds: &Path, request: &GuestRequest) -> Result<GuestResponse> 
     }
     serde_json::from_str::<GuestResponse>(line.trim_end())
         .map_err(|e| LingoPackError::Backend(format!("invalid guest response: {e}")))
+}
+
+#[cfg(not(unix))]
+async fn guest_rpc(_uds: &Path, _request: &GuestRequest) -> Result<GuestResponse> {
+    Err(LingoPackError::Unsupported(
+        "microVM vsock transport is only available on Unix hosts".into(),
+    ))
 }
 
 pub struct MicroVmBackend;
