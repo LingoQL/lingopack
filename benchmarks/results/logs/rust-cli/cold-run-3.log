@@ -1,10 +1,10 @@
-{"timestamp":"2026-12-28T22:46:10.691Z","level":"info","event":"source_snapshotted","build_id":"f7fc6c6d-0b89-4553-8c80-4ccb2f85b8be","message":"verified source snapshot 3ad66187dd6ef4ac (2 files)"}
-{"timestamp":"2026-12-28T22:46:10.910Z","level":"info","event":"backend_selected","build_id":"f7fc6c6d-0b89-4553-8c80-4ccb2f85b8be","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
-{"timestamp":"2026-12-28T22:46:10.911Z","level":"debug","event":"cache_opened","build_id":"f7fc6c6d-0b89-4553-8c80-4ccb2f85b8be","message":"tenant cache namespace ns-6d1f2bca0bb6c0a49fc963ac6b97386a170629d728ed4177096088eff89625d8"}
-{"timestamp":"2026-12-28T22:46:14.128Z","level":"info","event":"stage_output","build_id":"f7fc6c6d-0b89-4553-8c80-4ccb2f85b8be","stage_id":"build","message":"   Compiling rust-cli v0.1.0 (<workspace>)\nwarning: output of `xcrun` while finding MacOSX.sdk\n  |\n  = note: 2026-12-28 22:46:11.759 xcodebuild[10032:56395830]  DVTFilePathFSEvents: Failed to start fs event stream.\n          2026-12-28 22:46:11.881 xcodebuild[10032:56395829] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n          2026-12-28 22:46:12.608 xcodebuild[10042:56395845]  DVTFilePathFSEvents: Failed to start fs event stream.\n          2026-12-28 22:46:12.732 xcodebuild[10042:56395844] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n\nwarning: `rust-cli` (bin \"rust-cli\") generated 1 warning\n    Finished `release` profile [unoptimized] target(s) in 3.00s\n"}
-{"timestamp":"2026-12-28T22:46:14.170Z","level":"info","event":"stage_finished","build_id":"f7fc6c6d-0b89-4553-8c80-4ccb2f85b8be","stage_id":"build","message":"stage 'build' succeeded in 3258 ms (cache: miss)"}
-{"timestamp":"2026-12-28T22:46:14.170Z","level":"info","event":"artifact_export","build_id":"f7fc6c6d-0b89-4553-8c80-4ccb2f85b8be","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
-{"timestamp":"2026-12-28T22:46:14.180Z","level":"info","event":"build_succeeded","build_id":"f7fc6c6d-0b89-4553-8c80-4ccb2f85b8be","message":"build f7fc6c6d-0b89-4553-8c80-4ccb2f85b8be completed in 3490 ms; artifact digest sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97"}
+{"timestamp":"2026-12-30T00:39:01.218Z","level":"info","event":"source_snapshotted","build_id":"ab550880-549f-48b7-bd5d-06cdc0add9f9","message":"verified source snapshot 3ad66187dd6ef4ac (2 files)"}
+{"timestamp":"2026-12-30T00:39:01.434Z","level":"info","event":"backend_selected","build_id":"ab550880-549f-48b7-bd5d-06cdc0add9f9","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-30T00:39:01.434Z","level":"debug","event":"cache_opened","build_id":"ab550880-549f-48b7-bd5d-06cdc0add9f9","message":"tenant cache namespace ns-37cff48551ec2cc828b06deed1909ccf68740e44b8f1d71c72daa64486c34c55"}
+{"timestamp":"2026-12-30T00:39:04.220Z","level":"info","event":"stage_output","build_id":"ab550880-549f-48b7-bd5d-06cdc0add9f9","stage_id":"build","message":"   Compiling rust-cli v0.1.0 (/private<scratch> output of `xcrun` while finding MacOSX.sdk\n  |\n  = note: 2026-12-30 00:39:02.147 xcodebuild[22334:59567087]  DVTFilePathFSEvents: Failed to start fs event stream.\n          2026-12-30 00:39:02.250 xcodebuild[22334:59567086] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n          2026-12-30 00:39:02.938 xcodebuild[22349:59567121]  DVTFilePathFSEvents: Failed to start fs event stream.\n          2026-12-30 00:39:03.086 xcodebuild[22349:59567120] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n\nwarning: `rust-cli` (bin \"rust-cli\") generated 1 warning\n    Finished `release` profile [unoptimized] target(s) in 2.60s\n"}
+{"timestamp":"2026-12-30T00:39:04.241Z","level":"info","event":"stage_finished","build_id":"ab550880-549f-48b7-bd5d-06cdc0add9f9","stage_id":"build","message":"stage 'build' succeeded in 2806 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:39:04.242Z","level":"info","event":"artifact_export","build_id":"ab550880-549f-48b7-bd5d-06cdc0add9f9","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:39:04.246Z","level":"info","event":"build_succeeded","build_id":"ab550880-549f-48b7-bd5d-06cdc0add9f9","message":"build ab550880-549f-48b7-bd5d-06cdc0add9f9 completed in 3029 ms; artifact digest sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97"}
 {
   "application": {
     "framework": null,
@@ -14,7 +14,7 @@
   },
   "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
   "backend": "sandbox-exec",
-  "build_id": "f7fc6c6d-0b89-4553-8c80-4ccb2f85b8be",
+  "build_id": "ab550880-549f-48b7-bd5d-06cdc0add9f9",
   "cache": {
     "bytes_restored": 0,
     "bytes_stored": 689254,
@@ -22,7 +22,8 @@
     "misses": 1,
     "skipped_secret": 0
   },
-  "duration_ms": 3490,
+  "cosign": null,
+  "duration_ms": 3029,
   "export": {
     "artifact_digest": "sha256:a1cc1766be2ee8b984eb2b091be1e7629bd5027d401b174771f645fcab090d97",
     "artifact_dir": "<scratch>/output-cold-3/artifact",
@@ -41,15 +42,15 @@
     "resolved_runtime_command": [
       "./.lingopack/target/release/rust-cli"
     ],
-    "signature_key_id": "cec0cbc56f16fa0c"
+    "signature_key_id": "5b59bc32c1d5dcd4"
   },
   "output_dir": "<scratch>/output-cold-3",
-  "plan_digest": "sha256:a3968d3541a6cb85b2f90819cec3c4e8163895ba28dc17b58669cf2d4735a6b9",
+  "plan_digest": "sha256:f83ba8e8cdf656d7129b548fcafde57bc8e2bc2dffab310ef72d6f7bb725c737",
   "security": {
     "actual_backend": "sandbox-exec",
     "artifact_verified": true,
     "network": "deny",
-    "policy_version": "sha256:77a102a1a757ccda3a2f9eb1331c01ab81f325cdf9a0d3309043ba4d8b3f96fa",
+    "policy_version": "sha256:8d32dde44f4c9fb410dc9f7204fb39cf84d4fe38224f587d85c4565453ed45c8",
     "profile": "hardened",
     "reproducible": false,
     "requested_backend": "sandbox-exec"
@@ -59,8 +60,8 @@
     {
       "backend": "sandbox-exec",
       "cache": "miss",
-      "cache_key": "sha256:3e738d633835eeb69046130fdde81092a0d71951dd2b20d760efdd54e7c19f55",
-      "duration_ms": 3258,
+      "cache_key": "sha256:0cfa60d3bf1937d901f40a61d960abced25986ad5a1145ed564cf1c13310b6c4",
+      "duration_ms": 2806,
       "exit_code": 0,
       "id": "build",
       "status": "succeeded"

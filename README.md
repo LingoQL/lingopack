@@ -673,7 +673,9 @@ uploadable directory payload checked). Evidence: [reports/docker-readiness-evide
 ## Benchmarks
 
 Measured on the same Apple Silicon macOS arm64 machine (8 logical CPUs, 16 GB
-RAM) on 2026-12-28. Raw data, logs and CSV are in `benchmarks/results/`.
+RAM). Native and Docker LingoPack benchmarks were refreshed on 2026-12-30 with
+the current release binary and latest base images; cross-tool competitor runs
+are from 2026-12-28. Raw data, logs and CSV are in `benchmarks/results/`.
 Host model, CPU brand, exact RAM and kernel version are not stored.
 
 ### Node fixture: LingoPack vs Railpack vs Nixpacks
@@ -683,8 +685,8 @@ for the build; "warm" reuses the builder's cache. Lower is better.
 
 | Builder | Output | Cold median | Cold runs | Warm median | Warm runs |
 |---------|--------|------------:|----------:|------------:|----------:|
-| LingoPack 0.0.1 (native macOS sandbox) | macOS payload (150 B) | 592 ms | 3 | 388 ms | 3 |
-| LingoPack 0.0.1 (Docker, image loaded in daemon) | Docker image | 1,711 ms | 3 | 794 ms | 3 |
+| LingoPack 0.0.1 (native macOS sandbox) | macOS payload (150 B) | 524 ms | 3 | 309 ms | 3 |
+| LingoPack 0.0.1 (Docker, image-only, latest default) | Docker image | 1,566 ms | 3 | 331 ms | 3 |
 | Railpack 0.46.2 | Docker image | 40,082 ms | 1 | 3,976 ms | 3 |
 | Nixpacks 1.41.0 | Docker image (~929 MB incl. base) | 654,000 ms | 1 | 1,875 ms | 3 |
 
@@ -696,10 +698,10 @@ What these numbers mean:
   writing a portable archive.
 - LingoPack's native sandbox is fastest overall because it runs no container
   build. LingoPack's Docker builder is also fastest in **both cold and warm**
-  runs on this Node fixture: 1.71 s / 0.79 s versus Railpack 40.1 s / 3.98 s
-  and Nixpacks 654 s / 1.88 s. LingoPack Docker warm is ~5.0× faster than
-  Railpack and ~2.4× faster than Nixpacks. Cold LingoPack includes a fresh cache; warm
-  reuses the local build cache and base image.
+  runs on this Node fixture: 1.57 s / 0.33 s versus Railpack 40.1 s / 3.98 s
+  and Nixpacks 654 s / 1.88 s. LingoPack Docker warm uses the signed all-stage
+  manifest preflight + cached image IDs, so it skips cache extraction; cold
+  includes a fresh cache and image build.
 - Benchmark harness (v0.0.1): every cold run gets its own fresh cache, fresh
   state and fresh output directory; warm runs use a separately cache-warmed
   cache plus fresh state/output per run, with one untimed warm-up build before
@@ -721,6 +723,59 @@ What these numbers mean:
 ![Node build time, warm cache](assets/benchmarks/competitor-warm-ms.png)
 
 ![Node build time, cold/first run](assets/benchmarks/competitor-cold-ms.png)
+
+### LingoPack Docker build matrix (latest base images, image-only)
+
+All rows are real `lingopack build --backend docker --format docker-daemon`
+runs with no `--output` tree (the default image-only flow), measured on
+2026-12-30. Images are the default builder/runtime images from
+`tools/upgrade-config.json` (Node 24, Python 3.15, Java 27, PHP 8.6, Ruby 4,
+Go 1, Rust 1, GCC 15, nginx stable-alpine). Cold = fresh LingoPack cache per
+run; warm = populated cache (untimed warm-up, then timed runs). Each CLI
+fixture has 3 cold + 3 warm runs; the realistic Next.js 16.4.6 `next-mini`
+fixture has 1 cold + 1 warm run per variant due to its ~70 s cold build.
+
+| Fixture | Standard cold | Standard warm | Optimized cold | Optimized warm | Standard image | Optimized image |
+|---------|--------------:|--------------:|---------------:|---------------:|---------------:|----------------:|
+| c-cli | 3,912 ms | 342 ms | 1,563 ms | 340 ms | 1,892.3 MB | 133.8 MB |
+| go-cli | 6,406 ms | 330 ms | 5,054 ms | 331 ms | 1,183.0 MB | 135.8 MB |
+| java-cli | 2,923 ms | 342 ms | 2,801 ms | 335 ms | 583.3 MB | 469.4 MB |
+| next-mini | 70,368 ms | 982 ms | 75,991 ms | 967 ms | 2,050.8 MB | 838.0 MB |
+| node-cli | 1,566 ms | 331 ms | 2,097 ms | 579 ms | 1,546.3 MB | 333.4 MB |
+| php-cli | 1,769 ms | 333 ms | 1,509 ms | 361 ms | 732.3 MB | 732.3 MB |
+| python-cli | 2,002 ms | 353 ms | 1,893 ms | 394 ms | 1,421.5 MB | 202.9 MB |
+| ruby-cli | 1,541 ms | 321 ms | 1,660 ms | 324 ms | 1,436.6 MB | 300.0 MB |
+| rust-cli | 3,346 ms | 375 ms | 1,737 ms | 352 ms | 1,964.9 MB | 134.2 MB |
+| static-site | 1,709 ms | 872 ms | 1,743 ms | 891 ms | 96.2 MB | 96.2 MB |
+
+- **112 samples, 40 summaries, all runs succeeded.** Raw report:
+  [`benchmarks/results/lingopack-docker-matrix.json`](benchmarks/results/lingopack-docker-matrix.json);
+  harness: [`benchmarks/run_docker.py`](benchmarks/run_docker.py).
+- **Warm image-only fast path works across languages:** every timed warm run
+  for Node, Python, Java, PHP, Ruby, Go, Rust, C and Next reused validated
+  stage manifests + cached image/base IDs without extracting caches; median
+  wall time was ~320–580 ms for CLI fixtures and **982 ms** for the 2 GB
+  Next.js image vs 70.4 s cold. Static sites keep writing their artifact tree,
+  so their warm runs restore caches/export (872 ms median) instead of using
+  the image-only fast path.
+- **Optimization size impact:** optimized vs standard runtime images were
+  C 1,892 → 134 MB, Go 1,183 → 136 MB, Rust 1,965 → 134 MB, Node 1,546 →
+  333 MB, Python 1,422 → 203 MB, Ruby 1,437 → 300 MB, Next.js 2,051 → 838 MB,
+  Java 583 → 469 MB. PHP and static are unchanged because no smaller mapped
+  runtime image is configured yet.
+- **Cold times** include fresh LingoPack cache and Docker image creation;
+  Docker daemon layer cache may persist across cold runs (for example C
+  standard cold runs were 15.2 s, 3.9 s, 1.8 s as layers warmed). Treat cold
+  medians as local fresh-cache builds, not cold Docker daemon pulls.
+- Optimized cold builds are not uniformly slower/faster; the main wins are
+  image size/pull time, while warm timing is dominated by CLI/source/key
+  preflight (~0.3–1 s) on image-only builds.
+
+![Docker cold image-only builds](assets/benchmarks/docker-cold-ms.png)
+
+![Docker warm image-only builds](assets/benchmarks/docker-warm-ms.png)
+
+![Docker runtime image sizes](assets/benchmarks/docker-image-size-mb.png)
 
 ### Real dependency workloads (3 runs each)
 
@@ -747,34 +802,34 @@ head-to-head remains the zero-dependency Node fixture above.
 
 | Fixture | Cold median | Warm median | Payload bytes |
 |---------|------------:|------------:|--------------:|
-| bash-cli | 883 ms | 247 ms | 69 |
-| c-cli | 2,569 ms | 246 ms | 33,424 |
-| cpp-cli | 3,367 ms | 249 ms | 36,208 |
-| custom-build | 448 ms | 226 ms | 58 |
-| go-cli | 3,615 ms | 249 ms | 1,571,202 |
-| haskell-cli | 4,317 ms | 446 ms | 13,386,768 |
-| java-cli | 1,371 ms | 445 ms | 761 |
-| make-c | 4,606 ms | 4,316 ms | 33,424 |
-| multi-service | 2,821 ms | 252 ms | 106 |
-| node-cli | 592 ms | 388 ms | 150 |
-| perl-cli | 449 ms | 340 ms | 81 |
-| python-cli | 2,989 ms | 245 ms | 424,998 |
-| ruby-cli | 576 ms | 338 ms | 51 |
-| rust-cli | 3,522 ms | 308 ms | 342,016 |
-| shell-cli | 583 ms | 228 ms | 50 |
-| static-site | 441 ms | 252 ms | 393 |
-| swift-cli | 4,258 ms | 543 ms | 50,640 |
-| tcl-cli | 546 ms | 557 ms | 51 |
-| zig-cli | 15,789 ms | 322 ms | 468,960 |
-| zsh-cli | 409 ms | 218 ms | 56 |
+| bash-cli | 432 ms | 243 ms | 69 |
+| c-cli | 2,134 ms | 245 ms | 33,424 |
+| cpp-cli | 2,897 ms | 245 ms | 36,208 |
+| custom-build | 385 ms | 215 ms | 58 |
+| go-cli | 3,574 ms | 217 ms | 1,571,202 |
+| haskell-cli | 3,898 ms | 331 ms | 13,386,768 |
+| java-cli | 1,314 ms | 422 ms | 761 |
+| make-c | 5,491 ms | 3,871 ms | 33,424 |
+| multi-service | 715 ms | 198 ms | 106 |
+| node-cli | 524 ms | 309 ms | 150 |
+| perl-cli | 405 ms | 194 ms | 81 |
+| python-cli | 474 ms | 223 ms | 197 |
+| ruby-cli | 528 ms | 301 ms | 51 |
+| rust-cli | 3,048 ms | 225 ms | 342,016 |
+| shell-cli | 384 ms | 191 ms | 50 |
+| static-site | 378 ms | 197 ms | 393 |
+| swift-cli | 4,634 ms | 426 ms | 50,640 |
+| tcl-cli | 415 ms | 196 ms | 51 |
+| zig-cli | 12,595 ms | 275 ms | 468,960 |
+| zsh-cli | 417 ms | 190 ms | 56 |
 
 ![LingoPack native cold and warm build times](assets/benchmarks/lingopack-cold-warm-ms.png)
 
-Full local run: 120/120 runs succeeded across 20 fixtures. Warm median is
-lower than cold on 19/20 fixtures; the cacheless Git-free `make-c` fixture is
-equal within noise (no cacheable stage), and `tcl-cli` is equal within noise
-(its no-op validation stage hits the cache in 0 ms, but wall-time variance is
-~10 ms on this host). See
+Full local run (2026-12-30, release binary): **120/120 runs succeeded across 20
+fixtures**; warm median is lower than cold on all 20 fixtures. This native set
+contains the CLI/language fixtures runnable on the native macOS sandbox; the
+realistic Next.js fixture is measured in the Docker matrix above (native
+Next/Turbopack workers need the Docker backend on this host). See
 [reports/benchmark-report.md](reports/benchmark-report.md) for methodology
 and caveats. Earlier v0.0.1 results are in git history.
 
@@ -932,13 +987,13 @@ build, a source-edit build using L1, and a source-edit build with a fresh L1
 served from shared L2 against `benchmarks/fixtures/next-mini`. The recorded
 sample in `benchmarks/results/next-mini-incremental.json` covers the scenario
 matrix; it is a single-sample harness, not a statistical benchmark.
-Latest local sample: cold 67.7 s (install 48.9 s, build 11.9 s), warm 7.1 s
-(install 2.7 s hit, build 152 ms hit), source-edit with warm L1 21.7 s (install
-hit, build miss with `.next/cache` restored from L1), and source-edit with a
-fresh L1 plus shared L2 15.6 s (install hit from L2, build miss with
-`.next/cache` restored from L2). Single-sample timings vary with network and
-filesystem cache state; the invariant is that edit builds remain stage misses
-while the incremental cache is restored.
+Latest local sample (2026-12-30): cold 53.2 s (install 34.9 s, build 9.7 s),
+warm 5.9 s (install 1.9 s hit, build 116 ms hit), source-edit with warm L1
+12.4 s (install hit, build miss with `.next/cache` restored from L1), and
+source-edit with a fresh L1 plus shared L2 16.8 s (install hit from L2, build
+miss with `.next/cache` restored from L2). Single-sample timings vary with
+network and filesystem cache state; the invariant is that edit builds remain
+stage misses while the incremental cache is restored.
 
 ## Cache isolation
 

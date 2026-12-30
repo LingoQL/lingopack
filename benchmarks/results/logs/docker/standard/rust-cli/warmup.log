@@ -1,0 +1,81 @@
+$ $HOME/Documents/LingoQL/LingoPack/target/release/lingopack build <scratch>/project --backend docker --format docker-daemon --docker-tag lingopack-bench-rust-cli-standard:latest --no-sign --json --progress none --timeout 900
+--- stderr ---
+{"timestamp":"2026-12-30T00:43:35.088Z","level":"info","event":"source_snapshotted","build_id":"87cd9f0a-5060-449d-a6cf-17d99576d293","message":"verified source snapshot 3ad66187dd6ef4ac (2 files)"}
+{"timestamp":"2026-12-30T00:43:35.434Z","level":"info","event":"backend_selected","build_id":"87cd9f0a-5060-449d-a6cf-17d99576d293","message":"execution backend: docker (requested docker) image rust:1-bookworm"}
+{"timestamp":"2026-12-30T00:43:35.434Z","level":"debug","event":"cache_opened","build_id":"87cd9f0a-5060-449d-a6cf-17d99576d293","message":"tenant cache namespace ns-ebc3d5052acae687a2695719a293360b7de338206fa06f567e61b1b6c5cc4ea5"}
+{"timestamp":"2026-12-30T00:43:36.296Z","level":"info","event":"stage_output","build_id":"87cd9f0a-5060-449d-a6cf-17d99576d293","stage_id":"build","message":"   Compiling rust-cli v0.1.0 (/workspace)\n    Finished `release` profile [unoptimized] target(s) in 0.19s\n"}
+{"timestamp":"2026-12-30T00:43:36.325Z","level":"info","event":"stage_finished","build_id":"87cd9f0a-5060-449d-a6cf-17d99576d293","stage_id":"build","message":"stage 'build' succeeded in 890 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:43:36.325Z","level":"info","event":"image_export","build_id":"87cd9f0a-5060-449d-a6cf-17d99576d293","message":"building container image in the local Docker daemon (no output directory)"}
+{"timestamp":"2026-12-30T00:43:36.838Z","level":"info","event":"build_succeeded","build_id":"87cd9f0a-5060-449d-a6cf-17d99576d293","message":"build 87cd9f0a-5060-449d-a6cf-17d99576d293 completed in 1751 ms; container image lingopack-bench-rust-cli-standard:latest (sha256:1ca32db1d9acfc1c26b948f4ed89d5e617d198c660cdb9ae4606017f71811a70)"}
+
+--- stdout ---
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "project",
+    "plan_application": "project"
+  },
+  "backend": "docker",
+  "build_id": "87cd9f0a-5060-449d-a6cf-17d99576d293",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 667447,
+    "hits": 0,
+    "misses": 1,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 1751,
+  "export": {
+    "dependency_count": 0,
+    "image": {
+      "base_image": "rust:1-bookworm",
+      "base_image_id": "sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19",
+      "format": "docker-daemon",
+      "image_id": "sha256:1ca32db1d9acfc1c26b948f4ed89d5e617d198c660cdb9ae4606017f71811a70",
+      "image_ref": "lingopack-bench-rust-cli-standard:latest",
+      "optimized": false,
+      "run_command": "docker run --rm lingopack-bench-rust-cli-standard:latest",
+      "size_bytes": 2060358173
+    },
+    "oci_manifest_digest": null,
+    "primary_artifact": {
+      "executable": true,
+      "path": ".lingopack/target/release/rust-cli",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:0f718f6932dc65be5a0dcde51e84070b6da8f4f42cc5bb32cdbc6328188a95a0",
+      "size": 332576,
+      "working_directory_relative": ".lingopack/target/release/rust-cli"
+    },
+    "resolved_runtime_command": [
+      "./.lingopack/target/release/rust-cli"
+    ],
+    "signature_key_id": ""
+  },
+  "plan_digest": "sha256:74e4342e1dde7ec915d88d7fc84ea8e9387f809a6964c16581a61217d0887230",
+  "security": {
+    "actual_backend": "docker",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:e99edb9e6d8612a47543ccb7568057584440a4524327ab91a3702e28cd57c5be",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "docker"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "docker",
+      "cache": "miss",
+      "cache_key": "sha256:86803c08817f5f2112491b74bb6121e473956bf8ca551730558b28335a66449e",
+      "duration_ms": 890,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}
+

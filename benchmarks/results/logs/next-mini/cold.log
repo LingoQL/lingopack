@@ -29,25 +29,24 @@ Executing 2 stage(s):
 
 INFO  verified source snapshot ebd4a35d1028f581 (7 files)
 INFO  execution backend: docker (requested docker) image node:24-bookworm
-INFO  shared L2 cache <scratch>/shared-l2 (tenant namespace ns-0f987676dcbfe311ab7f5a7e4d543bf66ace170d3d20076d482b8a2086724023)
+INFO  shared L2 cache /private<scratch>/shared-l2 (tenant namespace ns-176688d8ba3e9fd2f8a279748badcbfaa90bc70e4be50465a0a336ccfc33c315)
 ? Verifying lockfile against supply-chain policies (60 entries)...
 Lockfile is up to date, resolution step is skipped
 Progress: resolved 1, reused 0, downloaded 0, added 0
 Packages: +28
 ++++++++++++++++++++++++++++
-Progress: resolved 28, reused 0, downloaded 0, added 0
 Packages are hard linked from the content-addressable store to the virtual store.
   Content-addressable store is at: /workspace/.lingopack/home/.local/share/pnpm/store/v11
   Virtual store is at:             node_modules/.pnpm
-Progress: resolved 28, reused 0, downloaded 16, added 12
-Progress: resolved 28, reused 0, downloaded 21, added 20
-Progress: resolved 28, reused 0, downloaded 23, added 22
-Progress: resolved 28, reused 0, downloaded 24, added 24
-✓ Lockfile passes supply-chain policies (60 entries in 5.9s)
+Progress: resolved 28, reused 0, downloaded 15, added 8
+Progress: resolved 28, reused 0, downloaded 23, added 19
+Progress: resolved 28, reused 0, downloaded 24, added 23
+✓ Lockfile passes supply-chain policies (60 entries in 3.2s)
+Progress: resolved 28, reused 0, downloaded 25, added 24
 Progress: resolved 28, reused 0, downloaded 25, added 25
 Progress: resolved 28, reused 0, downloaded 26, added 26
 Progress: resolved 28, reused 0, downloaded 27, added 26
-Progress: resolved 28, reused 0, downloaded 28, added 26
+Progress: resolved 28, reused 0, downloaded 27, added 27
 Progress: resolved 28, reused 0, downloaded 28, added 27
 Progress: resolved 28, reused 0, downloaded 28, added 28
 Progress: resolved 28, reused 0, downloaded 28, added 28, done
@@ -63,11 +62,11 @@ devDependencies:
 + @types/react-dom 19.2.3
 + typescript 5.9.3
 
-Done in 32.6s using pnpm v11.22.0
-INFO  [install] stage 'install' succeeded in 48858 ms (cache: miss)
+Done in 24.7s using pnpm v11.22.0
+INFO  [install] stage 'install' succeeded in 34888 ms (cache: miss)
 $ next build
 ▲ Next.js 16.4.6 (Turbopack)
-✓ Running next.config.ts took 108ms
+✓ Running next.config.ts took 92ms
 ⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache
 Attention: Next.js now collects completely anonymous telemetry regarding usage.
 This information is used to shape Next.js' roadmap and prioritize features.
@@ -76,7 +75,7 @@ https://nextjs.org/telemetry
 
 
   Creating an optimized production build ...
-✓ Compiled successfully in 4.7s
+✓ Compiled successfully in 3.4s
   Running TypeScript ...
 
   We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
@@ -89,13 +88,13 @@ https://nextjs.org/telemetry
 
   	- jsx was set to react-jsx (next.js uses the React automatic runtime)
 
-  Finished TypeScript in 1891ms ...
+  Finished TypeScript in 1516ms ...
   Collecting page data using 3 workers ...
   Generating static pages using 3 workers (0/4) ...
   Generating static pages using 3 workers (1/4) 
   Generating static pages using 3 workers (2/4) 
   Generating static pages using 3 workers (3/4) 
-✓ Generating static pages using 3 workers (4/4) in 103ms
+✓ Generating static pages using 3 workers (4/4) in 91ms
   Finalizing page optimization ...
 
 Route (app)
@@ -106,26 +105,26 @@ Route (app)
 
 ○  (Static)  prerendered as static content
 
-INFO  [build] stage 'build' succeeded in 11937 ms (cache: miss)
+INFO  [build] stage 'build' succeeded in 9715 ms (cache: miss)
 WARN  build modified 1 source input(s) outside declared outputs: tsconfig.json
 INFO  assembling artifacts, SBOMs, provenance, signatures, and deployment contract
-INFO  build 89734847-4bc1-45d2-8eda-92a344300591 completed in 64672 ms; artifact digest sha256:3f344019dcccc3661608ce215d7867813650c8cea064b5a183f54c0aad68654a
+INFO  build ff72a55b-afd6-46a2-af6d-eaae67a320ef completed in 51218 ms; artifact digest sha256:25ca73370bb5f3ce1adde14cfb19632d334f063ea5bb38078e0d6448fd1b02a1
 Build succeeded
-  Build ID:        89734847-4bc1-45d2-8eda-92a344300591
-  Artifact digest: sha256:3f344019dcccc3661608ce215d7867813650c8cea064b5a183f54c0aad68654a
+  Build ID:        ff72a55b-afd6-46a2-af6d-eaae67a320ef
+  Artifact digest: sha256:25ca73370bb5f3ce1adde14cfb19632d334f063ea5bb38078e0d6448fd1b02a1
   Output:          <scratch>/out-cold
   Artifact root:   <scratch>/out-cold/artifact
   Primary artifact: .next/BUILD_ID (21 bytes, selected by fallback)
   Runtime command: corepack pnpm run start
   Backend:         docker
   Security:        profile networked, network allow
-  Duration:        64672 ms
+  Duration:        51218 ms
   Stages:          2 completed
-  Cache:           0 hit(s), 2 miss(es), 0 byte(s) restored, 406344306 byte(s) stored
+  Cache:           0 hit(s), 2 miss(es), 0 byte(s) restored, 406341268 byte(s) stored
   Warning: source files modified during build: tsconfig.json
 
 Stage statistics:
-  install              succeeded   48858 ms  cache=miss  exit=0
-  build                succeeded   11937 ms  cache=miss  exit=0
+  install              succeeded   34888 ms  cache=miss  exit=0
+  build                succeeded    9715 ms  cache=miss  exit=0
 
 Next: lingopack verify <scratch>/out-cold

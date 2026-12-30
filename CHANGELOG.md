@@ -58,6 +58,13 @@ versions use [Semantic Versioning](https://semver.org/).
   Generated image constants live in `crates/lingopack-core/src/images.rs`.
 - Removed remaining hardcoded Rust/image pins from CI workflows and Docker
   tests; they now read `rust-toolchain.toml` / `tools/upgrade-config.json`.
+- Benchmark refresh (2026-12-30): native 20-fixture suite 120/120 runs with
+  refreshed medians; new Docker image-only matrix covering 10 fixtures (C, Go,
+  Java, Next.js 16.4.6, Node, PHP, Python, Ruby, Rust, static) across
+  standard/optimized and cold/warm — 112/112 samples, 40 summaries, 3 new
+  charts, image-size and fast-path tracking, updated CSV/README/report.
+  Added `benchmarks/run_docker.py`; fixed benchmark workflow/regression check
+  to use the Docker matrix.
 - Docker build stages now preserve the base image's own `PATH` (for example
   `/opt/java/openjdk/bin` in `eclipse-temurin`) instead of forcing a fixed
   Debian path. This fixes `javac`/other image-provided tools being missing in

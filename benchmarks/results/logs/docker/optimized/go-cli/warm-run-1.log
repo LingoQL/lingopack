@@ -1,0 +1,79 @@
+$ $HOME/Documents/LingoQL/LingoPack/target/release/lingopack build <scratch>/project --backend docker --format docker-daemon --docker-tag lingopack-bench-go-cli-optimized:latest --no-sign --json --progress none --timeout 900 --optimized
+--- stderr ---
+{"timestamp":"2026-12-30T00:43:21.179Z","level":"info","event":"source_snapshotted","build_id":"8b48a2ea-7e9e-47be-adc7-1c99807258b3","message":"verified source snapshot 97ea57b7c5812edc (2 files)"}
+{"timestamp":"2026-12-30T00:43:21.498Z","level":"info","event":"backend_selected","build_id":"8b48a2ea-7e9e-47be-adc7-1c99807258b3","message":"execution backend: docker (requested docker) image golang:1-bookworm"}
+{"timestamp":"2026-12-30T00:43:21.498Z","level":"debug","event":"cache_opened","build_id":"8b48a2ea-7e9e-47be-adc7-1c99807258b3","message":"tenant cache namespace ns-20947f719fa5b8b2808313a04203daf34a2d720d1a336719b2a80a1e8a6191f4"}
+{"timestamp":"2026-12-30T00:43:21.571Z","level":"info","event":"image_cache_fast_path","build_id":"8b48a2ea-7e9e-47be-adc7-1c99807258b3","message":"all 1 stage cache entries are valid and the cached container image matches; reused image without restoring stage caches or rerunning stages"}
+{"timestamp":"2026-12-30T00:43:21.572Z","level":"info","event":"build_succeeded","build_id":"8b48a2ea-7e9e-47be-adc7-1c99807258b3","message":"build 8b48a2ea-7e9e-47be-adc7-1c99807258b3 completed in 394 ms; container image lingopack-bench-go-cli-optimized:latest (sha256:de40b4e87efe0ef83bcb0a5a7dfcae107830b37b766b98a6c22ac5e81eb99e1c)"}
+
+--- stdout ---
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "project",
+    "plan_application": "project"
+  },
+  "backend": "docker",
+  "build_id": "8b48a2ea-7e9e-47be-adc7-1c99807258b3",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 0,
+    "hits": 1,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 394,
+  "export": {
+    "dependency_count": 0,
+    "image": {
+      "base_image": "debian:trixie-slim",
+      "base_image_id": "sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979",
+      "format": "docker-daemon",
+      "image_id": "sha256:de40b4e87efe0ef83bcb0a5a7dfcae107830b37b766b98a6c22ac5e81eb99e1c",
+      "image_ref": "lingopack-bench-go-cli-optimized:latest",
+      "optimized": true,
+      "run_command": "docker run --rm lingopack-bench-go-cli-optimized:latest",
+      "size_bytes": 142432491
+    },
+    "oci_manifest_digest": null,
+    "primary_artifact": {
+      "executable": true,
+      "path": ".lingopack/out/go-cli",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:0aab2653247c458053568579cac86d1d8225bc621162a14f495cb46d8b30d813",
+      "size": 1572988,
+      "working_directory_relative": ".lingopack/out/go-cli"
+    },
+    "resolved_runtime_command": [
+      "./.lingopack/out/go-cli"
+    ],
+    "signature_key_id": ""
+  },
+  "plan_digest": "sha256:29d2e2233a013ee43911aa4cdca29fcb287901284e38fa6bdf38cf74f4511b38",
+  "security": {
+    "actual_backend": "docker",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:e99edb9e6d8612a47543ccb7568057584440a4524327ab91a3702e28cd57c5be",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "docker"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "docker",
+      "cache": "hit",
+      "cache_key": "sha256:03b48bacc26f1c08bbe64d434e313c5f7e56d7a8423e99ac4e4947639e4ead44",
+      "duration_ms": 0,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}
+
