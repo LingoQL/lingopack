@@ -13,6 +13,12 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Rust workspace binary discovery no longer emits a phantom default
+  package-name binary when an explicit \`[[bin]]\` target already claims
+  \`src/main.rs\` (and respects \`autobins = false\`). This fixes multi-service
+  artifact exports (for example a workspace member package named \`app\` with
+  \`[[bin]] name = "rainbow", path = "src/main.rs"\`) that otherwise failed
+  with a missing \`.lingopack/target/release/app\` artifact. Added a unit test.
 - Global Docker read-only-root hardening for language caches: provider cache
   environment variables (Rust CARGO_HOME/CARGO_TARGET_DIR, Ruby BUNDLE_PATH,
   PHP Composer cache, etc.) are workspace-absolute (`${WORKSPACE}/...`), and

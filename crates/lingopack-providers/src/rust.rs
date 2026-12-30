@@ -13,6 +13,8 @@ use crate::Provider;
 struct CargoCrate {
     name: Option<String>,
     bins: Vec<String>,
+    explicit_main_bin: bool,
+    autobins: bool,
     has_lib: bool,
     has_dependencies: bool,
     has_workspace: bool,
@@ -23,17 +25,30 @@ fn parse_cargo(text: &str) -> CargoCrate {
     let Ok(value) = toml::from_str::<toml::Value>(text) else {
         return CargoCrate::default();
     };
-    let mut parsed = CargoCrate::default();
+    let mut parsed = CargoCrate {
+        autobins: true,
+        ..CargoCrate::default()
+    };
     if let Some(package) = value.get("package") {
         parsed.name = package
             .get("name")
             .and_then(|n| n.as_str())
             .map(str::to_string);
+        parsed.autobins = package
+            .get("autobins")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true);
     }
     if let Some(bins) = value.get("bin").and_then(|b| b.as_array()) {
         for bin in bins {
             if let Some(name) = bin.get("name").and_then(|n| n.as_str()) {
                 parsed.bins.push(name.to_string());
+            }
+            if let Some(path) = bin.get("path").and_then(|p| p.as_str()) {
+                let normalized = path.trim_start_matches("./");
+                if normalized == "src/main.rs" || normalized == "main.rs" {
+                    parsed.explicit_main_bin = true;
+                }
             }
         }
     }
@@ -113,9 +128,15 @@ fn rust_binaries(
                         for bin in &parsed.bins {
                             binaries.insert(bin.clone());
                         }
-                        // Default src/main.rs binary.
+                        // Default src/main.rs binary. An explicit [[bin]] target
+                        // that already points at src/main.rs replaces this default
+                        // (for example name = "rainbow", path = "src/main.rs").
                         let main_rel = format!("{dir}/src/main.rs");
-                        if !parsed.bins.contains(&crate_name) && ctx.has(root, &main_rel) {
+                        if parsed.autobins
+                            && !parsed.explicit_main_bin
+                            && !parsed.bins.contains(&crate_name)
+                            && ctx.has(root, &main_rel)
+                        {
                             binaries.insert(crate_name.clone());
                         }
                         has_lib |= parsed.has_lib;
@@ -134,16 +155,22 @@ fn rust_binaries(
         for bin in &root_crate.bins {
             binaries.insert(bin.clone());
         }
-        if root_crate.bins.is_empty() && ctx.has(root, "src/main.rs") {
+        if root_crate.autobins
+            && root_crate.bins.is_empty()
+            && !root_crate.explicit_main_bin
+            && ctx.has(root, "src/main.rs")
+        {
             binaries.insert(name.clone());
         }
-        for rel in ctx.rel_files(root) {
-            if let Some(stem) = rel
-                .strip_prefix("src/bin/")
-                .and_then(|r| r.strip_suffix(".rs"))
-            {
-                if !stem.contains('/') {
-                    binaries.insert(stem.to_string());
+        if root_crate.autobins {
+            for rel in ctx.rel_files(root) {
+                if let Some(stem) = rel
+                    .strip_prefix("src/bin/")
+                    .and_then(|r| r.strip_suffix(".rs"))
+                {
+                    if !stem.contains('/') {
+                        binaries.insert(stem.to_string());
+                    }
                 }
             }
         }
@@ -446,6 +473,37 @@ mod tests {
             fs::create_dir_all(parent).unwrap();
         }
         fs::write(path, content).unwrap();
+    }
+
+    #[test]
+    fn explicit_workspace_bin_path_is_not_duplicated_as_default_bin() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "Cargo.toml",
+            "[workspace]\nresolver = \"2\"\nmembers = [\"crates/app\"]\n",
+        );
+        write(
+            dir.path(),
+            "crates/app/Cargo.toml",
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[[bin]]\nname = \"rainbow\"\npath = \"src/main.rs\"\n",
+        );
+        write(dir.path(), "crates/app/src/main.rs", "fn main() {}\n");
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = RustProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(
+            detection.metadata.get("bins").map(String::as_str),
+            Some("rainbow")
+        );
+        let plan = RustProvider.plan(&ctx, &detection).unwrap();
+        assert_eq!(
+            plan.artifact.include,
+            vec![".lingopack/target/release/rainbow".to_string()]
+        );
     }
 
     #[test]
