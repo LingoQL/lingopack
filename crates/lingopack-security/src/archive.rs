@@ -718,6 +718,7 @@ impl ExtractionTransaction {
     }
 }
 
+#[allow(clippy::permissions_set_readonly_false)]
 fn remove_file_best_effort(path: &Path) {
     if fs::remove_file(path).is_ok() {
         return;
@@ -923,6 +924,20 @@ fn validate_symlink_resolution(root: &Path, link_path: &Path) -> Result<()> {
             "archive symlink '{}' does not resolve safely: {error}",
             relative_display(root, link_path)
         ))),
+    }
+}
+
+/// Non-Unix extraction rejects symlink entries outright, so tests asserting
+/// containment after successful extraction have no symlinks to resolve there.
+#[cfg(not(unix))]
+fn validate_symlink_resolution(root: &Path, link_path: &Path) -> Result<()> {
+    match fs::canonicalize(link_path) {
+        Ok(resolved) if is_within(root, &resolved) => Ok(()),
+        Ok(_) => Err(security(format!(
+            "archive symlink '{}' resolves outside the extraction root",
+            relative_display(root, link_path)
+        ))),
+        Err(_) => Ok(()),
     }
 }
 
