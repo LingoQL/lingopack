@@ -13,6 +13,15 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Global Docker read-only-root hardening for language caches: provider cache
+  environment variables (Rust CARGO_HOME/CARGO_TARGET_DIR, Ruby BUNDLE_PATH,
+  PHP Composer cache, etc.) are workspace-absolute (`${WORKSPACE}/...`), and
+  the Docker backend now supplies writable workspace defaults for Cargo, Go,
+  pip/uv, Bundler (including BUNDLE_APP_CONFIG), Composer, Gradle, Mix/Hex,
+  pub, Deno, Gleam, Hugo, npm/Yarn, NuGet and .NET CLI when the plan does not
+  override them. This prevents tools from writing to read-only image paths
+  such as `/usr/local/cargo`, `/go` or `/usr/local/bundle` across all
+  languages, custom builds and build-system adapters.
 - Corepack-free Node 26 support: `node:26-bookworm` and
   `node:26-bookworm-slim` are now the default builder/optimized runtime images.
   The Node provider resolves exact `packageManager` or `devEngines.packageManager`

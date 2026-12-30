@@ -1,5 +1,5 @@
 FROM lingopack/e2e-toolbox:latest
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends zstd && rm -rf /var/lib/apt/lists/*
+RUN sed -i 's#http://deb.debian.org#https://deb.debian.org#g; s#http://security.debian.org#https://security.debian.org#g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true; sed -i 's#http://archive.ubuntu.com#https://archive.ubuntu.com#g; s#http://security.ubuntu.com#https://security.ubuntu.com#g' /etc/apt/sources.list 2>/dev/null || true; apt-get update && apt-get install -y --no-install-recommends zstd && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL -o /tmp/buck2.zst https://github.com/facebook/buck2/releases/download/latest/buck2-aarch64-unknown-linux-gnu.zst && zstd -d -q /tmp/buck2.zst -o /usr/local/bin/buck2 && chmod +x /usr/local/bin/buck2 && rm /tmp/buck2.zst
 RUN buck2 --version

@@ -304,7 +304,7 @@ impl Provider for RustProvider {
             .with_network(StageNetwork::Registries)
             .outputs(&[cargo_home.as_str()])
             .cache_paths(&[cargo_home.as_str()])
-            .env("CARGO_HOME", ".lingopack/cargo-home")
+            .env("CARGO_HOME", &format!("${{WORKSPACE}}/{cargo_home}"))
             .env("CARGO_TERM_COLOR", "never");
             stage.inputs = manifest_inputs(
                 ctx,
@@ -349,8 +349,8 @@ impl Provider for RustProvider {
                     "Compile the Rust crate in release mode"
                 })
                 .in_dir(root)
-                .env("CARGO_HOME", ".lingopack/cargo-home")
-                .env("CARGO_TARGET_DIR", ".lingopack/target")
+                .env("CARGO_HOME", &format!("${{WORKSPACE}}/{cargo_home}"))
+                .env("CARGO_TARGET_DIR", &format!("${{WORKSPACE}}/{target_dir}"))
                 .env("CARGO_TERM_COLOR", "never")
                 .env("CARGO_PROFILE_RELEASE_STRIP", "symbols")
                 .env("CARGO_INCREMENTAL", "1")
@@ -485,6 +485,21 @@ mod tests {
                 .get("CARGO_INCREMENTAL")
                 .map(String::as_str),
             Some("1")
+        );
+        assert_eq!(
+            install.environment.get("CARGO_HOME").map(String::as_str),
+            Some("${WORKSPACE}/.lingopack/cargo-home")
+        );
+        assert_eq!(
+            build.environment.get("CARGO_HOME").map(String::as_str),
+            Some("${WORKSPACE}/.lingopack/cargo-home")
+        );
+        assert_eq!(
+            build
+                .environment
+                .get("CARGO_TARGET_DIR")
+                .map(String::as_str),
+            Some("${WORKSPACE}/.lingopack/target")
         );
     }
 }
