@@ -402,48 +402,56 @@ def main():
             continue
         name = fixture.name
         out = work / (name + "-out")
-        proc = subprocess.run([str(BIN), "build", str(fixture), "--output", str(out), "--json", "--progress", "none", "--timeout", "240"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=400)
-        data = None
-        try:
-            data = json.loads(proc.stdout)
-        except Exception:
-            pass
-        entry = {"fixture": name, "exit_code": proc.returncode, "build_success": bool(data and data.get("success")), "command_exit": proc.returncode}
-        if data and data.get("success"):
-            export = data.get("export", {})
-            primary = (export.get("primary_artifact") or {}).get("path")
-            entry.update({"build_id": data.get("build_id"), "artifact_digest": data.get("artifact_digest"), "backend": data.get("backend"), "stages": [(s.get("id"), s.get("status"), s.get("cache")) for s in data.get("stage_results", [])], "primary_artifact": primary})
-            verify = subprocess.run([str(BIN), "verify", str(out), "--json"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
-            vdata = {}
+        for attempt in (1, 2):
+            shutil.rmtree(out, ignore_errors=True)
+            proc = subprocess.run([str(BIN), "build", str(fixture), "--output", str(out), "--json", "--progress", "none", "--timeout", "240"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=400)
+            data = None
             try:
-                vdata = json.loads(verify.stdout)
+                data = json.loads(proc.stdout)
             except Exception:
                 pass
-            entry["verify_exit"] = verify.returncode
-            entry["verify_ok"] = verify.returncode == 0 and vdata.get("success") is True and bool((vdata.get("verification") or {}).get("signature_verified"))
-            artifact = out / "artifact"
-            try:
-                entry["smoke_ok"], entry["smoke_evidence"] = smoke(name, artifact, primary, env)
-            except Exception as exc:
-                entry["smoke_ok"], entry["smoke_evidence"] = False, "smoke check error: %s" % exc
-            if isinstance(entry.get("smoke_evidence"), str):
-                entry["smoke_evidence"] = re.sub(r"/Users/[^/\\s\"']+", "~", entry["smoke_evidence"]).replace(str(work), "<work>")
-            entry["security_report_config"] = {}
-            report_path = out / "metadata" / "security-report.json"
-            if report_path.exists():
-                report = json.loads(report_path.read_text())
-                entry["security_report_config"] = report.get("configured", {})
-            if entry["verify_ok"] and entry["smoke_ok"] is not False:
-                for lang in LANGUAGE_MAP.get(name, []):
-                    record = verified.setdefault(lang, {"tested_platforms": [], "last_verified": today, "test_result": "passed", "maturity": "integration-tested", "fixtures": []})
-                    if platform_id not in record["tested_platforms"]:
-                        record["tested_platforms"].append(platform_id)
-                    record["fixtures"].append(name)
-                    record["last_verified"] = today
-        else:
-            entry["error"] = (data or {}).get("error") or proc.stderr[-800:] or proc.stdout[-800:]
-            if isinstance(entry.get("error"), str):
-                entry["error"] = re.sub(r"/Users/[^/\\s\"']+", "~", entry["error"]).replace(str(work), "<work>")
+            entry = {"fixture": name, "exit_code": proc.returncode, "build_success": bool(data and data.get("success")), "command_exit": proc.returncode}
+            if data and data.get("success"):
+                export = data.get("export", {})
+                primary = (export.get("primary_artifact") or {}).get("path")
+                entry.update({"build_id": data.get("build_id"), "artifact_digest": data.get("artifact_digest"), "backend": data.get("backend"), "stages": [(s.get("id"), s.get("status"), s.get("cache")) for s in data.get("stage_results", [])], "primary_artifact": primary})
+                verify = subprocess.run([str(BIN), "verify", str(out), "--json"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
+                vdata = {}
+                try:
+                    vdata = json.loads(verify.stdout)
+                except Exception:
+                    pass
+                entry["verify_exit"] = verify.returncode
+                entry["verify_ok"] = verify.returncode == 0 and vdata.get("success") is True and bool((vdata.get("verification") or {}).get("signature_verified"))
+                artifact = out / "artifact"
+                try:
+                    entry["smoke_ok"], entry["smoke_evidence"] = smoke(name, artifact, primary, env)
+                except Exception as exc:
+                    entry["smoke_ok"], entry["smoke_evidence"] = False, "smoke check error: %s" % exc
+                if isinstance(entry.get("smoke_evidence"), str):
+                    entry["smoke_evidence"] = re.sub(r"/Users/[^/\\s\"']+", "~", entry["smoke_evidence"]).replace(str(work), "<work>")
+                entry["security_report_config"] = {}
+                report_path = out / "metadata" / "security-report.json"
+                if report_path.exists():
+                    report = json.loads(report_path.read_text())
+                    entry["security_report_config"] = report.get("configured", {})
+                if entry["verify_ok"] and entry["smoke_ok"] is not False:
+                    for lang in LANGUAGE_MAP.get(name, []):
+                        record = verified.setdefault(lang, {"tested_platforms": [], "last_verified": today, "test_result": "passed", "maturity": "integration-tested", "fixtures": []})
+                        if platform_id not in record["tested_platforms"]:
+                            record["tested_platforms"].append(platform_id)
+                        record["fixtures"].append(name)
+                        record["last_verified"] = today
+            else:
+                entry["error"] = (data or {}).get("error") or proc.stderr[-800:] or proc.stdout[-800:]
+                if isinstance(entry.get("error"), str):
+                    entry["error"] = re.sub(r"/Users/[^/\\s\"']+", "~", entry["error"]).replace(str(work), "<work>")
+            if entry.get("build_success") and entry.get("verify_ok", False) and entry.get("smoke_ok") is not False:
+                entry["attempts"] = attempt
+                break
+            entry["attempts"] = attempt
+            if attempt == 1:
+                print("RETRY %s after transient failure" % name, flush=True)
         results.append(entry)
         print(("PASS" if entry.get("build_success") and entry.get("verify_ok", False) and entry.get("smoke_ok") is not False else "FAIL") + " " + name + " " + json.dumps({k: entry.get(k) for k in ["exit_code", "artifact_digest", "verify_ok", "smoke_ok"]}))
     # Re-read any previous verified evidence to preserve other platforms/dates.

@@ -6,7 +6,7 @@
 - Decision: default standalone profile is hardened with network denied and
   tenant cache isolation. Admin platform policy is the hard ceiling; repo config
   can only tighten. When a plan contains stages that declare registry access
-  (dependency installs, pnpm/yarn through Corepack, custom `install_command`),
+  (dependency installs, Node package-manager provisioning for pnpm/yarn, custom `install_command`),
   the planner transparently evaluates the networked profile for that build if
   policy permits it; users do not have to pass `--security-profile networked`.
   An explicit hardened profile, repository-pinned hardened config, `--offline`,

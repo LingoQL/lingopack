@@ -737,8 +737,8 @@ pub fn default_container_image(language: &str, provider_id: &str) -> String {
         return DENO_IMAGE.into();
     }
     if key.contains("typescript") || key.contains("javascript") || key.contains("node") {
-        // Node 26 removed bundled Corepack; Node 24 is the newest LTS whose
-        // official image still provides `corepack` for the pnpm/yarn stages.
+        // Node 26 is the supported Node builder. Corepack is not required:
+        // pnpm/yarn are provisioned directly inside the workspace from npm.
         return NODE_IMAGE.into();
     }
     if key.contains("python") {

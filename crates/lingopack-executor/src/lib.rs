@@ -462,11 +462,16 @@ fn stage_cache_plan_digest(plan: &BuildPlan) -> Result<Digest> {
     cache_plan.plan_digest()
 }
 
-/// Digest the manifest entries a stage actually declares as inputs. An empty
-/// input list, `.`, or a glob pattern stays conservative and uses the full
-/// source tree digest. Explicit file/directory inputs only include matching
-/// files, so dependency-install stages can survive application source edits.
+/// Digest the manifest entries a stage actually declares as inputs. An
+/// explicit empty input list opts out of source inputs (used by package-manager
+/// provisioning stages whose only inputs are their command/toolchain), while
+/// `.` or a glob pattern stays conservative and uses the full source tree
+/// digest. Explicit file/directory inputs only include matching files, so
+/// dependency-install stages can survive application source edits.
 fn stage_inputs_digest(manifest: &SourceManifest, stage: &Stage) -> Result<Digest> {
+    if stage.inputs.is_empty() {
+        return Ok(Digest::tagged("lingopack-stage-inputs-v1", &[b"[]"]));
+    }
     let patterns: Vec<String> = stage
         .inputs
         .iter()
@@ -3086,6 +3091,59 @@ mod end_to_end_tests {
         assert_eq!(secret_key_a, key(&plan, &stage, Some(secret_a)));
         assert_ne!(secret_key_a, key(&plan, &stage, Some(secret_b)));
         assert_ne!(secret_key_a, base);
+    }
+
+    #[test]
+    fn empty_stage_inputs_opt_out_of_source_fingerprinting() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(project.path().join("index.html"), "x").unwrap();
+        let mut request = BuildRequest::new(project.path());
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
+        let planned = plan_build(&request).unwrap();
+        let plan = planned.plan;
+        let snapshot_root = tempfile::tempdir().unwrap();
+        let manifest = snapshot_source_tree(
+            project.path(),
+            &snapshot_root.path().join("workspace"),
+            &SourceSnapshotOptions::for_source_tree(),
+        )
+        .unwrap();
+        let mut changed = manifest.clone();
+        changed.tree_digest = Digest::sha256(b"different-source");
+        changed.entries.clear();
+        changed.file_count = 0;
+        changed.total_bytes = 0;
+        let toolchains = ToolchainResolution {
+            toolchains: vec![],
+            path_prefix: vec![],
+            fingerprint: "test-toolchains".into(),
+            evidence: vec![],
+        };
+        let key = |stage: &Stage, manifest: &SourceManifest| {
+            make_stage_key(
+                &plan,
+                &Digest::sha256(b"fixed-plan-digest"),
+                stage,
+                &BTreeMap::new(),
+                &toolchains,
+                BackendKind::Docker,
+                None,
+                manifest,
+            )
+            .unwrap()
+        };
+        let mut provision = plan.stages[0].clone();
+        provision.inputs.clear();
+        assert_eq!(key(&provision, &manifest), key(&provision, &changed));
+        let default_inputs = plan.stages[0].clone();
+        assert_ne!(
+            key(&default_inputs, &manifest),
+            key(&default_inputs, &changed)
+        );
     }
 
     #[test]

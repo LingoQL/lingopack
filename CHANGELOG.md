@@ -13,6 +13,19 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Corepack-free Node 26 support: `node:26-bookworm` and
+  `node:26-bookworm-slim` are now the default builder/optimized runtime images.
+  The Node provider resolves exact `packageManager` or `devEngines.packageManager`
+  versions, rejects conflicting lockfiles and non-exact versions, provisions
+  pnpm/Yarn Classic/Berry (including PnP) directly from npm with `--ignore-scripts`
+  in a dedicated cacheable `provision-package-manager` stage, keeps manager
+  binaries independent of application source/dependency changes, and copies the
+  selected manager into generated runtime images on PATH. Deterministic fallbacks
+  are pnpm 11.22.0, Yarn Classic 1.22.22 and Yarn Berry 4.19.0. Yarn 6/Yarn Switch
+  is not available from the official distribution and fails closed. Added
+  `tests/node_package_managers.py` and five committed fixtures covering npm,
+  pnpm, Yarn Classic, Yarn Berry node-modules and Yarn PnP on Node 26 natively
+  and in Docker (cold/warm/source-edit/runtime offline).
 - Cross-language incremental cache coverage: every provider now declares
   language-appropriate compiler/build caches (Node/web including Next.js,
   Rust Cargo, Go GOCACHE, Python bytecode, JVM Maven/Gradle/SBT, .NET, CMake/
@@ -60,8 +73,9 @@ versions use [Semantic Versioning](https://semver.org/).
 - Current stable default base images refreshed by the upgrade tooling (Node 24,
   Python 3.15, Java 27, .NET 11, Ruby 4, PHP 8.6, Swift 6.4, Elixir 1.20,
   Haskell 9.14, GCC 15, Ubuntu 27.04, nginx stable-alpine), including fixes for
-  previously nonexistent Elixir and Haskell tags. Node stays on 24 LTS because Node 26 removed
-  bundled Corepack used by pnpm/yarn stages. Added `--image-pull
+  previously nonexistent Elixir and Haskell tags. Node was initially held on 24 LTS
+  because Node 26 removed bundled Corepack; it is now upgraded to Node 26 in the
+  Corepack-free provisioning change above. Added `--image-pull
   missing|always|never` / `LINGOPACK_IMAGE_PULL`; Docker image preparation now
   happens before cache identity computation, so refreshed image IDs invalidate
   stale stages and cold first builds no longer hash a "not-pulled" placeholder.
@@ -145,7 +159,7 @@ Initial public v0.0.1 release.
   execution backends (Docker, macOS Seatbelt, Linux Bubblewrap, rootless OCI),
   and a fail-closed policy engine.
 - Dependency-install and package-manager stages (pip/npm/cargo/go installs,
-  pnpm/yarn through Corepack, custom `install_command`) automatically select
+  Corepack-free pnpm/yarn package-manager provisioning, custom `install_command`) automatically select
   the networked profile when policy permits; network-free builds keep the
   hardened, network-denied default. Explicit hardened/offline/deny overrides
   and policies that disable networked builds fail closed.
@@ -226,13 +240,12 @@ Initial public v0.0.1 release.
   a daemon image is reused without `docker build` when every stage was a cache
   hit and the recorded image/base are still present. Explicit `--format docker`
   archive cache keys use the artifact digest instead of re-reading the tree.
-- Generated runtime images run as UID 65532 with writable HOME and
-  COREPACK_HOME, the Corepack package-manager cache carried from the build,
-  pnpm `verifyDepsBeforeRun` disabled (dependencies are already installed), and
-  app files owned by the runtime user. Standard and optimized pnpm images both
-  run offline with `docker run --network none`; previously corepack failed with
-  EACCES trying to mkdir `/.cache/node/corepack/v1` and pnpm tried to reinstall
-  into root-owned /app.
+- Generated runtime images run as UID 65532 with writable HOME, the
+  provisioned pnpm/Yarn manager copied to `/home/lingopack/node-pm` and added to
+  PATH, pnpm `verifyDepsBeforeRun` disabled through the runtime contract
+  (dependencies are already installed), and app files owned by the runtime
+  user. Standard and optimized pnpm/Yarn images run offline with
+  `docker run --network none --read-only` without Corepack.
 - Low-memory Node scheduling caps Next.js workers at 2 GiB (`CIRCLE_NODE_TOTAL=2`,
   RAYON/Turbopack parallelism 1) to reduce memory blow-up from host-core
   worker counts; a fresh rainbow-ui Next.js 16.4.6 Turbopack build still

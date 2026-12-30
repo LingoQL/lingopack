@@ -299,7 +299,7 @@ mod tests {
             namespace: namespace.to_string(),
             stage_id: "install".into(),
             stage_cache_key: key,
-            base_image: "node:24-bookworm".into(),
+            base_image: "node:26-bookworm".into(),
             base_image_id: "sha256:base-id".into(),
             image_ref: "lingopack-builder/app:abc".into(),
             image_id: "sha256:builder-id".into(),

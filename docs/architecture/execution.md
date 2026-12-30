@@ -45,7 +45,12 @@
   root; L2 uses the same tenant namespace and signed-manifest verification,
   is read on L1 miss, promoted to L1, and written on cold builds. The shared
   root owns its signing key, so treat it as trusted shared infrastructure and
-  limit write access. Remote object-store replication is not implemented.
+  limit write access. Signed HTTP/object-store L2 replication is available via
+  `LINGOPACK_REMOTE_CACHE_URL` (`LINGOPACK_REMOTE_CACHE_TRUSTED_PUBLIC_KEYS`,
+  optional writer signing key and Bearer token; `--offline` disables it).
+- Node pnpm/Yarn package managers are provisioned from exact pinned npm
+  distributions in a separately cached `provision-package-manager` stage (no
+  Corepack); generated runtime images carry only the selected manager.
 - Independent stages in one execution layer use declared write sets
   (`outputs`, `cache.paths`, `cache.incremental_paths`) to decide concurrency;
   undeclared writes keep the conservative working-directory rule.

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T03:15:06.825219+00:00",
+  "generated_at": "2026-12-30T06:30:36.874384+00:00",
   "binary": "$REPO/target/release/lingopack",
   "backends_requested": [
     "native",
@@ -25,7 +25,7 @@
   "passed": 26,
   "failed": 0,
   "skipped": 1,
-  "duration_ms": 189607,
+  "duration_ms": 357334,
   "summaries": [
     {
       "fixture": "node-deps",
@@ -37,9 +37,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 2897,
-      "min_ms": 2897,
-      "max_ms": 2897
+      "median_ms": 5315,
+      "min_ms": 5315,
+      "max_ms": 5315
     },
     {
       "fixture": "node-deps",
@@ -51,9 +51,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 2180,
-      "min_ms": 2180,
-      "max_ms": 2180
+      "median_ms": 2426,
+      "min_ms": 2426,
+      "max_ms": 2426
     },
     {
       "fixture": "node-deps",
@@ -65,9 +65,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 6570,
-      "min_ms": 6570,
-      "max_ms": 6570
+      "median_ms": 5493,
+      "min_ms": 5493,
+      "max_ms": 5493
     },
     {
       "fixture": "node-deps",
@@ -79,9 +79,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 5217,
-      "min_ms": 5217,
-      "max_ms": 5217
+      "median_ms": 6121,
+      "min_ms": 6121,
+      "max_ms": 6121
     },
     {
       "fixture": "python-deps",
@@ -93,9 +93,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 3647,
-      "min_ms": 3647,
-      "max_ms": 3647
+      "median_ms": 4221,
+      "min_ms": 4221,
+      "max_ms": 4221
     },
     {
       "fixture": "python-deps",
@@ -107,9 +107,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 3197,
-      "min_ms": 3197,
-      "max_ms": 3197
+      "median_ms": 48992,
+      "min_ms": 48992,
+      "max_ms": 48992
     },
     {
       "fixture": "python-deps",
@@ -121,9 +121,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 6105,
-      "min_ms": 6105,
-      "max_ms": 6105
+      "median_ms": 5689,
+      "min_ms": 5689,
+      "max_ms": 5689
     },
     {
       "fixture": "python-deps",
@@ -135,9 +135,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 5578,
-      "min_ms": 5578,
-      "max_ms": 5578
+      "median_ms": 6874,
+      "min_ms": 6874,
+      "max_ms": 6874
     },
     {
       "fixture": "rust-deps",
@@ -149,9 +149,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 6555,
-      "min_ms": 6555,
-      "max_ms": 6555
+      "median_ms": 27521,
+      "min_ms": 27521,
+      "max_ms": 27521
     },
     {
       "fixture": "rust-deps",
@@ -163,9 +163,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 5034,
-      "min_ms": 5034,
-      "max_ms": 5034
+      "median_ms": 5832,
+      "min_ms": 5832,
+      "max_ms": 5832
     },
     {
       "fixture": "rust-deps",
@@ -177,9 +177,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 4970,
-      "min_ms": 4970,
-      "max_ms": 4970
+      "median_ms": 6383,
+      "min_ms": 6383,
+      "max_ms": 6383
     },
     {
       "fixture": "rust-deps",
@@ -191,9 +191,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 5371,
-      "min_ms": 5371,
-      "max_ms": 5371
+      "median_ms": 23664,
+      "min_ms": 23664,
+      "max_ms": 23664
     },
     {
       "fixture": "go-deps",
@@ -205,9 +205,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 5559,
-      "min_ms": 5559,
-      "max_ms": 5559
+      "median_ms": 7755,
+      "min_ms": 7755,
+      "max_ms": 7755
     },
     {
       "fixture": "go-deps",
@@ -219,9 +219,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 6232,
-      "min_ms": 6232,
-      "max_ms": 6232
+      "median_ms": 8802,
+      "min_ms": 8802,
+      "max_ms": 8802
     },
     {
       "fixture": "go-deps",
@@ -233,9 +233,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 19757,
-      "min_ms": 19757,
-      "max_ms": 19757
+      "median_ms": 9332,
+      "min_ms": 9332,
+      "max_ms": 9332
     },
     {
       "fixture": "go-deps",
@@ -247,9 +247,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 18594,
-      "min_ms": 18594,
-      "max_ms": 18594
+      "median_ms": 14068,
+      "min_ms": 14068,
+      "max_ms": 14068
     },
     {
       "fixture": "bun-deps",
@@ -261,9 +261,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 1118,
-      "min_ms": 1118,
-      "max_ms": 1118
+      "median_ms": 2344,
+      "min_ms": 2344,
+      "max_ms": 2344
     },
     {
       "fixture": "bun-deps",
@@ -275,9 +275,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 1006,
-      "min_ms": 1006,
-      "max_ms": 1006
+      "median_ms": 1448,
+      "min_ms": 1448,
+      "max_ms": 1448
     },
     {
       "fixture": "bun-deps",
@@ -289,9 +289,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 2812,
-      "min_ms": 2812,
-      "max_ms": 2812
+      "median_ms": 5391,
+      "min_ms": 5391,
+      "max_ms": 5391
     },
     {
       "fixture": "bun-deps",
@@ -303,9 +303,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 2401,
-      "min_ms": 2401,
-      "max_ms": 2401
+      "median_ms": 6133,
+      "min_ms": 6133,
+      "max_ms": 6133
     },
     {
       "fixture": "ruby-deps",
@@ -317,9 +317,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 8704,
-      "min_ms": 8704,
-      "max_ms": 8704
+      "median_ms": 44200,
+      "min_ms": 44200,
+      "max_ms": 44200
     },
     {
       "fixture": "ruby-deps",
@@ -331,9 +331,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 9781,
-      "min_ms": 9781,
-      "max_ms": 9781
+      "median_ms": 13287,
+      "min_ms": 13287,
+      "max_ms": 13287
     },
     {
       "fixture": "ruby-deps",
@@ -345,9 +345,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 13432,
-      "min_ms": 13432,
-      "max_ms": 13432
+      "median_ms": 19727,
+      "min_ms": 19727,
+      "max_ms": 19727
     },
     {
       "fixture": "ruby-deps",
@@ -359,9 +359,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 13502,
-      "min_ms": 13502,
-      "max_ms": 13502
+      "median_ms": 31740,
+      "min_ms": 31740,
+      "max_ms": 31740
     },
     {
       "fixture": "dotnet-deps",
@@ -373,9 +373,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 11379,
-      "min_ms": 11379,
-      "max_ms": 11379
+      "median_ms": 27386,
+      "min_ms": 27386,
+      "max_ms": 27386
     },
     {
       "fixture": "dotnet-deps",
@@ -387,9 +387,9 @@
       "builds": 1,
       "verifies": 1,
       "smokes": 1,
-      "median_ms": 7607,
-      "min_ms": 7607,
-      "max_ms": 7607
+      "median_ms": 7198,
+      "min_ms": 7198,
+      "max_ms": 7198
     }
   ],
   "skips": [
@@ -407,7 +407,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 2897,
+      "wall_ms": 5315,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -422,7 +422,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5",
-      "build_id": "0f57c2e2-e29b-491b-b54f-0203a44d2e0d",
+      "build_id": "c9cf4004-4f24-46b5-84fb-149f458cb5c2",
       "artifact_checks": [
         {
           "pattern": "node_modules/picocolors/package.json",
@@ -444,7 +444,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 2180,
+      "wall_ms": 2426,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -459,7 +459,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5",
-      "build_id": "ce7f405a-e9c4-47f8-a72e-c3b878eb7322",
+      "build_id": "04f38b7a-d526-4f81-8055-32b6b1867262",
       "artifact_checks": [
         {
           "pattern": "node_modules/picocolors/package.json",
@@ -481,7 +481,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 3647,
+      "wall_ms": 4221,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -496,7 +496,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810",
-      "build_id": "6ea01831-9b01-455a-b5f2-53e4ab4712d7",
+      "build_id": "cadc9e58-c54a-41ae-bb01-a949cf634e69",
       "artifact_checks": [
         {
           "pattern": ".lingopack/deps/six.py",
@@ -518,7 +518,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 3197,
+      "wall_ms": 48992,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -533,7 +533,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810",
-      "build_id": "9a329101-4803-4df0-98f0-eaaf5b159eb9",
+      "build_id": "8bb3a2f6-d483-4f8f-9001-b5a41c45f9c5",
       "artifact_checks": [
         {
           "pattern": ".lingopack/deps/six.py",
@@ -555,7 +555,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 6555,
+      "wall_ms": 27521,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -570,7 +570,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:4a54bccb02bb88a13fd9c6438dac962c9b12690ac5194b7a020a1e38d3349706",
-      "build_id": "02eb7d64-07ba-4e33-a944-2fe8cda7509a",
+      "build_id": "b33dcf6a-0009-46bf-98d2-36ce2bf73c9a",
       "artifact_checks": [
         {
           "pattern": ".lingopack/target/release/rust-deps-smoke",
@@ -592,7 +592,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 5034,
+      "wall_ms": 5832,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -607,7 +607,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:4a54bccb02bb88a13fd9c6438dac962c9b12690ac5194b7a020a1e38d3349706",
-      "build_id": "e31cc29d-a94f-4e25-837f-813e5f2a6a9f",
+      "build_id": "1920ab2d-4c4a-4121-8eac-043b4137bc94",
       "artifact_checks": [
         {
           "pattern": ".lingopack/target/release/rust-deps-smoke",
@@ -629,7 +629,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 5559,
+      "wall_ms": 7755,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -644,7 +644,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:28e575cc5a38ac6a8bc101b62db0f643fd91f4f0ecc7d3bb321b7193babe4272",
-      "build_id": "9692a29a-d321-4e6e-8b89-f43b7362c5cd",
+      "build_id": "fff0a0fb-e4e4-45b7-91e0-9c6612df791e",
       "artifact_checks": [
         {
           "pattern": ".lingopack/out/go-deps",
@@ -666,7 +666,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 6232,
+      "wall_ms": 8802,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -681,7 +681,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:28e575cc5a38ac6a8bc101b62db0f643fd91f4f0ecc7d3bb321b7193babe4272",
-      "build_id": "d69460c1-5638-45c8-8b25-e98eb4ba27b8",
+      "build_id": "91ec2eac-048d-4429-9f2f-e8e2e2b2b736",
       "artifact_checks": [
         {
           "pattern": ".lingopack/out/go-deps",
@@ -703,7 +703,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 1118,
+      "wall_ms": 2344,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -718,7 +718,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd",
-      "build_id": "a71c8fd4-82ff-490f-b6af-291a325193af",
+      "build_id": "4811a6a2-8d0d-4640-908c-e39a26404895",
       "artifact_checks": [
         {
           "pattern": "node_modules/picocolors/package.json",
@@ -740,7 +740,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 1006,
+      "wall_ms": 1448,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -755,7 +755,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd",
-      "build_id": "363537f6-aaa2-44a1-a8bb-4811883e90ea",
+      "build_id": "10ed3282-01f3-47fa-9225-6bb80fd2c5df",
       "artifact_checks": [
         {
           "pattern": "node_modules/picocolors/package.json",
@@ -777,7 +777,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 8704,
+      "wall_ms": 44200,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -792,7 +792,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:aa4b843067c637c9a086940889d29f2153aa2cd9bebcacc74d85c5b6625d807f",
-      "build_id": "0c0d535d-e7be-48ea-9a2d-aba5f6237f29",
+      "build_id": "2ae34f7b-a038-4789-aa70-eb64f82f53ff",
       "artifact_checks": [
         {
           "pattern": ".lingopack/bundle/ruby/*/gems/colorize-1.1.0",
@@ -814,7 +814,7 @@
       "backend_kind": "sandbox-exec",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 9781,
+      "wall_ms": 13287,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -829,7 +829,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:aa4b843067c637c9a086940889d29f2153aa2cd9bebcacc74d85c5b6625d807f",
-      "build_id": "b29a5d68-08a7-49ef-8684-28fa353d84be",
+      "build_id": "22f50404-fc99-4356-956c-042b18698474",
       "artifact_checks": [
         {
           "pattern": ".lingopack/bundle/ruby/*/gems/colorize-1.1.0",
@@ -851,7 +851,7 @@
       "backend_kind": "docker",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 6570,
+      "wall_ms": 5493,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -866,7 +866,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5",
-      "build_id": "6dea935d-e598-4d14-b89a-c7b6baf447ce",
+      "build_id": "859dc884-48a1-4d1e-8672-98196510cc62",
       "artifact_checks": [
         {
           "pattern": "node_modules/picocolors/package.json",
@@ -888,7 +888,7 @@
       "backend_kind": "docker",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 5217,
+      "wall_ms": 6121,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -903,7 +903,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5",
-      "build_id": "542b020e-b80a-4dd6-bd7a-bc770971fc96",
+      "build_id": "239b70ed-0089-4a8f-9499-b4127864ecf7",
       "artifact_checks": [
         {
           "pattern": "node_modules/picocolors/package.json",
@@ -925,7 +925,7 @@
       "backend_kind": "docker",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 6105,
+      "wall_ms": 5689,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -940,7 +940,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810",
-      "build_id": "7f9d6a5e-53a8-4963-8134-9283633b578c",
+      "build_id": "bc0ca97a-1d90-4cb3-9b24-f098575100d6",
       "artifact_checks": [
         {
           "pattern": ".lingopack/deps/six.py",
@@ -962,7 +962,7 @@
       "backend_kind": "docker",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 5578,
+      "wall_ms": 6874,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -977,7 +977,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810",
-      "build_id": "7d5a313e-afb0-4ed1-a380-ea34cac89f55",
+      "build_id": "053e29e8-0a8b-4f30-990c-43dd00dd00d2",
       "artifact_checks": [
         {
           "pattern": ".lingopack/deps/six.py",
@@ -999,7 +999,7 @@
       "backend_kind": "docker",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 4970,
+      "wall_ms": 6383,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -1014,7 +1014,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:0a2c38a88494c15493dd00c7d1fc7bf1209f02dc0f4e12b7df63346f10625177",
-      "build_id": "48ed668f-e17a-4608-a9c3-a7e518f915fb",
+      "build_id": "d0c6be7e-5ba2-4036-af6d-8cd934147d13",
       "artifact_checks": [
         {
           "pattern": ".lingopack/target/release/rust-deps-smoke",
@@ -1036,7 +1036,7 @@
       "backend_kind": "docker",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 5371,
+      "wall_ms": 23664,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -1051,7 +1051,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:0a2c38a88494c15493dd00c7d1fc7bf1209f02dc0f4e12b7df63346f10625177",
-      "build_id": "e73e59c3-5506-4206-a6ec-fc06cb5023aa",
+      "build_id": "ada9c484-5799-4827-97be-e462f47c27c6",
       "artifact_checks": [
         {
           "pattern": ".lingopack/target/release/rust-deps-smoke",
@@ -1073,7 +1073,7 @@
       "backend_kind": "docker",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 19757,
+      "wall_ms": 9332,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -1088,7 +1088,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:a13c8b2882e168f6afab0437b1d6d8cd653dc5b586d87e03d42df4d31642c2c0",
-      "build_id": "a461ad87-8428-4f35-be83-9276f2d18e19",
+      "build_id": "f85e4cbf-82f5-4e32-9739-41e453aa49ff",
       "artifact_checks": [
         {
           "pattern": ".lingopack/out/go-deps",
@@ -1110,7 +1110,7 @@
       "backend_kind": "docker",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 18594,
+      "wall_ms": 14068,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -1125,7 +1125,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:a13c8b2882e168f6afab0437b1d6d8cd653dc5b586d87e03d42df4d31642c2c0",
-      "build_id": "8f1f77d1-8ce0-4696-bfaa-e0f25c0f864c",
+      "build_id": "859cedc9-982c-4622-a4bf-3a40df6fa10a",
       "artifact_checks": [
         {
           "pattern": ".lingopack/out/go-deps",
@@ -1147,7 +1147,7 @@
       "backend_kind": "docker",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 2812,
+      "wall_ms": 5391,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -1162,7 +1162,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd",
-      "build_id": "0842d3ae-a007-4e8b-a8dc-460b7964f49a",
+      "build_id": "b3ab215f-9367-49ba-ad10-3f80e2e87349",
       "artifact_checks": [
         {
           "pattern": "node_modules/picocolors/package.json",
@@ -1184,7 +1184,7 @@
       "backend_kind": "docker",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 2401,
+      "wall_ms": 6133,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -1199,7 +1199,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd",
-      "build_id": "7a3a0702-c1fa-411d-b704-dd8f90beb088",
+      "build_id": "439cfeb3-2cb5-4e64-a622-9a3a120ed5a7",
       "artifact_checks": [
         {
           "pattern": "node_modules/picocolors/package.json",
@@ -1221,7 +1221,7 @@
       "backend_kind": "docker",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 13432,
+      "wall_ms": 19727,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -1236,7 +1236,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:26259b5d3205864f3aa7747eea3edd37281d7f0f4b40fc05b6e94d68203950ad",
-      "build_id": "5783f25f-c1c0-4d9b-8bcc-fa451c2277d8",
+      "build_id": "5eb13b7b-758f-4fa3-a4e4-fe65f5e1c9c8",
       "artifact_checks": [
         {
           "pattern": ".lingopack/bundle/ruby/*/gems/colorize-1.1.0",
@@ -1258,7 +1258,7 @@
       "backend_kind": "docker",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 13502,
+      "wall_ms": 31740,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -1273,7 +1273,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:26259b5d3205864f3aa7747eea3edd37281d7f0f4b40fc05b6e94d68203950ad",
-      "build_id": "a85a3968-59c5-4765-99c5-aedf5dfcaa54",
+      "build_id": "6472da59-4e29-48f4-9e73-16b4215280ee",
       "artifact_checks": [
         {
           "pattern": ".lingopack/bundle/ruby/*/gems/colorize-1.1.0",
@@ -1295,7 +1295,7 @@
       "backend_kind": "docker",
       "mode": "cold",
       "run": 1,
-      "wall_ms": 11379,
+      "wall_ms": 27386,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -1310,7 +1310,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:d8f45da37678f45b09a85b05e93680dccef953ebc19e7efbf7a29bb01e018326",
-      "build_id": "0a15eb4e-c117-4d06-a0a9-d1e4b93c0db0",
+      "build_id": "a5531695-54c7-4e6d-a911-aee75fafe05e",
       "artifact_checks": [
         {
           "pattern": ".lingopack/out/Newtonsoft.Json.dll",
@@ -1332,7 +1332,7 @@
       "backend_kind": "docker",
       "mode": "warm",
       "run": 1,
-      "wall_ms": 7607,
+      "wall_ms": 7198,
       "success": true,
       "build_ok": true,
       "verify_ok": true,
@@ -1347,7 +1347,7 @@
         "skipped_secret": 0
       },
       "artifact_digest": "sha256:d8f45da37678f45b09a85b05e93680dccef953ebc19e7efbf7a29bb01e018326",
-      "build_id": "89004be3-d61b-4405-b4a4-6427418a1f56",
+      "build_id": "bc6d561d-2134-4d49-8a60-ec6ed21155a9",
       "artifact_checks": [
         {
           "pattern": ".lingopack/out/Newtonsoft.Json.dll",

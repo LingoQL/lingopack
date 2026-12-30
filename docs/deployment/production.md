@@ -12,8 +12,8 @@ LingoPack 0.0.1 is a pre-1.0 source release. A prudent production rollout:
    `policies/default-platform.toml`) and restrict org/project policies so
    repository config cannot weaken them.
 4. **Network**: network-free builds stay hardened and network-denied.
-   Dependency-install and package-manager stages (including pnpm/yarn through
-   Corepack and a custom `install_command`) automatically select the networked
+   Dependency-install and package-manager stages (including Corepack-free
+   pnpm/yarn provisioning and a custom `install_command`) automatically select the networked
    profile when platform policy permits; to force fully network-free builds,
    pin the hardened profile in platform policy, set `profile = "hardened"`
    in repository config, or pass `--offline`. Network allowlists are not
@@ -30,8 +30,8 @@ LingoPack 0.0.1 is a pre-1.0 source release. A prudent production rollout:
    For a shared L2, mount a trusted shared filesystem at
    `LINGOPACK_SHARED_CACHE_DIR`; entries stay tenant-namespaced and signed,
    but the shared root's signing key must be protected and write access
-   restricted to trusted workers. Object-store/HTTP replication is not
-   implemented. Use `--image-pull always` (or a periodic prewarm/cron) to
+   restricted to trusted workers. Object-store/HTTP L2 replication is available via
+   `LINGOPACK_REMOTE_CACHE_URL` with trusted Ed25519 reader keys. Use `--image-pull always` (or a periodic prewarm/cron) to
    refresh mutable base-image tags; build stages never pull.
 8. **Workers**: run as non-root unprivileged users. On Linux, validate the
    Bubblewrap/OCI backends on your distribution before production use; these

@@ -70,6 +70,7 @@ jobs:
           python3 tests/docker_smoke.py target/release/lingopack "$(python3 scripts/upgrade.py image NODE_IMAGE)" reports/docker-smoke-evidence.json
           python3 tests/docker_readiness.py target/release/lingopack reports/docker-readiness-evidence.json
           python3 tests/docker_language_matrix.py --binary target/release/lingopack --fixtures rust-cli,rust-deps,bun-cli,deno-cli,groovy-cli --output reports/docker-language-matrix-evidence.json
+          python3 tests/node_package_managers.py --binary target/release/lingopack --skip-native --output reports/node-package-manager-evidence.json
       - name: Windows CLI smoke
         if: runner.os == 'Windows'
         run: |

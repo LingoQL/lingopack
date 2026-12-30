@@ -4,8 +4,8 @@
 
 pub const BUN_IMAGE: &str = "oven/bun:1-debian";
 pub const DENO_IMAGE: &str = "denoland/deno:debian";
-pub const NODE_IMAGE: &str = "node:24-bookworm";
-pub const NODE_OPTIMIZED_IMAGE: &str = "node:24-bookworm-slim";
+pub const NODE_IMAGE: &str = "node:26-bookworm";
+pub const NODE_OPTIMIZED_IMAGE: &str = "node:26-bookworm-slim";
 pub const PYTHON_IMAGE: &str = "python:3.15-bookworm";
 pub const PYTHON_OPTIMIZED_IMAGE: &str = "python:3.15-slim-bookworm";
 pub const RUST_IMAGE: &str = "rust:1-bookworm";

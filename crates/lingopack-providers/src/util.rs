@@ -336,21 +336,21 @@ pub fn env_optional(name: &str, default: Option<&str>, description: &str) -> Env
 }
 
 pub fn node_pm_command(pm: &str, subcommand: &str) -> Vec<String> {
-    // Node container images ship Corepack, which provisions pnpm/yarn on
-    // first use. Invoking them through corepack avoids the confusing
-    // "Cannot find module '/workspace/pnpm'" failure when only the Corepack
-    // shim is present.
+    // pnpm/yarn are provisioned directly by the Node provider (no Corepack).
+    // Build-time commands invoke the provisioned JS entry explicitly; runtime
+    // commands use the manager exposed on PATH by the generated image or the
+    // developer's toolchain.
     match (pm, subcommand) {
-        ("pnpm", "exec") => vec!["corepack".into(), "pnpm".into(), "exec".into()],
-        ("yarn", "exec") => vec!["corepack".into(), "yarn".into()],
+        ("pnpm", "exec") => vec!["pnpm".into(), "exec".into()],
+        ("yarn", "exec") => vec!["yarn".into()],
         ("bun", "exec") => vec!["bunx".into()],
         (_, "exec") => vec!["npm".into(), "exec".into(), "--".into()],
-        ("pnpm", "run") => vec!["corepack".into(), "pnpm".into(), "run".into()],
-        ("yarn", "run") => vec!["corepack".into(), "yarn".into(), "run".into()],
+        ("pnpm", "run") => vec!["pnpm".into(), "run".into()],
+        ("yarn", "run") => vec!["yarn".into(), "run".into()],
         ("bun", "run") => vec!["bun".into(), "run".into()],
         (_, "run") => vec!["npm".into(), "run".into()],
-        ("pnpm", _) => vec!["corepack".into(), "pnpm".into(), subcommand.into()],
-        ("yarn", _) => vec!["corepack".into(), "yarn".into(), subcommand.into()],
+        ("pnpm", _) => vec!["pnpm".into(), subcommand.into()],
+        ("yarn", _) => vec!["yarn".into(), subcommand.into()],
         ("bun", _) => vec!["bun".into(), subcommand.into()],
         (_, _) => vec!["npm".into(), subcommand.into()],
     }

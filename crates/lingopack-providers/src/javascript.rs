@@ -2,9 +2,8 @@ use std::collections::BTreeMap;
 
 use lingopack_core::model::{
     ArtifactDraft, CommandDraft, Detection, ProviderPlan, RuntimeKind, StageDraft, StageKind,
-    StageNetwork,
 };
-use lingopack_core::Result;
+use lingopack_core::{LingoPackError, Result};
 use serde_json::Value;
 
 use crate::util::*;
@@ -34,28 +33,368 @@ fn apply_node_network_defaults(stage: &mut StageDraft, pm: &str) {
     }
 }
 
-fn package_manager(ctx: &RepoContext, root: &str, package: &Value) -> (&'static str, String) {
-    if let Some(declared) = package.get("packageManager").and_then(Value::as_str) {
-        if declared.starts_with("pnpm@") {
-            return ("pnpm", format!("packageManager field: {declared}"));
+const NODE_PM_HOME: &str = ".lingopack/home/node-pm";
+/// Deterministic fallbacks used only when a project does not pin an exact
+/// packageManager version. They are installed from npm at build time; Corepack
+/// is never required.
+const DEFAULT_PNPM_VERSION: &str = "11.22.0";
+const DEFAULT_YARN_CLASSIC_VERSION: &str = "1.22.22";
+const DEFAULT_YARN_BERRY_VERSION: &str = "4.19.0";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DeclaredPackageManager {
+    name: &'static str,
+    version: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ResolvedPackageManager {
+    name: &'static str,
+    version: String,
+    yarn_berry: bool,
+    source: String,
+    fallback: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct NodePmProvision {
+    pm: &'static str,
+    version: String,
+    yarn_berry: bool,
+    root: String,
+}
+
+impl NodePmProvision {
+    fn npm_spec(&self) -> String {
+        if self.pm == "yarn" && self.yarn_berry {
+            format!("@yarnpkg/cli-dist@{}", self.version)
+        } else {
+            format!("{}@{}", self.pm, self.version)
         }
-        if declared.starts_with("yarn@") {
-            return ("yarn", format!("packageManager field: {declared}"));
+    }
+
+    fn js_entry(&self) -> String {
+        let (package, bin) = match (self.pm, self.yarn_berry) {
+            ("pnpm", _) => ("pnpm", "bin/pnpm.cjs"),
+            ("yarn", true) => ("@yarnpkg/cli-dist", "bin/yarn.js"),
+            ("yarn", false) => ("yarn", "bin/yarn.js"),
+            _ => ("npm", "bin/npm-cli.js"),
+        };
+        format!("{NODE_PM_HOME}/lib/node_modules/{package}/{bin}")
+    }
+
+    fn stage_command(&self, subcommand: &str, args: &[String]) -> Vec<String> {
+        let mut argv = vec![
+            "node".into(),
+            workspace_relative_to_root(&self.root, &self.js_entry()),
+        ];
+        if !(self.pm == "yarn" && subcommand == "exec") {
+            argv.push(subcommand.into());
         }
-        if declared.starts_with("npm@") {
-            return ("npm", format!("packageManager field: {declared}"));
+        argv.extend(args.iter().cloned());
+        argv
+    }
+}
+
+/// Convert a workspace-relative path into a path relative to a provider
+/// working directory (for example `frontend` -> `../.lingopack/...`).
+fn workspace_relative_to_root(root: &str, path: &str) -> String {
+    let depth = root
+        .split('/')
+        .filter(|segment| !segment.is_empty() && *segment != ".")
+        .count();
+    if depth == 0 {
+        path.to_string()
+    } else {
+        format!("{}{}", "../".repeat(depth), path)
+    }
+}
+
+fn package_manager_name(name: &str) -> std::result::Result<&'static str, String> {
+    match name {
+        "npm" => Ok("npm"),
+        "pnpm" => Ok("pnpm"),
+        "yarn" => Ok("yarn"),
+        "bun" | "deno" => Err(format!(
+            "packageManager '{name}' is handled by the dedicated {} provider",
+            if name == "bun" { "Bun" } else { "Deno" }
+        )),
+        other => Err(format!(
+            "unsupported Node package manager '{other}' (supported: npm, pnpm, yarn)"
+        )),
+    }
+}
+
+/// Parse an exact `name@version` declaration. Ranges, tags and path-like
+/// versions are rejected: provisioning must install one immutable version.
+fn exact_package_manager_version(version: &str) -> std::result::Result<String, String> {
+    let version = version.split('+').next().unwrap_or("").trim();
+    let valid = !version.is_empty()
+        && version.starts_with(|c: char| c.is_ascii_digit())
+        && version
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'));
+    if !valid {
+        return Err(format!(
+            "package manager version '{version}' is not an exact pinned version (ranges, tags, and paths are rejected)"
+        ));
+    }
+    Ok(version.to_string())
+}
+
+fn parse_package_manager_field(raw: &str) -> std::result::Result<DeclaredPackageManager, String> {
+    let Some((name, version)) = raw.split_once('@') else {
+        return Err(format!(
+            "packageManager '{raw}' must declare an exact name@version"
+        ));
+    };
+    let name = package_manager_name(name.trim())?;
+    let version = exact_package_manager_version(version)?;
+    Ok(DeclaredPackageManager {
+        name,
+        version: Some(version),
+    })
+}
+
+/// `devEngines.packageManager` may be an object or an array. An exact version
+/// is used when present; a missing or non-exact version falls back to the
+/// deterministic default for that manager.
+fn parse_dev_engines_package_manager(
+    package: &Value,
+) -> std::result::Result<Option<DeclaredPackageManager>, String> {
+    let Some(entry) = package
+        .get("devEngines")
+        .and_then(|value| value.get("packageManager"))
+    else {
+        return Ok(None);
+    };
+    let entries: Vec<&Value> = match entry.as_array() {
+        Some(items) => items.iter().collect(),
+        None => vec![entry],
+    };
+    let mut found: Option<DeclaredPackageManager> = None;
+    for item in entries {
+        let Some(name) = item.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let name = package_manager_name(name.trim())?;
+        let version = item
+            .get("version")
+            .and_then(Value::as_str)
+            .and_then(|value| exact_package_manager_version(value).ok());
+        let declared = DeclaredPackageManager { name, version };
+        if let Some(previous) = &found {
+            if previous.name != declared.name {
+                return Err(format!(
+                    "conflicting devEngines.packageManager entries: '{}' and '{}'",
+                    previous.name, declared.name
+                ));
+            }
+            if let (Some(a), Some(b)) = (&previous.version, &declared.version) {
+                if a != b {
+                    return Err(format!(
+                        "conflicting devEngines.packageManager versions: '{}' and '{}'",
+                        a, b
+                    ));
+                }
+            }
+            if previous.version.is_none() && declared.version.is_some() {
+                found = Some(declared);
+            }
+        } else {
+            found = Some(declared);
         }
+    }
+    Ok(found)
+}
+
+fn declared_package_manager(
+    package: &Value,
+) -> std::result::Result<Option<DeclaredPackageManager>, String> {
+    if let Some(raw) = package.get("packageManager").and_then(Value::as_str) {
+        return parse_package_manager_field(raw).map(Some);
+    }
+    parse_dev_engines_package_manager(package)
+}
+
+fn node_lockfile_managers(ctx: &RepoContext, root: &str) -> Vec<(&'static str, &'static str)> {
+    let mut found = Vec::new();
+    if ctx.has(root, "package-lock.json") || ctx.has(root, "npm-shrinkwrap.json") {
+        found.push(("npm", "package-lock.json/npm-shrinkwrap.json"));
     }
     if ctx.has(root, "pnpm-lock.yaml") {
-        return ("pnpm", "pnpm-lock.yaml".into());
+        found.push(("pnpm", "pnpm-lock.yaml"));
     }
     if ctx.has(root, "yarn.lock") {
-        return ("yarn", "yarn.lock".into());
+        found.push(("yarn", "yarn.lock"));
     }
-    if ctx.has(root, "package-lock.json") || ctx.has(root, "npm-shrinkwrap.json") {
-        return ("npm", "package-lock.json".into());
+    found
+}
+
+fn yarn_major(version: &str) -> Option<u64> {
+    version.split('.').next()?.parse().ok()
+}
+
+fn yarn_berry_uses_pnp(ctx: &RepoContext, root: &str, resolved: &ResolvedPackageManager) -> bool {
+    if resolved.name != "yarn" || !resolved.yarn_berry {
+        return false;
     }
-    ("npm", "default".into())
+    let Some(text) = ctx.read_at(root, ".yarnrc.yml") else {
+        return true;
+    };
+    !text.lines().any(|line| {
+        let line = line.split('#').next().unwrap_or("").trim();
+        line.starts_with("nodeLinker:") && line.contains("node-modules")
+    })
+}
+
+fn resolve_package_manager(
+    ctx: &RepoContext,
+    root: &str,
+    package: &Value,
+) -> std::result::Result<ResolvedPackageManager, String> {
+    let declared = declared_package_manager(package)?;
+    let lockfiles = node_lockfile_managers(ctx, root);
+    let yarnrc = ctx.has(root, ".yarnrc.yml");
+    if let Some(declared) = declared {
+        let conflicts: Vec<String> = lockfiles
+            .iter()
+            .filter(|(name, _)| *name != declared.name)
+            .map(|(name, file)| format!("{name} ({file})"))
+            .collect();
+        if !conflicts.is_empty() {
+            return Err(format!(
+                "packageManager declares '{}' but conflicting lockfile(s) are present: {}",
+                declared.name,
+                conflicts.join(", ")
+            ));
+        }
+        let source = if package.get("packageManager").is_some() {
+            "packageManager field"
+        } else {
+            "devEngines.packageManager"
+        };
+        return match declared.name {
+            "npm" => Ok(ResolvedPackageManager {
+                name: "npm",
+                version: declared.version.unwrap_or_else(|| "bundled".into()),
+                yarn_berry: false,
+                source: source.into(),
+                fallback: false,
+            }),
+            "pnpm" => {
+                let fallback = declared.version.is_none();
+                Ok(ResolvedPackageManager {
+                    name: "pnpm",
+                    version: declared
+                        .version
+                        .unwrap_or_else(|| DEFAULT_PNPM_VERSION.into()),
+                    yarn_berry: false,
+                    source: source.into(),
+                    fallback,
+                })
+            }
+            "yarn" => {
+                let declared_major = declared.version.as_deref().and_then(yarn_major);
+                let berry = yarnrc || declared_major.is_some_and(|major| major >= 2);
+                if yarnrc && declared_major == Some(1) {
+                    return Err(
+                        "packageManager declares Yarn 1 (Classic) but .yarnrc.yml selects Yarn Berry"
+                            .into(),
+                    );
+                }
+                if declared_major.is_some_and(|major| major >= 6) {
+                    return Err(format!(
+                        "Yarn {} requires Yarn Switch, which is not published by the available Yarn distribution; pin Yarn Classic 1.x or Yarn Berry 2-5",
+                        declared.version.unwrap_or_default()
+                    ));
+                }
+                let fallback = declared.version.is_none();
+                let version = declared.version.unwrap_or_else(|| {
+                    if berry {
+                        DEFAULT_YARN_BERRY_VERSION.into()
+                    } else {
+                        DEFAULT_YARN_CLASSIC_VERSION.into()
+                    }
+                });
+                Ok(ResolvedPackageManager {
+                    name: "yarn",
+                    version,
+                    yarn_berry: berry,
+                    source: source.into(),
+                    fallback,
+                })
+            }
+            _ => unreachable!(),
+        };
+    }
+    if lockfiles.len() > 1 {
+        let names = lockfiles
+            .iter()
+            .map(|(name, file)| format!("{name} ({file})"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(format!(
+            "multiple Node lockfiles found without a packageManager declaration: {names}; declare packageManager in package.json"
+        ));
+    }
+    if let Some((name, file)) = lockfiles.first().copied() {
+        return Ok(match name {
+            "pnpm" => ResolvedPackageManager {
+                name: "pnpm",
+                version: DEFAULT_PNPM_VERSION.into(),
+                yarn_berry: false,
+                source: format!("{} (fallback {DEFAULT_PNPM_VERSION})", file),
+                fallback: true,
+            },
+            "yarn" => {
+                let berry = yarnrc;
+                let version = if berry {
+                    DEFAULT_YARN_BERRY_VERSION
+                } else {
+                    DEFAULT_YARN_CLASSIC_VERSION
+                };
+                ResolvedPackageManager {
+                    name: "yarn",
+                    version: version.into(),
+                    yarn_berry: berry,
+                    source: format!("{} (fallback {version})", file),
+                    fallback: true,
+                }
+            }
+            _ => ResolvedPackageManager {
+                name: "npm",
+                version: "bundled".into(),
+                yarn_berry: false,
+                source: format!("{file} (built-in npm)"),
+                fallback: false,
+            },
+        });
+    }
+    Ok(ResolvedPackageManager {
+        name: "npm",
+        version: "bundled".into(),
+        yarn_berry: false,
+        source: "default (built-in npm)".into(),
+        fallback: false,
+    })
+}
+
+/// Best-effort manager name for a detection that will fail later in planning
+/// because of a package-manager/version conflict.
+fn infer_package_manager_name(ctx: &RepoContext, root: &str, package: &Value) -> &'static str {
+    if let Some(raw) = package.get("packageManager").and_then(Value::as_str) {
+        if raw.starts_with("pnpm@") {
+            return "pnpm";
+        }
+        if raw.starts_with("yarn@") {
+            return "yarn";
+        }
+    }
+    if let Some((name, _)) = node_lockfile_managers(ctx, root).into_iter().next() {
+        return name;
+    }
+    "npm"
 }
 
 fn detect_framework(
@@ -311,66 +650,92 @@ fn sveltekit_adapter(ctx: &RepoContext, root: &str) -> &'static str {
     "node"
 }
 
-fn node_install_argv(pm: &str, ctx: &RepoContext, root: &str) -> Vec<String> {
-    match pm {
+fn node_install_argv(
+    pm: &str,
+    ctx: &RepoContext,
+    root: &str,
+    provision: Option<&NodePmProvision>,
+) -> Vec<String> {
+    let args: Vec<String> = match pm {
         "pnpm" => {
             if ctx.has(root, "pnpm-lock.yaml") {
-                vec![
-                    "corepack".into(),
-                    "pnpm".into(),
-                    "install".into(),
-                    "--frozen-lockfile".into(),
-                ]
+                vec!["install".into(), "--frozen-lockfile".into()]
             } else {
-                vec!["corepack".into(), "pnpm".into(), "install".into()]
+                vec!["install".into()]
             }
         }
         "yarn" => {
             if ctx.has(root, ".yarnrc.yml") {
-                vec![
-                    "corepack".into(),
-                    "yarn".into(),
-                    "install".into(),
-                    "--immutable".into(),
-                ]
+                vec!["install".into(), "--immutable".into()]
             } else if ctx.has(root, "yarn.lock") {
-                vec![
-                    "corepack".into(),
-                    "yarn".into(),
-                    "install".into(),
-                    "--frozen-lockfile".into(),
-                ]
+                vec!["install".into(), "--frozen-lockfile".into()]
             } else {
-                vec!["corepack".into(), "yarn".into(), "install".into()]
+                vec!["install".into()]
             }
         }
         _ => {
             if ctx.has(root, "package-lock.json") || ctx.has(root, "npm-shrinkwrap.json") {
-                vec![
-                    "npm".into(),
-                    "ci".into(),
-                    "--no-audit".into(),
-                    "--no-fund".into(),
-                ]
+                vec!["ci".into(), "--no-audit".into(), "--no-fund".into()]
             } else {
-                vec![
-                    "npm".into(),
-                    "install".into(),
-                    "--no-audit".into(),
-                    "--no-fund".into(),
-                ]
+                vec!["install".into(), "--no-audit".into(), "--no-fund".into()]
             }
         }
+    };
+    if matches!(pm, "pnpm" | "yarn") {
+        let subcommand = args.first().cloned().unwrap_or_else(|| "install".into());
+        let rest: Vec<String> = args.iter().skip(1).cloned().collect();
+        if let Some(provision) = provision {
+            provision.stage_command(&subcommand, &rest)
+        } else {
+            let mut argv = node_pm_command(pm, &subcommand);
+            argv.extend(rest);
+            argv
+        }
+    } else {
+        let mut argv = vec!["npm".into()];
+        argv.extend(args);
+        argv
     }
 }
 
-fn pm_run_argv(pm: &str, script: &str) -> Vec<String> {
+/// Build-time package-manager run command. pnpm/yarn use the manager JS entry
+/// provisioned inside the workspace; npm uses the image/host npm.
+fn pm_run_argv(pm: &str, provision: Option<&NodePmProvision>, script: &str) -> Vec<String> {
+    if let Some(provision) = provision {
+        return provision.stage_command("run", &[script.to_string()]);
+    }
     node_pm_command(pm, "run")
         .into_iter()
         .chain(std::iter::once(script.to_string()))
         .collect()
 }
-fn pm_exec_argv(pm: &str, tool: &str, args: &[&str]) -> Vec<String> {
+fn pm_exec_argv(
+    pm: &str,
+    provision: Option<&NodePmProvision>,
+    tool: &str,
+    args: &[&str],
+) -> Vec<String> {
+    let mut extra = vec![tool.to_string()];
+    extra.extend(args.iter().map(|s| s.to_string()));
+    if let Some(provision) = provision {
+        return provision.stage_command("exec", &extra);
+    }
+    node_pm_command(pm, "exec")
+        .into_iter()
+        .chain(extra)
+        .collect()
+}
+
+/// Runtime commands run in the exported workspace/image where the generated
+/// image exposes the provisioned manager on PATH (and host/native installs use
+/// their standard PATH). They never invoke Corepack.
+fn pm_run_runtime_argv(pm: &str, script: &str) -> Vec<String> {
+    node_pm_command(pm, "run")
+        .into_iter()
+        .chain(std::iter::once(script.to_string()))
+        .collect()
+}
+fn pm_exec_runtime_argv(pm: &str, tool: &str, args: &[&str]) -> Vec<String> {
     node_pm_command(pm, "exec")
         .into_iter()
         .chain(std::iter::once(tool.to_string()))
@@ -408,7 +773,27 @@ impl Provider for NodeProvider {
         {
             return Vec::new();
         }
-        let (pm, pm_evidence) = package_manager(ctx, root, &package);
+        let resolved_pm = resolve_package_manager(ctx, root, &package);
+        let (pm, pm_evidence) = match &resolved_pm {
+            Ok(resolved) => (
+                resolved.name,
+                format!(
+                    "{}: {}@{} {}",
+                    resolved.source,
+                    resolved.name,
+                    resolved.version,
+                    if resolved.fallback {
+                        "(deterministic fallback)"
+                    } else {
+                        ""
+                    }
+                ),
+            ),
+            Err(error) => (
+                infer_package_manager_name(ctx, root, &package),
+                format!("unresolved: {error}"),
+            ),
+        };
         let ts_files = ctx.files_with_extensions(root, &["ts", "tsx", "mts", "cts"]);
         let ts_signal = ctx.has(root, "tsconfig.json")
             || !ts_files.is_empty()
@@ -451,6 +836,30 @@ impl Provider for NodeProvider {
         detection
             .evidence
             .push(format!("package manager: {pm} ({pm_evidence})"));
+        match &resolved_pm {
+            Ok(resolved) => {
+                detection
+                    .metadata
+                    .insert("package_manager_version".into(), resolved.version.clone());
+                detection
+                    .metadata
+                    .insert("package_manager_source".into(), resolved.source.clone());
+                detection.metadata.insert(
+                    "package_manager_fallback".into(),
+                    resolved.fallback.to_string(),
+                );
+                if resolved.name == "yarn" {
+                    detection
+                        .metadata
+                        .insert("yarn_berry".into(), resolved.yarn_berry.to_string());
+                }
+            }
+            Err(error) => {
+                detection
+                    .metadata
+                    .insert("package_manager_conflict".into(), error.clone());
+            }
+        }
         if let Some(frame) = framework_name {
             detection.evidence.push(format!("framework: {frame}"));
             detection.framework = Some(frame.to_string());
@@ -491,13 +900,40 @@ impl Provider for NodeProvider {
     fn plan(&self, ctx: &RepoContext, detection: &Detection) -> Result<ProviderPlan> {
         let root = detection.root.as_str();
         let package = ctx.package_json(root).unwrap_or(Value::Null);
-        let pm = detection.package_manager.as_deref().unwrap_or("npm");
+        if let Some(conflict) = detection.metadata.get("package_manager_conflict") {
+            return Err(LingoPackError::InvalidInput(format!(
+                "Node package manager conflict: {conflict}"
+            )));
+        }
+        let resolved_pm = resolve_package_manager(ctx, root, &package).map_err(|error| {
+            LingoPackError::InvalidInput(format!("Node package manager resolution failed: {error}"))
+        })?;
+        let pm = resolved_pm.name;
+        let yarn_pnp = yarn_berry_uses_pnp(ctx, root, &resolved_pm);
+        let pm_provision = if matches!(pm, "pnpm" | "yarn") {
+            Some(NodePmProvision {
+                pm,
+                version: resolved_pm.version.clone(),
+                yarn_berry: resolved_pm.yarn_berry,
+                root: root.to_string(),
+            })
+        } else {
+            None
+        };
         let framework = detection.framework.as_deref();
         let language = detection.language.as_str();
         let scripts = pkg_scripts(&package);
         let mut plan = base_plan(detection);
         plan.runtime_kind = detection.kind;
-        plan.toolchains = vec![toolchain("node", &["node", pm], None)];
+        // pnpm/yarn are provisioned inside the build workspace from npm, so
+        // the host/container only needs Node and its bundled npm. Corepack is
+        // not a toolchain requirement.
+        let required_tools: Vec<&str> = if matches!(pm, "pnpm" | "yarn") {
+            vec!["node", "npm"]
+        } else {
+            vec!["node", pm]
+        };
+        plan.toolchains = vec![toolchain("node", &required_tools, None)];
         plan.package_manager = Some(pm.into());
         plan.build_system = Some(framework.unwrap_or("node").into());
 
@@ -506,18 +942,81 @@ impl Provider for NodeProvider {
         // install stage instead of trusting a pre-existing host tree.
         let install_needed = pkg_has_any_deps(&package);
         let mut build_deps: Vec<String> = Vec::new();
+        let mut provision_stage_id: Option<String> = None;
+        if let Some(provision) = &pm_provision {
+            let prefix = workspace_relative_to_root(root, NODE_PM_HOME);
+            let spec = provision.npm_spec();
+            let argv: Vec<String> = vec![
+                "npm".into(),
+                "install".into(),
+                "--global".into(),
+                "--prefix".into(),
+                prefix,
+                "--ignore-scripts".into(),
+                "--no-audit".into(),
+                "--no-fund".into(),
+                spec,
+            ];
+            let argv_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+            let id = "provision-package-manager";
+            let mut stage = install_stage(
+                id,
+                &format!(
+                    "Provision {}@{} without Corepack",
+                    provision.pm, provision.version
+                ),
+                &argv_refs,
+                root,
+            );
+            // The only inputs are the exact manager spec and installer
+            // (encoded in argv/toolchain); application source, lockfile and
+            // dependency changes must not invalidate this stage.
+            stage.inputs.clear();
+            stage.outputs = vec![NODE_PM_HOME.into()];
+            stage.cache.paths = vec![NODE_PM_HOME.into()];
+            stage.environment.insert(
+                "npm_config_cache".into(),
+                "${WORKSPACE}/.lingopack/home/.npm".into(),
+            );
+            stage = stage.package_store_paths("node", &[".lingopack/home/.npm"]);
+            plan.stages.push(stage);
+            plan.cache_paths.push(NODE_PM_HOME.into());
+            provision_stage_id = Some(id.into());
+            build_deps.push(id.into());
+        }
         if install_needed {
-            let argv = node_install_argv(pm, ctx, root);
+            let argv = node_install_argv(pm, ctx, root, pm_provision.as_ref());
             let argv_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
             let node_modules = ctx.global(root, "node_modules");
+            let mut install_outputs = if yarn_pnp {
+                Vec::new()
+            } else {
+                vec![node_modules.clone()]
+            };
+            let mut install_cache_paths = install_outputs.clone();
+            if pm == "yarn" && resolved_pm.yarn_berry {
+                for global in [
+                    ctx.global(root, ".pnp.cjs"),
+                    ctx.global(root, ".pnp.loader.mjs"),
+                    ctx.global(root, ".yarn"),
+                ] {
+                    install_outputs.push(global.clone());
+                    install_cache_paths.push(global.clone());
+                }
+            }
+            let output_refs: Vec<&str> = install_outputs.iter().map(String::as_str).collect();
+            let cache_refs: Vec<&str> = install_cache_paths.iter().map(String::as_str).collect();
             let mut stage = install_stage(
                 "install",
                 &format!("Install dependencies with {pm}"),
                 &argv_refs,
                 root,
             )
-            .outputs(&[node_modules.as_str()])
-            .cache_paths(&[node_modules.as_str()]);
+            .outputs(&output_refs)
+            .cache_paths(&cache_refs);
+            if let Some(dep) = &provision_stage_id {
+                stage.depends_on.push(dep.clone());
+            }
             // Dependency installation only depends on manifests/lockfiles and
             // local package-manager config, not on application source files.
             // Give the executor an explicit input set so editing src/ does not
@@ -558,15 +1057,6 @@ impl Provider for NodeProvider {
             install_inputs.sort();
             install_inputs.dedup();
             stage.inputs = install_inputs;
-            // Keep the Corepack package-manager download in the cacheable
-            // install output. Runtime container images copy this directory so
-            // `corepack pnpm run start` works as non-root and offline; without
-            // it a warm cache-hit build has no Corepack cache in the workspace.
-            if matches!(pm, "pnpm" | "yarn") {
-                let corepack_cache = ".lingopack/home/.cache/node/corepack";
-                stage = stage.cache_paths(&[node_modules.as_str(), corepack_cache]);
-                plan.cache_paths.push(corepack_cache.into());
-            }
             // Shared package-manager download caches. Only declare them when
             // the corresponding lockfile pins the dependency graph so a cache
             // from an unrelated resolution cannot be seeded into this build.
@@ -574,13 +1064,13 @@ impl Provider for NodeProvider {
                 ctx.has(root, "package-lock.json") || ctx.has(root, "npm-shrinkwrap.json");
             let pnpm_lockfile = ctx.has(root, "pnpm-lock.yaml");
             let yarn_lockfile = ctx.has(root, "yarn.lock");
-            let mut package_store_paths: Vec<&str> = Vec::new();
+            let mut package_store_paths: Vec<String> = Vec::new();
             if npm_lockfile {
                 stage.environment.insert(
                     "npm_config_cache".into(),
                     "${WORKSPACE}/.lingopack/home/.npm".into(),
                 );
-                package_store_paths.push(".lingopack/home/.npm");
+                package_store_paths.push(".lingopack/home/.npm".into());
             }
             if pnpm_lockfile {
                 let pnpm_store = "${WORKSPACE}/.lingopack/home/.cache/pnpm/store";
@@ -590,24 +1080,31 @@ impl Provider for NodeProvider {
                 stage
                     .environment
                     .insert("pnpm_config_store_dir".into(), pnpm_store.into());
-                package_store_paths.push(".lingopack/home/.cache/pnpm/store");
+                package_store_paths.push(".lingopack/home/.cache/pnpm/store".into());
             }
             if yarn_lockfile {
+                // Yarn Plug'n'Play stores package zip paths in .pnp.cjs and
+                // needs the cache at runtime. Keep that cache inside the
+                // artifact root for PnP; node-modules Berry/Classic can keep
+                // the download cache under .lingopack (not exported).
+                let yarn_cache = if yarn_pnp {
+                    ctx.global(root, ".yarn/cache")
+                } else {
+                    ".lingopack/home/.cache/yarn".into()
+                };
                 stage.environment.insert(
                     "YARN_CACHE_FOLDER".into(),
-                    "${WORKSPACE}/.lingopack/home/.cache/yarn".into(),
+                    format!("${{WORKSPACE}}/{yarn_cache}"),
                 );
-                package_store_paths.push(".lingopack/home/.cache/yarn");
-            }
-            if matches!(pm, "pnpm" | "yarn") && (npm_lockfile || pnpm_lockfile || yarn_lockfile) {
-                package_store_paths.push(".lingopack/home/.cache/node/corepack");
+                package_store_paths.push(yarn_cache);
             }
             if !package_store_paths.is_empty() {
-                stage = stage.package_store_paths("node", &package_store_paths);
+                let refs: Vec<&str> = package_store_paths.iter().map(String::as_str).collect();
+                stage = stage.package_store_paths("node", &refs);
             }
             apply_node_network_defaults(&mut stage, pm);
             plan.stages.push(stage);
-            plan.cache_paths.push(node_modules);
+            plan.cache_paths.extend(install_outputs);
             build_deps.push("install".into());
         }
 
@@ -643,9 +1140,9 @@ impl Provider for NodeProvider {
         match framework {
             Some("Next.js") => {
                 let build_argv = if scripts.contains_key("build") {
-                    pm_run_argv(pm, "build")
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
                 } else {
-                    pm_exec_argv(pm, "next", &["build"])
+                    pm_exec_argv(pm, pm_provision.as_ref(), "next", &["build"])
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
@@ -658,9 +1155,9 @@ impl Provider for NodeProvider {
                     framework_includes.push(ctx.global(root, ".next"));
                     build_outputs.push(ctx.global(root, ".next"));
                     let start_argv = if scripts.contains_key("start") {
-                        pm_run_argv(pm, "start")
+                        pm_run_runtime_argv(pm, "start")
                     } else {
-                        pm_exec_argv(pm, "next", &["start"])
+                        pm_exec_runtime_argv(pm, "next", &["start"])
                     };
                     server_command = start_argv;
                     runtime_kind = RuntimeKind::Server;
@@ -669,9 +1166,9 @@ impl Provider for NodeProvider {
             }
             Some("Nuxt") => {
                 let build_argv = if scripts.contains_key("build") {
-                    pm_run_argv(pm, "build")
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
                 } else {
-                    pm_exec_argv(pm, "nuxt", &["build"])
+                    pm_exec_argv(pm, pm_provision.as_ref(), "nuxt", &["build"])
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
@@ -683,9 +1180,9 @@ impl Provider for NodeProvider {
             }
             Some("Astro") => {
                 let build_argv = if scripts.contains_key("build") {
-                    pm_run_argv(pm, "build")
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
                 } else {
-                    pm_exec_argv(pm, "astro", &["build"])
+                    pm_exec_argv(pm, pm_provision.as_ref(), "astro", &["build"])
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
@@ -695,9 +1192,9 @@ impl Provider for NodeProvider {
             }
             Some("SvelteKit") => {
                 let build_argv = if scripts.contains_key("build") {
-                    pm_run_argv(pm, "build")
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
                 } else {
-                    pm_exec_argv(pm, "vite", &["build"])
+                    pm_exec_argv(pm, pm_provision.as_ref(), "vite", &["build"])
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
@@ -715,16 +1212,16 @@ impl Provider for NodeProvider {
             }
             Some("Remix") => {
                 let build_argv = if scripts.contains_key("build") {
-                    pm_run_argv(pm, "build")
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
                 } else {
-                    pm_exec_argv(pm, "remix", &["build"])
+                    pm_exec_argv(pm, pm_provision.as_ref(), "remix", &["build"])
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
                 framework_includes.push(ctx.global(root, "build"));
                 build_outputs.push(ctx.global(root, "build"));
                 server_command = if scripts.contains_key("start") {
-                    pm_run_argv(pm, "start")
+                    pm_run_runtime_argv(pm, "start")
                 } else {
                     vec![
                         "npx".into(),
@@ -737,16 +1234,16 @@ impl Provider for NodeProvider {
             }
             Some("SolidStart") => {
                 let build_argv = if scripts.contains_key("build") {
-                    pm_run_argv(pm, "build")
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
                 } else {
-                    pm_exec_argv(pm, "vinxi", &["build"])
+                    pm_exec_argv(pm, pm_provision.as_ref(), "vinxi", &["build"])
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
                 framework_includes.push(ctx.global(root, ".output"));
                 build_outputs.push(ctx.global(root, ".output"));
                 server_command = if scripts.contains_key("start") {
-                    pm_run_argv(pm, "start")
+                    pm_run_runtime_argv(pm, "start")
                 } else {
                     vec!["node".into(), ".output/server/index.mjs".into()]
                 };
@@ -767,11 +1264,11 @@ impl Provider for NodeProvider {
                     _ => "qwik",
                 };
                 let build_argv = if scripts.contains_key("build") {
-                    pm_run_argv(pm, "build")
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
                 } else if name == "Angular" {
                     vec!["npx".into(), "ng".into(), "build".into()]
                 } else {
-                    pm_exec_argv(pm, default_tool, &["build"])
+                    pm_exec_argv(pm, pm_provision.as_ref(), default_tool, &["build"])
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
@@ -784,7 +1281,7 @@ impl Provider for NodeProvider {
             _ => {
                 if let Some(script) = scripts.get("build") {
                     let _ = script;
-                    let build_argv = pm_run_argv(pm, "build");
+                    let build_argv = pm_run_argv(pm, pm_provision.as_ref(), "build");
                     let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                     build_commands.push(CommandDraft::argv(refs));
                     for candidate in ["dist", "build", "out", "public"] {
@@ -797,7 +1294,7 @@ impl Provider for NodeProvider {
                         || ctx.exists_on_disk(root, "node_modules/typescript"))
                 {
                     let argv = if ctx.has(root, "tsconfig.json") {
-                        pm_exec_argv(pm, "tsc", &["-p", "tsconfig.json"])
+                        pm_exec_argv(pm, pm_provision.as_ref(), "tsc", &["-p", "tsconfig.json"])
                     } else {
                         let ts_sources = ctx
                             .files_with_extensions(root, &["ts", "tsx", "mts", "cts"])
@@ -818,7 +1315,7 @@ impl Provider for NodeProvider {
                             .iter()
                             .map(|s| s.to_string()),
                         );
-                        let mut argv = pm_exec_argv(pm, "tsc", &[]);
+                        let mut argv = pm_exec_argv(pm, pm_provision.as_ref(), "tsc", &[]);
                         argv.extend(args);
                         argv
                     };
@@ -859,7 +1356,7 @@ impl Provider for NodeProvider {
             let (command, final_kind) = if !server_command.is_empty() {
                 (server_command, RuntimeKind::Server)
             } else if scripts.contains_key("start") {
-                (pm_run_argv(pm, "start"), RuntimeKind::Server)
+                (pm_run_runtime_argv(pm, "start"), RuntimeKind::Server)
             } else if runtime_kind == RuntimeKind::Library && entry.is_none() {
                 (Vec::new(), RuntimeKind::Library)
             } else if let Some(entry) = &entry {
@@ -894,7 +1391,7 @@ impl Provider for NodeProvider {
                     (vec!["node".into(), entry], runtime_kind)
                 }
             } else {
-                (pm_run_argv(pm, "start"), RuntimeKind::Server)
+                (pm_run_runtime_argv(pm, "start"), RuntimeKind::Server)
             };
             let final_kind = if matches!(final_kind, RuntimeKind::Unknown) {
                 RuntimeKind::Server
@@ -917,6 +1414,17 @@ impl Provider for NodeProvider {
                     "TCP port the application should listen on",
                 ));
             }
+            if pm == "pnpm" {
+                // The runtime image/workspace already contains installed
+                // dependencies; pnpm 11 otherwise runs an install-status
+                // check that rewrites the virtual store or aborts when the
+                // artifact path differs from the build workspace.
+                plan.runtime.required_env.push(env_optional(
+                    "pnpm_config_verify_deps_before_run",
+                    Some("false"),
+                    "Skip pnpm's runtime dependency-status check; dependencies are already installed",
+                ));
+            }
             if framework.is_some() {
                 // Framework builds emit only their runtime files plus package metadata/dependencies.
                 artifact.include = framework_includes.clone();
@@ -935,12 +1443,21 @@ impl Provider for NodeProvider {
                     "package-lock.json",
                     "pnpm-lock.yaml",
                     "yarn.lock",
+                    ".yarnrc.yml",
+                    ".pnp.cjs",
+                    ".pnp.loader.mjs",
                 ] {
                     if ctx.has(root, cfg) {
                         artifact.include.push(ctx.global(root, cfg));
                     }
                 }
-                if has_install_output {
+                if resolved_pm.name == "yarn" && resolved_pm.yarn_berry {
+                    artifact.include.push(ctx.global(root, ".pnp.cjs"));
+                    artifact.include.push(ctx.global(root, ".pnp.loader.mjs"));
+                    artifact.include.push(ctx.global(root, ".yarnrc.yml"));
+                    artifact.include.push(ctx.global(root, ".yarn"));
+                }
+                if has_install_output && !yarn_pnp {
                     artifact.include.push(ctx.global(root, "node_modules"));
                 }
                 artifact.include.retain(|p| {
@@ -950,6 +1467,12 @@ impl Provider for NodeProvider {
                         || p == "node_modules"
                         || build_outputs.contains(p)
                         || framework_includes.contains(p)
+                        || (resolved_pm.name == "yarn"
+                            && resolved_pm.yarn_berry
+                            && (p.ends_with("/.pnp.cjs")
+                                || p.ends_with("/.pnp.loader.mjs")
+                                || p.ends_with("/.yarnrc.yml")
+                                || p.ends_with("/.yarn")))
                 });
                 artifact.exclude = vec![
                     ctx.global(root, ".next/cache"),
@@ -966,13 +1489,14 @@ impl Provider for NodeProvider {
                 // Dependency directories are pruned from generic payloads as
                 // "heavy", so explicitly include node_modules for runnable
                 // Node apps; otherwise the artifact cannot require() packages.
-                if install_needed
-                    || detection
-                        .metadata
-                        .get("has_install_output")
-                        .map(String::as_str)
-                        == Some("true")
-                    || ctx.exists_on_disk(root, "node_modules")
+                if !yarn_pnp
+                    && (install_needed
+                        || detection
+                            .metadata
+                            .get("has_install_output")
+                            .map(String::as_str)
+                            == Some("true")
+                        || ctx.exists_on_disk(root, "node_modules"))
                 {
                     artifact.include.push(ctx.global(root, "node_modules"));
                 }
@@ -1015,13 +1539,6 @@ impl Provider for NodeProvider {
             .environment
             .insert("CI".into(), "true".into());
         apply_node_network_defaults(&mut build_stage_draft, pm);
-        if matches!(pm, "pnpm" | "yarn") {
-            build_stage_draft
-                .environment
-                .insert("COREPACK_ENABLE_DOWNLOAD_PROMPT".into(), "0".into());
-            // Corepack may need to fetch the package manager on first use.
-            build_stage_draft = build_stage_draft.with_network(StageNetwork::Registries);
-        }
         if framework == Some("Nuxt") {
             build_stage_draft
                 .environment
@@ -1246,12 +1763,12 @@ impl Provider for BunProvider {
                 artifact.include = vec![path];
                 artifact.exclude.clear();
                 if scripts.contains_key("build") {
-                    pm_run_argv("bun", "build")
+                    pm_run_argv("bun", None, "build")
                 } else {
                     vec!["bunx".into(), "vite".into(), "build".into()]
                 }
             } else if scripts.contains_key("build") {
-                pm_run_argv("bun", "build")
+                pm_run_argv("bun", None, "build")
             } else {
                 vec!["true".into()]
             };
@@ -1285,7 +1802,7 @@ impl Provider for BunProvider {
             Vec::new()
         } else if scripts.contains_key("start") {
             kind = RuntimeKind::Server;
-            pm_run_argv("bun", "start")
+            pm_run_argv("bun", None, "start")
         } else if let Some(entry) = &entry {
             vec!["bun".into(), entry.clone()]
         } else {
@@ -1570,14 +2087,52 @@ mod tests {
         assert!(!install.inputs.iter().any(|p| p == "app/page.tsx"));
         let store = install.cache.package_store.get("node").unwrap();
         assert!(store.contains(&".lingopack/home/.cache/pnpm/store".to_string()));
-        assert!(store.contains(&".lingopack/home/.cache/node/corepack".to_string()));
+        assert!(!store.iter().any(|p| p.contains("corepack")));
         assert!(install.environment.contains_key("pnpm_config_store_dir"));
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-package-manager")
+            .expect("pnpm provisioning stage");
+        assert!(provision.inputs.is_empty());
+        assert_eq!(
+            provision.outputs,
+            vec![".lingopack/home/node-pm".to_string()]
+        );
+        assert!(provision
+            .cache
+            .paths
+            .contains(&".lingopack/home/node-pm".to_string()));
+        let provision_argv = &provision.commands[0].argv;
+        assert_eq!(provision_argv[0], "npm");
+        assert!(provision_argv.contains(&"pnpm@11.22.0".to_string()));
+        assert!(provision_argv.contains(&"--ignore-scripts".to_string()));
+        assert!(install
+            .depends_on
+            .contains(&"provision-package-manager".to_string()));
+        assert_eq!(
+            install.commands[0].argv[0], "node",
+            "pnpm install must invoke the provisioned JS entry, not Corepack"
+        );
+        assert!(install.commands[0].argv[1]
+            .contains(".lingopack/home/node-pm/lib/node_modules/pnpm/bin/pnpm.cjs"));
+        assert!(!install.commands[0].argv.iter().any(|arg| arg == "corepack"));
 
         let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert_eq!(build.commands[0].argv[0], "node");
+        assert!(build.commands[0].argv[1].contains("pnpm.cjs"));
+        assert_eq!(
+            build.depends_on,
+            vec![
+                "provision-package-manager".to_string(),
+                "install".to_string()
+            ]
+        );
         let incremental = &build.cache.incremental_paths;
         assert!(incremental.iter().any(|p| p == ".next/cache"));
         assert!(incremental.iter().any(|p| p == "node_modules/.cache"));
         assert!(plan.artifact.exclude.iter().any(|p| p == ".next/cache"));
+        assert_eq!(plan.runtime.command, vec!["pnpm", "exec", "next", "start"]);
     }
 
     #[test]
@@ -1612,5 +2167,198 @@ mod tests {
             .get("node")
             .unwrap()
             .contains(&".lingopack/home/.npm".to_string()));
+        assert!(!plan
+            .stages
+            .iter()
+            .any(|s| s.id == "provision-package-manager"));
+        assert_eq!(install.commands[0].argv[0], "npm");
+    }
+
+    #[test]
+    fn package_manager_versions_are_exact_and_provisioned() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            "{\"name\":\"pinned-pnpm\",\"packageManager\":\"pnpm@12.31.0\",\"scripts\":{\"build\":\"node -e \\\"console.log(1)\\\"\"}}",
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(detection.package_manager.as_deref(), Some("pnpm"));
+        assert_eq!(
+            detection
+                .metadata
+                .get("package_manager_version")
+                .map(String::as_str),
+            Some("12.31.0")
+        );
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-package-manager")
+            .unwrap();
+        assert!(provision.commands[0]
+            .argv
+            .contains(&"pnpm@12.31.0".to_string()));
+        assert!(plan.toolchains[0].executables.contains(&"npm".to_string()));
+        assert!(!plan.toolchains[0].executables.contains(&"pnpm".to_string()));
+    }
+
+    #[test]
+    fn yarn_classic_and_berry_select_direct_distributions() {
+        let classic = tempfile::tempdir().unwrap();
+        write(
+            classic.path(),
+            "package.json",
+            "{\"name\":\"yarn-classic\",\"packageManager\":\"yarn@1.22.22\",\"dependencies\":{\"picocolors\":\"1.1.1\"},\"scripts\":{\"start\":\"node index.js\",\"build\":\"node -e \\\"console.log(1)\\\"\"}}",
+        );
+        write(classic.path(), "yarn.lock", "# yarn lockfile v1\n");
+        let files = collect_test_files(classic.path());
+        let ctx = RepoContext {
+            root: classic.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = NodeProvider.plan(&ctx, &d).unwrap();
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-package-manager")
+            .unwrap();
+        assert!(provision.commands[0]
+            .argv
+            .contains(&"yarn@1.22.22".to_string()));
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(install.commands[0].argv[1].contains("lib/node_modules/yarn/bin/yarn.js"));
+        assert!(install.commands[0]
+            .argv
+            .contains(&"--frozen-lockfile".to_string()));
+
+        let berry = tempfile::tempdir().unwrap();
+        write(
+            berry.path(),
+            "package.json",
+            "{\"name\":\"yarn-berry\",\"packageManager\":\"yarn@4.19.0+sha512.deadbeef\",\"dependencies\":{\"picocolors\":\"1.1.1\"},\"scripts\":{\"start\":\"node index.js\",\"build\":\"node -e \\\"console.log(1)\\\"\"}}",
+        );
+        write(berry.path(), "yarn.lock", "__metadata:\n  version: 8\n");
+        write(berry.path(), ".yarnrc.yml", "nodeLinker: node-modules\n");
+        let files = collect_test_files(berry.path());
+        let ctx = RepoContext {
+            root: berry.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = NodeProvider.plan(&ctx, &d).unwrap();
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-package-manager")
+            .unwrap();
+        assert!(provision.commands[0]
+            .argv
+            .contains(&"@yarnpkg/cli-dist@4.19.0".to_string()));
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(install.commands[0].argv[1].contains("@yarnpkg/cli-dist/bin/yarn.js"));
+        assert!(install.commands[0]
+            .argv
+            .contains(&"--immutable".to_string()));
+        assert!(plan.artifact.include.iter().any(|p| p == "."));
+        assert!(!plan
+            .artifact
+            .exclude
+            .iter()
+            .any(|p| p.ends_with(".pnp.cjs")));
+    }
+
+    #[test]
+    fn conflicting_lockfiles_and_unpublished_yarn6_fail_closed() {
+        let conflict = tempfile::tempdir().unwrap();
+        write(conflict.path(), "package.json", "{\"name\":\"conflict\"}\n");
+        write(conflict.path(), "package-lock.json", "{}");
+        write(
+            conflict.path(),
+            "pnpm-lock.yaml",
+            "lockfileVersion: '9.0'\n",
+        );
+        let files = collect_test_files(conflict.path());
+        let ctx = RepoContext {
+            root: conflict.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let error = NodeProvider.plan(&ctx, &d).unwrap_err().to_string();
+        assert!(error.contains("multiple Node lockfiles"), "{error}");
+
+        let declared_conflict = tempfile::tempdir().unwrap();
+        write(
+            declared_conflict.path(),
+            "package.json",
+            "{\"name\":\"declared-conflict\",\"packageManager\":\"pnpm@11.22.0\"}\n",
+        );
+        write(
+            declared_conflict.path(),
+            "yarn.lock",
+            "# yarn lockfile v1\n",
+        );
+        let files = collect_test_files(declared_conflict.path());
+        let ctx = RepoContext {
+            root: declared_conflict.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let error = NodeProvider.plan(&ctx, &d).unwrap_err().to_string();
+        assert!(error.contains("conflicting lockfile"), "{error}");
+
+        let yarn6 = tempfile::tempdir().unwrap();
+        write(
+            yarn6.path(),
+            "package.json",
+            "{\"name\":\"yarn6\",\"packageManager\":\"yarn@6.0.0\"}\n",
+        );
+        let files = collect_test_files(yarn6.path());
+        let ctx = RepoContext {
+            root: yarn6.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let error = NodeProvider.plan(&ctx, &d).unwrap_err().to_string();
+        assert!(error.contains("not published"), "{error}");
+    }
+
+    #[test]
+    fn dev_engines_and_nonexact_versions_fall_back_deterministically() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            "{\"name\":\"dev-engines\",\"devEngines\":{\"packageManager\":{\"name\":\"pnpm\",\"version\":\"^11.0.0\"}}}\n",
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(d.package_manager.as_deref(), Some("pnpm"));
+        assert_eq!(
+            d.metadata
+                .get("package_manager_fallback")
+                .map(String::as_str),
+            Some("true")
+        );
+        let plan = NodeProvider.plan(&ctx, &d).unwrap();
+        assert!(plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-package-manager")
+            .unwrap()
+            .commands[0]
+            .argv
+            .contains(&format!("pnpm@{DEFAULT_PNPM_VERSION}")));
     }
 }
