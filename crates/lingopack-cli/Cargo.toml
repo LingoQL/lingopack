@@ -26,13 +26,13 @@ lingopack-sandbox = { workspace = true }
 lingopack-logging = { workspace = true }
 lingopack-executor = { workspace = true }
 lingopack-benchmark = { workspace = true }
+lingopack-coordinator = { workspace = true }
 clap = { workspace = true }
 clap_complete = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }
-anyhow = { workspace = true }
 chrono = { workspace = true }
 uuid = { workspace = true }
 walkdir = { workspace = true }

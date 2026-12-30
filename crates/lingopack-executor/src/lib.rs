@@ -25,7 +25,8 @@ use lingopack_core::{LingoPackError, Result};
 use lingopack_ir::{execution_layers, BuildPlan, Stage};
 use lingopack_logging::BuildLogger;
 use lingopack_security::snapshot::{
-    snapshot_source_tree, SnapshotEntry, SnapshotEntryKind, SourceManifest, SourceSnapshotOptions,
+    scan_source_tree, snapshot_source_tree, SnapshotEntry, SnapshotEntryKind, SourceManifest,
+    SourceSnapshotOptions,
 };
 use lingopack_security::SecretRedactor;
 use lingopack_toolchains::{resolve_toolchains, ToolchainResolution, ToolchainStore};
@@ -1839,23 +1840,30 @@ async fn execute_inner(
         let _ = fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o700));
     }
     let workspace = temp.path().join("workspace");
-    let initial_manifest = snapshot_source_tree(
-        &source_dir,
-        &workspace,
-        &SourceSnapshotOptions::for_source_tree(),
-    )?;
-    if initial_manifest.tree_digest != plan.source.tree_digest {
-        return Err(LingoPackError::Security(format!("source tree changed since planning (plan {}, snapshot {}); refusing to build a stale plan", plan.source.tree_digest, initial_manifest.tree_digest)));
-    }
-    logger.info(
-        "source_snapshotted",
-        None,
-        &format!(
-            "verified source snapshot {} ({} files)",
-            initial_manifest.tree_digest.short(),
-            initial_manifest.file_count
-        ),
-    );
+    let snapshot_options = SourceSnapshotOptions::for_source_tree_at(&source_dir);
+    // In build-confirmation mode, first compute the source manifest without
+    // copying or re-hashing the workspace. If every stage has a valid cache
+    // entry the confirmation fast path returns without materializing a
+    // multi-gigabyte workspace at all. Non-confirmation builds snapshot at
+    // once as before; a confirmation cache miss copies the workspace below.
+    let mut manifest_for_build = if options.build_confirmation {
+        None
+    } else {
+        let manifest = snapshot_source_tree(&source_dir, &workspace, &snapshot_options)?;
+        if manifest.tree_digest != plan.source.tree_digest {
+            return Err(LingoPackError::Security(format!("source tree changed since planning (plan {}, snapshot {}); refusing to build a stale plan", plan.source.tree_digest, manifest.tree_digest)));
+        }
+        logger.info(
+            "source_snapshotted",
+            None,
+            &format!(
+                "verified source snapshot {} ({} files)",
+                manifest.tree_digest.short(),
+                manifest.file_count
+            ),
+        );
+        Some(manifest)
+    };
 
     let store = ToolchainStore::open()?;
     let actual_backend =
@@ -2039,35 +2047,47 @@ async fn execute_inner(
         None
     };
     let package_store = if plan.cache.enabled && plan.cache.reuse_allowed {
-        std::env::var("LINGOPACK_SHARED_PACKAGE_STORE_DIR")
-            .ok()
-            .map(|dir| dir.trim().to_string())
-            .filter(|dir| !dir.is_empty())
-            .and_then(|dir| match cache_store.as_ref() {
-                Some(store) => match store.package_store(&dir) {
-                    Ok(package_store) => {
-                        logger.info(
-                            "package_store_opened",
-                            None,
-                            &format!(
-                                "shared package download store {} (namespace {})",
-                                package_store.root().display(),
-                                package_store.namespace()
-                            ),
-                        );
-                        Some(package_store)
-                    }
-                    Err(error) => {
-                        logger.warn(
-                            "package_store_open_failed",
-                            None,
-                            &format!("shared package store disabled for this build: {error}"),
-                        );
-                        None
-                    }
-                },
-                None => None,
-            })
+        let configured = std::env::var("LINGOPACK_SHARED_PACKAGE_STORE_DIR").ok();
+        let package_store_dir = match configured {
+            // An explicit empty value opts out of package-store reuse.
+            Some(value) if value.trim().is_empty() => None,
+            Some(value) => Some(value.trim().to_string()),
+            // Default to a tenant-scoped local store under the cache root so
+            // package downloads survive stage-key invalidation and can be
+            // shared across local projects without requiring opt-in setup.
+            None => cache_store.as_ref().map(|store| {
+                store
+                    .root()
+                    .join("package-store")
+                    .to_string_lossy()
+                    .to_string()
+            }),
+        };
+        package_store_dir.and_then(|dir| match cache_store.as_ref() {
+            Some(store) => match store.package_store(&dir) {
+                Ok(package_store) => {
+                    logger.info(
+                        "package_store_opened",
+                        None,
+                        &format!(
+                            "package download store {} (namespace {})",
+                            package_store.root().display(),
+                            package_store.namespace()
+                        ),
+                    );
+                    Some(package_store)
+                }
+                Err(error) => {
+                    logger.warn(
+                        "package_store_open_failed",
+                        None,
+                        &format!("shared package store disabled for this build: {error}"),
+                    );
+                    None
+                }
+            },
+            None => None,
+        })
     } else {
         None
     };
@@ -2156,6 +2176,23 @@ async fn execute_inner(
     };
     let allowed_read_paths = compute_allowed_read_paths(&store, &toolchains);
 
+    if manifest_for_build.is_none() {
+        let scanned = scan_source_tree(&source_dir, &snapshot_options)?;
+        if scanned.tree_digest != plan.source.tree_digest {
+            return Err(LingoPackError::Security(format!("source tree changed since planning (plan {}, snapshot {}); refusing to build a stale plan", plan.source.tree_digest, scanned.tree_digest)));
+        }
+        logger.info(
+            "source_snapshotted",
+            None,
+            &format!(
+                "verified source snapshot {} ({} files)",
+                scanned.tree_digest.short(),
+                scanned.file_count
+            ),
+        );
+        manifest_for_build = Some(scanned);
+    }
+
     let context = Arc::new(StageContext {
         workspace: workspace.clone(),
         plan: Arc::new(plan.clone()),
@@ -2205,7 +2242,9 @@ async fn execute_inner(
                 &toolchains,
                 actual_backend,
                 secret_environment_digest,
-                &initial_manifest,
+                manifest_for_build
+                    .as_ref()
+                    .expect("manifest initialized above"),
             )?;
             if !stage.cache.incremental_paths.is_empty() {
                 let environment_digest = stage_environment_digest(
@@ -2305,6 +2344,77 @@ async fn execute_inner(
             }
         }
     }
+    // Build confirmation only needs proof that every stage is up to date or
+    // can execute successfully. When every stage has a valid signed L1 entry,
+    // the cached outputs are not consumed by any downstream work (there is no
+    // artifact or image export), so avoid extracting multi-gigabyte archives
+    // just to confirm success. This mirrors the image-only reuse fast path and
+    // keeps warm confirmation runs in the sub-second/low-second range instead
+    // of spending tens of seconds restoring node_modules/target trees.
+    let mut confirmation_fast_path = false;
+    if options.build_confirmation
+        && !plan.stages.is_empty()
+        && context.cache_reuse_allowed
+        && plan.stages.iter().all(|stage| stage.cache.enabled)
+    {
+        if let Some(store) = context.cache.as_ref() {
+            let mut all_entries_valid = true;
+            for stage in &plan.stages {
+                match store.has_valid_entry(&stage_keys[&stage.id]) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        all_entries_valid = false;
+                        break;
+                    }
+                    Err(error) => {
+                        logger.warn(
+                            "cache_preflight_warning",
+                            Some(&stage.id),
+                            &format!("could not preflight cached stage: {error}"),
+                        );
+                        all_entries_valid = false;
+                        break;
+                    }
+                }
+            }
+            if all_entries_valid {
+                for stage in &plan.stages {
+                    all_results.push(StageResult {
+                        id: stage.id.clone(),
+                        status: "succeeded".into(),
+                        duration_ms: 0,
+                        cache: "hit".into(),
+                        exit_code: Some(0),
+                        cache_key: Some(stage_keys[&stage.id].to_string()),
+                        backend: Some(actual_backend),
+                    });
+                }
+                update_cache_summary(&cache_summary, |summary| {
+                    summary.hits += plan.stages.len() as u64;
+                });
+                logger.info(
+                    "build_confirmation_fast_path",
+                    None,
+                    &format!(
+                        "all {} stage cache entries are valid; build confirmed without restoring stage outputs",
+                        plan.stages.len()
+                    ),
+                );
+                confirmation_fast_path = true;
+            }
+        }
+    }
+    if options.build_confirmation && !confirmation_fast_path {
+        // Fast path missed: materialize and independently verify the private
+        // workspace before executing any stage.
+        let copied = snapshot_source_tree(&source_dir, &workspace, &snapshot_options)?;
+        if copied.tree_digest != plan.source.tree_digest {
+            return Err(LingoPackError::Security(format!("source tree changed since planning (plan {}, snapshot {}); refusing to build a stale plan", plan.source.tree_digest, copied.tree_digest)));
+        }
+        manifest_for_build = Some(copied);
+    }
+    let initial_manifest =
+        manifest_for_build.expect("source manifest ready before executing stages");
     let max_parallel_host = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(2)
@@ -2312,7 +2422,7 @@ async fn execute_inner(
     let cpu_slots = ((plan.resources.cpu_millis / 1000).max(1)) as usize;
     let memory_slots = ((plan.resources.memory_mib / 128).max(1)) as usize;
 
-    if fast_image.is_none() {
+    if fast_image.is_none() && !confirmation_fast_path {
         for layer in &layers {
             if options.cancel.is_cancelled() {
                 return Err(LingoPackError::Cancelled);
@@ -2450,7 +2560,16 @@ async fn execute_inner(
         }
     }
 
-    let modified_source = modified_source_inputs(&initial_manifest, &workspace, &plan.stages);
+    let modified_source = if confirmation_fast_path
+        || (!all_results.is_empty() && all_results.iter().all(|result| result.cache == "hit"))
+    {
+        // No stage executed in the workspace (all results came from verified
+        // cache entries or the confirmation fast path), so no source input can
+        // have been modified. Skip a full re-hash of large source trees.
+        Vec::new()
+    } else {
+        modified_source_inputs(&initial_manifest, &workspace, &plan.stages)
+    };
     if !modified_source.is_empty() {
         if request.reproducible {
             return Err(LingoPackError::Security(format!(
@@ -2919,6 +3038,59 @@ mod end_to_end_tests {
         assert!(execution.export.image.is_none());
         assert!(!output.exists(), "confirmation mode must not write output");
         assert!(!execution.stage_results.is_empty());
+    }
+
+    #[tokio::test]
+    async fn build_confirmation_uses_cache_fast_path_without_restoring_outputs() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(
+            project.path().join("lingopack.toml"),
+            "[build]\ncommand = \"mkdir -p dist && printf built > dist/out.txt\"\n\n[artifacts]\ndirectory = \"dist\"\n\n[start]\ncommand = \"./dist/out.txt\"\nkind = \"cli\"\n",
+        )
+        .unwrap();
+        fs::write(project.path().join("main.sh"), "#!/bin/sh\necho hi\n").unwrap();
+        let mut request = BuildRequest::new(project.path());
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
+        let planned = plan_build(&request).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let output = scratch.path().join("out");
+        let mut options = ExecuteOptions::new(&output);
+        options.build_id = "confirmation-fast-1".into();
+        options.cache_root = Some(scratch.path().join("cache"));
+        options.state_dir = Some(scratch.path().join("state"));
+        options.build_confirmation = true;
+        let first = execute_build(&planned.plan, &request, &options)
+            .await
+            .expect("first confirmation build should succeed");
+        assert!(first.stage_results.iter().any(|r| r.cache == "miss"));
+
+        let mut second_options = options.clone();
+        second_options.build_id = "confirmation-fast-2".into();
+        second_options.keep_workspace = true;
+        let second = execute_build(&planned.plan, &request, &second_options)
+            .await
+            .expect("second confirmation build should succeed");
+        assert!(
+            second.stage_results.iter().all(|r| r.cache == "hit"),
+            "all stages should be cache hits"
+        );
+        assert!(
+            second
+                .events
+                .iter()
+                .any(|event| event.event == "build_confirmation_fast_path"),
+            "confirmation fast path should be logged"
+        );
+        let kept = second.workspace_path.expect("workspace should be kept");
+        assert!(
+            !kept.join("workspace/dist/out.txt").exists(),
+            "confirmation fast path must not restore stage outputs"
+        );
+        let _ = fs::remove_dir_all(kept);
     }
 
     #[tokio::test]

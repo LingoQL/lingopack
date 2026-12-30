@@ -2,11 +2,11 @@
 
 | Backend | Host | Isolation | Network | Verified in 0.0.1 |
 |---------|------|-----------|---------|-------------------|
-| Docker (`docker`) | Any host with Docker CLI + daemon (Docker Desktop on macOS/Windows, Engine on Linux) | Read-only rootfs, cap-drop ALL, no-new-privileges, PID/memory/CPU/file limits, only workspace bind-mounted rw, no Docker socket in container. Docker Desktop uses a Linux VM; Linux Engine shares the host kernel. | Deny (`--network none`) or explicit Allow (`bridge`) | Yes: Docker smoke test on macOS arm64 (build, image export, `docker load`, run container). CI smoke test on Ubuntu. |
+| Docker (`docker`) | Any host with Docker CLI + daemon (Docker Desktop on macOS/Windows, Engine on Linux) | Read-only rootfs, cap-drop ALL, no-new-privileges, PID/memory/CPU/file limits, only workspace bind-mounted rw, no Docker socket in container. Docker Desktop uses a Linux VM; Linux Engine shares the host kernel. | Deny (`--network none`), explicit Allow (`bridge`), or host-controlled allowlist gateway on an internal network | Yes: Docker smoke test on macOS arm64 (build, image export, `docker load`, run container); allowlist smoke allowed an allowlisted domain, denied another, wrote audit records, and cleaned up gateway resources. CI smoke test on Ubuntu. |
 | macOS Seatbelt | macOS | OS process sandbox, workspace-only writes, read allowlist | Deny or explicit Allow | Yes: 12/12 adversarial + 18/18 E2E on macOS (used explicitly with `--backend sandbox-exec`) |
 | Bubblewrap | Linux | Rootless user namespaces + mount namespace | Deny only; explicit Allow fails closed | Linux CI previously passed 12/12; re-run in current CI |
-| Rootless Podman OCI | Linux + pre-pulled image | Container namespaces, cap-drop ALL, read-only rootfs, limits | none or bridge | Not executed; compile/config tests only |
-| MicroVM (Firecracker, `--backend microvm`) | Opt-in, not operational | Fail-closed preflight + config generator; execution returns Unsupported | none | Unit tests only; never blocks default builds |
+| Rootless Podman OCI | Linux + pre-pulled image | Container namespaces, cap-drop ALL, no-new-privileges, read-only rootfs, limits, synchronous `podman rm -f` drop guard | none or bridge; allowlist fails closed | Compile/config/cleanup-guard unit tests and Linux-gated normal/timeout/cancellation integration test; not executed on macOS development host |
+| MicroVM (Firecracker, `--backend microvm`) | Linux + `/dev/kvm` + e2fsprogs + operator-provisioned kernel/rootfs with shipped `guest-init` | Dedicated guest kernel, read-only rootfs, per-run ext4 workspace disk, no host mounts, vsock command channel, VM kill drop guard | none (deny only) | Host config/protocol/workspace-disk unit tests; guest agent code ships in `lingopack-microvm-agent`; KVM runtime lifecycle not executed on this macOS host, fails closed when unavailable |
 | Bare metal (trusted) | Unix only, explicit operator authorization | Dedicated workspace + rlimits; **no kernel filesystem/network isolation** | Deny only | Policy/rejection tests; no production path |
 
 ## Default selection
@@ -35,7 +35,10 @@ official image is chosen (`node:26-bookworm`, `python:3.15-bookworm`,
   Docker socket into build containers.
 - Seatbelt shares the host kernel and is not a VM. It remains available with
   `--backend sandbox-exec` and as a fallback when Docker is unavailable.
-- Bubblewrap is deny-only; rootless Podman OCI execution was not exercised in
-  0.0.1 evidence. OCI cancellation cleanup is best-effort.
-- Firecracker is opt-in only and not operational in 0.0.1.
+- Bubblewrap is deny-only; rootless Podman OCI execution was not exercised on
+  the macOS development host. OCI cleanup is enforced by a synchronous drop
+  guard that force-removes the named container.
+- Firecracker is opt-in only and requires operator-provisioned Linux KVM
+  infrastructure; the guest rootfs is not shipped or signature-verified, so
+  provision it from trusted artifacts before use.
 - Bare metal is not isolated and is not used by the default path.

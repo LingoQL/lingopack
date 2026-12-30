@@ -43,6 +43,20 @@ For image-only container builds (`--format docker-daemon`/`docker` without `--ou
 
 Containers run with a read-only rootfs, `--cap-drop ALL`, `no-new-privileges`, bounded PIDs/memory/CPU/files, tmpfs `/tmp`, only the private workspace mounted read-write, and no Docker socket. Provider cache environment paths (Cargo, Go, pip/uv, Bundler, Composer, Gradle, Mix/Hex, pub, Deno, Gleam, Hugo, npm/Yarn, NuGet/.NET, etc.) are workspace-absolute; the Docker backend injects workspace-local defaults for any unset cache variable so toolchains never write to read-only `/usr/local/cargo`, `/go`, or `/usr/local/bundle`.
 
+## Host-controlled network egress allowlist
+
+For builds that need limited network access, configure a domain/IP allowlist:
+
+```toml
+[security]
+profile = "networked"
+network = { allowlist = ["registry.npmjs.org", "*.githubusercontent.com", "203.0.113.10", "203.0.113.0/24"] }
+```
+
+The Docker backend starts a trusted gateway sidecar on an internal Docker network, attaches the build container only to that internal network, and injects proxy variables (including npm and Cargo proxy settings) with user-supplied proxy and `NO_PROXY` values cleared. The gateway accepts only allowlisted hostnames, `*.` subdomain wildcards and IP/CIDR destinations, resolves each hostname once and rejects any non-public address, then connects only to the validated resolved IP. Loopback, private, link-local, CGNAT and cloud-metadata ranges are always blocked. Allowed and denied requests are appended to `$LINGOPACK_STATE_DIR/egress-audit/egress-audit.jsonl`.
+
+Allowlist enforcement is currently Docker-only; OCI, Seatbelt, Bubblewrap and microVM policies fail closed. Because the gateway tunnels HTTPS via `CONNECT` after hostname/IP validation, TLS payload and SNI are not inspected. Ensure the networked profile is active (`--security-profile networked` for custom stage egress; auto-networked install stages use it when configured). Never rely on repository config alone to grant network if your platform policy keeps hardened mode.
+
 ## Build confirmation and Docker
 
 If you only need to prove a project builds (for example a delegated pre-deploy check), use `--build-confirmation`. It still runs build stages in the builder image, but does not build/save/load an image, copy artifacts, or pull the optimized runtime base image. See [Build confirmation](build-confirmation.html).

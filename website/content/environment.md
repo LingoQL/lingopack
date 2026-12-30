@@ -33,10 +33,10 @@ LingoPack uses two different kinds of environment variables: **host variables** 
 | `LINGOPACK_COSIGN_BIN` | `cosign` | Path or name of the cosign executable used when signing is enabled. |
 | `LINGOPACK_SIGNING_KEY_FILE` | XDG config path `lingopack/signing.key` (or `~/.config/lingopack/signing.key`) | Ed25519 artifact signing key file. LingoPack generates one on first use; back it up if you need to verify old artifacts. |
 | `LINGOPACK_BARE_METAL_AUTHORIZED` | unset | Set to `1` only for explicitly trusted workloads; required together with `--security-profile trusted-bare-metal`, `--backend bare-metal`, and a platform policy that permits bare metal. |
-| `LINGOPACK_FIRECRACKER_BIN` | unset | Path to the Firecracker binary for the experimental microVM backend. |
-| `LINGOPACK_MICROVM_KERNEL` | unset | Path to the microVM kernel image. |
-| `LINGOPACK_MICROVM_ROOTFS` | unset | Path to the microVM root filesystem image. |
-| `LINGOPACK_MICROVM_GUEST_AGENT` | unset | Expected guest-agent version for the microVM preflight. |
+| `LINGOPACK_FIRECRACKER_BIN` | unset | Path to the Firecracker binary for the opt-in `microvm` backend (Linux + `/dev/kvm` required). |
+| `LINGOPACK_MICROVM_KERNEL` | unset | Path to the Linux kernel image booted by Firecracker. |
+| `LINGOPACK_MICROVM_ROOTFS` | unset | Path to a read-only rootfs image that invokes `/opt/lingopack/guest-init` and includes the shipped guest agent (`lingopack-microvm-agent`). |
+| `LINGOPACK_MICROVM_GUEST_AGENT` | unset | Guest protocol version; set to `v1` to match the shipped guest-init/vsock protocol. |
 
 ## Cache, identity, and quotas
 
@@ -48,7 +48,7 @@ LingoPack uses two different kinds of environment variables: **host variables** 
 | `LINGOPACK_TENANT_ID` | OS user identity | Tenant identifier included in standalone cache namespaces. |
 | `LINGOPACK_CACHE_PROJECT_ID` | canonical project path hash | Stable project identifier for cross-worker or remote-only caches where temporary checkout paths differ. |
 | `LINGOPACK_SHARED_CACHE_DIR` | unset | Shared filesystem L2 cache directory (must differ from the L1 root). Entries stay tenant/trust/toolchain scoped and signed. |
-| `LINGOPACK_SHARED_PACKAGE_STORE_DIR` | unset | Cross-project shared package download store, scoped to the tenant and toolchain; declared package-manager caches are seeded from and mirrored into it. |
+| `LINGOPACK_SHARED_PACKAGE_STORE_DIR` | unset (defaults to `<LINGOPACK_CACHE_DIR>/package-store`) | Cross-project shared package download store, scoped to the tenant and toolchain; declared package-manager caches are seeded from and mirrored into it. Set to an empty string to disable the default store. |
 | `LINGOPACK_CACHE_MAX_MB` | `10240` | Global cache quota in MiB displayed by `cache status` and used by `cache gc` when `--max-size-mb` is not passed. |
 | `LINGOPACK_CACHE_NAMESPACE_MAX_MB` | unlimited | Per-tenant/project namespace quota in MiB for `cache status` and `cache gc` when `--per-namespace-mb` is not passed. |
 | `--cache-key <key>` or `[cache] scope` | `default` | Labels a standalone cache scope. Not an environment variable; shown here because it is used with the cache variables above. |

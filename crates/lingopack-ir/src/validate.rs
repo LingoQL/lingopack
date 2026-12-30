@@ -444,11 +444,6 @@ impl BuildPlan {
                 "the hardened profile requires network policy 'deny'".into(),
             ));
         }
-        if let NetworkPolicy::Allowlist(_) = &security.network {
-            return Err(LingoPackError::Unsupported(
-                "network allowlist enforcement is not available in this release; use 'deny' or the explicit 'networked' profile (which allows public network access)".into(),
-            ));
-        }
         if security.profile == SecurityProfile::TrustedBareMetal
             && security.backend != BackendKind::BareMetal
         {

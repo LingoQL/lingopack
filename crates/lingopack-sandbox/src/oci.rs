@@ -11,6 +11,24 @@ use crate::local::which;
 use crate::process::run_command;
 use crate::{BackendCapabilities, ExecutionBackend, SandboxSpec, StageOutput};
 
+/// Synchronous cleanup guard for deterministic cancellation/timeout cleanup.
+/// `--rm` handles normal exits; this also runs when the async execute future is
+/// dropped before the post-run cleanup could execute.
+struct ContainerCleanup {
+    podman: PathBuf,
+    name: String,
+}
+
+impl Drop for ContainerCleanup {
+    fn drop(&mut self) {
+        let _ = StdCommand::new(&self.podman)
+            .args(["rm", "-f", &self.name])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
+
 fn probe_output(program: &Path, args: &[&str]) -> Option<String> {
     let output = StdCommand::new(program).args(args).output().ok()?;
     if !output.status.success() {
@@ -153,6 +171,10 @@ impl ExecutionBackend for OciBackend {
             return Err(LingoPackError::Backend(format!("OCI image '{image}' is not present locally; pre-pull it explicitly and pin a digest with LINGOPACK_OCI_IMAGE")));
         }
         let name = container_name();
+        let _cleanup = ContainerCleanup {
+            podman: podman.clone(),
+            name: name.clone(),
+        };
         let host_cpus = std::thread::available_parallelism()
             .map(|n| n.get() as u32)
             .unwrap_or(4)
@@ -256,14 +278,6 @@ impl ExecutionBackend for OciBackend {
             BackendKind::Oci,
         )
         .await;
-        // Always attempt forced cleanup; --rm handles normal exits, this covers
-        // timeouts, cancellation, and container-runtime wedges.
-        let _ = tokio::process::Command::new(&podman)
-            .args(["rm", "-f", &name])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .await;
         output
     }
 }
@@ -297,5 +311,112 @@ mod tests {
             image: None,
         };
         assert!(image_name(&spec).contains("ubuntu"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cleanup_guard_removes_container_forcibly() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("podman.log");
+        let script = dir.path().join("fake-podman");
+        std::fs::write(
+            &script,
+            format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n", log.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        {
+            let _cleanup = ContainerCleanup {
+                podman: script,
+                name: "lingopack-test-cleanup".into(),
+            };
+        }
+        let recorded = std::fs::read_to_string(log).unwrap();
+        assert_eq!(recorded.trim(), "rm -f lingopack-test-cleanup");
+    }
+
+    /// Real Linux rootless lifecycle validation. Enable with
+    /// LINGOPACK_OCI_INTEGRATION=1 and a pre-pulled image pinned through
+    /// LINGOPACK_OCI_IMAGE; skipped elsewhere because this repository's macOS
+    /// development hosts have no OCI runtime.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn rootless_oci_normal_timeout_and_cancel_cleanup() {
+        if std::env::var("LINGOPACK_OCI_INTEGRATION").as_deref() != Ok("1") {
+            return;
+        }
+        let caps = capabilities();
+        assert!(
+            caps.available,
+            "rootless podman required: {:?}",
+            caps.reason
+        );
+        let podman = podman_rootless().expect("rootless podman");
+        let workspace = tempfile::tempdir().unwrap();
+        let spec = |command: Vec<String>, timeout: std::time::Duration| SandboxSpec {
+            workspace: workspace.path().to_path_buf(),
+            working_directory: ".".into(),
+            command,
+            environment: Default::default(),
+            network: NetworkPolicy::Deny,
+            resources: lingopack_core::model::ResourceLimits::default(),
+            timeout,
+            allowed_read_paths: vec![],
+            image: None,
+        };
+        let containers = || -> Vec<String> {
+            let output = StdCommand::new(&podman)
+                .args(["ps", "-a", "--format", "{{.Names}}"])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .filter(|name| name.starts_with("lingopack-"))
+                .map(str::to_string)
+                .collect()
+        };
+        let before = containers();
+
+        let normal = OciBackend
+            .execute(&spec(
+                vec!["sh".into(), "-c".into(), "echo oci-ok".into()],
+                std::time::Duration::from_secs(60),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(normal.exit_code, Some(0));
+        assert!(normal.stdio.contains("oci-ok"));
+
+        let timed_out = OciBackend
+            .execute(&spec(
+                vec!["sleep".into(), "30".into()],
+                std::time::Duration::from_secs(2),
+            ))
+            .await
+            .unwrap();
+        assert!(timed_out.timed_out);
+        assert_eq!(containers(), before, "timeout left an OCI container behind");
+
+        let cancelled = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            OciBackend.execute(&spec(
+                vec!["sleep".into(), "30".into()],
+                std::time::Duration::from_secs(60),
+            )),
+        )
+        .await;
+        assert!(cancelled.is_err(), "long stage should have been cancelled");
+        for _ in 0..20 {
+            if containers() == before {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        assert_eq!(
+            containers(),
+            before,
+            "cancellation left an OCI container behind"
+        );
     }
 }

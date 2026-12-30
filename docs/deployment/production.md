@@ -16,8 +16,11 @@ LingoPack 0.0.1 is a pre-1.0 source release. A prudent production rollout:
    pnpm/yarn provisioning and a custom `install_command`) automatically select the networked
    profile when platform policy permits; to force fully network-free builds,
    pin the hardened profile in platform policy, set `profile = "hardened"`
-   in repository config, or pass `--offline`. Network allowlists are not
-   implemented in 0.0.1.
+   in repository config, or pass `--offline`. On Docker workers, restrict
+   egress with `[security] network = { allowlist = [...] }` and an explicit
+   networked profile; the host-controlled gateway blocks private/metadata
+   ranges and logs allow/deny audit records. Other backends fail closed for
+   allowlist policies.
 5. **Secrets**: pass only through `LINGOPACK_SECRET_*` (delivered to stages as
    the suffix name, e.g. `LINGOPACK_SECRET_TOKEN` → `TOKEN`). Use ephemeral
    secrets, never bake them into artifacts; exports scan and block registered
@@ -36,7 +39,15 @@ LingoPack 0.0.1 is a pre-1.0 source release. A prudent production rollout:
 8. **Workers**: run as non-root unprivileged users. On Linux, validate the
    Bubblewrap/OCI backends on your distribution before production use; these
    were not executed on the macOS evidence host. Never expose the Docker
-   socket to builds.
+   socket to builds. Firecracker microVMs require KVM, e2fsprogs and a
+   trusted provisioned kernel/rootfs with `/opt/lingopack/guest-init`; verify
+   their boot/cleanup lifecycle before production use.
+9. **Distributed coordinator**: `lingopack coordinator` exposes an
+   unauthenticated plain-HTTP API with in-memory state. Bind it to loopback or
+   place it behind mutual TLS / a private authenticated proxy; do not expose
+   it to untrusted networks. Use worker cache/project IDs to get cache-aware
+   placement and `lingopack verify-reproducibility --coordinator ... --workers
+   w1,w2` to verify artifact identity across machines.
 9. **Observability**: use structured logs with redaction enabled, retain build
    records, and archive `metadata/` for audit.
 10. **Deployment**: use `deployment-contract.json` to derive runtime commands,

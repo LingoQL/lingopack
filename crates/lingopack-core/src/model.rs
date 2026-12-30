@@ -149,9 +149,71 @@ impl NetworkPolicy {
     pub fn allows_stage_network(&self, requirement: StageNetwork) -> bool {
         match requirement {
             StageNetwork::None => true,
-            StageNetwork::Registries | StageNetwork::Any => matches!(self, Self::Allow),
+            StageNetwork::Registries | StageNetwork::Any => {
+                matches!(self, Self::Allow | Self::Allowlist(_))
+            }
         }
     }
+}
+
+/// Validate one host allowlist entry. Domains are exact names or a leading
+/// `*.` wildcard; IP literals and IP/CIDR networks are accepted for public
+/// destinations (private/reserved destinations are always rejected by the
+/// egress gateway at runtime).
+pub fn validate_network_allowlist_entry(entry: &str) -> Result<()> {
+    let value = entry.trim();
+    if value.is_empty()
+        || value == "*"
+        || value.contains(char::is_whitespace)
+        || value.contains("://")
+        || value.contains('@')
+    {
+        return Err(LingoPackError::InvalidInput(format!(
+            "invalid allowlist host '{entry}'"
+        )));
+    }
+    if value.contains('/') {
+        let mut parts = value.split('/');
+        let (Some(addr), Some(prefix), None) = (parts.next(), parts.next(), parts.next()) else {
+            return Err(LingoPackError::InvalidInput(format!(
+                "invalid allowlist network '{entry}'"
+            )));
+        };
+        let ip: std::net::IpAddr = addr.parse().map_err(|_| {
+            LingoPackError::InvalidInput(format!("invalid allowlist network '{entry}'"))
+        })?;
+        let prefix: u8 = prefix.parse().map_err(|_| {
+            LingoPackError::InvalidInput(format!("invalid allowlist network '{entry}'"))
+        })?;
+        let max = if ip.is_ipv4() { 32 } else { 128 };
+        if prefix > max {
+            return Err(LingoPackError::InvalidInput(format!(
+                "invalid allowlist network '{entry}'"
+            )));
+        }
+        return Ok(());
+    }
+    if value.parse::<std::net::IpAddr>().is_ok() {
+        return Ok(());
+    }
+    let host = value.strip_prefix("*.").unwrap_or(value);
+    if host.is_empty() || host.starts_with('.') || host.ends_with('.') || host.contains("..") {
+        return Err(LingoPackError::InvalidInput(format!(
+            "invalid allowlist host '{entry}'"
+        )));
+    }
+    if host.split('.').any(|label| {
+        label.is_empty()
+            || label.len() > 63
+            || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            || label.starts_with('-')
+            || label.ends_with('-')
+    }) {
+        return Err(LingoPackError::InvalidInput(format!(
+            "invalid allowlist host '{entry}'"
+        )));
+    }
+    Ok(())
 }
 
 impl fmt::Display for NetworkPolicy {
@@ -208,11 +270,7 @@ impl<'de> Deserialize<'de> for NetworkPolicy {
                     ));
                 }
                 for host in &allowlist {
-                    if host.is_empty() || host.contains('/') || host.contains(' ') || host == "*" {
-                        return Err(serde::de::Error::custom(format!(
-                            "invalid allowlist host '{host}'"
-                        )));
-                    }
+                    validate_network_allowlist_entry(host).map_err(serde::de::Error::custom)?;
                 }
                 Ok(Self::Allowlist(allowlist.clone()))
             }
@@ -1270,6 +1328,35 @@ mod tests {
         assert!(NetworkPolicy::Deny.restrict_with(&NetworkPolicy::Allow) == NetworkPolicy::Deny);
         assert!(!NetworkPolicy::Deny.allows_stage_network(StageNetwork::Registries));
         assert!(NetworkPolicy::Allow.allows_stage_network(StageNetwork::Registries));
+    }
+
+    #[test]
+    fn network_allowlist_validates_entries_and_rejects_bad_input() {
+        let parsed: NetworkPolicy = serde_json::from_str(
+            r#"{"allowlist":["registry.npmjs.org","*.githubusercontent.com","203.0.113.10","203.0.113.0/24","2001:db8::/32"]}"#,
+        )
+        .unwrap();
+        assert_eq!(parsed.as_str(), "allowlist");
+        assert!(parsed.allows_stage_network(StageNetwork::Registries));
+        assert!(NetworkPolicy::Allowlist(vec!["example.com".into()])
+            .to_string()
+            .contains("example.com"));
+        for bad in [
+            r#"{"allowlist":[]}"#,
+            r#"{"allowlist":["*"]}"#,
+            r#"{"allowlist":["https://example.com"]}"#,
+            r#"{"allowlist":["user@example.com"]}"#,
+            r#"{"allowlist":["example..com"]}"#,
+            r#"{"allowlist":["*.com."]}"#,
+            r#"{"allowlist":["203.0.113.0/33"]}"#,
+            r#"{"allowlist":["not-an-ip/24"]}"#,
+            r#"{"allowlist":["example.com:443"]}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<NetworkPolicy>(bad).is_err(),
+                "expected rejection for {bad}"
+            );
+        }
     }
 
     #[test]

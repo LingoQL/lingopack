@@ -19,7 +19,8 @@
 | `lingopack detect [PATH]` | Automatic language/framework detections. |
 | `lingopack validate [PATH]` | Validate configuration, policy and plan creation. |
 | `lingopack verify <OUTPUT> [--json]` | Verify checksums, Ed25519 signature, provenance, SBOM and artifact tree. |
-| `lingopack verify-reproducibility <OUTPUT>` | Rebuild with a fresh cache and compare artifact payloads/toolchains/SBOMs. |
+| `lingopack verify-reproducibility <BUILD_ID>` | Rebuild with a fresh cache and compare artifact payloads/toolchains/SBOMs. Add `--coordinator URL --workers w1,w2` to run the same recorded source on two coordinator workers and compare the published artifact and plan digests. |
+| `lingopack coordinator serve --listen HOST:PORT` / `lingopack coordinator worker --coordinator URL` | Run the leased, cache-aware distributed build coordinator or a worker agent (see [Distributed builds](distributed.html)). |
 | `lingopack init [PATH]` | Interactive project wizard creating `lingopack.toml` (use `--yes` for defaults). |
 | `lingopack deploy [PATH]` | Zip project and deploy through the LingoQL MCP API, streaming deployment status. |
 | `lingopack prewarm [PATH] [--all] [--layers] [--image REF]` | Pull builder base images ahead of time. `--layers` runs a Docker build and captures signed project builder-layer images for cacheable stages. |
@@ -64,7 +65,7 @@ lingopack build . --format docker --optimized --build-confirmation
 lingopack build . --build-confirmation --json
 ```
 
-In confirmation mode the executor still writes/reuses stage caches, but skips all export work. The JSON result includes `"build_confirmation": true` and `"security": {"artifact_verified": false, ...}`; the `export` object is empty. Any stage failure returns the normal non-zero exit code. See [Build confirmation](build-confirmation.html).
+In confirmation mode the executor still writes/reuses stage caches, but skips all export work. When every stage has a valid signed cache entry it takes a scan-only fast path: no source workspace copy, no cache archive extraction, and stages are reported as hits (`build_confirmation_fast_path`). The JSON result includes `"build_confirmation": true` and `"security": {"artifact_verified": false, ...}`; the `export` object is empty. Any stage failure returns the normal non-zero exit code. See [Build confirmation](build-confirmation.html).
 
 ## JSON output shape
 

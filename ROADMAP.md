@@ -9,7 +9,8 @@ Implemented and documented in the public repository:
 - Automatic language/framework detection, canonical BuildPlan IR, and universal custom builds.
 - 81 provider catalog records with 97 fixture plans and 80 verified language records; CUDA remains unverified without a GPU host.
 - Isolated execution backends: Docker (default when reachable), macOS Seatbelt, Linux Bubblewrap,
-  rootless Podman OCI code, and fail-closed experimental microVM/bare-metal gates.
+  rootless Podman OCI with deterministic cleanup guard, opt-in Firecracker microVM host/guest path
+  (requires Linux KVM + provisioned kernel/rootfs), and trusted bare-metal gate.
 - Signed, tenant-isolated L1 cache; shared filesystem L2 cache; signed HTTP/object-store L2 cache;
   cross-project package download store; prebuilt builder layers; incremental caches across ecosystems.
 - Corepack-free Node 26 package-manager provisioning; Rust fast release profile with targeted
@@ -21,14 +22,13 @@ Implemented and documented in the public repository:
 
 The [changelog](CHANGELOG.md) and [feature matrix](FEATURE_MATRIX.md) record the detailed evidence and known limitations.
 
-## Next — security and reliability hardening
-
-- Add host-controlled network egress policy with domain/IP allowlists, private-network and cloud
-  metadata blocking, DNS-rebinding/redirect protection, per-stage policies, and egress audit logs.
-  Network allowlist enforcement is **not implemented**; builds remain fail-closed or constrained by
-  the existing deny/allow profiles.
-- Complete Linux execution validation for the rootless OCI backend: real lifecycle, resource limits,
-  network policy, cancellation, deterministic cleanup, and concurrent execution tests.
+- Host-controlled Docker network egress allowlists (domain/wildcard/IP/CIDR, private and metadata
+  blocking, validate-once/resolved-IP connection to prevent DNS rebinding, proxy override, audit log)
+  are implemented and Docker smoke-tested. Remaining: TLS SNI policy, HTTPS-level redirects beyond
+  gateway enforcement, per-stage allowlist overrides, and allowlist enforcement on OCI/microVM backends.
+- Rootless OCI cleanup now has a synchronous `podman rm -f` drop guard, unit coverage, and a
+  Linux-gated normal/timeout/cancellation lifecycle test. Remaining: run that test and concurrent/
+  resource-limit/network validation on Linux CI or a target rootless Podman host.
 - Expand the Linux adversarial suite across Docker, Bubblewrap, and OCI backends, verifying host safety
   and cleanup as well as build failure behavior.
 - Broaden networked dependency-install integration tests (npm/pnpm/Yarn, pip/uv/Poetry, and others)
@@ -37,23 +37,28 @@ The [changelog](CHANGELOG.md) and [feature matrix](FEATURE_MATRIX.md) record the
 
 ## Later — stronger isolation
 
-- Make the Firecracker microVM backend operational with verified kernel/rootfs lifecycle, guest agent,
-  resource enforcement, secure artifact transfer, cancellation/crash recovery, and escape testing.
-  The current implementation is configuration/preflight only and fails closed.
+- Firecracker microVM host lifecycle, per-run ext4 workspace disk, shipped vsock `guest-init` agent,
+  and timeout/cancellation kill guard are implemented. Remaining before production use: run and harden
+  the KVM lifecycle on Linux, enforce vCPU/memory limits inside the guest, ship/provision reproducible
+  signed kernel/rootfs artifacts, crash recovery for orphaned VMs/disks, and escape testing. The
+  backend fails closed when KVM, e2fsprogs, or provisioned images are absent.
 - Evaluate optional BuildKit-compatible frontend/backend integration.
 
 ## Later — distributed execution and scale
 
-- Add an authenticated coordinator/worker protocol with registration, heartbeats, resource
-  advertisement, build leases and renewal, cancellation, idempotent result publication, and
-  cache-aware placement. No distributed coordinator is shipped in the public CLI today.
+- `lingopack coordinator serve|worker` implements registration, heartbeats, resource advertisement,
+  leases/renewal/expiry, cancellation, idempotent publication, cache-aware placement, isolated worker
+  work directories, and `verify-reproducibility --coordinator/--workers` cross-worker comparison.
+  Remaining: authentication/TLS, durable coordinator state, artifact transfer, tenant fairness, and
+  true multi-host CI operation.
 - Add tenant concurrency/resource fairness, multi-architecture native workers, and multi-platform
   artifact/OCI manifests with architecture-aware cache keys.
 
 ## Later — reproducibility and supply-chain depth
 
-- Verify reproducibility across independent workers, hosts, cache states, and execution backends;
-  introduce explicit nondeterminism accounting and cross-machine reproduction workflows.
+- Cross-worker reproducibility comparison is implemented via coordinator-pinned builds; remaining:
+  operation across independent hosts/networks and execution backends, explicit nondeterminism
+  accounting, and mismatch artifact diffing.
 - Expand signed verified toolchain manifests beyond Node.js and Go, and deepen provenance/dependency
   attribution and external attestation verification.
 
