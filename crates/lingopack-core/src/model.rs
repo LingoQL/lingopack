@@ -708,9 +708,9 @@ pub struct CacheIdentityInput {
 /// `LINGOPACK_CONTAINER_IMAGE`.
 pub fn default_container_image(language: &str, provider_id: &str) -> String {
     use crate::images::{
-        BUN_IMAGE, DENO_IMAGE, DOTNET_IMAGE, ELIXIR_IMAGE, GCC_IMAGE, GO_IMAGE, HASKELL_IMAGE,
-        JVM_IMAGE, NODE_IMAGE, PHP_IMAGE, PYTHON_IMAGE, RUBY_IMAGE, RUST_IMAGE, SWIFT_IMAGE,
-        UBUNTU_IMAGE,
+        BUN_IMAGE, DENO_IMAGE, DOTNET_IMAGE, ELIXIR_IMAGE, GCC_IMAGE, GO_IMAGE, GROOVY_IMAGE,
+        HASKELL_IMAGE, JVM_IMAGE, NODE_IMAGE, PERL_IMAGE, PHP_IMAGE, PYTHON_IMAGE, RUBY_IMAGE,
+        RUST_IMAGE, SWIFT_IMAGE, UBUNTU_IMAGE,
     };
     let key = format!(
         "{} {}",
@@ -737,10 +737,12 @@ pub fn default_container_image(language: &str, provider_id: &str) -> String {
     if key.contains("golang") || key.contains("go ") || key.ends_with(" go") {
         return GO_IMAGE.into();
     }
+    if key.contains("groovy") {
+        return GROOVY_IMAGE.into();
+    }
     if key.contains("java")
         || key.contains("kotlin")
         || key.contains("scala")
-        || key.contains("groovy")
         || key.contains("jvm")
     {
         return JVM_IMAGE.into();
@@ -760,6 +762,9 @@ pub fn default_container_image(language: &str, provider_id: &str) -> String {
     }
     if key.contains("php") {
         return PHP_IMAGE.into();
+    }
+    if key.contains("perl") {
+        return PERL_IMAGE.into();
     }
     if key.contains("elixir") {
         return ELIXIR_IMAGE.into();

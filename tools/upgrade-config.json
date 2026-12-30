@@ -77,6 +77,13 @@
       "candidate_regex": "^(\\d+)-jre$"
     },
     {
+      "const": "GROOVY_IMAGE",
+      "value": "groovy:6.0",
+      "registry": "dockerhub",
+      "repository": "library/groovy",
+      "candidate_regex": "^(\\d+)\\.(\\d+)$"
+    },
+    {
       "const": "DOTNET_IMAGE",
       "value": "mcr.microsoft.com/dotnet/sdk:11.0",
       "registry": "mcr",
@@ -110,6 +117,13 @@
       "registry": "dockerhub",
       "repository": "library/php",
       "candidate_regex": "^(\\d+)\\.(\\d+)-cli-bookworm$"
+    },
+    {
+      "const": "PERL_IMAGE",
+      "value": "perl:5-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/perl",
+      "candidate_regex": "^(\\d+)-bookworm$"
     },
     {
       "const": "ELIXIR_IMAGE",

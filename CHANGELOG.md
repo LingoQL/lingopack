@@ -45,6 +45,23 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Docker language environment fix: container stages now preserve plan/stage
+  environment variables such as `CARGO_HOME`, `RUSTUP_HOME`, `GOPATH`,
+  `GOCACHE`, `NUGET_PACKAGES`, `BUNDLE_PATH`, `MIX_HOME`, `PUB_CACHE` in
+  addition to the image's own `PATH` (with any explicit stage `PATH` prepended).
+  This fixes Rust Docker builds failing with `cargo: executable file not found`
+  or read-only `/usr/local/cargo` errors, and keeps workspace-local caches
+  working on the read-only container rootfs for every language. Added unit
+  coverage for container env construction.
+- Fixed Bun Docker/artifact runtime missing dependencies (`node_modules` is now
+  explicitly included in Bun artifacts, matching Node/Deno). Added official
+  Groovy (`groovy:6.0`) and Perl (`perl:5-bookworm`) default images, plus a
+  Rust dependency-fetch fixture.
+- Added `tests/docker_language_matrix.py`: **21/21** Docker build + offline
+  runtime checks across Node, Bun, Deno, Python, Rust, Rust deps, Go, Java,
+  .NET/F#/VB.NET, Swift, Ruby, PHP, Elixir, Haskell, C, C++, Groovy, Perl and
+  static nginx. CI runs a core guard (Rust/Rust-deps/Bun/Deno/Groovy); the
+  upgrade workflow runs all language groups before publishing.
 - Stage/image preflight fast path: image-only warm builds verify signed stage
   manifests and live Docker image/base IDs, then reuse the existing image
   without extracting stage caches or rerunning stages (Node CLI warm image build

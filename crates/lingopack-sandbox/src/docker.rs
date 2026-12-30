@@ -3,6 +3,7 @@
 //! filesystem, dropped capabilities, resource limits and only the workspace
 //! bind-mounted read-write.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
@@ -51,6 +52,47 @@ fn image_default_path(program: &Path, image: &str) -> String {
     });
     configured
         .unwrap_or_else(|| "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into())
+}
+
+/// Build the environment passed into a stage container from the planner/executor
+/// spec environment and the base image's own PATH. Plan/stage variables
+/// (CARGO_HOME, RUSTUP_HOME, GOPATH, GOCACHE, NUGET_PACKAGES, BUNDLE_PATH,
+/// MIX_HOME, PUB_CACHE, ...) must survive so workspace-local caches and
+/// image-provided toolchains work; only host-identity/sandbox variables are
+/// replaced with container-side values.
+fn docker_container_env(
+    spec_environment: &BTreeMap<String, String>,
+    image_path: &str,
+) -> Vec<(String, String)> {
+    let mut container_env: Vec<(String, String)> = Vec::new();
+    let mut explicit_path: Option<String> = None;
+    for (key, value) in spec_environment {
+        if matches!(
+            key.as_str(),
+            "HOME" | "TMPDIR" | "TMP" | "TEMP" | "LANG" | "LC_ALL" | "TZ"
+        ) {
+            continue;
+        }
+        let translated = value.replace(concat!("$", "{WORKSPACE}"), "/workspace");
+        if key == "PATH" {
+            explicit_path = Some(translated);
+            continue;
+        }
+        container_env.push((key.clone(), translated));
+    }
+    let effective_path = match explicit_path.filter(|path| !path.trim().is_empty()) {
+        Some(path) => format!("{path}:{image_path}"),
+        None => image_path.to_string(),
+    };
+    container_env.push(("PATH".into(), effective_path));
+    container_env.push(("HOME".into(), "/workspace/.lingopack/home".into()));
+    container_env.push(("TMPDIR".into(), "/workspace/.lingopack/tmp".into()));
+    container_env.push(("TMP".into(), "/workspace/.lingopack/tmp".into()));
+    container_env.push(("TEMP".into(), "/workspace/.lingopack/tmp".into()));
+    container_env.push(("LANG".into(), "C.UTF-8".into()));
+    container_env.push(("LC_ALL".into(), "C.UTF-8".into()));
+    container_env.push(("TZ".into(), "UTC".into()));
+    container_env
 }
 
 fn security_options(program: &Path) -> String {
@@ -312,36 +354,8 @@ impl ExecutionBackend for DockerBackend {
             "--volume".into(),
             format!("{}:/workspace:rw", workspace.display()),
         ]);
-        let mut container_env: Vec<(String, String)> = Vec::new();
-        for (key, value) in &spec.environment {
-            if matches!(
-                key.as_str(),
-                "PATH"
-                    | "HOME"
-                    | "RUSTUP_HOME"
-                    | "CARGO_HOME"
-                    | "TMPDIR"
-                    | "TMP"
-                    | "TEMP"
-                    | "LANG"
-                    | "LC_ALL"
-                    | "TZ"
-            ) {
-                continue;
-            }
-            container_env.push((
-                key.clone(),
-                value.replace(concat!("$", "{WORKSPACE}"), "/workspace"),
-            ));
-        }
-        container_env.push(("PATH".into(), image_default_path(&docker, &image)));
-        container_env.push(("HOME".into(), "/workspace/.lingopack/home".into()));
-        container_env.push(("TMPDIR".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("TMP".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("TEMP".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("LANG".into(), "C.UTF-8".into()));
-        container_env.push(("LC_ALL".into(), "C.UTF-8".into()));
-        container_env.push(("TZ".into(), "UTC".into()));
+        let image_path = image_default_path(&docker, &image);
+        let container_env = docker_container_env(&spec.environment, &image_path);
         for (key, value) in &container_env {
             // Pass the container-side value explicitly. A bare `-e KEY` makes
             // Docker copy the CLI process value, which would leak host HOME and
@@ -377,7 +391,16 @@ impl ExecutionBackend for DockerBackend {
             // overwrite the Docker CLI's own client environment.
             if matches!(
                 key.as_str(),
-                "HOME" | "PATH" | "TMPDIR" | "TMP" | "TEMP" | "LANG" | "LC_ALL" | "TZ"
+                "HOME"
+                    | "PATH"
+                    | "TMPDIR"
+                    | "TMP"
+                    | "TEMP"
+                    | "LANG"
+                    | "LC_ALL"
+                    | "TZ"
+                    | "CARGO_HOME"
+                    | "RUSTUP_HOME"
             ) {
                 continue;
             }
@@ -457,5 +480,43 @@ mod tests {
             ImagePullPolicy::Never
         );
         assert!(ImagePullPolicy::parse("sometimes").is_err());
+    }
+
+    #[test]
+    fn container_env_preserves_plan_caches_and_image_path() {
+        let spec = BTreeMap::from([
+            ("CARGO_HOME".into(), ".lingopack/cargo-home".into()),
+            ("RUSTUP_HOME".into(), "/workspace/.rustup".into()),
+            (
+                "NUGET_PACKAGES".into(),
+                "${WORKSPACE}/.lingopack/nuget".into(),
+            ),
+            ("PATH".into(), "/custom/bin".into()),
+            ("HOME".into(), "/host/home".into()),
+        ]);
+        let env: BTreeMap<String, String> = docker_container_env(
+            &spec,
+            "/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        )
+        .into_iter()
+        .collect();
+        assert_eq!(
+            env.get("CARGO_HOME").map(String::as_str),
+            Some(".lingopack/cargo-home")
+        );
+        assert_eq!(
+            env.get("RUSTUP_HOME").map(String::as_str),
+            Some("/workspace/.rustup")
+        );
+        assert_eq!(
+            env.get("NUGET_PACKAGES").map(String::as_str),
+            Some("/workspace/.lingopack/nuget")
+        );
+        assert_eq!(env.get("PATH").map(String::as_str), Some("/custom/bin:/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"));
+        assert_eq!(
+            env.get("HOME").map(String::as_str),
+            Some("/workspace/.lingopack/home")
+        );
+        assert_eq!(env.get("LANG").map(String::as_str), Some("C.UTF-8"));
     }
 }

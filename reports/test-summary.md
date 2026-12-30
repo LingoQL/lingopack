@@ -5,7 +5,7 @@ Evidence host: macOS arm64 (Apple Silicon, 8 logical CPUs, 16 GB RAM), Rust
 
 ## Rust workspace
 
-`cargo test --workspace --all-targets` — **126 passed, 0 failed** (this includes
+`cargo test --workspace --all-targets` — **127 passed, 0 failed** (this includes
 the optional internal adapter crate, which is not part of the standalone CLI
 or published product surface).
 
@@ -24,10 +24,10 @@ or published product surface).
 | lingopack-planner | 15 |
 | lingopack-policy | 8 |
 | lingopack-providers | 6 |
-| lingopack-sandbox | 12 |
+| lingopack-sandbox | 13 |
 | lingopack-security | 18 |
 | lingopack-toolchains | 3 |
-| **Total** | **126** |
+| **Total** | **127** |
 
 - `cargo fmt --all -- --check`: pass
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: pass
@@ -179,7 +179,7 @@ or published product surface).
   --image node:24-bookworm` pulls and reports ready. Current default tags were
   checked against the registries; Node 26 was rejected as the default because
   the official image has no Corepack (`NO_COREPACK`) while Node 24 does.
-- `cargo test --workspace --all-targets`: 126 passed; `cargo fmt --all --
+- `cargo test --workspace --all-targets`: 127 passed; `cargo fmt --all --
   --check` and `cargo clippy --workspace --all-targets --all-features -- -D
   warnings`: pass.
 
@@ -198,6 +198,23 @@ or published product surface).
   `nginx:stable-alpine`; optimized checks **2/2** with `python:3.15-slim-bookworm`;
   language-matrix fixture groups run in the automated upgrade workflow before
   any release is published.
+
+## Docker language matrix (2026-12-30, after Docker env fixes)
+
+- `python3 tests/docker_language_matrix.py --binary target/debug/lingopack`:
+  **21/21 passed** — Node, Bun, Deno, Python, Rust (`rust-cli` + dependency
+  fixture `rust-deps`), Go, Java, .NET, F#, VB.NET, Swift, Ruby, PHP, Elixir,
+  Haskell, C, C++, Groovy, Perl, static/nginx. Every build succeeded;
+  every CLI image ran offline (`docker run --rm --network none`) and printed
+  its expected output. Evidence: `reports/docker-language-matrix-evidence.json`.
+- Root cause fixed: Docker backend dropped `CARGO_HOME`/`RUSTUP_HOME` from
+  plan/stage env and replaced `PATH` with a fixed Debian path, so Rust builds
+  either missed `cargo` or tried to write `/usr/local/cargo` (read-only).
+  Container env now preserves plan caches and image PATH; regression unit test
+  in `lingopack-sandbox`; Rust dependency fixture verifies cargo fetch/cache.
+- Also fixed Bun artifacts to include `node_modules`, added official Groovy
+  (`groovy:6.0`) and Perl (`perl:5-bookworm`) images, and added the matrix to
+  CI (core guard) and the automated upgrade workflow (all language groups).
 
 ## Cache verification (Docker backend, Node dependency workload)
 
