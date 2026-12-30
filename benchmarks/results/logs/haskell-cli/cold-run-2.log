@@ -1,0 +1,72 @@
+{"timestamp":"2026-12-30T00:37:51.411Z","level":"info","event":"source_snapshotted","build_id":"ac02d9c7-fded-45cd-8f68-d4b696f3ec89","message":"verified source snapshot 471455f08d8be0d0 (1 files)"}
+{"timestamp":"2026-12-30T00:37:52.057Z","level":"info","event":"backend_selected","build_id":"ac02d9c7-fded-45cd-8f68-d4b696f3ec89","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-30T00:37:52.057Z","level":"debug","event":"cache_opened","build_id":"ac02d9c7-fded-45cd-8f68-d4b696f3ec89","message":"tenant cache namespace ns-f28d88eb3378f4b7316aef6a093525d229996b2fd1095202467c22aa027dc936"}
+{"timestamp":"2026-12-30T00:37:55.173Z","level":"info","event":"stage_output","build_id":"ac02d9c7-fded-45cd-8f68-d4b696f3ec89","stage_id":"build","message":"[1 of 2] Compiling Main             ( Main.hs, .lingopack/out/Main.o )\n[2 of 2] Linking .lingopack/out/app\n2026-12-30 00:37:0: error:\n    52.835 xcodebuild[19085:59545773]  DVTFilePathFSEvents: Failed to start fs event stream.\n\n2026-12-30 00:37:0: error:\n    52.935 xcodebuild[19085:59545763] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n\n"}
+{"timestamp":"2026-12-30T00:37:55.248Z","level":"info","event":"stage_finished","build_id":"ac02d9c7-fded-45cd-8f68-d4b696f3ec89","stage_id":"build","message":"stage 'build' succeeded in 3190 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:37:55.248Z","level":"info","event":"artifact_export","build_id":"ac02d9c7-fded-45cd-8f68-d4b696f3ec89","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:37:55.269Z","level":"info","event":"build_succeeded","build_id":"ac02d9c7-fded-45cd-8f68-d4b696f3ec89","message":"build ac02d9c7-fded-45cd-8f68-d4b696f3ec89 completed in 3858 ms; artifact digest sha256:ee0f3fdb40dbce31812756d38f39cc2fde37e7209089de1bebf163ea6cdb4a4d"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "output-cold-2",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:ee0f3fdb40dbce31812756d38f39cc2fde37e7209089de1bebf163ea6cdb4a4d",
+  "backend": "sandbox-exec",
+  "build_id": "ac02d9c7-fded-45cd-8f68-d4b696f3ec89",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 13391032,
+    "hits": 0,
+    "misses": 1,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 3858,
+  "export": {
+    "artifact_digest": "sha256:ee0f3fdb40dbce31812756d38f39cc2fde37e7209089de1bebf163ea6cdb4a4d",
+    "artifact_dir": "<scratch>/output-cold-2/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "<scratch>/output-cold-2/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-cold-2",
+    "primary_artifact": {
+      "executable": true,
+      "path": ".lingopack/out/app",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:39d56dbfd80a580af001c16defe9fac9bb258d0937646726af63bc6d96406ee9",
+      "size": 13386768,
+      "working_directory_relative": ".lingopack/out/app"
+    },
+    "resolved_runtime_command": [
+      "./.lingopack/out/app"
+    ],
+    "signature_key_id": "08211736ced5d6d3"
+  },
+  "output_dir": "<scratch>/output-cold-2",
+  "plan_digest": "sha256:b169ad05b8e2dbf9b9ba750650523d2635beb154101b598a3434bf9eec36b07e",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:8d32dde44f4c9fb410dc9f7204fb39cf84d4fe38224f587d85c4565453ed45c8",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:ee825aec228c41f8d8ae0f8bc5831799b144dc270b6b35ccec925d1e3d8eed88",
+      "duration_ms": 3190,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

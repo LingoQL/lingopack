@@ -1,0 +1,2 @@
+env = Environment()
+env.Command("out/run", "app.sh", "mkdir -p out && cp $SOURCE $TARGET")

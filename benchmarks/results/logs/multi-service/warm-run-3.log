@@ -1,0 +1,81 @@
+{"timestamp":"2026-12-30T00:38:43.119Z","level":"info","event":"source_snapshotted","build_id":"96a5773c-8feb-4486-b6ba-44a14d1fedcc","message":"verified source snapshot 140d8c36f7f286c5 (2 files)"}
+{"timestamp":"2026-12-30T00:38:43.289Z","level":"info","event":"backend_selected","build_id":"96a5773c-8feb-4486-b6ba-44a14d1fedcc","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-30T00:38:43.289Z","level":"debug","event":"cache_opened","build_id":"96a5773c-8feb-4486-b6ba-44a14d1fedcc","message":"tenant cache namespace ns-00b7eb99abb426e574f0ffefc8fd224478f2b31ab032077020538154cfcbf30d"}
+{"timestamp":"2026-12-30T00:38:43.290Z","level":"info","event":"cache_hit","build_id":"96a5773c-8feb-4486-b6ba-44a14d1fedcc","stage_id":"python-services-api-build","message":"cache hit (l1) restored 0 cached path(s) (38 archive bytes)","fields":{"layer":"l1"}}
+{"timestamp":"2026-12-30T00:38:43.290Z","level":"info","event":"cache_hit","build_id":"96a5773c-8feb-4486-b6ba-44a14d1fedcc","stage_id":"static-services-web-build","message":"cache hit (l1) restored 2 cached path(s) (279 archive bytes)","fields":{"layer":"l1"}}
+{"timestamp":"2026-12-30T00:38:43.290Z","level":"info","event":"stage_finished","build_id":"96a5773c-8feb-4486-b6ba-44a14d1fedcc","stage_id":"python-services-api-build","message":"stage 'python-services-api-build' succeeded in 0 ms (cache: hit)"}
+{"timestamp":"2026-12-30T00:38:43.290Z","level":"info","event":"stage_finished","build_id":"96a5773c-8feb-4486-b6ba-44a14d1fedcc","stage_id":"static-services-web-build","message":"stage 'static-services-web-build' succeeded in 1 ms (cache: hit)"}
+{"timestamp":"2026-12-30T00:38:43.290Z","level":"info","event":"artifact_export","build_id":"96a5773c-8feb-4486-b6ba-44a14d1fedcc","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:38:43.295Z","level":"info","event":"build_succeeded","build_id":"96a5773c-8feb-4486-b6ba-44a14d1fedcc","message":"build 96a5773c-8feb-4486-b6ba-44a14d1fedcc completed in 177 ms; artifact digest sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362"}
+{
+  "application": {
+    "framework": null,
+    "kind": "multi-service",
+    "name": "output-warm-3",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
+  "backend": "sandbox-exec",
+  "build_id": "96a5773c-8feb-4486-b6ba-44a14d1fedcc",
+  "cache": {
+    "bytes_restored": 317,
+    "bytes_stored": 0,
+    "hits": 2,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 177,
+  "export": {
+    "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
+    "artifact_dir": "<scratch>/output-warm-3/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "<scratch>/output-warm-3/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-warm-3",
+    "primary_artifact": {
+      "executable": false,
+      "path": "services/api/main.py",
+      "selected_by": "fallback",
+      "sha256": "sha256:f23c4302b617ae3cc3bd9acc7ad3cab826e973ded4a2a82229b7eddaaef61e64",
+      "size": 38,
+      "working_directory_relative": "services/api/main.py"
+    },
+    "resolved_runtime_command": [],
+    "signature_key_id": "75a123067e5f8788"
+  },
+  "output_dir": "<scratch>/output-warm-3",
+  "plan_digest": "sha256:4d2f329deeeb703d8a6e4140440296ab89b4b8d1bb3d951f1ed19cbc811cbb29",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:8d32dde44f4c9fb410dc9f7204fb39cf84d4fe38224f587d85c4565453ed45c8",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "hit",
+      "cache_key": "sha256:5b5920fc907eff197496e4203e2264cf78e62a216238f586ce6051f1ce426190",
+      "duration_ms": 0,
+      "exit_code": 0,
+      "id": "python-services-api-build",
+      "status": "succeeded"
+    },
+    {
+      "backend": "sandbox-exec",
+      "cache": "hit",
+      "cache_key": "sha256:e8cada0f0799f378a30f7dc8fd258c1113f541bab8c3da707e8fca0e99947919",
+      "duration_ms": 1,
+      "exit_code": 0,
+      "id": "static-services-web-build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

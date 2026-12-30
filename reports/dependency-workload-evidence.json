@@ -1,0 +1,1366 @@
+{
+  "generated_at": "2026-12-30T11:47:12.196652+00:00",
+  "binary": "$REPO/target/release/lingopack",
+  "backends_requested": [
+    "native",
+    "docker"
+  ],
+  "backends": {
+    "native": {
+      "requested": true,
+      "kind": "sandbox-exec",
+      "available": true,
+      "reason": null
+    },
+    "docker": {
+      "requested": true,
+      "kind": "docker",
+      "available": true,
+      "reason": null
+    }
+  },
+  "profile": "networked",
+  "runs": 1,
+  "total": 26,
+  "passed": 26,
+  "failed": 0,
+  "skipped": 1,
+  "duration_ms": 267824,
+  "summaries": [
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "backend": "native",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 4095,
+      "min_ms": 4095,
+      "max_ms": 4095
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "backend": "native",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 3766,
+      "min_ms": 3766,
+      "max_ms": 3766
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "backend": "docker",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 6534,
+      "min_ms": 6534,
+      "max_ms": 6534
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "backend": "docker",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 3856,
+      "min_ms": 3856,
+      "max_ms": 3856
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "backend": "native",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 19589,
+      "min_ms": 19589,
+      "max_ms": 19589
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "backend": "native",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 3124,
+      "min_ms": 3124,
+      "max_ms": 3124
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "backend": "docker",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 4887,
+      "min_ms": 4887,
+      "max_ms": 4887
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "backend": "docker",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 4416,
+      "min_ms": 4416,
+      "max_ms": 4416
+    },
+    {
+      "fixture": "rust-deps",
+      "dependency": "cargo fetch: itoa (Cargo.lock 1.0.19)",
+      "backend": "native",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 25962,
+      "min_ms": 25962,
+      "max_ms": 25962
+    },
+    {
+      "fixture": "rust-deps",
+      "dependency": "cargo fetch: itoa (Cargo.lock 1.0.19)",
+      "backend": "native",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 4537,
+      "min_ms": 4537,
+      "max_ms": 4537
+    },
+    {
+      "fixture": "rust-deps",
+      "dependency": "cargo fetch: itoa (Cargo.lock 1.0.19)",
+      "backend": "docker",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 24126,
+      "min_ms": 24126,
+      "max_ms": 24126
+    },
+    {
+      "fixture": "rust-deps",
+      "dependency": "cargo fetch: itoa (Cargo.lock 1.0.19)",
+      "backend": "docker",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 3657,
+      "min_ms": 3657,
+      "max_ms": 3657
+    },
+    {
+      "fixture": "go-deps",
+      "dependency": "go mod download: github.com/google/uuid v1.6.0",
+      "backend": "native",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 25119,
+      "min_ms": 25119,
+      "max_ms": 25119
+    },
+    {
+      "fixture": "go-deps",
+      "dependency": "go mod download: github.com/google/uuid v1.6.0",
+      "backend": "native",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 5131,
+      "min_ms": 5131,
+      "max_ms": 5131
+    },
+    {
+      "fixture": "go-deps",
+      "dependency": "go mod download: github.com/google/uuid v1.6.0",
+      "backend": "docker",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 7574,
+      "min_ms": 7574,
+      "max_ms": 7574
+    },
+    {
+      "fixture": "go-deps",
+      "dependency": "go mod download: github.com/google/uuid v1.6.0",
+      "backend": "docker",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 9598,
+      "min_ms": 9598,
+      "max_ms": 9598
+    },
+    {
+      "fixture": "bun-deps",
+      "dependency": "bun install: picocolors 1.1.1",
+      "backend": "native",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 1266,
+      "min_ms": 1266,
+      "max_ms": 1266
+    },
+    {
+      "fixture": "bun-deps",
+      "dependency": "bun install: picocolors 1.1.1",
+      "backend": "native",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 1184,
+      "min_ms": 1184,
+      "max_ms": 1184
+    },
+    {
+      "fixture": "bun-deps",
+      "dependency": "bun install: picocolors 1.1.1",
+      "backend": "docker",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 2423,
+      "min_ms": 2423,
+      "max_ms": 2423
+    },
+    {
+      "fixture": "bun-deps",
+      "dependency": "bun install: picocolors 1.1.1",
+      "backend": "docker",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 2550,
+      "min_ms": 2550,
+      "max_ms": 2550
+    },
+    {
+      "fixture": "ruby-deps",
+      "dependency": "bundle install: colorize 1.1.0",
+      "backend": "native",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 16158,
+      "min_ms": 16158,
+      "max_ms": 16158
+    },
+    {
+      "fixture": "ruby-deps",
+      "dependency": "bundle install: colorize 1.1.0",
+      "backend": "native",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 18835,
+      "min_ms": 18835,
+      "max_ms": 18835
+    },
+    {
+      "fixture": "ruby-deps",
+      "dependency": "bundle install: colorize 1.1.0",
+      "backend": "docker",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 31580,
+      "min_ms": 31580,
+      "max_ms": 31580
+    },
+    {
+      "fixture": "ruby-deps",
+      "dependency": "bundle install: colorize 1.1.0",
+      "backend": "docker",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 18669,
+      "min_ms": 18669,
+      "max_ms": 18669
+    },
+    {
+      "fixture": "dotnet-deps",
+      "dependency": "NuGet restore: Newtonsoft.Json 13.0.3",
+      "backend": "docker",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 6154,
+      "min_ms": 6154,
+      "max_ms": 6154
+    },
+    {
+      "fixture": "dotnet-deps",
+      "dependency": "NuGet restore: Newtonsoft.Json 13.0.3",
+      "backend": "docker",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "builds": 1,
+      "verifies": 1,
+      "smokes": 1,
+      "median_ms": 6296,
+      "min_ms": 6296,
+      "max_ms": 6296
+    }
+  ],
+  "skips": [
+    {
+      "backend": "native",
+      "fixture": "dotnet-deps",
+      "reason": "dotnet NuGet restore fails under macOS sandbox-exec (NU1301 TLS): native skipped; Docker path is supported."
+    }
+  ],
+  "samples": [
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 4095,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from node deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5",
+      "build_id": "4a5c642f-33d2-4b7b-92c3-b9c19bd95479",
+      "artifact_checks": [
+        {
+          "pattern": "node_modules/picocolors/package.json",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5"
+      }
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 3766,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from node deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 13564,
+        "hits": 0,
+        "misses": 3,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5",
+      "build_id": "bd99ea89-ae64-4161-8f5a-79c6c51b463d",
+      "artifact_checks": [
+        {
+          "pattern": "node_modules/picocolors/package.json",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5"
+      }
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 19589,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from python deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810",
+      "build_id": "067ebea7-397e-4b82-a7e8-77b563d8c858",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/deps/six.py",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810"
+      }
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 3124,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from python deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 81389,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810",
+      "build_id": "bcd490f2-9bf1-45da-9406-ab8305391077",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/deps/six.py",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810"
+      }
+    },
+    {
+      "fixture": "rust-deps",
+      "dependency": "cargo fetch: itoa (Cargo.lock 1.0.19)",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 25962,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "rust-deps-ok 42",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:4a54bccb02bb88a13fd9c6438dac962c9b12690ac5194b7a020a1e38d3349706",
+      "build_id": "d8b48b93-3771-4afa-b699-748083ee1da0",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/target/release/rust-deps-smoke",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:4a54bccb02bb88a13fd9c6438dac962c9b12690ac5194b7a020a1e38d3349706"
+      }
+    },
+    {
+      "fixture": "rust-deps",
+      "dependency": "cargo fetch: itoa (Cargo.lock 1.0.19)",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 4537,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "rust-deps-ok 42",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 1189555,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:4a54bccb02bb88a13fd9c6438dac962c9b12690ac5194b7a020a1e38d3349706",
+      "build_id": "5fe0e4bb-8896-4f09-877b-cba0177d83f6",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/target/release/rust-deps-smoke",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:4a54bccb02bb88a13fd9c6438dac962c9b12690ac5194b7a020a1e38d3349706"
+      }
+    },
+    {
+      "fixture": "go-deps",
+      "dependency": "go mod download: github.com/google/uuid v1.6.0",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 25119,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from go deps fixture 123e4567-e89b-12d3-a456-426614174000",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:28e575cc5a38ac6a8bc101b62db0f643fd91f4f0ecc7d3bb321b7193babe4272",
+      "build_id": "8830bfb8-6301-48ca-b6a9-6b92ac05a4fa",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/out/go-deps",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:28e575cc5a38ac6a8bc101b62db0f643fd91f4f0ecc7d3bb321b7193babe4272"
+      }
+    },
+    {
+      "fixture": "go-deps",
+      "dependency": "go mod download: github.com/google/uuid v1.6.0",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 5131,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from go deps fixture 123e4567-e89b-12d3-a456-426614174000",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 2212754,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:28e575cc5a38ac6a8bc101b62db0f643fd91f4f0ecc7d3bb321b7193babe4272",
+      "build_id": "a59469a8-b152-4af1-b568-d6e9543acc84",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/out/go-deps",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:28e575cc5a38ac6a8bc101b62db0f643fd91f4f0ecc7d3bb321b7193babe4272"
+      }
+    },
+    {
+      "fixture": "bun-deps",
+      "dependency": "bun install: picocolors 1.1.1",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 1266,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from bun deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd",
+      "build_id": "2758f54c-9a67-4506-9bfa-884a881a7426",
+      "artifact_checks": [
+        {
+          "pattern": "node_modules/picocolors/package.json",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd"
+      }
+    },
+    {
+      "fixture": "bun-deps",
+      "dependency": "bun install: picocolors 1.1.1",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 1184,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from bun deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 6373,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd",
+      "build_id": "8d65066c-e532-428e-8e46-7cb4511c1894",
+      "artifact_checks": [
+        {
+          "pattern": "node_modules/picocolors/package.json",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd"
+      }
+    },
+    {
+      "fixture": "ruby-deps",
+      "dependency": "bundle install: colorize 1.1.0",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 16158,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "\u001b[0;32;49mhello from ruby deps fixture\u001b[0m",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:47d730c9b8512122e17db030158f33fb8c455c411077f0487e7f5f2dac3bfb83",
+      "build_id": "8e36e218-fb86-411f-88aa-94fd9ea9b4f8",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/bundle/ruby/*/gems/colorize-1.1.0",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:47d730c9b8512122e17db030158f33fb8c455c411077f0487e7f5f2dac3bfb83"
+      }
+    },
+    {
+      "fixture": "ruby-deps",
+      "dependency": "bundle install: colorize 1.1.0",
+      "backend": "native",
+      "backend_kind": "sandbox-exec",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 18835,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "\u001b[0;32;49mhello from ruby deps fixture\u001b[0m",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 26350995,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:2990084d59e8bcf73eb350b3560e5c0d7525bf1c1528ccce96042357edc323bc",
+      "build_id": "5105876e-259e-45dc-960c-cf03774f0925",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/bundle/ruby/*/gems/colorize-1.1.0",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:2990084d59e8bcf73eb350b3560e5c0d7525bf1c1528ccce96042357edc323bc"
+      }
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 6534,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from node deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5",
+      "build_id": "4a892549-3d8d-47e6-b595-c3b2c3362628",
+      "artifact_checks": [
+        {
+          "pattern": "node_modules/picocolors/package.json",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5"
+      }
+    },
+    {
+      "fixture": "node-deps",
+      "dependency": "npm ci: picocolors 1.1.1",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 3856,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from node deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 13564,
+        "hits": 0,
+        "misses": 3,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5",
+      "build_id": "6000affa-cdff-4954-8f59-09f4e8b2e211",
+      "artifact_checks": [
+        {
+          "pattern": "node_modules/picocolors/package.json",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:5f040acad2e213fbb8a021e20b82f576422e8cd3baa9ce720fb2828baa5fb4d5"
+      }
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 4887,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from python deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810",
+      "build_id": "e3d763c1-5ceb-482e-b797-3683804b85ae",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/deps/six.py",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810"
+      }
+    },
+    {
+      "fixture": "python-deps",
+      "dependency": "pip install: six 1.17.0",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 4416,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from python deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 81354,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810",
+      "build_id": "4a9afbfb-d248-4268-ae7b-86cf9fe33054",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/deps/six.py",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:374b21eee231010fbded973ad09049a6622f36186e9b1d79ff333a8243092810"
+      }
+    },
+    {
+      "fixture": "rust-deps",
+      "dependency": "cargo fetch: itoa (Cargo.lock 1.0.19)",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 24126,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "rust-deps-ok 42",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:0a2c38a88494c15493dd00c7d1fc7bf1209f02dc0f4e12b7df63346f10625177",
+      "build_id": "08fdff43-eaa8-410b-9dce-cca5337dc5d2",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/target/release/rust-deps-smoke",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:0a2c38a88494c15493dd00c7d1fc7bf1209f02dc0f4e12b7df63346f10625177"
+      }
+    },
+    {
+      "fixture": "rust-deps",
+      "dependency": "cargo fetch: itoa (Cargo.lock 1.0.19)",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 3657,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "rust-deps-ok 42",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 959679,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:0a2c38a88494c15493dd00c7d1fc7bf1209f02dc0f4e12b7df63346f10625177",
+      "build_id": "b72e34a8-1ee3-4696-9a53-2fc055367de4",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/target/release/rust-deps-smoke",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:0a2c38a88494c15493dd00c7d1fc7bf1209f02dc0f4e12b7df63346f10625177"
+      }
+    },
+    {
+      "fixture": "go-deps",
+      "dependency": "go mod download: github.com/google/uuid v1.6.0",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 7574,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from go deps fixture 123e4567-e89b-12d3-a456-426614174000",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:a13c8b2882e168f6afab0437b1d6d8cd653dc5b586d87e03d42df4d31642c2c0",
+      "build_id": "e64703f8-baa3-498c-adaa-c98e8ca588b2",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/out/go-deps",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:a13c8b2882e168f6afab0437b1d6d8cd653dc5b586d87e03d42df4d31642c2c0"
+      }
+    },
+    {
+      "fixture": "go-deps",
+      "dependency": "go mod download: github.com/google/uuid v1.6.0",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 9598,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from go deps fixture 123e4567-e89b-12d3-a456-426614174000",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 2207772,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:a13c8b2882e168f6afab0437b1d6d8cd653dc5b586d87e03d42df4d31642c2c0",
+      "build_id": "7fd546fd-83cd-4b6b-9620-99473dd4e25e",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/out/go-deps",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:a13c8b2882e168f6afab0437b1d6d8cd653dc5b586d87e03d42df4d31642c2c0"
+      }
+    },
+    {
+      "fixture": "bun-deps",
+      "dependency": "bun install: picocolors 1.1.1",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 2423,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from bun deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd",
+      "build_id": "154d8fce-0c90-4ab6-bec5-319da872df5d",
+      "artifact_checks": [
+        {
+          "pattern": "node_modules/picocolors/package.json",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd"
+      }
+    },
+    {
+      "fixture": "bun-deps",
+      "dependency": "bun install: picocolors 1.1.1",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 2550,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "hello from bun deps fixture",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 6373,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd",
+      "build_id": "e43c7407-afb5-4c0b-9120-47756991d8ab",
+      "artifact_checks": [
+        {
+          "pattern": "node_modules/picocolors/package.json",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:7d9df17c2f101e07c6d50d0c0b74a6f36ba7ee75ed040d983f97892aa7ade6cd"
+      }
+    },
+    {
+      "fixture": "ruby-deps",
+      "dependency": "bundle install: colorize 1.1.0",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 31580,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "\u001b[0;32;49mhello from ruby deps fixture\u001b[0m",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:7cff7e4e0563a638cda77e291fe4cd01442b4c4a6ec95d4e39dd72f53e021b23",
+      "build_id": "e7c0cc83-1282-4cd5-aafd-c69ddc2e22a7",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/bundle/ruby/*/gems/colorize-1.1.0",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:7cff7e4e0563a638cda77e291fe4cd01442b4c4a6ec95d4e39dd72f53e021b23"
+      }
+    },
+    {
+      "fixture": "ruby-deps",
+      "dependency": "bundle install: colorize 1.1.0",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 18669,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "\u001b[0;32;49mhello from ruby deps fixture\u001b[0m",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 28732053,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:7cff7e4e0563a638cda77e291fe4cd01442b4c4a6ec95d4e39dd72f53e021b23",
+      "build_id": "901bd3b2-8e5c-4b06-bd90-a99bbc7c5772",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/bundle/ruby/*/gems/colorize-1.1.0",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:7cff7e4e0563a638cda77e291fe4cd01442b4c4a6ec95d4e39dd72f53e021b23"
+      }
+    },
+    {
+      "fixture": "dotnet-deps",
+      "dependency": "NuGet restore: Newtonsoft.Json 13.0.3",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "cold",
+      "run": 1,
+      "wall_ms": 6154,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "{\"message\":\"hello from dotnet deps fixture\"}",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:d8f45da37678f45b09a85b05e93680dccef953ebc19e7efbf7a29bb01e018326",
+      "build_id": "eeb1f49c-31bc-40f1-b1dc-1123d8560c00",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/out/Newtonsoft.Json.dll",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:d8f45da37678f45b09a85b05e93680dccef953ebc19e7efbf7a29bb01e018326"
+      }
+    },
+    {
+      "fixture": "dotnet-deps",
+      "dependency": "NuGet restore: Newtonsoft.Json 13.0.3",
+      "backend": "docker",
+      "backend_kind": "docker",
+      "mode": "warm",
+      "run": 1,
+      "wall_ms": 6296,
+      "success": true,
+      "build_ok": true,
+      "verify_ok": true,
+      "smoke_ok": true,
+      "error": null,
+      "runtime_evidence": "{\"message\":\"hello from dotnet deps fixture\"}",
+      "cache_summary": {
+        "bytes_restored": 0,
+        "bytes_stored": 8436285,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "artifact_digest": "sha256:d8f45da37678f45b09a85b05e93680dccef953ebc19e7efbf7a29bb01e018326",
+      "build_id": "88547ce3-ff7c-4d78-a7c3-25dbff587fa8",
+      "artifact_checks": [
+        {
+          "pattern": ".lingopack/out/Newtonsoft.Json.dll",
+          "present": true
+        }
+      ],
+      "smoke_skipped_reason": null,
+      "verify": {
+        "exit_code": 0,
+        "signature_verified": true,
+        "checksums_verified": true,
+        "artifact_digest": "sha256:d8f45da37678f45b09a85b05e93680dccef953ebc19e7efbf7a29bb01e018326"
+      }
+    }
+  ]
+}

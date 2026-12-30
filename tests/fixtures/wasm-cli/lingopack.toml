@@ -1,0 +1,9 @@
+[application]
+name = "wasm-fixture"
+[build]
+command = "mkdir -p out && rustc --target wasm32-wasip1 -O main.rs -o out/app.wasm"
+[artifacts]
+directory = "out"
+[start]
+command = "wasmtime out/app.wasm"
+kind = "cli"

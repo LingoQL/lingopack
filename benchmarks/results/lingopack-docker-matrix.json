@@ -1,0 +1,4712 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-30T00:49:17.473399+00:00",
+  "backend": "docker",
+  "format": "docker-daemon (image-only, no --output)",
+  "binary": "target/release/lingopack",
+  "machine": {
+    "model": "redacted",
+    "cpu": "redacted",
+    "cpu_count": 8,
+    "memory_bytes": null,
+    "os": "macOS",
+    "kernel": "redacted",
+    "architecture": "arm64",
+    "harness_version": "docker-matrix/1"
+  },
+  "image_defaults": {
+    "BUN_IMAGE": "oven/bun:1-debian",
+    "DENO_IMAGE": "denoland/deno:debian",
+    "NODE_IMAGE": "node:24-bookworm",
+    "NODE_OPTIMIZED_IMAGE": "node:24-bookworm-slim",
+    "PYTHON_IMAGE": "python:3.15-bookworm",
+    "PYTHON_OPTIMIZED_IMAGE": "python:3.15-slim-bookworm",
+    "RUST_IMAGE": "rust:1-bookworm",
+    "GO_IMAGE": "golang:1-bookworm",
+    "JVM_IMAGE": "eclipse-temurin:27-jdk",
+    "JVM_OPTIMIZED_IMAGE": "eclipse-temurin:27-jre",
+    "DOTNET_IMAGE": "mcr.microsoft.com/dotnet/sdk:11.0",
+    "SWIFT_IMAGE": "swift:6.4-bookworm",
+    "RUBY_IMAGE": "ruby:4-bookworm",
+    "RUBY_OPTIMIZED_IMAGE": "ruby:4-slim-bookworm",
+    "PHP_IMAGE": "php:8.6-cli-bookworm",
+    "ELIXIR_IMAGE": "elixir:1.20",
+    "HASKELL_IMAGE": "haskell:9.14-bookworm",
+    "GCC_IMAGE": "gcc:15-bookworm",
+    "UBUNTU_IMAGE": "ubuntu:27.04",
+    "STATIC_IMAGE": "nginx:stable-alpine",
+    "DEBIAN_OPTIMIZED_IMAGE": "debian:trixie-slim"
+  },
+  "environment_notes": [
+    "Real `lingopack build --backend docker --format docker-daemon --no-sign` runs; no --output tree (image-only), no --no-cache flag.",
+    "Cold = fresh LingoPack cache per run; warm = separate cache populated by an untimed warm-up run, then timed warm runs reuse cached stages and the cached Docker image. Single-run Next.js fixture due build time.",
+    "Base images are the defaults from tools/upgrade-config.json (latest stable refreshed by the upgrade tooling); Docker daemon layer cache may persist across cold runs.",
+    "Wall time is measured around the CLI subprocess. Image size comes from the build JSON export (bytes) verified by Docker inspect. Logs redact HOME and scratch paths.",
+    "Fast-path = all stage manifests valid and cached Docker image/base IDs matched; timed warm runs on image-only builds use this path.",
+    "Static sites keep producing their artifact output even with container formats, so their warm runs restore caches and export rather than using the image-only fast path."
+  ],
+  "samples": [
+    {
+      "wall_ms": 2134,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2124,
+      "backend": "docker",
+      "image_bytes": 1621364619,
+      "image_id": "sha256:c5568f788080572987b28d857e33d521c53173dfc8477f0772857a5756462d67",
+      "base_image": "node:24-bookworm",
+      "image_ref": "lingopack-bench-node-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 806,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/node-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 1566,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1557,
+      "backend": "docker",
+      "image_bytes": 1621364619,
+      "image_id": "sha256:02f50c1327acb2e3aa4ee2fb93035e8f357404ad60f12ef2018165572e90a60b",
+      "base_image": "node:24-bookworm",
+      "image_ref": "lingopack-bench-node-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 719,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/node-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 1439,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1430,
+      "backend": "docker",
+      "image_bytes": 1621364619,
+      "image_id": "sha256:fa3ecfb8a6c5d9ab2e85aa733232350e2ebda817cd22e065636b65982c874dff",
+      "base_image": "node:24-bookworm",
+      "image_ref": "lingopack-bench-node-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 597,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/node-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 443,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 434,
+      "backend": "docker",
+      "image_bytes": 1621364619,
+      "image_id": "sha256:4c671c1ade445a268adbbed3747a20d5b58cc01f7b24824aef85c696284a17b7",
+      "base_image": "node:24-bookworm",
+      "image_ref": "lingopack-bench-node-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/node-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 328,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 319,
+      "backend": "docker",
+      "image_bytes": 1621364619,
+      "image_id": "sha256:4c671c1ade445a268adbbed3747a20d5b58cc01f7b24824aef85c696284a17b7",
+      "base_image": "node:24-bookworm",
+      "image_ref": "lingopack-bench-node-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/node-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 331,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 322,
+      "backend": "docker",
+      "image_bytes": 1621364619,
+      "image_id": "sha256:4c671c1ade445a268adbbed3747a20d5b58cc01f7b24824aef85c696284a17b7",
+      "base_image": "node:24-bookworm",
+      "image_ref": "lingopack-bench-node-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/node-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 1575,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1565,
+      "backend": "docker",
+      "image_bytes": 349614766,
+      "image_id": "sha256:ed6996e224aa2bbb22cef9e4e1e492f4a81a3bcb9e39bac8dd1c20a4419b4419",
+      "base_image": "node:24-bookworm-slim",
+      "image_ref": "lingopack-bench-node-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 798,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/node-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 2670,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2662,
+      "backend": "docker",
+      "image_bytes": 349614766,
+      "image_id": "sha256:02d02bbcd912d527115b8c053636338866ca49fb082690d617ce6f5ab4909841",
+      "base_image": "node:24-bookworm-slim",
+      "image_ref": "lingopack-bench-node-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 611,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/node-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 2097,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2086,
+      "backend": "docker",
+      "image_bytes": 349614766,
+      "image_id": "sha256:33d5b749f194a5e757507495bfbf211c9e3661ea0152cf9430de34f5c7bd28e8",
+      "base_image": "node:24-bookworm-slim",
+      "image_ref": "lingopack-bench-node-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 940,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/node-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 659,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 649,
+      "backend": "docker",
+      "image_bytes": 349614766,
+      "image_id": "sha256:6bebcca441a20fc54b73b3662bc40a2b20e7700451d087a492ee40377fec5db4",
+      "base_image": "node:24-bookworm-slim",
+      "image_ref": "lingopack-bench-node-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/node-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 579,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 569,
+      "backend": "docker",
+      "image_bytes": 349614766,
+      "image_id": "sha256:6bebcca441a20fc54b73b3662bc40a2b20e7700451d087a492ee40377fec5db4",
+      "base_image": "node:24-bookworm-slim",
+      "image_ref": "lingopack-bench-node-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/node-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 373,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 364,
+      "backend": "docker",
+      "image_bytes": 349614766,
+      "image_id": "sha256:6bebcca441a20fc54b73b3662bc40a2b20e7700451d087a492ee40377fec5db4",
+      "base_image": "node:24-bookworm-slim",
+      "image_ref": "lingopack-bench-node-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/node-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "node-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 2154,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2144,
+      "backend": "docker",
+      "image_bytes": 1490590157,
+      "image_id": "sha256:26a73fbb3a3e94aaa2a4ad3713d1126853ed78a09292bb7575831836d65d22aa",
+      "base_image": "python:3.15-bookworm",
+      "image_ref": "lingopack-bench-python-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1072,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/python-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 2002,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1990,
+      "backend": "docker",
+      "image_bytes": 1490590157,
+      "image_id": "sha256:01988fda9cbf8d28454d8040391206a52bf51b3fb421bedee02bef18f774e120",
+      "base_image": "python:3.15-bookworm",
+      "image_ref": "lingopack-bench-python-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 861,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/python-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 1959,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1950,
+      "backend": "docker",
+      "image_bytes": 1490590157,
+      "image_id": "sha256:58a8e094f99d5de69b908d4400bf7008a9182d5db2116c6297ed440e17df071e",
+      "base_image": "python:3.15-bookworm",
+      "image_ref": "lingopack-bench-python-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 983,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/python-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 454,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 445,
+      "backend": "docker",
+      "image_bytes": 1490590157,
+      "image_id": "sha256:e2f271416125937c07b6d6c37a4c922de712e7c1ee0d20cada7343c589d86bd1",
+      "base_image": "python:3.15-bookworm",
+      "image_ref": "lingopack-bench-python-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/python-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 353,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 342,
+      "backend": "docker",
+      "image_bytes": 1490590157,
+      "image_id": "sha256:e2f271416125937c07b6d6c37a4c922de712e7c1ee0d20cada7343c589d86bd1",
+      "base_image": "python:3.15-bookworm",
+      "image_ref": "lingopack-bench-python-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/python-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 347,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 339,
+      "backend": "docker",
+      "image_bytes": 1490590157,
+      "image_id": "sha256:e2f271416125937c07b6d6c37a4c922de712e7c1ee0d20cada7343c589d86bd1",
+      "base_image": "python:3.15-bookworm",
+      "image_ref": "lingopack-bench-python-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/python-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 1893,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1882,
+      "backend": "docker",
+      "image_bytes": 212794560,
+      "image_id": "sha256:8535bde5e5c72a3199fd7067ebad3dc90ab05f8ae94a718c95c56ccf86a5b2f8",
+      "base_image": "python:3.15-slim-bookworm",
+      "image_ref": "lingopack-bench-python-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 934,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/python-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 1752,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1743,
+      "backend": "docker",
+      "image_bytes": 212794560,
+      "image_id": "sha256:e45c2abaced66b05ddebc614e0c3160466006b618940a05fb65bca44c6754d4a",
+      "base_image": "python:3.15-slim-bookworm",
+      "image_ref": "lingopack-bench-python-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 829,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/python-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 2346,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2337,
+      "backend": "docker",
+      "image_bytes": 212794560,
+      "image_id": "sha256:95de03cabcd1bd519627fa7ae0e5c9a154166dfe68f82136933ab2e33892fb5a",
+      "base_image": "python:3.15-slim-bookworm",
+      "image_ref": "lingopack-bench-python-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1313,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/python-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 456,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 447,
+      "backend": "docker",
+      "image_bytes": 212794560,
+      "image_id": "sha256:4917de699d1458084a0b53817d17368136c516d3f0ba80c3d86ba77d813ee30e",
+      "base_image": "python:3.15-slim-bookworm",
+      "image_ref": "lingopack-bench-python-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/python-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 394,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 386,
+      "backend": "docker",
+      "image_bytes": 212794560,
+      "image_id": "sha256:4917de699d1458084a0b53817d17368136c516d3f0ba80c3d86ba77d813ee30e",
+      "base_image": "python:3.15-slim-bookworm",
+      "image_ref": "lingopack-bench-python-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/python-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 309,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 302,
+      "backend": "docker",
+      "image_bytes": 212794560,
+      "image_id": "sha256:4917de699d1458084a0b53817d17368136c516d3f0ba80c3d86ba77d813ee30e",
+      "base_image": "python:3.15-slim-bookworm",
+      "image_ref": "lingopack-bench-python-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/python-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "python-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 1940,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1929,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:28c0f13d7170a0ec9939ec5fcfbc30a97e82dd0b7ffda25dd692bb1ec1aac4e6",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 981,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/static-site/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 1666,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1657,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:c1b793a8c762168fd33b0fb9d283ab5af52a73b7eab51e315a748fef062c51b9",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 626,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/static-site/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 1709,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1700,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:f36c7130ee7f84478de3625d337cb509b67a74098ada3858e32b5719c91fe208",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 666,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/static-site/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 844,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 836,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:64c1210a4e9a7cc3e95817f3135506422d97e27fa71461c47cb0a24c5ff9cb92",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 38,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/static-site/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 961,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 952,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:0c121d9f2e07b1a91686581c43220e5207a975ded9e3992ccf73d2595d0b2a7b",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 38,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/static-site/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 872,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 864,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:a858cf8f471b32c71c2c58fad73c8186c9d544241db4bf50133c5f73d8041812",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 38,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/static-site/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 1621,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1612,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:a9576274039c9d93c220cbc6bde55c4837745924ee9c0b9f4babfc5f5d6c5031",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 686,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/static-site/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 2236,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2227,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:f23398bb6c778667b92e7cfdca9026d4b7fd7e59e76838c26cf81629c9d5cde8",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 786,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/static-site/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 1743,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1734,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:a12690efdf9554e5a585fc529a220933d9b8f4aad5e9075eb20c04a438c79c5c",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 674,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/static-site/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 891,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 883,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:c008d9875f711b0e4c06328d61a023ef0391e2ceab184ac555ac3536a7f0d14d",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 38,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/static-site/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 856,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 847,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:548633a9b74ffb8070db56182f7eddd06402272c77b9d4f5bc4c55c6ab882ce5",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 38,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/static-site/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 941,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 932,
+      "backend": "docker",
+      "image_bytes": 100885636,
+      "image_id": "sha256:6e1676fa06fafc951590f5a71de211ef048cf6f8601d40fce3c82aeabbc5a0c3",
+      "base_image": null,
+      "image_ref": null,
+      "optimized": null,
+      "cache": {
+        "bytes_restored": 38,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/static-site/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "static-site",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 7252,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 7242,
+      "backend": "docker",
+      "image_bytes": 611642158,
+      "image_id": "sha256:d302ddff2d34d6d7d0a5c4b782df1c78d06413d80318b86eb9bfc3c918eafede",
+      "base_image": "eclipse-temurin:27-jdk",
+      "image_ref": "lingopack-bench-java-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1170,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 2039,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/java-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 2923,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2914,
+      "backend": "docker",
+      "image_bytes": 611642155,
+      "image_id": "sha256:a76d05ef3376e2f5bb4d5d289044d26760b00de9765b708c3c82536b1f898a03",
+      "base_image": "eclipse-temurin:27-jdk",
+      "image_ref": "lingopack-bench-java-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1170,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1927,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/java-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 2561,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2552,
+      "backend": "docker",
+      "image_bytes": 611642164,
+      "image_id": "sha256:b987dab1b2251be4a241a2a9f33d329a1e52cd4bd37262035ec54c09cebf9ef5",
+      "base_image": "eclipse-temurin:27-jdk",
+      "image_ref": "lingopack-bench-java-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1170,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1639,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/java-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 424,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 415,
+      "backend": "docker",
+      "image_bytes": 611642164,
+      "image_id": "sha256:0b2bb46b14783205904636dd87cced09187719555ab4cf5b6f304f722b69f7bd",
+      "base_image": "eclipse-temurin:27-jdk",
+      "image_ref": "lingopack-bench-java-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/java-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 342,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 334,
+      "backend": "docker",
+      "image_bytes": 611642164,
+      "image_id": "sha256:0b2bb46b14783205904636dd87cced09187719555ab4cf5b6f304f722b69f7bd",
+      "base_image": "eclipse-temurin:27-jdk",
+      "image_ref": "lingopack-bench-java-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/java-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 335,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 326,
+      "backend": "docker",
+      "image_bytes": 611642164,
+      "image_id": "sha256:0b2bb46b14783205904636dd87cced09187719555ab4cf5b6f304f722b69f7bd",
+      "base_image": "eclipse-temurin:27-jdk",
+      "image_ref": "lingopack-bench-java-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/java-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 4037,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 4027,
+      "backend": "docker",
+      "image_bytes": 492249683,
+      "image_id": "sha256:6931ce3707adfa691770377bc9179076ea8b0c1466ed71a290caa3ccbc2e236f",
+      "base_image": "eclipse-temurin:27-jre",
+      "image_ref": "lingopack-bench-java-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1170,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1736,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/java-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 2801,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2791,
+      "backend": "docker",
+      "image_bytes": 492249680,
+      "image_id": "sha256:8909eb0064db6c6e52995f79b9ea5f081913a7369cf73374b7784279875160fb",
+      "base_image": "eclipse-temurin:27-jre",
+      "image_ref": "lingopack-bench-java-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1170,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1902,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/java-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 2626,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2617,
+      "backend": "docker",
+      "image_bytes": 492249677,
+      "image_id": "sha256:c421b4af4b732b060196c4be27b42083e3c0682356a2d30b77368bc08cbda699",
+      "base_image": "eclipse-temurin:27-jre",
+      "image_ref": "lingopack-bench-java-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1170,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1705,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/java-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 421,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 413,
+      "backend": "docker",
+      "image_bytes": 492249679,
+      "image_id": "sha256:f5147aed52cece86a84cecee27ba40867b1a5bbc833cce1186dd8209ba1bd37f",
+      "base_image": "eclipse-temurin:27-jre",
+      "image_ref": "lingopack-bench-java-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/java-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 335,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 327,
+      "backend": "docker",
+      "image_bytes": 492249679,
+      "image_id": "sha256:f5147aed52cece86a84cecee27ba40867b1a5bbc833cce1186dd8209ba1bd37f",
+      "base_image": "eclipse-temurin:27-jre",
+      "image_ref": "lingopack-bench-java-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/java-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 320,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 312,
+      "backend": "docker",
+      "image_bytes": 492249679,
+      "image_id": "sha256:f5147aed52cece86a84cecee27ba40867b1a5bbc833cce1186dd8209ba1bd37f",
+      "base_image": "eclipse-temurin:27-jre",
+      "image_ref": "lingopack-bench-java-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/java-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "java-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 4623,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 4612,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:b9fe11a35dbf74fc0a59dd5d48649b43e4ac608db44644f928a26bad60aa09f7",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 774,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/php-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 1769,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1760,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:eefdb26ee1b6fff76c1b0547021e0d0fa331ba520a21af648b724570fb6c5d05",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 773,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/php-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 1499,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1490,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:f972a32228a98ba48cb9b57d2e2ea2f98574bc2282b49b5b00ef7957233bdf21",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 664,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/php-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 436,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 427,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:d9068155e223ac86b91c613d9d5dacb1d4133e7011697c29d6371bac5f3dc2fc",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/php-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 330,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 322,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:d9068155e223ac86b91c613d9d5dacb1d4133e7011697c29d6371bac5f3dc2fc",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/php-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 333,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 325,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:d9068155e223ac86b91c613d9d5dacb1d4133e7011697c29d6371bac5f3dc2fc",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/php-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 1495,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1487,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:e170a9f42960867c1a6f4729023b195940e34692ba7f3049d3def023a5c9bb10",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 695,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/php-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 1509,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1500,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:c72f2cd4784d350ffd326c56eb1fd39c73b81e87b1c2947d530b8b0e7e0c4b54",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 631,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/php-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 1517,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1508,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:a1ac9d85db6b6b8d368304582955ae4d82429c93b5841f1ff9d0de0ed325a23e",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 635,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/php-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 430,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 422,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:dea0a69aca4575b1693cf356120bbf99c4a6750be66eaf0e451cdf5e399bad48",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/php-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 361,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 353,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:dea0a69aca4575b1693cf356120bbf99c4a6750be66eaf0e451cdf5e399bad48",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/php-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 323,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 315,
+      "backend": "docker",
+      "image_bytes": 767870582,
+      "image_id": "sha256:dea0a69aca4575b1693cf356120bbf99c4a6750be66eaf0e451cdf5e399bad48",
+      "base_image": "php:8.6-cli-bookworm",
+      "image_ref": "lingopack-bench-php-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/php-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "php-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 2784,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2774,
+      "backend": "docker",
+      "image_bytes": 1506351726,
+      "image_id": "sha256:d1d578c9580224af6dfad74ba966d10304783d9279bb1fbf0cf5cb0341f7ed37",
+      "base_image": "ruby:4-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 770,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/ruby-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 1541,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1532,
+      "backend": "docker",
+      "image_bytes": 1506351726,
+      "image_id": "sha256:52d222f4b41d05b45c467e06ab28663b0d23129d37260b96b49df8e9c6e2d869",
+      "base_image": "ruby:4-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 653,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/ruby-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 1483,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1474,
+      "backend": "docker",
+      "image_bytes": 1506351726,
+      "image_id": "sha256:ed49d069bae691436cd497a550011cede74b6794fda4450afcfb3736200c2f0b",
+      "base_image": "ruby:4-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 613,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/ruby-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 400,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 393,
+      "backend": "docker",
+      "image_bytes": 1506351726,
+      "image_id": "sha256:81e82f5c94d49fed444caf07d23ef1031b875e8e62cd0f2d5e50b12e49072f08",
+      "base_image": "ruby:4-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/ruby-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 307,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 298,
+      "backend": "docker",
+      "image_bytes": 1506351726,
+      "image_id": "sha256:81e82f5c94d49fed444caf07d23ef1031b875e8e62cd0f2d5e50b12e49072f08",
+      "base_image": "ruby:4-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/ruby-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 321,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 314,
+      "backend": "docker",
+      "image_bytes": 1506351726,
+      "image_id": "sha256:81e82f5c94d49fed444caf07d23ef1031b875e8e62cd0f2d5e50b12e49072f08",
+      "base_image": "ruby:4-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/ruby-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 2730,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2721,
+      "backend": "docker",
+      "image_bytes": 314573311,
+      "image_id": "sha256:7f3bdf381ff8c4c3dcb6f0c804120a3970ffbac789d52bbd3906497d06e58258",
+      "base_image": "ruby:4-slim-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 638,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/ruby-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 1660,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1651,
+      "backend": "docker",
+      "image_bytes": 314573311,
+      "image_id": "sha256:9c4ee9e3a8a12dd4ae2e1c4025bab80e5a25ae6ddc6c99845c1578a49f2ab65b",
+      "base_image": "ruby:4-slim-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 723,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/ruby-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 1493,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1485,
+      "backend": "docker",
+      "image_bytes": 314573311,
+      "image_id": "sha256:f5f279b918249ce98cb4317d98123e4d76b42a80acfe76778da4422e8b62427a",
+      "base_image": "ruby:4-slim-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 634,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/ruby-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 413,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 404,
+      "backend": "docker",
+      "image_bytes": 314573311,
+      "image_id": "sha256:c8dd1f9bb07b42eaca09a968b5e2763759f9493b22d5c04527538883fd44418a",
+      "base_image": "ruby:4-slim-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/ruby-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 324,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 316,
+      "backend": "docker",
+      "image_bytes": 314573311,
+      "image_id": "sha256:c8dd1f9bb07b42eaca09a968b5e2763759f9493b22d5c04527538883fd44418a",
+      "base_image": "ruby:4-slim-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/ruby-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 314,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 306,
+      "backend": "docker",
+      "image_bytes": 314573311,
+      "image_id": "sha256:c8dd1f9bb07b42eaca09a968b5e2763759f9493b22d5c04527538883fd44418a",
+      "base_image": "ruby:4-slim-bookworm",
+      "image_ref": "lingopack-bench-ruby-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/ruby-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "ruby-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 10670,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 10622,
+      "backend": "docker",
+      "image_bytes": 1240430746,
+      "image_id": "sha256:0c928236c4f4822ea41c8008143419fd611002751d2380346ee2bb53eb3460ed",
+      "base_image": "golang:1-bookworm",
+      "image_ref": "lingopack-bench-go-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1572988,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 4776,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/go-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 6406,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 6360,
+      "backend": "docker",
+      "image_bytes": 1240430746,
+      "image_id": "sha256:507a510cb6e696cd6171b9c3f1de3bd047c6b5ca97d41e04c55eed20cf4c276f",
+      "base_image": "golang:1-bookworm",
+      "image_ref": "lingopack-bench-go-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1572988,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 5100,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/go-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 4934,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 4889,
+      "backend": "docker",
+      "image_bytes": 1240430746,
+      "image_id": "sha256:738eaac227ddac0c2b0b209652f070afcea804f62835609ad3d9d4a4e96b738c",
+      "base_image": "golang:1-bookworm",
+      "image_ref": "lingopack-bench-go-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1572988,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 3981,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/go-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 396,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 388,
+      "backend": "docker",
+      "image_bytes": 1240430746,
+      "image_id": "sha256:b6cd45f024f9540396f717ddac55c1b4b5459ae6bc80853a80cec247911a13b4",
+      "base_image": "golang:1-bookworm",
+      "image_ref": "lingopack-bench-go-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/go-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 330,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 322,
+      "backend": "docker",
+      "image_bytes": 1240430746,
+      "image_id": "sha256:b6cd45f024f9540396f717ddac55c1b4b5459ae6bc80853a80cec247911a13b4",
+      "base_image": "golang:1-bookworm",
+      "image_ref": "lingopack-bench-go-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/go-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 326,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 318,
+      "backend": "docker",
+      "image_bytes": 1240430746,
+      "image_id": "sha256:b6cd45f024f9540396f717ddac55c1b4b5459ae6bc80853a80cec247911a13b4",
+      "base_image": "golang:1-bookworm",
+      "image_ref": "lingopack-bench-go-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/go-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 5860,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 5814,
+      "backend": "docker",
+      "image_bytes": 142432491,
+      "image_id": "sha256:7c7a6ac281e6cdb9bd0a13104a9d2605a33f3220cb680615030101956cf6a5cc",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-go-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1572988,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 3889,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/go-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 5054,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 5008,
+      "backend": "docker",
+      "image_bytes": 142432491,
+      "image_id": "sha256:7145bbb3be0bae77e40f3751f2b33cabbbebf8dc1be7c529a21f9087516b37ad",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-go-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1572988,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 3970,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/go-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 4789,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 4742,
+      "backend": "docker",
+      "image_bytes": 142432491,
+      "image_id": "sha256:5ddd22c85df1bb2d969313ab97bc62ba00949823b1ad8fb048387232d66486be",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-go-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 1572988,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 3829,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/go-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 402,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 394,
+      "backend": "docker",
+      "image_bytes": 142432491,
+      "image_id": "sha256:de40b4e87efe0ef83bcb0a5a7dfcae107830b37b766b98a6c22ac5e81eb99e1c",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-go-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/go-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 331,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 322,
+      "backend": "docker",
+      "image_bytes": 142432491,
+      "image_id": "sha256:de40b4e87efe0ef83bcb0a5a7dfcae107830b37b766b98a6c22ac5e81eb99e1c",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-go-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/go-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 320,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 311,
+      "backend": "docker",
+      "image_bytes": 142432491,
+      "image_id": "sha256:de40b4e87efe0ef83bcb0a5a7dfcae107830b37b766b98a6c22ac5e81eb99e1c",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-go-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/go-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "go-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 6442,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 6430,
+      "backend": "docker",
+      "image_bytes": 2060358173,
+      "image_id": "sha256:1ba66700dc40f09389ff2460dcd1c1cdcf3cf5d2500a48ada60b77f639cc13c6",
+      "base_image": "rust:1-bookworm",
+      "image_ref": "lingopack-bench-rust-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 667447,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1159,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/rust-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 2866,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2855,
+      "backend": "docker",
+      "image_bytes": 2060358173,
+      "image_id": "sha256:079a4ef40c13663cc0998a1ed5705d2daa51c9d3df1e5c3c4e80102ac0a39d1d",
+      "base_image": "rust:1-bookworm",
+      "image_ref": "lingopack-bench-rust-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 667447,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1394,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/rust-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 3346,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 3336,
+      "backend": "docker",
+      "image_bytes": 2060358173,
+      "image_id": "sha256:33dd7f6d5182924b99e158b602233c016edaacc35d5a625bacbfaccae405e4ef",
+      "base_image": "rust:1-bookworm",
+      "image_ref": "lingopack-bench-rust-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 667447,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 2277,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/rust-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 452,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 444,
+      "backend": "docker",
+      "image_bytes": 2060358173,
+      "image_id": "sha256:1ca32db1d9acfc1c26b948f4ed89d5e617d198c660cdb9ae4606017f71811a70",
+      "base_image": "rust:1-bookworm",
+      "image_ref": "lingopack-bench-rust-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/rust-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 375,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 366,
+      "backend": "docker",
+      "image_bytes": 2060358173,
+      "image_id": "sha256:1ca32db1d9acfc1c26b948f4ed89d5e617d198c660cdb9ae4606017f71811a70",
+      "base_image": "rust:1-bookworm",
+      "image_ref": "lingopack-bench-rust-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/rust-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 357,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 349,
+      "backend": "docker",
+      "image_bytes": 2060358173,
+      "image_id": "sha256:1ca32db1d9acfc1c26b948f4ed89d5e617d198c660cdb9ae4606017f71811a70",
+      "base_image": "rust:1-bookworm",
+      "image_ref": "lingopack-bench-rust-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/rust-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 1737,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1726,
+      "backend": "docker",
+      "image_bytes": 140718431,
+      "image_id": "sha256:69684e328d3e7b03eb870073b0b27d5d83f040f13bde05100d202ba35d7e16ac",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-rust-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 667447,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 872,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/rust-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 2271,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 2260,
+      "backend": "docker",
+      "image_bytes": 140718431,
+      "image_id": "sha256:2e9710e033d8cc355a9a584e23017c688adcfe11616fe810b181cd42631ac945",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-rust-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 667447,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1079,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/rust-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 1611,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1601,
+      "backend": "docker",
+      "image_bytes": 140718431,
+      "image_id": "sha256:39152e4aa36f8c95b58820022928976324aadb01ab1e114b1a4822a5488d967b",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-rust-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 667447,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 778,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/rust-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 425,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 417,
+      "backend": "docker",
+      "image_bytes": 140718431,
+      "image_id": "sha256:f3ca3e128f1ec8b13eb1d744d88a867ccf10238c3867c7536ab6f16ae9aa5d29",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-rust-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/rust-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 352,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 343,
+      "backend": "docker",
+      "image_bytes": 140718431,
+      "image_id": "sha256:f3ca3e128f1ec8b13eb1d744d88a867ccf10238c3867c7536ab6f16ae9aa5d29",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-rust-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/rust-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 334,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 325,
+      "backend": "docker",
+      "image_bytes": 140718431,
+      "image_id": "sha256:f3ca3e128f1ec8b13eb1d744d88a867ccf10238c3867c7536ab6f16ae9aa5d29",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-rust-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/rust-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "rust-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 15170,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 15159,
+      "backend": "docker",
+      "image_bytes": 1984221617,
+      "image_id": "sha256:3344b55f960648ea1da64d420004ab6cb3cfa48fe8c2c3ef46b244b2c485264e",
+      "base_image": "gcc:15-bookworm",
+      "image_ref": "lingopack-bench-c-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 70472,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1136,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/c-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 3912,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 3898,
+      "backend": "docker",
+      "image_bytes": 1984221617,
+      "image_id": "sha256:828edd70a40e155799ff8e0616b285e33a2c921f2b93a7275f0b9a69da8cd72a",
+      "base_image": "gcc:15-bookworm",
+      "image_ref": "lingopack-bench-c-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 70472,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 1103,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/c-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 1777,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1766,
+      "backend": "docker",
+      "image_bytes": 1984221617,
+      "image_id": "sha256:5c8ef4f791645ba7fed2fdc479b2d2a69f993055e6499a65381a7b6baab65082",
+      "base_image": "gcc:15-bookworm",
+      "image_ref": "lingopack-bench-c-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 70472,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 857,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/c-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 437,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 428,
+      "backend": "docker",
+      "image_bytes": 1984221617,
+      "image_id": "sha256:ec06be23f03e04004f42fe958775afe79a63ebad2a5f158808ae072e385d3a65",
+      "base_image": "gcc:15-bookworm",
+      "image_ref": "lingopack-bench-c-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/c-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 342,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 334,
+      "backend": "docker",
+      "image_bytes": 1984221617,
+      "image_id": "sha256:ec06be23f03e04004f42fe958775afe79a63ebad2a5f158808ae072e385d3a65",
+      "base_image": "gcc:15-bookworm",
+      "image_ref": "lingopack-bench-c-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/c-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 335,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 327,
+      "backend": "docker",
+      "image_bytes": 1984221617,
+      "image_id": "sha256:ec06be23f03e04004f42fe958775afe79a63ebad2a5f158808ae072e385d3a65",
+      "base_image": "gcc:15-bookworm",
+      "image_ref": "lingopack-bench-c-cli-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/c-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 1563,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1554,
+      "backend": "docker",
+      "image_bytes": 140288994,
+      "image_id": "sha256:84667127c0c6d78bdb78e412191d5b4b33043ee63a4b72e9685b77d32b2a24cf",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-c-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 70472,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 716,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/c-cli/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 1486,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1477,
+      "backend": "docker",
+      "image_bytes": 140288994,
+      "image_id": "sha256:cdc55029833207ec4b8a3006577ef5e6aea4f1a46e25637423816d1790e13490",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-c-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 70472,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 669,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/c-cli/cold-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 2
+    },
+    {
+      "wall_ms": 1601,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 1592,
+      "backend": "docker",
+      "image_bytes": 140288994,
+      "image_id": "sha256:3d27aa5a07905334ee4164b13c93278fbc2a5404278c9632187ca8b65fb2bb5a",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-c-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 70472,
+        "hits": 0,
+        "misses": 1,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 753,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/c-cli/cold-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 3
+    },
+    {
+      "wall_ms": 434,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 426,
+      "backend": "docker",
+      "image_bytes": 140288994,
+      "image_id": "sha256:4af8f89338b4cdabbdaba3dc4b378ec090fad4fbe1bee76cb8e42460b3db90e5",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-c-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/c-cli/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 328,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 320,
+      "backend": "docker",
+      "image_bytes": 140288994,
+      "image_id": "sha256:4af8f89338b4cdabbdaba3dc4b378ec090fad4fbe1bee76cb8e42460b3db90e5",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-c-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/c-cli/warm-run-2.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 2
+    },
+    {
+      "wall_ms": 340,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 331,
+      "backend": "docker",
+      "image_bytes": 140288994,
+      "image_id": "sha256:4af8f89338b4cdabbdaba3dc4b378ec090fad4fbe1bee76cb8e42460b3db90e5",
+      "base_image": "debian:trixie-slim",
+      "image_ref": "lingopack-bench-c-cli-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 1,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/c-cli/warm-run-3.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "c-cli",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 3
+    },
+    {
+      "wall_ms": 70368,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 68537,
+      "backend": "docker",
+      "image_bytes": 2150448679,
+      "image_id": "sha256:8e1b431b3051fc4277488640780fdcb95568d1d9b9ec457def304aaa5c8bc3e5",
+      "base_image": "node:24-bookworm",
+      "image_ref": "lingopack-bench-next-mini-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 406343277,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "install",
+          "duration_ms": 36347,
+          "cache": "miss"
+        },
+        {
+          "id": "build",
+          "duration_ms": 9518,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/standard/next-mini/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "next-mini",
+      "variant": "standard",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 982,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 969,
+      "backend": "docker",
+      "image_bytes": 2150449143,
+      "image_id": "sha256:aa84bf65d01a26dc9f7798b9cb99932fea0c3e7156835c33482f1089e60423a4",
+      "base_image": "node:24-bookworm",
+      "image_ref": "lingopack-bench-next-mini-standard:latest",
+      "optimized": false,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 2,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "install",
+          "duration_ms": 0,
+          "cache": "hit"
+        },
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/standard/next-mini/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "next-mini",
+      "variant": "standard",
+      "mode": "warm",
+      "run": 1
+    },
+    {
+      "wall_ms": 75991,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 74030,
+      "backend": "docker",
+      "image_bytes": 878704078,
+      "image_id": "sha256:3433784fa7bc911f9c6f58894027a24973c415d58cd9d57ae5c5f08fa1601265",
+      "base_image": "node:24-bookworm-slim",
+      "image_ref": "lingopack-bench-next-mini-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 406348829,
+        "hits": 0,
+        "misses": 2,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "install",
+          "duration_ms": 35164,
+          "cache": "miss"
+        },
+        {
+          "id": "build",
+          "duration_ms": 12658,
+          "cache": "miss"
+        }
+      ],
+      "fast_path": false,
+      "log_path": "benchmarks/results/logs/docker/optimized/next-mini/cold-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "next-mini",
+      "variant": "optimized",
+      "mode": "cold",
+      "run": 1
+    },
+    {
+      "wall_ms": 967,
+      "success": true,
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 953,
+      "backend": "docker",
+      "image_bytes": 878698524,
+      "image_id": "sha256:73c0dec497f12132832ee1630e0179929b4d141af65d3ccf9fded23d44dd1c21",
+      "base_image": "node:24-bookworm-slim",
+      "image_ref": "lingopack-bench-next-mini-optimized:latest",
+      "optimized": true,
+      "cache": {
+        "bytes_restored": 0,
+        "bytes_stored": 0,
+        "hits": 2,
+        "misses": 0,
+        "skipped_secret": 0
+      },
+      "stages": [
+        {
+          "id": "install",
+          "duration_ms": 0,
+          "cache": "hit"
+        },
+        {
+          "id": "build",
+          "duration_ms": 0,
+          "cache": "hit"
+        }
+      ],
+      "fast_path": true,
+      "log_path": "benchmarks/results/logs/docker/optimized/next-mini/warm-run-1.log",
+      "tool": "lingopack-docker",
+      "tool_version": "0.0.1",
+      "fixture": "next-mini",
+      "variant": "optimized",
+      "mode": "warm",
+      "run": 1
+    }
+  ],
+  "summaries": [
+    {
+      "tool": "lingopack-docker",
+      "fixture": "node-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 1566,
+      "min_ms": 1439,
+      "max_ms": 2134,
+      "mean_ms": 1713,
+      "stddev_ms": 302.17323949460956,
+      "median_image_bytes": 1621364619,
+      "min_image_bytes": 1621364619,
+      "max_image_bytes": 1621364619,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "node-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 331,
+      "min_ms": 328,
+      "max_ms": 443,
+      "mean_ms": 367.3333333333333,
+      "stddev_ms": 53.51842880935708,
+      "median_image_bytes": 1621364619,
+      "min_image_bytes": 1621364619,
+      "max_image_bytes": 1621364619,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "node-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 2097,
+      "min_ms": 1575,
+      "max_ms": 2670,
+      "mean_ms": 2114,
+      "stddev_ms": 447.1934704353363,
+      "median_image_bytes": 349614766,
+      "min_image_bytes": 349614766,
+      "max_image_bytes": 349614766,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "node-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 579,
+      "min_ms": 373,
+      "max_ms": 659,
+      "mean_ms": 537,
+      "stddev_ms": 120.47683041426126,
+      "median_image_bytes": 349614766,
+      "min_image_bytes": 349614766,
+      "max_image_bytes": 349614766,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "python-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 2002,
+      "min_ms": 1959,
+      "max_ms": 2154,
+      "mean_ms": 2038.3333333333333,
+      "stddev_ms": 83.65139302818308,
+      "median_image_bytes": 1490590157,
+      "min_image_bytes": 1490590157,
+      "max_image_bytes": 1490590157,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "python-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 353,
+      "min_ms": 347,
+      "max_ms": 454,
+      "mean_ms": 384.6666666666667,
+      "stddev_ms": 49.08722395446249,
+      "median_image_bytes": 1490590157,
+      "min_image_bytes": 1490590157,
+      "max_image_bytes": 1490590157,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "python-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 1893,
+      "min_ms": 1752,
+      "max_ms": 2346,
+      "mean_ms": 1997,
+      "stddev_ms": 253.40481447675774,
+      "median_image_bytes": 212794560,
+      "min_image_bytes": 212794560,
+      "max_image_bytes": 212794560,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "python-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 394,
+      "min_ms": 309,
+      "max_ms": 456,
+      "mean_ms": 386.3333333333333,
+      "stddev_ms": 60.25685760881403,
+      "median_image_bytes": 212794560,
+      "min_image_bytes": 212794560,
+      "max_image_bytes": 212794560,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "static-site",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 1709,
+      "min_ms": 1666,
+      "max_ms": 1940,
+      "mean_ms": 1771.6666666666667,
+      "stddev_ms": 120.31717343015593,
+      "median_image_bytes": 100885636,
+      "min_image_bytes": 100885636,
+      "max_image_bytes": 100885636,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "static-site",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 872,
+      "min_ms": 844,
+      "max_ms": 961,
+      "mean_ms": 892.3333333333334,
+      "stddev_ms": 49.88208317845419,
+      "median_image_bytes": 100885636,
+      "min_image_bytes": 100885636,
+      "max_image_bytes": 100885636,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "static-site",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 1743,
+      "min_ms": 1621,
+      "max_ms": 2236,
+      "mean_ms": 1866.6666666666667,
+      "stddev_ms": 265.8650451304613,
+      "median_image_bytes": 100885636,
+      "min_image_bytes": 100885636,
+      "max_image_bytes": 100885636,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "static-site",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 891,
+      "min_ms": 856,
+      "max_ms": 941,
+      "mean_ms": 896,
+      "stddev_ms": 34.88074922742725,
+      "median_image_bytes": 100885636,
+      "min_image_bytes": 100885636,
+      "max_image_bytes": 100885636,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "java-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 2923,
+      "min_ms": 2561,
+      "max_ms": 7252,
+      "mean_ms": 4245.333333333333,
+      "stddev_ms": 2131.164678969903,
+      "median_image_bytes": 611642158,
+      "min_image_bytes": 611642155,
+      "max_image_bytes": 611642164,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "java-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 342,
+      "min_ms": 335,
+      "max_ms": 424,
+      "mean_ms": 367,
+      "stddev_ms": 40.40627014049511,
+      "median_image_bytes": 611642164,
+      "min_image_bytes": 611642164,
+      "max_image_bytes": 611642164,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "java-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 2801,
+      "min_ms": 2626,
+      "max_ms": 4037,
+      "mean_ms": 3154.6666666666665,
+      "stddev_ms": 627.9810683629103,
+      "median_image_bytes": 492249680,
+      "min_image_bytes": 492249677,
+      "max_image_bytes": 492249683,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "java-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 335,
+      "min_ms": 320,
+      "max_ms": 421,
+      "mean_ms": 358.6666666666667,
+      "stddev_ms": 44.4996878890428,
+      "median_image_bytes": 492249679,
+      "min_image_bytes": 492249679,
+      "max_image_bytes": 492249679,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "php-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 1769,
+      "min_ms": 1499,
+      "max_ms": 4623,
+      "mean_ms": 2630.3333333333335,
+      "stddev_ms": 1413.3330188678895,
+      "median_image_bytes": 767870582,
+      "min_image_bytes": 767870582,
+      "max_image_bytes": 767870582,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "php-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 333,
+      "min_ms": 330,
+      "max_ms": 436,
+      "mean_ms": 366.3333333333333,
+      "stddev_ms": 49.27699485786671,
+      "median_image_bytes": 767870582,
+      "min_image_bytes": 767870582,
+      "max_image_bytes": 767870582,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "php-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 1509,
+      "min_ms": 1495,
+      "max_ms": 1517,
+      "mean_ms": 1507,
+      "stddev_ms": 9.092121131323903,
+      "median_image_bytes": 767870582,
+      "min_image_bytes": 767870582,
+      "max_image_bytes": 767870582,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "php-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 361,
+      "min_ms": 323,
+      "max_ms": 430,
+      "mean_ms": 371.3333333333333,
+      "stddev_ms": 44.28945196720722,
+      "median_image_bytes": 767870582,
+      "min_image_bytes": 767870582,
+      "max_image_bytes": 767870582,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "ruby-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 1541,
+      "min_ms": 1483,
+      "max_ms": 2784,
+      "mean_ms": 1936,
+      "stddev_ms": 600.0938815441019,
+      "median_image_bytes": 1506351726,
+      "min_image_bytes": 1506351726,
+      "max_image_bytes": 1506351726,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "ruby-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 321,
+      "min_ms": 307,
+      "max_ms": 400,
+      "mean_ms": 342.6666666666667,
+      "stddev_ms": 40.94169295745136,
+      "median_image_bytes": 1506351726,
+      "min_image_bytes": 1506351726,
+      "max_image_bytes": 1506351726,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "ruby-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 1660,
+      "min_ms": 1493,
+      "max_ms": 2730,
+      "mean_ms": 1961,
+      "stddev_ms": 548.0225056205874,
+      "median_image_bytes": 314573311,
+      "min_image_bytes": 314573311,
+      "max_image_bytes": 314573311,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "ruby-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 324,
+      "min_ms": 314,
+      "max_ms": 413,
+      "mean_ms": 350.3333333333333,
+      "stddev_ms": 44.4996878890428,
+      "median_image_bytes": 314573311,
+      "min_image_bytes": 314573311,
+      "max_image_bytes": 314573311,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "go-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 6406,
+      "min_ms": 4934,
+      "max_ms": 10670,
+      "mean_ms": 7336.666666666667,
+      "stddev_ms": 2432.42393965818,
+      "median_image_bytes": 1240430746,
+      "min_image_bytes": 1240430746,
+      "max_image_bytes": 1240430746,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "go-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 330,
+      "min_ms": 326,
+      "max_ms": 396,
+      "mean_ms": 350.6666666666667,
+      "stddev_ms": 32.097074979228594,
+      "median_image_bytes": 1240430746,
+      "min_image_bytes": 1240430746,
+      "max_image_bytes": 1240430746,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "go-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 5054,
+      "min_ms": 4789,
+      "max_ms": 5860,
+      "mean_ms": 5234.333333333333,
+      "stddev_ms": 455.4487408650457,
+      "median_image_bytes": 142432491,
+      "min_image_bytes": 142432491,
+      "max_image_bytes": 142432491,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "go-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 331,
+      "min_ms": 320,
+      "max_ms": 402,
+      "mean_ms": 351,
+      "stddev_ms": 36.34097778908359,
+      "median_image_bytes": 142432491,
+      "min_image_bytes": 142432491,
+      "max_image_bytes": 142432491,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "rust-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 3346,
+      "min_ms": 2866,
+      "max_ms": 6442,
+      "mean_ms": 4218,
+      "stddev_ms": 1584.7674908326458,
+      "median_image_bytes": 2060358173,
+      "min_image_bytes": 2060358173,
+      "max_image_bytes": 2060358173,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "rust-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 375,
+      "min_ms": 357,
+      "max_ms": 452,
+      "mean_ms": 394.6666666666667,
+      "stddev_ms": 41.20140234938073,
+      "median_image_bytes": 2060358173,
+      "min_image_bytes": 2060358173,
+      "max_image_bytes": 2060358173,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "rust-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 1737,
+      "min_ms": 1611,
+      "max_ms": 2271,
+      "mean_ms": 1873,
+      "stddev_ms": 286.0908946471383,
+      "median_image_bytes": 140718431,
+      "min_image_bytes": 140718431,
+      "max_image_bytes": 140718431,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "rust-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 352,
+      "min_ms": 334,
+      "max_ms": 425,
+      "mean_ms": 370.3333333333333,
+      "stddev_ms": 39.34745509206691,
+      "median_image_bytes": 140718431,
+      "min_image_bytes": 140718431,
+      "max_image_bytes": 140718431,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "c-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 3912,
+      "min_ms": 1777,
+      "max_ms": 15170,
+      "mean_ms": 6953,
+      "stddev_ms": 5875.308389069179,
+      "median_image_bytes": 1984221617,
+      "min_image_bytes": 1984221617,
+      "max_image_bytes": 1984221617,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "c-cli",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 342,
+      "min_ms": 335,
+      "max_ms": 437,
+      "mean_ms": 371.3333333333333,
+      "stddev_ms": 46.521201857026675,
+      "median_image_bytes": 1984221617,
+      "min_image_bytes": 1984221617,
+      "max_image_bytes": 1984221617,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "c-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "cold",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 1563,
+      "min_ms": 1486,
+      "max_ms": 1601,
+      "mean_ms": 1550,
+      "stddev_ms": 47.84001114827072,
+      "median_image_bytes": 140288994,
+      "min_image_bytes": 140288994,
+      "max_image_bytes": 140288994,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "c-cli",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "warm",
+      "runs": 3,
+      "successes": 3,
+      "median_ms": 340,
+      "min_ms": 328,
+      "max_ms": 434,
+      "mean_ms": 367.3333333333333,
+      "stddev_ms": 47.394326899136594,
+      "median_image_bytes": 140288994,
+      "min_image_bytes": 140288994,
+      "max_image_bytes": 140288994,
+      "fast_path_runs": 3
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "next-mini",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "median_ms": 70368,
+      "min_ms": 70368,
+      "max_ms": 70368,
+      "mean_ms": 70368,
+      "stddev_ms": 0.0,
+      "median_image_bytes": 2150448679,
+      "min_image_bytes": 2150448679,
+      "max_image_bytes": 2150448679,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "next-mini",
+      "category": "docker",
+      "variant": "standard",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "median_ms": 982,
+      "min_ms": 982,
+      "max_ms": 982,
+      "mean_ms": 982,
+      "stddev_ms": 0.0,
+      "median_image_bytes": 2150449143,
+      "min_image_bytes": 2150449143,
+      "max_image_bytes": 2150449143,
+      "fast_path_runs": 1
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "next-mini",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "cold",
+      "runs": 1,
+      "successes": 1,
+      "median_ms": 75991,
+      "min_ms": 75991,
+      "max_ms": 75991,
+      "mean_ms": 75991,
+      "stddev_ms": 0.0,
+      "median_image_bytes": 878704078,
+      "min_image_bytes": 878704078,
+      "max_image_bytes": 878704078,
+      "fast_path_runs": 0
+    },
+    {
+      "tool": "lingopack-docker",
+      "fixture": "next-mini",
+      "category": "docker",
+      "variant": "optimized",
+      "mode": "warm",
+      "runs": 1,
+      "successes": 1,
+      "median_ms": 967,
+      "min_ms": 967,
+      "max_ms": 967,
+      "mean_ms": 967,
+      "stddev_ms": 0.0,
+      "median_image_bytes": 878698524,
+      "min_image_bytes": 878698524,
+      "max_image_bytes": 878698524,
+      "fast_path_runs": 1
+    }
+  ]
+}

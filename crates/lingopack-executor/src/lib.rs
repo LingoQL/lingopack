@@ -1,0 +1,3289 @@
+//! Build execution: verified source snapshot, DAG scheduler, cache, sandboxed
+//! stages, artifact export, and build records for reproducibility checks.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use chrono::{SecondsFormat, Utc};
+use lingopack_artifacts::{
+    export_artifacts, export_container_image, CacheSummary, ExportOptions, ExportResult,
+    StageSummary,
+};
+use lingopack_cache::{
+    compute_stage_cache_key, CacheGetResult, CacheIdentity, CachePutResult, CacheStore,
+    RemoteCache, RemoteCacheOptions, SharedPackageStore, StageFingerprint,
+};
+use lingopack_core::digest::{Digest, DigestWriter};
+use lingopack_core::model::{
+    default_container_image, BackendKind, BuildRequest, NetworkPolicy, ResourceLimits, RuntimeKind,
+};
+use lingopack_core::{LingoPackError, Result};
+use lingopack_ir::{execution_layers, BuildPlan, Stage};
+use lingopack_logging::BuildLogger;
+use lingopack_security::snapshot::{
+    snapshot_source_tree, SnapshotEntry, SnapshotEntryKind, SourceManifest, SourceSnapshotOptions,
+};
+use lingopack_security::SecretRedactor;
+use lingopack_toolchains::{resolve_toolchains, ToolchainResolution, ToolchainStore};
+use serde::{Deserialize, Serialize};
+use tokio::sync::Notify;
+use walkdir::WalkDir;
+
+struct CancelInner {
+    flag: AtomicBool,
+    notify: Notify,
+}
+
+/// Cooperative cancellation token. Cancellation is checked before each stage,
+/// command, and while a stage backend is executing; dropping the backend future
+/// triggers its process-group cleanup guard.
+#[derive(Clone)]
+pub struct CancelToken {
+    inner: Arc<CancelInner>,
+}
+
+impl Default for CancelToken {
+    fn default() -> Self {
+        Self {
+            inner: Arc::new(CancelInner {
+                flag: AtomicBool::new(false),
+                notify: Notify::new(),
+            }),
+        }
+    }
+}
+
+impl CancelToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn cancel(&self) {
+        self.inner.flag.store(true, Ordering::SeqCst);
+        self.inner.notify.notify_waiters();
+    }
+    pub fn is_cancelled(&self) -> bool {
+        self.inner.flag.load(Ordering::SeqCst)
+    }
+    pub async fn cancelled(&self) {
+        if self.is_cancelled() {
+            return;
+        }
+        let notified = self.inner.notify.notified();
+        if self.is_cancelled() {
+            return;
+        }
+        notified.await;
+    }
+}
+
+impl std::fmt::Debug for CancelToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CancelToken")
+            .field("cancelled", &self.is_cancelled())
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ExecuteOptions {
+    pub build_id: String,
+    pub output_dir: PathBuf,
+    /// True when the caller explicitly asked for a file output directory.
+    /// Container-only builds skip the output tree when this is false.
+    pub output_requested: bool,
+    pub cache_root: Option<PathBuf>,
+    pub state_dir: Option<PathBuf>,
+    pub keep_workspace: bool,
+    /// Run all build stages only; skip artifact assembly, static output copy,
+    /// and container image creation. Used by build confirmation and
+    /// pre-deploy validation paths.
+    pub build_confirmation: bool,
+    /// When true, prewarm also captures signed local Docker builder-layer
+    /// images for completed install/prepare stages (used by prewarm --layers).
+    pub prewarm_builder_layers: bool,
+    pub cancel: CancelToken,
+}
+
+impl ExecuteOptions {
+    pub fn new(output_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            build_id: uuid::Uuid::new_v4().to_string(),
+            output_dir: output_dir.into(),
+            output_requested: true,
+            cache_root: None,
+            state_dir: None,
+            keep_workspace: false,
+            build_confirmation: false,
+            prewarm_builder_layers: false,
+            cancel: CancelToken::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StageResult {
+    pub id: String,
+    pub status: String,
+    pub duration_ms: u64,
+    pub cache: String,
+    pub exit_code: Option<i32>,
+    pub cache_key: Option<String>,
+    pub backend: Option<BackendKind>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BuildExecution {
+    pub build_id: String,
+    pub plan_digest: Digest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_digest: Option<Digest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_dir: Option<PathBuf>,
+    pub export: ExportResult,
+    pub stage_results: Vec<StageResult>,
+    pub cache: CacheSummary,
+    pub backend: BackendKind,
+    #[serde(default)]
+    pub build_confirmation: bool,
+    pub duration_ms: u64,
+    pub workspace_path: Option<PathBuf>,
+    pub source_modified: Vec<String>,
+    pub events: Vec<lingopack_logging::LogEvent>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BuildRecord {
+    pub schema_version: u32,
+    pub build_id: String,
+    pub created_at: String,
+    pub request: BuildRequest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_dir: Option<PathBuf>,
+    pub plan_digest: Digest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_digest: Option<Digest>,
+    pub source_digest: Digest,
+    pub duration_ms: u64,
+    pub backend: BackendKind,
+    pub cache: CacheSummary,
+    pub stages: Vec<StageResult>,
+    #[serde(default)]
+    pub toolchain_fingerprint: String,
+}
+
+pub fn state_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("LINGOPACK_STATE_DIR") {
+        return PathBuf::from(dir);
+    }
+    if let Some(xdg) = std::env::var_os("XDG_STATE_HOME") {
+        return PathBuf::from(xdg).join("lingopack");
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home).join(".local/state/lingopack");
+    }
+    std::env::temp_dir().join("lingopack-state")
+}
+
+pub fn save_build_record(record: &BuildRecord, directory: Option<&Path>) -> Result<PathBuf> {
+    let dir = directory
+        .map(PathBuf::from)
+        .unwrap_or_else(state_dir)
+        .join("builds");
+    fs::create_dir_all(&dir)?;
+    let path = dir.join(format!("{}.json", record.build_id));
+    let tmp = dir.join(format!(".{}.{}.tmp", record.build_id, std::process::id()));
+    fs::write(&tmp, serde_json::to_vec_pretty(record)?)?;
+    fs::rename(&tmp, &path)?;
+    Ok(path)
+}
+
+pub fn load_build_record(build_id: &str, directory: Option<&Path>) -> Result<BuildRecord> {
+    if build_id.is_empty()
+        || build_id
+            .chars()
+            .any(|c| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
+    {
+        return Err(LingoPackError::InvalidInput("invalid build id".into()));
+    }
+    let dir = directory
+        .map(PathBuf::from)
+        .unwrap_or_else(state_dir)
+        .join("builds");
+    let bytes = fs::read(dir.join(format!("{build_id}.json"))).map_err(|e| {
+        LingoPackError::InvalidInput(format!("build record '{build_id}' not found: {e}"))
+    })?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+struct StageContext {
+    workspace: PathBuf,
+    plan: Arc<BuildPlan>,
+    cache: Option<CacheStore>,
+    /// Optional shared/remote-mounted L2 cache. Entries keep the same tenant
+    /// namespace and signed-manifest verification as the local L1 cache.
+    shared_cache: Option<CacheStore>,
+    /// Optional HTTP/object-store L2 cache. Entries are signed by a configured
+    /// remote writer key and verified against configured trusted public keys.
+    remote_cache: Option<RemoteCache>,
+    /// Optional cross-project shared package-manager download store. Builds see
+    /// only their workspace; the host executor seeds/syncs declared paths.
+    package_store: Option<SharedPackageStore>,
+    cache_reuse_allowed: bool,
+    toolchains: ToolchainResolution,
+    redactor: SecretRedactor,
+    logger: BuildLogger,
+    cancel: CancelToken,
+    allowed_read_paths: Vec<PathBuf>,
+    secret_vars: BTreeMap<String, String>,
+    cache_summary: Arc<Mutex<CacheSummary>>,
+    actual_backend: BackendKind,
+    /// Selected image for the Docker backend (None for native backends).
+    container_image: Option<String>,
+}
+
+/// Apply the native backend's automatically injected runtime environment. The
+/// same helper is used when building the cache fingerprint and when spawning a
+/// stage, so an effective host `PATH` or auto-detected `RUSTUP_HOME` cannot
+/// silently change the build without changing the cache key.
+fn apply_native_runtime_environment(
+    env: &mut BTreeMap<String, String>,
+    toolchains: &ToolchainResolution,
+) {
+    if !env.contains_key("RUSTUP_HOME") {
+        if let Some(home) = std::env::var_os("HOME") {
+            let rustup = PathBuf::from(home).join(".rustup");
+            if rustup.is_dir() {
+                env.insert("RUSTUP_HOME".into(), rustup.to_string_lossy().to_string());
+            }
+        }
+    }
+    let host_path = std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into());
+    let mut path_entries: Vec<PathBuf> = toolchains.path_prefix.clone();
+    path_entries.extend(std::env::split_paths(&host_path));
+    let path = std::env::join_paths(path_entries)
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or(host_path);
+    env.insert("PATH".into(), path);
+}
+
+/// Every environment variable visible to a stage is a build input. The map
+/// covers arbitrary plan, toolchain, stage, and command keys plus the backend's
+/// automatic runtime environment. Explicit `LINGOPACK_SECRET_*` values are
+/// tracked separately as a keyed digest so a changed secret also invalidates
+/// the stage without putting raw secret values in the plan or fingerprint.
+fn stage_build_environment(
+    plan: &BuildPlan,
+    stage: &Stage,
+    actual_backend: BackendKind,
+    toolchains: &ToolchainResolution,
+) -> BTreeMap<String, String> {
+    let mut env = BTreeMap::new();
+    for (key, value) in &plan.environment {
+        env.insert(key.clone(), value.clone());
+    }
+    for toolchain in &plan.toolchains {
+        for (key, value) in &toolchain.environment {
+            env.insert(key.clone(), value.clone());
+        }
+    }
+    for (key, value) in &stage.environment {
+        env.insert(key.clone(), value.clone());
+    }
+    for command in &stage.commands {
+        for (key, value) in &command.env {
+            env.insert(key.clone(), value.clone());
+        }
+    }
+    env.entry("CI".into()).or_insert_with(|| "true".into());
+    env.entry("TZ".into()).or_insert_with(|| "UTC".into());
+    env.entry("LANG".into()).or_insert_with(|| "C.UTF-8".into());
+    env.entry("LC_ALL".into())
+        .or_insert_with(|| "C.UTF-8".into());
+    if actual_backend != BackendKind::Docker {
+        apply_native_runtime_environment(&mut env, toolchains);
+    }
+    if plan.reproducibility.enabled {
+        env.entry("SOURCE_DATE_EPOCH".into())
+            .or_insert_with(|| "0".into());
+        env.entry("ZERO_AR_DATE".into())
+            .or_insert_with(|| "1".into());
+        env.entry("PYTHONHASHSEED".into())
+            .or_insert_with(|| "0".into());
+    }
+    env
+}
+
+/// Collapse a stage's effective environment (ordinary values + keyed secret
+/// digest) into one digest for auxiliary caches such as incremental compiler
+/// caches that must be isolated whenever any environment input changes.
+fn stage_environment_digest(
+    plan: &BuildPlan,
+    stage: &Stage,
+    actual_backend: BackendKind,
+    toolchains: &ToolchainResolution,
+    secret_environment_digest: Option<&Digest>,
+) -> Digest {
+    let env = stage_build_environment(plan, stage, actual_backend, toolchains);
+    let mut writer = DigestWriter::new("lingopack-stage-environment-v1");
+    writer.field_u64(env.len() as u64);
+    for (key, value) in &env {
+        writer.field_str(key);
+        writer.field_str(value);
+    }
+    match secret_environment_digest {
+        Some(digest) => {
+            writer.field(b"secret-env");
+            writer.field(digest.as_bytes());
+        }
+        None => {
+            writer.field(b"no-secret-env");
+        }
+    }
+    writer.finish()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn make_stage_key(
+    plan: &BuildPlan,
+    plan_digest: &Digest,
+    stage: &Stage,
+    dependency_keys: &BTreeMap<String, Digest>,
+    toolchains: &ToolchainResolution,
+    actual_backend: BackendKind,
+    secret_environment_digest: Option<Digest>,
+    manifest: &SourceManifest,
+) -> Result<Digest> {
+    let stage_bytes = serde_json::to_vec(stage)?;
+    let stage_digest = Digest::tagged("lingopack-stage-ir-v1", &[&stage_bytes]);
+    let deps: Vec<(String, Digest)> = stage
+        .depends_on
+        .iter()
+        .map(|dep| {
+            dependency_keys
+                .get(dep)
+                .map(|k| (dep.clone(), *k))
+                .ok_or_else(|| {
+                    LingoPackError::InvalidPlan(format!(
+                        "internal scheduler error: dependency '{dep}' has no cache key"
+                    ))
+                })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let stage_inputs_digest = stage_inputs_digest(manifest, stage)?;
+    let inputs_bytes = stage.inputs.join("\0");
+    let relevant_inputs_digest = Digest::tagged(
+        "lingopack-stage-relevant-inputs-v2",
+        &[inputs_bytes.as_bytes(), stage_inputs_digest.as_bytes()],
+    );
+    let mut provider_versions: Vec<(String, String)> = plan
+        .providers
+        .iter()
+        .map(|p| (p.id.clone(), p.version.clone()))
+        .collect();
+    provider_versions.sort();
+    provider_versions.dedup();
+    let fingerprint = StageFingerprint {
+        source_tree_digest: stage_inputs_digest,
+        plan_digest: *plan_digest,
+        stage_id: stage.id.clone(),
+        stage_digest,
+        dependency_keys: deps,
+        platform: plan.target.platform.clone(),
+        architecture: plan.target.architecture.clone(),
+        policy_version: plan.security.policy_version,
+        toolchain_fingerprint: toolchains.fingerprint.clone(),
+        relevant_inputs_digest,
+        environment: stage_build_environment(plan, stage, actual_backend, toolchains),
+        secret_environment_digest,
+        provider_versions,
+    };
+    Ok(compute_stage_cache_key(&fingerprint))
+}
+
+/// Incremental compiler caches (for example Next.js `.next/cache`) are keyed
+/// independently from the full stage key so they survive source edits while
+/// remaining isolated by plan, stage, toolchain, effective environment
+/// (including the keyed secret digest), and cache namespace. They never satisfy
+/// a stage build on their own.
+fn incremental_cache_key(
+    stage_plan_digest: &Digest,
+    stage: &Stage,
+    toolchain_fingerprint: &str,
+    environment_digest: &Digest,
+    dependency_keys: &BTreeMap<String, Digest>,
+) -> Result<Digest> {
+    let paths = stage.cache.incremental_paths.join("\0");
+    let mut writer = DigestWriter::new("lingopack-stage-incremental-cache-v3");
+    writer.field(stage_plan_digest.as_bytes());
+    writer.field(stage.id.as_bytes());
+    writer.field(toolchain_fingerprint.as_bytes());
+    writer.field(environment_digest.as_bytes());
+    writer.field(paths.as_bytes());
+    writer.field_u64(stage.depends_on.len() as u64);
+    for dep in &stage.depends_on {
+        let key = dependency_keys.get(dep).ok_or_else(|| {
+            LingoPackError::InvalidPlan(format!(
+                "internal scheduler error: dependency '{dep}' has no cache key"
+            ))
+        })?;
+        writer.field_str(dep);
+        writer.field(key.as_bytes());
+    }
+    Ok(writer.finish())
+}
+
+/// Key the local container-image reuse index by the complete set of stage keys
+/// rather than only by the plan digest. Stage keys include environment and the
+/// keyed secret digest; without this, toggling a secret A -> B -> A could reuse
+/// the B image because the plan digest is unchanged. This identifier is only
+/// used to name a cache path and never includes raw secret material.
+fn container_image_reuse_key(stage_keys: &BTreeMap<String, Digest>) -> Digest {
+    let mut writer = DigestWriter::new("lingopack-image-reuse-key-v1");
+    writer.field_u64(stage_keys.len() as u64);
+    for (stage, key) in stage_keys {
+        writer.field_str(stage);
+        writer.field(key.as_bytes());
+    }
+    writer.finish()
+}
+
+/// Stage outputs depend on the source, stages, policy and toolchains, not on
+/// which artifact format the caller requests at export time. Excluding
+/// `artifact.formats` lets switching between plain, `--format docker` and
+/// `--format docker-daemon` reuse the same install/build cache entries instead
+/// of rebuilding everything from scratch.
+fn stage_cache_plan_digest(plan: &BuildPlan) -> Result<Digest> {
+    let mut cache_plan = plan.clone();
+    // Stage outputs do not depend on the requested artifact format. Normalise
+    // it so plain / docker / docker-daemon / bundle share stage cache entries.
+    cache_plan.artifact.formats = vec!["directory".into()];
+    // The whole-tree digest is *content* identity, not a stage input. Each
+    // stage fingerprints its own declared inputs below, so changing src/app.ts
+    // does not invalidate the dependency-install stage. Normalise the
+    // source-dependent fields out of this plan-level digest; provenance still
+    // uses the full BuildPlan digest elsewhere.
+    cache_plan.source.tree_digest = Digest::sha256(b"lingopack-stage-cache-source-normalized");
+    cache_plan.source.revision = None;
+    cache_plan.source.file_count = 0;
+    cache_plan.source.total_bytes = 0;
+    // Detection evidence often contains source-derived counts (for example
+    // "12 Java source file(s)"). Adding or removing one source file must not
+    // rotate every stage cache key; stage commands and declared inputs already
+    // capture the executable plan.
+    for detection in &mut cache_plan.detections {
+        detection.evidence.clear();
+    }
+    cache_plan.plan_digest()
+}
+
+/// Digest the manifest entries a stage actually declares as inputs. An
+/// explicit empty input list opts out of source inputs (used by package-manager
+/// provisioning stages whose only inputs are their command/toolchain), while
+/// `.` or a glob pattern stays conservative and uses the full source tree
+/// digest. Explicit file/directory inputs only include matching files, so
+/// dependency-install stages can survive application source edits.
+fn stage_inputs_digest(manifest: &SourceManifest, stage: &Stage) -> Result<Digest> {
+    if stage.inputs.is_empty() {
+        return Ok(Digest::tagged("lingopack-stage-inputs-v1", &[b"[]"]));
+    }
+    let patterns: Vec<String> = stage
+        .inputs
+        .iter()
+        .map(|input| {
+            input
+                .trim_start_matches("./")
+                .trim_end_matches('/')
+                .to_string()
+        })
+        .filter(|input| !input.is_empty())
+        .collect();
+    if patterns.is_empty()
+        || patterns.iter().any(|input| {
+            input == "." || input.contains('*') || input.contains('?') || input.contains('[')
+        })
+    {
+        return Ok(manifest.tree_digest);
+    }
+    let mut entries: Vec<&SnapshotEntry> = manifest
+        .entries
+        .iter()
+        .filter(|entry| {
+            matches!(
+                entry.kind,
+                SnapshotEntryKind::File | SnapshotEntryKind::Symlink
+            ) && patterns.iter().any(|pattern| {
+                entry.path == *pattern || entry.path.starts_with(&format!("{pattern}/"))
+            })
+        })
+        .collect();
+    entries.sort_by(|a, b| a.path.cmp(&b.path));
+    let bytes = serde_json::to_vec(&entries)?;
+    Ok(Digest::tagged("lingopack-stage-inputs-v1", &[&bytes]))
+}
+
+fn directory_size(path: &Path) -> u64 {
+    if path.is_file() {
+        return fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    }
+    WalkDir::new(path)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter_map(|e| e.metadata().ok())
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
+        .sum()
+}
+
+fn update_cache_summary(summary: &Arc<Mutex<CacheSummary>>, f: impl FnOnce(&mut CacheSummary)) {
+    if let Ok(mut guard) = summary.lock() {
+        f(&mut guard);
+    }
+}
+
+/// Stable per-user local tenant identity. On Unix this includes the numeric
+/// UID (not spoofable through USER); on Windows it includes USERNAME and the
+/// user profile path hash. This keeps two OS users from sharing cache entries
+/// even if they point LINGOPACK_CACHE_DIR at the same shared directory.
+pub(crate) fn current_local_tenant() -> String {
+    #[cfg(unix)]
+    {
+        let uid = unsafe { libc::geteuid() };
+        let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
+        format!("local-{uid}-{user}")
+    }
+    #[cfg(not(unix))]
+    {
+        let user = std::env::var("USERNAME")
+            .or_else(|_| std::env::var("USER"))
+            .unwrap_or_else(|_| "user".into());
+        let home = std::env::var("USERPROFILE").unwrap_or_default();
+        let hash = Digest::sha256(format!("{user}|{home}").as_bytes()).to_hex();
+        format!("local-{user}-{}", &hash[..12])
+    }
+}
+
+fn env_with_secrets_and_base(
+    ctx: &StageContext,
+    stage: &Stage,
+    command_env: &BTreeMap<String, String>,
+) -> BTreeMap<String, String> {
+    let mut env = ctx.plan.environment.clone();
+    for toolchain in &ctx.plan.toolchains {
+        for (key, value) in &toolchain.environment {
+            env.insert(key.clone(), value.clone());
+        }
+    }
+    env.extend(stage.environment.clone());
+    env.extend(command_env.clone());
+    env.entry("CI".into()).or_insert_with(|| "true".into());
+    env.entry("TZ".into()).or_insert_with(|| "UTC".into());
+    env.entry("LANG".into()).or_insert_with(|| "C.UTF-8".into());
+    env.entry("LC_ALL".into())
+        .or_insert_with(|| "C.UTF-8".into());
+    // Native sandboxes need the host's rustup directory and the verified
+    // toolchain prefix followed by the operator's host PATH. Docker stages keep
+    // the image's own PATH (or an explicit plan/stage PATH); overwriting it with
+    // the host PATH breaks images whose toolchains live only in the container.
+    if ctx.actual_backend != BackendKind::Docker {
+        apply_native_runtime_environment(&mut env, &ctx.toolchains);
+    }
+    if ctx.plan.reproducibility.enabled {
+        env.entry("SOURCE_DATE_EPOCH".into())
+            .or_insert_with(|| "0".into());
+        env.entry("ZERO_AR_DATE".into())
+            .or_insert_with(|| "1".into());
+        env.entry("PYTHONHASHSEED".into())
+            .or_insert_with(|| "0".into());
+    }
+    // Ephemeral secret delivery: values are only placed in the child process environment.
+    for (key, value) in &ctx.secret_vars {
+        env.insert(key.clone(), value.clone());
+    }
+    env
+}
+
+/// Load optional HTTP/object-store L2 configuration from the environment. A
+/// misconfiguration disables remote L2 with a warning instead of breaking an
+/// otherwise valid local build, matching shared-filesystem L2 behavior.
+fn remote_cache_from_env(logger: &BuildLogger) -> Option<RemoteCache> {
+    let base_url = std::env::var("LINGOPACK_REMOTE_CACHE_URL")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())?;
+    let bearer_token = std::env::var("LINGOPACK_REMOTE_CACHE_TOKEN")
+        .ok()
+        .filter(|value| !value.is_empty());
+    let mut signing_key_hex = std::env::var("LINGOPACK_REMOTE_CACHE_SIGNING_KEY_HEX")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    if signing_key_hex.is_none() {
+        if let Ok(path) = std::env::var("LINGOPACK_REMOTE_CACHE_SIGNING_KEY_FILE") {
+            let path = path.trim();
+            if !path.is_empty() {
+                match fs::read_to_string(path) {
+                    Ok(contents) => signing_key_hex = Some(contents.trim().to_string()),
+                    Err(error) => {
+                        logger.warn(
+                            "remote_cache_open_failed",
+                            None,
+                            &format!("cannot read remote cache signing key file: {error}"),
+                        );
+                        return None;
+                    }
+                }
+            }
+        }
+    }
+    let trusted_raw = std::env::var("LINGOPACK_REMOTE_CACHE_TRUSTED_PUBLIC_KEYS")
+        .ok()
+        .or_else(|| std::env::var("LINGOPACK_REMOTE_CACHE_PUBLIC_KEY").ok())
+        .unwrap_or_default();
+    let trusted_public_keys_hex: Vec<String> = trusted_raw
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .collect();
+    let allow_insecure_http = std::env::var("LINGOPACK_REMOTE_CACHE_ALLOW_INSECURE_HTTP")
+        .ok()
+        .map(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes"
+            )
+        })
+        .unwrap_or(false);
+    match RemoteCache::new(RemoteCacheOptions {
+        base_url,
+        bearer_token,
+        signing_key_hex,
+        trusted_public_keys_hex,
+        allow_insecure_http,
+    }) {
+        Ok(remote) => {
+            logger.info(
+                "remote_cache_opened",
+                None,
+                &format!(
+                    "remote L2 cache {} ({})",
+                    remote.base_url(),
+                    if remote.writable() {
+                        "read/write"
+                    } else {
+                        "read-only"
+                    }
+                ),
+            );
+            Some(remote)
+        }
+        Err(error) => {
+            logger.warn(
+                "remote_cache_open_failed",
+                None,
+                &format!("remote L2 cache disabled for this build: {error}"),
+            );
+            None
+        }
+    }
+}
+
+fn docker_image_full_id(image: &str) -> Option<String> {
+    let output = std::process::Command::new("docker")
+        .args(["image", "inspect", image, "--format", "{{.Id}}"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let id = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if id.is_empty() {
+        None
+    } else {
+        Some(id)
+    }
+}
+
+/// Build a local Docker image containing a verified stage-cache entry and save
+/// its signed host-side manifest. The image is never pulled during builds.
+fn create_builder_layer_image(
+    store: &CacheStore,
+    application_name: &str,
+    stage: &Stage,
+    key: Digest,
+    base_image: &str,
+    base_image_id: &str,
+) -> Result<Option<lingopack_cache::BuilderLayerManifest>> {
+    use std::io::Write as _;
+    use std::process::Stdio;
+    let Some(files) = store.builder_layer_entry_files(&key)? else {
+        return Ok(None);
+    };
+    let tag = format!(
+        "lingopack-builder/{}:{}",
+        lingopack_core::ids::sanitize_app_name(application_name),
+        key.short()
+    );
+    let mut child = std::process::Command::new("docker")
+        .args(["import", "-", &tag])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| LingoPackError::Backend(format!("cannot start docker import: {e}")))?;
+    let stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| LingoPackError::Backend("docker import stdin missing".into()))?;
+    let gz = flate2::write::GzEncoder::new(stdin, flate2::Compression::fast());
+    let mut builder = tar::Builder::new(gz);
+    for (name, path) in [
+        ("lingopack-builder/manifest.json", &files.manifest_path),
+        ("lingopack-builder/manifest.sig", &files.signature_path),
+        ("lingopack-builder/entry.tar.gz", &files.archive_path),
+    ] {
+        let metadata = fs::metadata(path)?;
+        let mut header = tar::Header::new_gnu();
+        header.set_size(metadata.len());
+        header.set_mode(0o644);
+        header.set_mtime(0);
+        header.set_uid(0);
+        header.set_gid(0);
+        header.set_cksum();
+        let mut file = fs::File::open(path)?;
+        builder
+            .append_data(&mut header, name, &mut file)
+            .map_err(|e| LingoPackError::Backend(format!("cannot archive builder layer: {e}")))?;
+    }
+    let gz = builder
+        .into_inner()
+        .map_err(|e| LingoPackError::Backend(format!("cannot finish builder tar: {e}")))?;
+    let mut stdin = gz
+        .finish()
+        .map_err(|e| LingoPackError::Backend(format!("cannot finish builder compression: {e}")))?;
+    stdin.flush().ok();
+    drop(stdin);
+    let output = child.wait_with_output()?;
+    if !output.status.success() {
+        return Err(LingoPackError::Backend(format!(
+            "docker import failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        )));
+    }
+    let mut image_id = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if !image_id.starts_with("sha256:") {
+        image_id = docker_image_full_id(&tag).unwrap_or_default();
+    }
+    if image_id.is_empty() {
+        return Err(LingoPackError::Backend(
+            "docker import did not report an image ID".into(),
+        ));
+    }
+    let manifest = lingopack_cache::BuilderLayerManifest {
+        format_version: lingopack_cache::BUILDER_LAYER_FORMAT_VERSION,
+        namespace: store.namespace().to_string(),
+        stage_id: stage.id.clone(),
+        stage_cache_key: key,
+        base_image: base_image.to_string(),
+        base_image_id: base_image_id.to_string(),
+        image_ref: tag,
+        image_id,
+        paths: files.paths,
+        created_at: Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true),
+    };
+    store.save_builder_layer_manifest(&manifest)?;
+    Ok(Some(manifest))
+}
+
+/// Try to restore a prewarmed builder-layer image into the workspace. All
+/// checks are fail-open: a missing/stale/tampered/incompatible layer returns
+/// None and the normal L2/build path runs.
+fn try_restore_builder_layer(
+    ctx: &StageContext,
+    local: &CacheStore,
+    key: &Digest,
+    stage_id: &str,
+) -> Option<CacheGetResult> {
+    if ctx.actual_backend != BackendKind::Docker {
+        return None;
+    }
+    let manifest = match local.load_builder_layer_manifest(key) {
+        Ok(Some(manifest)) => manifest,
+        Ok(None) => return None,
+        Err(error) => {
+            ctx.logger.warn(
+                "builder_layer_warning",
+                Some(stage_id),
+                &format!("prewarmed builder layer ignored: {error}"),
+            );
+            return None;
+        }
+    };
+    let base_image = ctx.container_image.as_deref()?;
+    if docker_image_full_id(base_image).as_deref() != Some(manifest.base_image_id.as_str()) {
+        ctx.logger.warn(
+            "builder_layer_warning",
+            Some(stage_id),
+            "prewarmed builder layer ignored because the base image ID no longer matches",
+        );
+        return None;
+    }
+    if docker_image_full_id(&manifest.image_id).as_deref() != Some(manifest.image_id.as_str()) {
+        return None;
+    }
+    let temp = local.root().join(format!(
+        ".builder-restore-{}-{}",
+        std::process::id(),
+        uuid::Uuid::new_v4().simple()
+    ));
+    let result = (|| -> Result<CacheGetResult> {
+        fs::create_dir(&temp)?;
+        let create = std::process::Command::new("docker")
+            // The builder image is a data-only rootfs with no default CMD; we
+            // only create (never start) it to extract /lingopack-builder.
+            .args(["create", &manifest.image_id, "/bin/true"])
+            .output()
+            .map_err(|e| LingoPackError::Backend(format!("cannot start docker create: {e}")))?;
+        if !create.status.success() {
+            return Err(LingoPackError::Backend(format!(
+                "docker create for builder layer failed: {}",
+                String::from_utf8_lossy(&create.stderr).trim()
+            )));
+        }
+        let container = String::from_utf8_lossy(&create.stdout).trim().to_string();
+        let destination = temp.to_string_lossy().to_string();
+        let copy = std::process::Command::new("docker")
+            .args([
+                "cp",
+                &format!("{container}:/lingopack-builder/."),
+                &destination,
+            ])
+            .output();
+        let _ = std::process::Command::new("docker")
+            .args(["rm", "-f", &container])
+            .output();
+        let copy = copy
+            .map_err(|e| LingoPackError::Backend(format!("cannot extract builder layer: {e}")))?;
+        if !copy.status.success() {
+            return Err(LingoPackError::Backend(format!(
+                "docker cp for builder layer failed: {}",
+                String::from_utf8_lossy(&copy.stderr).trim()
+            )));
+        }
+        local.restore_entry_directory(key, &temp, &ctx.workspace)
+    })();
+    let _ = fs::remove_dir_all(&temp);
+    match result {
+        Ok(result) => Some(result),
+        Err(error) => {
+            ctx.logger.warn(
+                "builder_layer_restore_warning",
+                Some(stage_id),
+                &format!("prewarmed builder layer could not be restored: {error}"),
+            );
+            None
+        }
+    }
+}
+
+/// Restore a verified entry from L1, shared-filesystem L2, or HTTP/object-store
+/// L2 on an L1 miss. Any L2 hit is promoted into L1 by re-archiving the
+/// restored paths under the local store's own signing key.
+fn cache_lookup(
+    ctx: &StageContext,
+    key: &Digest,
+    stage_id: &str,
+) -> Result<Option<(u64, &'static str)>> {
+    let Some(local) = &ctx.cache else {
+        return Ok(None);
+    };
+    match local.get(key, &ctx.workspace)? {
+        CacheGetResult::Hit { bytes, .. } => return Ok(Some((bytes, "l1"))),
+        CacheGetResult::Rejected { reason } => ctx.logger.warn(
+            "cache_rejected",
+            Some(stage_id),
+            &format!("local cache entry rejected and will not be used: {reason}"),
+        ),
+        CacheGetResult::Miss => {}
+    }
+    if let Some(restored) = try_restore_builder_layer(ctx, local, key, stage_id) {
+        match restored {
+            CacheGetResult::Hit { paths, bytes } => {
+                match local.put(
+                    key,
+                    &ctx.workspace,
+                    &paths,
+                    &ctx.redactor,
+                    &ctx.toolchains.fingerprint,
+                ) {
+                    Ok(CachePutResult::Stored | CachePutResult::AlreadyPresent) => {}
+                    Ok(CachePutResult::SkippedMissing) => {}
+                    Ok(CachePutResult::SkippedSecret) => ctx.logger.warn(
+                        "cache_l1_fill_warning",
+                        Some(stage_id),
+                        "prewarmed builder layer was restored but not promoted to L1 because registered secret material was found",
+                    ),
+                    Err(error) => ctx.logger.warn(
+                        "cache_l1_fill_warning",
+                        Some(stage_id),
+                        &format!("prewarmed builder layer was restored but could not be promoted to L1: {error}"),
+                    ),
+                }
+                return Ok(Some((bytes, "builder")));
+            }
+            CacheGetResult::Rejected { reason } => ctx.logger.warn(
+                "cache_rejected",
+                Some(stage_id),
+                &format!("prewarmed builder layer rejected and will not be used: {reason}"),
+            ),
+            CacheGetResult::Miss => {}
+        }
+    }
+    if let Some(shared) = &ctx.shared_cache {
+        match shared.get(key, &ctx.workspace) {
+            Ok(CacheGetResult::Hit { paths, bytes }) => {
+                match local.put(
+                    key,
+                    &ctx.workspace,
+                    &paths,
+                    &ctx.redactor,
+                    &ctx.toolchains.fingerprint,
+                ) {
+                    Ok(CachePutResult::Stored | CachePutResult::AlreadyPresent) => {}
+                    Ok(CachePutResult::SkippedMissing) => {}
+                    Ok(CachePutResult::SkippedSecret) => ctx.logger.warn(
+                        "cache_l1_fill_warning",
+                        Some(stage_id),
+                        "shared cache hit was restored but not promoted to L1 because registered secret material was found",
+                    ),
+                    Err(error) => ctx.logger.warn(
+                        "cache_l1_fill_warning",
+                        Some(stage_id),
+                        &format!("shared cache hit was restored but could not be promoted to L1: {error}"),
+                    ),
+                }
+                return Ok(Some((bytes, "l2")));
+            }
+            Ok(CacheGetResult::Rejected { reason }) => {
+                ctx.logger.warn(
+                    "cache_rejected",
+                    Some(stage_id),
+                    &format!("shared cache entry rejected and will not be used: {reason}"),
+                );
+            }
+            Ok(CacheGetResult::Miss) => {}
+            Err(error) => ctx.logger.warn(
+                "shared_cache_lookup_warning",
+                Some(stage_id),
+                &format!("shared cache lookup failed and was skipped: {error}"),
+            ),
+        }
+    }
+    if let Some(remote) = &ctx.remote_cache {
+        match remote.get_entry(local, key, &ctx.workspace) {
+            Ok(CacheGetResult::Hit { paths, bytes }) => {
+                match local.put(
+                    key,
+                    &ctx.workspace,
+                    &paths,
+                    &ctx.redactor,
+                    &ctx.toolchains.fingerprint,
+                ) {
+                    Ok(CachePutResult::Stored | CachePutResult::AlreadyPresent) => {}
+                    Ok(CachePutResult::SkippedMissing) => {}
+                    Ok(CachePutResult::SkippedSecret) => ctx.logger.warn(
+                        "cache_l1_fill_warning",
+                        Some(stage_id),
+                        "remote cache hit was restored but not promoted to L1 because registered secret material was found",
+                    ),
+                    Err(error) => ctx.logger.warn(
+                        "cache_l1_fill_warning",
+                        Some(stage_id),
+                        &format!("remote cache hit was restored but could not be promoted to L1: {error}"),
+                    ),
+                }
+                return Ok(Some((bytes, "remote")));
+            }
+            Ok(CacheGetResult::Rejected { reason }) => ctx.logger.warn(
+                "cache_rejected",
+                Some(stage_id),
+                &format!("remote cache entry rejected and will not be used: {reason}"),
+            ),
+            Ok(CacheGetResult::Miss) => {}
+            Err(error) => ctx.logger.warn(
+                "remote_cache_lookup_warning",
+                Some(stage_id),
+                &format!("remote cache lookup failed and was skipped: {error}"),
+            ),
+        }
+    }
+    Ok(None)
+}
+
+/// Store a stage or incremental cache entry in L1 and, when configured, L2.
+/// Local security failures remain fatal; shared-cache failures are warnings so
+/// an unavailable shared mount cannot break an otherwise valid build.
+fn cache_write(
+    ctx: &StageContext,
+    key: &Digest,
+    paths: &[String],
+    stage_id: &str,
+    record_summary: bool,
+) -> Result<u64> {
+    let Some(local) = &ctx.cache else {
+        return Ok(0);
+    };
+    let mut stored_bytes = 0u64;
+    let mut local_entry_ready = false;
+    match local.put(
+        key,
+        &ctx.workspace,
+        paths,
+        &ctx.redactor,
+        &ctx.toolchains.fingerprint,
+    ) {
+        Ok(CachePutResult::Stored) => {
+            local_entry_ready = true;
+            if record_summary {
+                stored_bytes = paths
+                    .iter()
+                    .map(|p| directory_size(&ctx.workspace.join(p.trim_start_matches("./"))))
+                    .sum();
+            }
+        }
+        Ok(CachePutResult::AlreadyPresent) => {
+            local_entry_ready = true;
+        }
+        Ok(CachePutResult::SkippedMissing) => {}
+        Ok(CachePutResult::SkippedSecret) => {
+            if record_summary {
+                update_cache_summary(&ctx.cache_summary, |s| s.skipped_secret += 1);
+            }
+            ctx.logger.warn(
+                "cache_skipped",
+                Some(stage_id),
+                "stage outputs were not cached because registered secret material was found in declared cache paths",
+            );
+        }
+        Err(e @ LingoPackError::Security(_)) => return Err(e),
+        Err(e) => ctx.logger.warn(
+            "cache_store_warning",
+            Some(stage_id),
+            &format!("stage outputs could not be cached: {e}"),
+        ),
+    }
+    if let Some(shared) = &ctx.shared_cache {
+        match shared.put(
+            key,
+            &ctx.workspace,
+            paths,
+            &ctx.redactor,
+            &ctx.toolchains.fingerprint,
+        ) {
+            Ok(CachePutResult::SkippedSecret) => ctx.logger.warn(
+                "cache_skipped",
+                Some(stage_id),
+                "shared cache entry was not stored because registered secret material was found in declared cache paths",
+            ),
+            Ok(_) => {}
+            Err(error) => ctx.logger.warn(
+                "shared_cache_store_warning",
+                Some(stage_id),
+                &format!("shared cache entry could not be stored: {error}"),
+            ),
+        }
+    }
+    if local_entry_ready {
+        if let Some(remote) = &ctx.remote_cache {
+            if remote.writable() {
+                if let Err(error) = remote.put_entry(local, key) {
+                    ctx.logger.warn(
+                        "remote_cache_store_warning",
+                        Some(stage_id),
+                        &format!("remote cache entry could not be stored: {error}"),
+                    );
+                }
+            }
+        }
+    }
+    Ok(stored_bytes)
+}
+
+async fn execute_one_stage(
+    ctx: Arc<StageContext>,
+    stage: Stage,
+    key: Digest,
+    incremental_key: Option<Digest>,
+    resources: ResourceLimits,
+) -> Result<StageResult> {
+    if ctx.cancel.is_cancelled() {
+        return Err(LingoPackError::Cancelled);
+    }
+    let started = Instant::now();
+    // A stage with no output paths can still cache a successful result
+    // (syntax checks, no-op build stages) so warm builds skip that work.
+    let cacheable = stage.cache.enabled;
+    let mut cache_state = "disabled".to_string();
+    if cacheable && ctx.cache_reuse_allowed {
+        if ctx.cache.is_some() {
+            match cache_lookup(&ctx, &key, &stage.id)? {
+                Some((bytes, layer)) => {
+                    update_cache_summary(&ctx.cache_summary, |s| {
+                        s.hits += 1;
+                        s.bytes_restored += bytes;
+                    });
+                    let mut fields = BTreeMap::new();
+                    fields.insert(
+                        "layer".to_string(),
+                        serde_json::Value::String(layer.to_string()),
+                    );
+                    ctx.logger.emit(
+                        "info",
+                        "cache_hit",
+                        Some(&stage.id),
+                        &format!(
+                            "cache hit ({layer}) restored {} cached path(s) ({} archive bytes)",
+                            stage.cache.paths.len(),
+                            bytes
+                        ),
+                        fields,
+                    );
+                    return Ok(StageResult {
+                        id: stage.id.clone(),
+                        status: "succeeded".into(),
+                        duration_ms: started.elapsed().as_millis() as u64,
+                        cache: "hit".into(),
+                        exit_code: Some(0),
+                        cache_key: Some(key.to_string()),
+                        backend: Some(ctx.actual_backend),
+                    });
+                }
+                None => {
+                    update_cache_summary(&ctx.cache_summary, |s| s.misses += 1);
+                    cache_state = "miss".into();
+                }
+            }
+        }
+    } else if cacheable {
+        cache_state = "bypass".into();
+    }
+    if !cacheable {
+        cache_state = "disabled".into();
+    }
+    if stage.requires_network() && ctx.plan.security.network.denies() {
+        return Err(LingoPackError::Policy(format!(
+            "stage '{}' requires network access but the effective network policy is deny; dependency-install stages select the networked profile automatically when policy allows, but this build used an explicit hardened profile, --offline/--network deny, or a policy that forbids networked builds",
+            stage.id
+        )));
+    }
+    if cacheable && ctx.cache_reuse_allowed && cache_state != "hit" {
+        if let Some(ikey) = &incremental_key {
+            if let Some((bytes, layer)) = cache_lookup(&ctx, ikey, &stage.id)? {
+                let mut fields = BTreeMap::new();
+                fields.insert(
+                    "layer".to_string(),
+                    serde_json::Value::String(layer.to_string()),
+                );
+                ctx.logger.emit(
+                    "info",
+                    "incremental_cache_hit",
+                    Some(&stage.id),
+                    &format!(
+                        "restored incremental cache paths {:?} ({layer}, {bytes} archive bytes); full stage key missed, so the build will still run",
+                        stage.cache.incremental_paths
+                    ),
+                    fields,
+                );
+            }
+        }
+    }
+    if let Some(package_store) = &ctx.package_store {
+        for (scope, paths) in &stage.cache.package_store {
+            match package_store.seed(scope, paths, &ctx.workspace) {
+                Ok(report) if report.files_copied > 0 => ctx.logger.emit(
+                    "debug",
+                    "package_store_seeded",
+                    Some(&stage.id),
+                    &format!(
+                        "seeded {} package-cache file(s) ({} bytes) for scope '{scope}' from the shared package store",
+                        report.files_copied, report.bytes_copied
+                    ),
+                    BTreeMap::new(),
+                ),
+                Ok(_) => {}
+                Err(error) => ctx.logger.warn(
+                    "package_store_seed_warning",
+                    Some(&stage.id),
+                    &format!(
+                        "shared package store could not seed scope '{scope}'; continuing with the workspace cache: {error}"
+                    ),
+                ),
+            }
+        }
+    }
+    // Ensure parent directories for declared outputs exist before the stage
+    // runs. Some compilers (for example Zig with `-femit-bin`) refuse to create
+    // missing output parent directories themselves.
+    for output in &stage.outputs {
+        let rel = output.trim_start_matches("./").trim_end_matches('/');
+        if rel.is_empty() || rel == "." {
+            continue;
+        }
+        if let Some(parent) = std::path::Path::new(rel).parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(ctx.workspace.join(parent))?;
+            }
+        }
+    }
+    let stage_deadline = Duration::from_secs(stage.timeout_secs);
+    for (index, command) in stage.commands.iter().enumerate() {
+        if ctx.cancel.is_cancelled() {
+            return Err(LingoPackError::Cancelled);
+        }
+        let elapsed = started.elapsed();
+        if elapsed >= stage_deadline {
+            return Err(LingoPackError::StageTimeout {
+                stage: stage.id.clone(),
+                seconds: stage.timeout_secs,
+            });
+        }
+        let remaining = stage_deadline
+            .saturating_sub(elapsed)
+            .max(Duration::from_secs(1));
+        let argv = command.effective_argv().ok_or_else(|| {
+            LingoPackError::InvalidPlan(format!(
+                "stage '{}' command {index} has no executable argv",
+                stage.id
+            ))
+        })?;
+        let env = env_with_secrets_and_base(&ctx, &stage, &command.env);
+        let spec = lingopack_sandbox::SandboxSpec {
+            workspace: ctx.workspace.clone(),
+            working_directory: stage.working_directory.clone(),
+            command: argv.clone(),
+            environment: env,
+            network: ctx.plan.security.network.clone(),
+            resources: resources.clone(),
+            timeout: remaining,
+            allowed_read_paths: ctx.allowed_read_paths.clone(),
+            image: ctx.container_image.clone(),
+        };
+        let output = {
+            let backend_future = lingopack_sandbox::execute_stage(
+                ctx.actual_backend,
+                ctx.plan.security.profile,
+                &spec,
+            );
+            tokio::pin!(backend_future);
+            tokio::select! {
+                biased;
+                _ = ctx.cancel.cancelled() => return Err(LingoPackError::Cancelled),
+                result = &mut backend_future => result?,
+            }
+        };
+        let redacted = ctx.logger.redact(&output.stdio);
+        let live_streamed = std::env::var("LINGOPACK_LIVE_OUTPUT").ok().as_deref() == Some("1");
+        if !redacted.trim().is_empty() && !live_streamed {
+            ctx.logger.emit(
+                "info",
+                "stage_output",
+                Some(&stage.id),
+                &redacted,
+                BTreeMap::new(),
+            );
+        }
+        if output.timed_out {
+            return Err(LingoPackError::StageTimeout {
+                stage: stage.id.clone(),
+                seconds: stage.timeout_secs,
+            });
+        }
+        if output.exit_code != Some(0) {
+            let program = argv.first().cloned().unwrap_or_else(|| "command".into());
+            let message = format!(
+                "command {index} ('{program}') exited with {:?}",
+                output.exit_code
+            );
+            ctx.logger.error("stage_failed", Some(&stage.id), &message);
+            return Err(LingoPackError::StageFailed {
+                stage: stage.id.clone(),
+                message,
+            });
+        }
+    }
+
+    if let Some(package_store) = &ctx.package_store {
+        for (scope, paths) in &stage.cache.package_store {
+            match package_store.sync_back(scope, paths, &ctx.workspace, &ctx.redactor) {
+                Ok(report)
+                    if report.files_copied > 0 || report.files_skipped_secret > 0 =>
+                {
+                    ctx.logger.emit(
+                        "info",
+                        "package_store_synced",
+                        Some(&stage.id),
+                        &format!(
+                            "shared package store scope '{scope}': {} new file(s), {} byte(s); {} file(s) skipped because they contained registered secret material",
+                            report.files_copied,
+                            report.bytes_copied,
+                            report.files_skipped_secret
+                        ),
+                        BTreeMap::new(),
+                    );
+                }
+                Ok(_) => {}
+                Err(error) => ctx.logger.warn(
+                    "package_store_sync_warning",
+                    Some(&stage.id),
+                    &format!(
+                        "shared package store could not sync scope '{scope}' after the stage: {error}"
+                    ),
+                ),
+            }
+        }
+    }
+
+    if cacheable && ctx.cache_reuse_allowed {
+        if let Some(ikey) = &incremental_key {
+            if let Err(error) =
+                cache_write(&ctx, ikey, &stage.cache.incremental_paths, &stage.id, false)
+            {
+                ctx.logger.warn(
+                    "incremental_cache_warning",
+                    Some(&stage.id),
+                    &format!("incremental cache paths could not be saved: {error}"),
+                );
+            }
+        }
+        if cache_state != "hit" {
+            let stored_bytes = cache_write(&ctx, &key, &stage.cache.paths, &stage.id, true)?;
+            if stored_bytes > 0 {
+                update_cache_summary(&ctx.cache_summary, |s| s.bytes_stored += stored_bytes);
+            }
+        }
+    }
+    Ok(StageResult {
+        id: stage.id.clone(),
+        status: "succeeded".into(),
+        duration_ms: started.elapsed().as_millis() as u64,
+        cache: cache_state,
+        exit_code: Some(0),
+        cache_key: Some(key.to_string()),
+        backend: Some(ctx.actual_backend),
+    })
+}
+
+fn path_overlap(a: &str, b: &str) -> bool {
+    let a = a.trim_start_matches("./").trim_end_matches('/');
+    let b = b.trim_start_matches("./").trim_end_matches('/');
+    a == b
+        || a == "."
+        || b == "."
+        || a.starts_with(&format!("{b}/"))
+        || b.starts_with(&format!("{a}/"))
+}
+
+fn normalize_stage_path(path: &str) -> String {
+    let normalized = path.trim_start_matches("./").trim_end_matches('/');
+    if normalized.is_empty() {
+        ".".into()
+    } else {
+        normalized.to_string()
+    }
+}
+
+/// Declared persistent write set of a stage. Returns `None` when the stage has
+/// non-empty commands but declares no write paths (unknown writes), or when it
+/// declares the workspace root. Such stages only run concurrently under the
+/// legacy disjoint-working-directory rule.
+fn stage_declared_writes(stage: &Stage) -> Option<Vec<String>> {
+    let mut writes: Vec<String> = stage
+        .outputs
+        .iter()
+        .chain(stage.cache.paths.iter())
+        .chain(stage.cache.incremental_paths.iter())
+        .map(|p| normalize_stage_path(p))
+        .collect();
+    writes.sort();
+    writes.dedup();
+    if writes.iter().any(|p| p == ".") {
+        return None;
+    }
+    if writes.is_empty() && !stage.commands.is_empty() {
+        return None;
+    }
+    Some(writes)
+}
+
+/// Explicit (non-glob, non-root) read paths. Broad source inputs such as `.`
+/// describe the immutable source snapshot; data dependencies on generated
+/// outputs must be expressed through `depends_on` (which places stages in
+/// different layers). Explicit read paths still conflict with a concurrent
+/// stage that writes them.
+fn stage_explicit_reads(stage: &Stage) -> Vec<String> {
+    stage
+        .inputs
+        .iter()
+        .map(|p| normalize_stage_path(p))
+        .filter(|p| {
+            p != "."
+                && !p.contains('*')
+                && !p.contains('?')
+                && !p.contains('[')
+                && !p.starts_with('!')
+        })
+        .collect()
+}
+
+/// Conservative write scope used for concurrency decisions. Declared write
+/// sets are exact; when a stage has undeclared writes, assume it can write
+/// anywhere under its working directory (the legacy rule), but still check
+/// those assumptions against the other stage's declared writes and reads.
+fn stage_write_scope(stage: &Stage) -> Vec<String> {
+    match stage_declared_writes(stage) {
+        Some(writes) => writes,
+        None => vec![normalize_stage_path(&stage.working_directory)],
+    }
+}
+
+fn layer_can_run_concurrently(stages: &[&Stage]) -> bool {
+    for i in 0..stages.len() {
+        for j in (i + 1)..stages.len() {
+            let a = stages[i];
+            let b = stages[j];
+            let writes_a = stage_write_scope(a);
+            let writes_b = stage_write_scope(b);
+            if writes_a
+                .iter()
+                .any(|pa| writes_b.iter().any(|pb| path_overlap(pa, pb)))
+            {
+                return false;
+            }
+            let reads_a = stage_explicit_reads(a);
+            let reads_b = stage_explicit_reads(b);
+            if writes_a
+                .iter()
+                .any(|p| reads_b.iter().any(|r| path_overlap(p, r)))
+                || writes_b
+                    .iter()
+                    .any(|p| reads_a.iter().any(|r| path_overlap(p, r)))
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Runtime base image for an exported container. In optimized mode and when
+/// the user has not pinned an explicit base, choose a slim runtime image
+/// instead of the full compiler/toolchain build image.
+pub(crate) fn optimized_runtime_image(plan: &BuildPlan, selected: &str) -> String {
+    use lingopack_core::images::{
+        DEBIAN_OPTIMIZED_IMAGE, JVM_OPTIMIZED_IMAGE, NODE_OPTIMIZED_IMAGE, PYTHON_OPTIMIZED_IMAGE,
+        RUBY_OPTIMIZED_IMAGE,
+    };
+    if plan.runtime.kind == lingopack_core::model::RuntimeKind::StaticSite {
+        return lingopack_core::images::STATIC_IMAGE.into();
+    }
+    for provider in &plan.providers {
+        match provider.id.as_str() {
+            "node" => return NODE_OPTIMIZED_IMAGE.into(),
+            "python" => return PYTHON_OPTIMIZED_IMAGE.into(),
+            "ruby" => return RUBY_OPTIMIZED_IMAGE.into(),
+            "jvm" => return JVM_OPTIMIZED_IMAGE.into(),
+            "rust" | "go" | "c" | "zig" => return DEBIAN_OPTIMIZED_IMAGE.into(),
+            _ => {}
+        }
+    }
+    selected.to_string()
+}
+
+pub fn selected_container_image(plan: &BuildPlan, request: &BuildRequest) -> String {
+    if let Some(image) = request
+        .container_image
+        .as_ref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
+        return image.to_string();
+    }
+    if let Some(image) = std::env::var("LINGOPACK_CONTAINER_IMAGE")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        return image;
+    }
+    // Choose a builder image from the language provider rather than an
+    // alphabetically earlier build-system orchestrator (lage/lerna/rush), and
+    // prefer a provider that maps to a dedicated toolchain image.
+    let mut chosen: Option<String> = None;
+    for provider in &plan.providers {
+        if provider.id == "build-system" {
+            continue;
+        }
+        let image = default_container_image(&provider.language, &provider.id);
+        if image != lingopack_core::images::UBUNTU_IMAGE {
+            chosen = Some(image);
+            break;
+        }
+    }
+    if let Some(image) = chosen {
+        return image;
+    }
+    if plan.runtime.kind == lingopack_core::model::RuntimeKind::StaticSite
+        && plan.stages.iter().all(|stage| {
+            stage.commands.iter().all(|command| {
+                command.shell.is_none() && command.argv.len() == 1 && command.argv[0] == "true"
+            })
+        })
+    {
+        return lingopack_core::images::STATIC_IMAGE.into();
+    }
+    plan.providers
+        .first()
+        .map(|p| default_container_image(&p.language, &p.id))
+        .unwrap_or_else(|| lingopack_core::images::UBUNTU_IMAGE.into())
+}
+
+/// Base image for the exported runtime image. Static-site builds use nginx for
+/// runtime even when their build stages needed a toolchain image (for example
+/// Flutter web); optimized non-static builds prefer slim runtime images.
+pub fn selected_runtime_image(plan: &BuildPlan, request: &BuildRequest) -> String {
+    // Static-site runtime images always use nginx even when the build stages
+    // need a custom toolchain image (for example Flutter/Hugo/Jekyll). The
+    // explicit --image override applies to the builder image for those
+    // projects; exporting a toolchain image as the static runtime would ship
+    // the wrong server.
+    if plan.runtime.kind == lingopack_core::model::RuntimeKind::StaticSite {
+        return lingopack_core::images::STATIC_IMAGE.into();
+    }
+    if let Some(image) = request
+        .container_image
+        .as_ref()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
+        return image.to_string();
+    }
+    if let Some(image) = std::env::var("LINGOPACK_CONTAINER_IMAGE")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
+        return image;
+    }
+    let build = selected_container_image(plan, request);
+    if request.optimized {
+        optimized_runtime_image(plan, &build)
+    } else {
+        build
+    }
+}
+
+/// Docker builds use toolchains provided by the container image, so host
+/// toolchain resolution is skipped and the image ID participates in the cache
+/// key and artifact evidence.
+fn docker_toolchains(plan: &BuildPlan, image: &str) -> ToolchainResolution {
+    let image_id = lingopack_sandbox::docker::image_identity(image);
+    let mut required: Vec<String> = plan
+        .toolchains
+        .iter()
+        .map(|t| {
+            if t.version.is_empty() {
+                t.id.clone()
+            } else {
+                format!("{}@{}", t.id, t.version)
+            }
+        })
+        .collect();
+    required.sort();
+    let fingerprint = format!("{image_id}|{}", required.join(","));
+    let short: String = Digest::sha256(fingerprint.as_bytes())
+        .to_hex()
+        .chars()
+        .take(16)
+        .collect();
+    let evidence = plan
+        .toolchains
+        .iter()
+        .map(|t| lingopack_toolchains::ToolchainEvidence {
+            id: t.id.clone(),
+            version: if t.version.is_empty() {
+                "container-image".into()
+            } else {
+                t.version.clone()
+            },
+            fingerprint: short.clone(),
+            executables: t.executables.clone(),
+        })
+        .collect();
+    ToolchainResolution {
+        toolchains: Vec::new(),
+        path_prefix: Vec::new(),
+        fingerprint,
+        evidence,
+    }
+}
+
+fn compute_allowed_read_paths(
+    store: &ToolchainStore,
+    toolchains: &ToolchainResolution,
+) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut push = |path: PathBuf| {
+        if let Some(home) = &home {
+            if path == *home {
+                return;
+            }
+        }
+        if path == Path::new("/") || path == Path::new("/Users") || path == Path::new("/home") {
+            return;
+        }
+        if let Ok(canonical) = fs::canonicalize(&path) {
+            if canonical.is_dir() && !paths.contains(&canonical) {
+                paths.push(canonical);
+            }
+        }
+    };
+    push(store.root().to_path_buf());
+    for dir in &toolchains.path_prefix {
+        push(dir.clone());
+    }
+    for toolchain in &toolchains.toolchains {
+        for dir in &toolchain.directories {
+            push(dir.clone());
+            // Some toolchains (notably Racket on macOS) install into an
+            // application directory whose `bin` symlink is what appears on
+            // PATH, while the runtime also needs sibling `collects`/`etc`
+            // directories. Include that application root for those layouts.
+            if let Ok(canonical) = fs::canonicalize(dir) {
+                if canonical.file_name().is_some_and(|name| name == "bin") {
+                    if let Some(root) = canonical.parent() {
+                        if root
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .is_some_and(|name| name.starts_with("Racket"))
+                        {
+                            push(root.to_path_buf());
+                        }
+                    }
+                }
+            }
+        }
+        for executable in &toolchain.executables {
+            if let Some(parent) = executable.path.parent() {
+                push(parent.to_path_buf());
+                if parent.file_name().is_some_and(|name| name == "bin") {
+                    if let Some(root) = parent.parent() {
+                        if root
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .is_some_and(|name| name.starts_with("Racket"))
+                        {
+                            push(root.to_path_buf());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some(home) = &home {
+        for relative in [
+            ".cargo/bin",
+            ".rustup",
+            ".local/bin",
+            ".bun/bin",
+            ".deno/bin",
+            ".local/share/lingopack/toolchains",
+        ] {
+            push(home.join(relative));
+        }
+    }
+    paths
+}
+
+fn modified_source_inputs(
+    initial: &SourceManifest,
+    workspace: &Path,
+    stages: &[Stage],
+) -> Vec<String> {
+    let mut ignored: Vec<String> = vec![".lingopack".into()];
+    for stage in stages {
+        for path in stage
+            .outputs
+            .iter()
+            .chain(stage.cache.paths.iter())
+            .chain(stage.cache.incremental_paths.iter())
+        {
+            if path != "." {
+                ignored.push(
+                    path.trim_start_matches("./")
+                        .trim_end_matches('/')
+                        .to_string(),
+                );
+            }
+        }
+    }
+    let is_ignored = |path: &str| {
+        ignored
+            .iter()
+            .any(|prefix| path == prefix || path.starts_with(&format!("{prefix}/")))
+    };
+    let mut modified = Vec::new();
+    for entry in &initial.entries {
+        if !matches!(
+            entry.kind,
+            SnapshotEntryKind::File | SnapshotEntryKind::Symlink
+        ) {
+            continue;
+        }
+        if is_ignored(&entry.path) {
+            continue;
+        }
+        let path = workspace.join(&entry.path);
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(_) => {
+                modified.push(entry.path.clone());
+                continue;
+            }
+        };
+        if entry.kind == SnapshotEntryKind::Symlink {
+            match fs::read_link(&path)
+                .ok()
+                .and_then(|t| t.to_str().map(|s| s.replace('\\', "/")))
+            {
+                Some(target) if Some(target.as_str()) == entry.symlink_target.as_deref() => {}
+                _ => modified.push(entry.path.clone()),
+            }
+            continue;
+        }
+        if !metadata.is_file() {
+            modified.push(entry.path.clone());
+            continue;
+        }
+        let mut file = match fs::File::open(&path) {
+            Ok(file) => file,
+            Err(_) => {
+                modified.push(entry.path.clone());
+                continue;
+            }
+        };
+        let mut hasher = sha2::Sha256::new();
+        use sha2::Digest as _;
+        let mut buffer = [0u8; 65536];
+        let mut ok = true;
+        loop {
+            match std::io::Read::read(&mut file, &mut buffer) {
+                Ok(0) => break,
+                Ok(n) => hasher.update(&buffer[..n]),
+                Err(_) => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if !ok {
+            modified.push(entry.path.clone());
+            continue;
+        }
+        let out = hasher.finalize();
+        let mut bytes = [0u8; 32];
+        bytes.copy_from_slice(&out);
+        let digest = Digest::from_bytes(bytes);
+        if Some(digest) != entry.digest {
+            modified.push(entry.path.clone());
+        }
+    }
+    modified
+}
+
+async fn execute_inner(
+    plan: BuildPlan,
+    request: &BuildRequest,
+    options: &ExecuteOptions,
+    logger: BuildLogger,
+    redactor: SecretRedactor,
+) -> Result<BuildExecution> {
+    let started_at = Utc::now();
+    let start_instant = Instant::now();
+    plan.validate()?;
+    let source_dir = fs::canonicalize(&request.source_dir).map_err(|e| {
+        LingoPackError::InvalidInput(format!(
+            "cannot resolve source directory {}: {e}",
+            request.source_dir.display()
+        ))
+    })?;
+    let temp = tempfile::Builder::new()
+        .prefix("lingopack-build-")
+        .tempdir()
+        .map_err(|e| {
+            LingoPackError::Backend(format!("cannot create private build workspace: {e}"))
+        })?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o700));
+    }
+    let workspace = temp.path().join("workspace");
+    let initial_manifest = snapshot_source_tree(
+        &source_dir,
+        &workspace,
+        &SourceSnapshotOptions::for_source_tree(),
+    )?;
+    if initial_manifest.tree_digest != plan.source.tree_digest {
+        return Err(LingoPackError::Security(format!("source tree changed since planning (plan {}, snapshot {}); refusing to build a stale plan", plan.source.tree_digest, initial_manifest.tree_digest)));
+    }
+    logger.info(
+        "source_snapshotted",
+        None,
+        &format!(
+            "verified source snapshot {} ({} files)",
+            initial_manifest.tree_digest.short(),
+            initial_manifest.file_count
+        ),
+    );
+
+    let store = ToolchainStore::open()?;
+    let actual_backend =
+        lingopack_sandbox::resolve_backend(plan.security.backend, plan.security.profile).map_err(
+            |e| {
+                logger.error("backend_unavailable", None, &format!("{e}"));
+                e
+            },
+        )?;
+    let docker_image = selected_container_image(&plan, request);
+    let toolchain_offline = request.offline || plan.security.network != NetworkPolicy::Allow;
+    if actual_backend == BackendKind::Docker {
+        let pull_policy = if request.offline {
+            lingopack_sandbox::docker::ImagePullPolicy::Never
+        } else {
+            lingopack_sandbox::docker::ImagePullPolicy::from_env_or_request(
+                request.image_pull_policy.as_deref(),
+            )?
+        };
+        lingopack_sandbox::docker::ensure_image(&docker_image, pull_policy).map_err(|e| {
+            logger.error("image_prepare_failed", None, &format!("{e}"));
+            e
+        })?;
+    }
+    if !options.build_confirmation
+        && plan
+            .artifact
+            .formats
+            .iter()
+            .any(|format| matches!(format.as_str(), "docker" | "docker-daemon"))
+    {
+        // Prepare the runtime base image before spending minutes on build
+        // stages. In particular `--optimized` needs a slim runtime image that
+        // may not be present yet; failing early avoids wasting a full build on
+        // a transient registry outage and leaves the image locally cached for
+        // the export step.
+        let runtime_image = selected_runtime_image(&plan, request);
+        let pull_policy = if request.offline {
+            lingopack_sandbox::docker::ImagePullPolicy::Never
+        } else {
+            lingopack_sandbox::docker::ImagePullPolicy::from_env_or_request(
+                request.image_pull_policy.as_deref(),
+            )?
+        };
+        lingopack_sandbox::docker::ensure_image(&runtime_image, pull_policy).map_err(|e| {
+            logger.error(
+                "runtime_image_prepare_failed",
+                None,
+                &format!("runtime base image '{runtime_image}': {e}"),
+            );
+            e
+        })?;
+    }
+    let toolchains = if actual_backend == BackendKind::Docker {
+        docker_toolchains(&plan, &docker_image)
+    } else {
+        resolve_toolchains(&store, &plan.toolchains, toolchain_offline).map_err(|e| {
+            logger.error("toolchain_resolution_failed", None, &format!("{e}"));
+            e
+        })?
+    };
+    logger.info(
+        "backend_selected",
+        None,
+        &format!(
+            "execution backend: {actual_backend} (requested {}){}",
+            plan.security.backend,
+            if actual_backend == BackendKind::Docker {
+                format!(" image {docker_image}")
+            } else {
+                String::new()
+            }
+        ),
+    );
+
+    let plan_digest = plan.plan_digest()?;
+    let stage_plan_digest = stage_cache_plan_digest(&plan)?;
+    let cache_summary = Arc::new(Mutex::new(CacheSummary::default()));
+    let (cache_store, shared_cache) = if plan.cache.enabled && plan.cache.reuse_allowed {
+        let identity = if let Some(claims) = &request.cache_identity {
+            CacheIdentity::new(
+                &claims.organization_id,
+                &claims.project_id,
+                &claims.application_id,
+                &claims.service_id,
+                &claims.trust_domain,
+                &plan.target.platform,
+                &plan.target.architecture,
+                &toolchains.fingerprint,
+                plan.security.policy_version,
+            )?
+        } else {
+            let tenant = request
+                .tenant_id
+                .clone()
+                .or_else(|| std::env::var("LINGOPACK_TENANT_ID").ok())
+                .unwrap_or_else(current_local_tenant);
+            let service_scope = plan.cache.scope.clone().unwrap_or_else(|| "default".into());
+            // Include the canonical project path in the project identity so two
+            // local projects with the same application name never share a
+            // namespace, even when the same user builds both.
+            let project_key = match std::env::var("LINGOPACK_CACHE_PROJECT_ID") {
+                Ok(stable) if !stable.trim().is_empty() => {
+                    format!("{}@{}", plan.application.name, stable.trim())
+                }
+                _ => format!("{}@{}", plan.application.name, source_dir.to_string_lossy()),
+            };
+            let project_id = Digest::sha256(project_key.as_bytes())
+                .to_hex()
+                .chars()
+                .take(32)
+                .collect::<String>();
+            CacheIdentity::standalone(
+                &tenant,
+                &project_id,
+                &service_scope,
+                &plan.cache.trust_domain,
+                &plan.target.platform,
+                &plan.target.architecture,
+                &toolchains.fingerprint,
+                plan.security.policy_version,
+            )?
+        };
+        let root = options
+            .cache_root
+            .clone()
+            .unwrap_or_else(lingopack_cache::cache_root);
+        let store =
+            CacheStore::open(root, identity.clone(), plan.cache.max_size_mb).map_err(|e| {
+                logger.error("cache_open_failed", None, &format!("{e}"));
+                e
+            })?;
+        logger.debug(
+            "cache_opened",
+            None,
+            &format!("tenant cache namespace {}", store.namespace()),
+        );
+        let shared = std::env::var("LINGOPACK_SHARED_CACHE_DIR")
+            .ok()
+            .map(|dir| dir.trim().to_string())
+            .filter(|dir| !dir.is_empty())
+            .and_then(|dir| {
+                match CacheStore::open(PathBuf::from(dir), identity, plan.cache.max_size_mb) {
+                    Ok(shared) if shared.root() != store.root() => {
+                        logger.info(
+                            "shared_cache_opened",
+                            None,
+                            &format!(
+                                "shared L2 cache {} (tenant namespace {})",
+                                shared.root().display(),
+                                shared.namespace()
+                            ),
+                        );
+                        Some(shared)
+                    }
+                    Ok(_) => {
+                        logger.warn(
+                            "shared_cache_ignored",
+                            None,
+                            "LINGOPACK_SHARED_CACHE_DIR points at the local L1 cache root; ignoring it",
+                        );
+                        None
+                    }
+                    Err(error) => {
+                        logger.warn(
+                            "shared_cache_open_failed",
+                            None,
+                            &format!("shared L2 cache disabled for this build: {error}"),
+                        );
+                        None
+                    }
+                }
+            });
+        (Some(store), shared)
+    } else {
+        (None, None)
+    };
+    let remote_cache = if plan.cache.enabled && plan.cache.reuse_allowed && !request.offline {
+        remote_cache_from_env(&logger)
+    } else {
+        None
+    };
+    let package_store = if plan.cache.enabled && plan.cache.reuse_allowed {
+        std::env::var("LINGOPACK_SHARED_PACKAGE_STORE_DIR")
+            .ok()
+            .map(|dir| dir.trim().to_string())
+            .filter(|dir| !dir.is_empty())
+            .and_then(|dir| match cache_store.as_ref() {
+                Some(store) => match store.package_store(&dir) {
+                    Ok(package_store) => {
+                        logger.info(
+                            "package_store_opened",
+                            None,
+                            &format!(
+                                "shared package download store {} (namespace {})",
+                                package_store.root().display(),
+                                package_store.namespace()
+                            ),
+                        );
+                        Some(package_store)
+                    }
+                    Err(error) => {
+                        logger.warn(
+                            "package_store_open_failed",
+                            None,
+                            &format!("shared package store disabled for this build: {error}"),
+                        );
+                        None
+                    }
+                },
+                None => None,
+            })
+    } else {
+        None
+    };
+
+    let mut secret_vars: BTreeMap<String, String> = BTreeMap::new();
+    let mut secret_keys: Vec<String> = std::env::vars()
+        .map(|(k, _)| k)
+        .filter(|k| k.starts_with("LINGOPACK_SECRET_"))
+        .collect();
+    secret_keys.sort();
+    for key in secret_keys {
+        if let Ok(value) = std::env::var(&key) {
+            let short = key.trim_start_matches("LINGOPACK_SECRET_").to_string();
+            if !short.is_empty() {
+                secret_vars.insert(short, value);
+            }
+        }
+    }
+    // Every explicit secret name/value is a build input too. Only a keyed
+    // digest enters stage, incremental, and container-image reuse keys; raw
+    // values remain confined to the ephemeral child environment.
+    let secret_environment_digest = if secret_vars.is_empty() {
+        None
+    } else {
+        let explicit_key_hex = match std::env::var("LINGOPACK_SECRET_FINGERPRINT_KEY_HEX") {
+            Ok(value) if !value.trim().is_empty() => Some(value),
+            _ => match std::env::var("LINGOPACK_SECRET_FINGERPRINT_KEY_FILE") {
+                Ok(path) if !path.trim().is_empty() => match fs::read_to_string(path.trim()) {
+                    Ok(contents) if !contents.trim().is_empty() => Some(contents),
+                    Ok(_) => None,
+                    Err(error) => {
+                        logger.warn(
+                            "secret_fingerprint_key_warning",
+                            None,
+                            &format!("cannot read secret fingerprint key file: {error}; falling back to the cache signing key"),
+                        );
+                        None
+                    }
+                },
+                _ => None,
+            },
+        };
+        let explicit_digest = explicit_key_hex.as_deref().and_then(|key| {
+            match lingopack_cache::secret_environment_digest_from_key_hex(key, &secret_vars) {
+                Ok(digest) => Some(digest),
+                Err(error) => {
+                    logger.warn(
+                        "secret_fingerprint_key_warning",
+                        None,
+                        &format!("invalid secret fingerprint key: {error}; falling back to the cache signing key"),
+                    );
+                    None
+                }
+            }
+        });
+        let shared_digest = if explicit_digest.is_some() {
+            None
+        } else {
+            match shared_cache.as_ref() {
+                Some(shared) => match shared.secret_environment_digest(&secret_vars) {
+                    Ok(digest) => Some(digest),
+                    Err(error) => {
+                        logger.warn(
+                        "shared_cache_key_warning",
+                        None,
+                        &format!(
+                            "could not derive the shared-cache secret fingerprint key: {error}; using the local cache key"
+                        ),
+                    );
+                        None
+                    }
+                },
+                None => None,
+            }
+        };
+        Some(match shared_digest {
+            Some(digest) => digest,
+            None => match explicit_digest {
+                Some(digest) => digest,
+                None => match cache_store.as_ref() {
+                    Some(store) => store.secret_environment_digest(&secret_vars)?,
+                    None => lingopack_cache::ephemeral_secret_environment_digest(&secret_vars)?,
+                },
+            },
+        })
+    };
+    let allowed_read_paths = compute_allowed_read_paths(&store, &toolchains);
+
+    let context = Arc::new(StageContext {
+        workspace: workspace.clone(),
+        plan: Arc::new(plan.clone()),
+        cache: cache_store,
+        shared_cache,
+        remote_cache,
+        package_store,
+        cache_reuse_allowed: plan.cache.enabled && plan.cache.reuse_allowed,
+        toolchains: toolchains.clone(),
+        redactor: redactor.clone(),
+        logger: logger.clone(),
+        cancel: options.cancel.clone(),
+        allowed_read_paths,
+        secret_vars,
+        cache_summary: cache_summary.clone(),
+        actual_backend,
+        container_image: if actual_backend == BackendKind::Docker {
+            Some(docker_image.clone())
+        } else {
+            None
+        },
+    });
+    let layers = execution_layers(&plan.stages)?;
+    let stage_by_id: BTreeMap<&str, &Stage> =
+        plan.stages.iter().map(|s| (s.id.as_str(), s)).collect();
+    let mut stage_order: BTreeMap<String, usize> = plan
+        .stages
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.id.clone(), i))
+        .collect();
+    let mut all_results: Vec<StageResult> = Vec::new();
+    // Stage keys depend only on the plan, source inputs, toolchain, and
+    // dependency keys, so compute every key up front. This enables an
+    // all-cache-hit image-only fast path that avoids extracting gigabytes of
+    // stage caches only to reuse an identical Docker image.
+    let mut stage_keys: BTreeMap<String, Digest> = BTreeMap::new();
+    let mut stage_incremental_keys: BTreeMap<String, Digest> = BTreeMap::new();
+    {
+        let mut dependency_keys: BTreeMap<String, Digest> = BTreeMap::new();
+        for stage in &plan.stages {
+            let key = make_stage_key(
+                &plan,
+                &stage_plan_digest,
+                stage,
+                &dependency_keys,
+                &toolchains,
+                actual_backend,
+                secret_environment_digest,
+                &initial_manifest,
+            )?;
+            if !stage.cache.incremental_paths.is_empty() {
+                let environment_digest = stage_environment_digest(
+                    &plan,
+                    stage,
+                    actual_backend,
+                    &toolchains,
+                    secret_environment_digest.as_ref(),
+                );
+                let incremental_key = incremental_cache_key(
+                    &stage_plan_digest,
+                    stage,
+                    &toolchains.fingerprint,
+                    &environment_digest,
+                    &dependency_keys,
+                )?;
+                stage_incremental_keys.insert(stage.id.clone(), incremental_key);
+            }
+            dependency_keys.insert(stage.id.clone(), key);
+            stage_keys.insert(stage.id.clone(), key);
+        }
+    }
+    let image_reuse_key = container_image_reuse_key(&stage_keys);
+    let image_only = !options.build_confirmation
+        && !options.output_requested
+        && plan.runtime.kind != RuntimeKind::StaticSite
+        && !plan.artifact.formats.is_empty()
+        && plan
+            .artifact
+            .formats
+            .iter()
+            .all(|format| matches!(format.as_str(), "docker" | "docker-daemon"));
+    let mut fast_image: Option<ExportResult> = None;
+    if image_only
+        && context.cache_reuse_allowed
+        && !plan.stages.is_empty()
+        && plan.stages.iter().all(|stage| stage.cache.enabled)
+    {
+        if let Some(store) = context.cache.as_ref() {
+            let mut all_entries_valid = true;
+            for stage in &plan.stages {
+                match store.has_valid_entry(&stage_keys[&stage.id]) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        all_entries_valid = false;
+                        break;
+                    }
+                    Err(error) => {
+                        logger.warn(
+                            "cache_preflight_warning",
+                            Some(&stage.id),
+                            &format!("could not preflight cached stage: {error}"),
+                        );
+                        all_entries_valid = false;
+                        break;
+                    }
+                }
+            }
+            if all_entries_valid {
+                let preflight = ExportOptions {
+                    build_id: options.build_id.clone(),
+                    output_dir: options.output_dir.clone(),
+                    base_image: Some(selected_runtime_image(&plan, request)),
+                    docker_tag: request.docker_tag.clone(),
+                    optimized: request.optimized,
+                    reuse_image_key: Some(image_reuse_key.to_hex()),
+                    allow_image_reuse: true,
+                    ..ExportOptions::default()
+                };
+                if let Some(export) =
+                    lingopack_artifacts::try_reuse_container_image(&plan, &preflight)
+                {
+                    for stage in &plan.stages {
+                        all_results.push(StageResult {
+                            id: stage.id.clone(),
+                            status: "succeeded".into(),
+                            duration_ms: 0,
+                            cache: "hit".into(),
+                            exit_code: Some(0),
+                            cache_key: Some(stage_keys[&stage.id].to_string()),
+                            backend: Some(actual_backend),
+                        });
+                    }
+                    update_cache_summary(&cache_summary, |summary| {
+                        summary.hits += plan.stages.len() as u64;
+                    });
+                    logger.info(
+                        "image_cache_fast_path",
+                        None,
+                        &format!(
+                            "all {} stage cache entries are valid and the cached container image matches; reused image without restoring stage caches or rerunning stages",
+                            plan.stages.len()
+                        ),
+                    );
+                    fast_image = Some(export);
+                }
+            }
+        }
+    }
+    let max_parallel_host = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(2)
+        .min(4);
+    let cpu_slots = ((plan.resources.cpu_millis / 1000).max(1)) as usize;
+    let memory_slots = ((plan.resources.memory_mib / 128).max(1)) as usize;
+
+    if fast_image.is_none() {
+        for layer in &layers {
+            if options.cancel.is_cancelled() {
+                return Err(LingoPackError::Cancelled);
+            }
+            let stages: Vec<&Stage> = layer
+                .iter()
+                .filter_map(|id| stage_by_id.get(id.as_str()).copied())
+                .collect();
+            let concurrency = if stages.len() > 1 && layer_can_run_concurrently(&stages) {
+                stages
+                    .len()
+                    .min(max_parallel_host)
+                    .min(cpu_slots)
+                    .min(memory_slots)
+                    .max(1)
+            } else {
+                1
+            };
+            let stage_resources = ResourceLimits {
+                cpu_millis: (plan.resources.cpu_millis / concurrency as u32).max(250),
+                memory_mib: (plan.resources.memory_mib / concurrency as u64).max(128),
+                ..plan.resources.clone()
+            };
+            let mut layer_results: Vec<StageResult> = Vec::new();
+            if concurrency <= 1 {
+                for stage in &stages {
+                    let key = stage_keys[&stage.id];
+                    let result = execute_one_stage(
+                        context.clone(),
+                        (*stage).clone(),
+                        key,
+                        stage_incremental_keys.get(&stage.id).copied(),
+                        stage_resources.clone(),
+                    )
+                    .await?;
+                    layer_results.push(result);
+                }
+            } else {
+                let mut join_set = tokio::task::JoinSet::new();
+                for stage in &stages {
+                    let ctx = context.clone();
+                    let stage = (*stage).clone();
+                    let key = stage_keys[&stage.id];
+                    let incremental_key = stage_incremental_keys.get(&stage.id).copied();
+                    let resources = stage_resources.clone();
+                    join_set.spawn(async move {
+                        let id = stage.id.clone();
+                        let result =
+                            execute_one_stage(ctx, stage, key, incremental_key, resources).await;
+                        (id, result)
+                    });
+                }
+                let mut failure: Option<LingoPackError> = None;
+                while let Some(joined) = join_set.join_next().await {
+                    match joined {
+                        Ok((_, Ok(result))) => layer_results.push(result),
+                        Ok((_, Err(error))) => {
+                            failure = Some(error);
+                            join_set.abort_all();
+                            break;
+                        }
+                        Err(join_error) => {
+                            failure = Some(LingoPackError::Other(format!(
+                                "stage task failed: {join_error}"
+                            )));
+                            join_set.abort_all();
+                            break;
+                        }
+                    }
+                }
+                if let Some(error) = failure {
+                    return Err(error);
+                }
+                layer_results.sort_by_key(|result| {
+                    stage_order.get(&result.id).copied().unwrap_or(usize::MAX)
+                });
+            }
+            for result in &layer_results {
+                logger.info(
+                    "stage_finished",
+                    Some(&result.id),
+                    &format!(
+                        "stage '{}' {} in {} ms (cache: {})",
+                        result.id, result.status, result.duration_ms, result.cache
+                    ),
+                );
+            }
+            all_results.extend(layer_results);
+        }
+    }
+    all_results.sort_by_key(|result| stage_order.get(&result.id).copied().unwrap_or(usize::MAX));
+    let _ = &mut stage_order;
+    if options.prewarm_builder_layers && actual_backend == BackendKind::Docker {
+        if let Some(store) = context.cache.as_ref() {
+            match docker_image_full_id(&docker_image) {
+                Some(base_image_id) => {
+                    for stage in &plan.stages {
+                        if !stage.cache.enabled {
+                            continue;
+                        }
+                        let Some(key) = stage_keys.get(&stage.id).copied() else {
+                            continue;
+                        };
+                        match create_builder_layer_image(
+                            store,
+                            &plan.application.name,
+                            stage,
+                            key,
+                            &docker_image,
+                            &base_image_id,
+                        ) {
+                            Ok(Some(layer)) => logger.info(
+                                "builder_layer_created",
+                                Some(&stage.id),
+                                &format!(
+                                    "prewarmed builder layer {} ({}) for stage '{}'",
+                                    layer.image_ref, layer.image_id, layer.stage_id
+                                ),
+                            ),
+                            Ok(None) => {}
+                            Err(error) => logger.warn(
+                                "builder_layer_creation_warning",
+                                Some(&stage.id),
+                                &format!("could not create prewarmed builder layer: {error}"),
+                            ),
+                        }
+                    }
+                }
+                None => logger.warn(
+                    "builder_layer_creation_warning",
+                    None,
+                    "could not determine the full base image ID for prewarmed builder layers",
+                ),
+            }
+        }
+    }
+
+    let modified_source = modified_source_inputs(&initial_manifest, &workspace, &plan.stages);
+    if !modified_source.is_empty() {
+        if request.reproducible {
+            return Err(LingoPackError::Security(format!(
+                "reproducible build failed source-integrity check; modified source inputs: {}",
+                modified_source.join(", ")
+            )));
+        }
+        logger.warn(
+            "source_modified",
+            None,
+            &format!(
+                "build modified {} source input(s) outside declared outputs: {}",
+                modified_source.len(),
+                modified_source.join(", ")
+            ),
+        );
+    }
+    if options.cancel.is_cancelled() {
+        return Err(LingoPackError::Cancelled);
+    }
+
+    let finished_at = Utc::now();
+    let cache_summary_snapshot = cache_summary.lock().map(|s| s.clone()).unwrap_or_default();
+    let toolchain_evidence: Vec<lingopack_artifacts::ToolchainEvidence> = toolchains
+        .evidence
+        .iter()
+        .map(|e| lingopack_artifacts::ToolchainEvidence {
+            id: e.id.clone(),
+            version: e.version.clone(),
+            fingerprint: e.fingerprint.clone(),
+            executables: e.executables.clone(),
+        })
+        .collect();
+    let stage_summaries: Vec<StageSummary> = all_results
+        .iter()
+        .map(|r| StageSummary {
+            id: r.id.clone(),
+            status: r.status.clone(),
+            duration_ms: r.duration_ms,
+            cache: r.cache.clone(),
+            exit_code: r.exit_code,
+        })
+        .collect();
+    let export_options = ExportOptions {
+        build_id: options.build_id.clone(),
+        output_dir: options.output_dir.clone(),
+        started_at: started_at.to_rfc3339_opts(SecondsFormat::Millis, true),
+        finished_at: finished_at.to_rfc3339_opts(SecondsFormat::Millis, true),
+        duration_ms: start_instant.elapsed().as_millis() as u64,
+        backend: actual_backend,
+        cache: cache_summary_snapshot.clone(),
+        stages: stage_summaries,
+        toolchains: toolchain_evidence,
+        source_manifest: Some(initial_manifest.clone()),
+        signing_key_path: None,
+        base_image: Some(selected_runtime_image(&plan, request)),
+        docker_tag: request.docker_tag.clone(),
+        optimized: request.optimized,
+        allow_clone: true,
+        secret_redactor: redactor.clone(),
+        source_modified: modified_source.clone(),
+        advisory_policy: request
+            .advisory_policy
+            .clone()
+            .or_else(|| std::env::var("LINGOPACK_ADVISORY_POLICY").ok())
+            .unwrap_or_else(|| "off".into())
+            .trim()
+            .to_ascii_lowercase(),
+        // Always record the key so a cold build populates the daemon-image
+        // cache; only an all-stage cache hit is allowed to reuse it.
+        reuse_image_key: Some(image_reuse_key.to_hex()),
+        allow_image_reuse: !all_results.is_empty()
+            && all_results.iter().all(|result| result.cache == "hit"),
+        container_context_key: Some({
+            let seed = format!("{}@{}", plan.application.name, source_dir.to_string_lossy());
+            Digest::sha256(seed.as_bytes())
+                .to_hex()
+                .chars()
+                .take(32)
+                .collect()
+        }),
+    };
+    let export = if options.build_confirmation {
+        logger.info(
+            "build_confirmation",
+            None,
+            "build confirmation mode: all stages succeeded; skipping artifact and container export",
+        );
+        lingopack_artifacts::ExportResult::default()
+    } else if let Some(export) = fast_image {
+        export
+    } else if image_only {
+        logger.info(
+            "image_export",
+            None,
+            "building container image in the local Docker daemon (no output directory)",
+        );
+        export_container_image(&plan, &workspace, &export_options)?
+    } else {
+        logger.info(
+            "artifact_export",
+            None,
+            "assembling artifacts, SBOMs, provenance, signatures, and deployment contract",
+        );
+        export_artifacts(&plan, &workspace, &export_options)?
+    };
+
+    let mut record_request = request.clone();
+    record_request.source_dir = source_dir.clone();
+    record_request.output_dir = export.output_dir.clone();
+    let record = BuildRecord {
+        schema_version: 1,
+        build_id: options.build_id.clone(),
+        created_at: finished_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+        request: record_request,
+        output_dir: export.output_dir.clone(),
+        plan_digest,
+        artifact_digest: export.artifact_digest,
+        source_digest: plan.source.tree_digest,
+        duration_ms: start_instant.elapsed().as_millis() as u64,
+        backend: actual_backend,
+        cache: cache_summary_snapshot.clone(),
+        stages: all_results.clone(),
+        toolchain_fingerprint: toolchains.fingerprint.clone(),
+    };
+    if let Err(error) = save_build_record(&record, options.state_dir.as_deref()) {
+        logger.warn(
+            "build_record_warning",
+            None,
+            &format!("could not save reproducibility build record: {error}"),
+        );
+    }
+
+    let workspace_path = if options.keep_workspace {
+        let kept = temp.keep();
+        logger.info(
+            "workspace_kept",
+            None,
+            &format!("workspace preserved at {}", kept.display()),
+        );
+        Some(kept)
+    } else {
+        None
+    };
+    let duration_ms = start_instant.elapsed().as_millis() as u64;
+    let summary = if options.build_confirmation {
+        "build confirmation succeeded (no artifact or container image exported)".to_string()
+    } else if let Some(image) = &export.image {
+        format!("container image {} ({})", image.image_ref, image.image_id)
+    } else {
+        format!(
+            "artifact digest {}",
+            export
+                .artifact_digest
+                .map(|d| d.to_string())
+                .unwrap_or_else(|| "unknown".into())
+        )
+    };
+    logger.info(
+        "build_succeeded",
+        None,
+        &format!(
+            "build {} completed in {} ms; {}",
+            options.build_id, duration_ms, summary
+        ),
+    );
+    Ok(BuildExecution {
+        build_id: options.build_id.clone(),
+        plan_digest,
+        artifact_digest: export.artifact_digest,
+        output_dir: export.output_dir.clone(),
+        export,
+        stage_results: all_results,
+        cache: cache_summary_snapshot,
+        backend: actual_backend,
+        build_confirmation: options.build_confirmation,
+        duration_ms,
+        workspace_path,
+        source_modified: modified_source,
+        events: logger.events(),
+    })
+}
+
+/// Execute a validated build plan. The source directory is snapshotted into a
+/// private workspace and verified against the plan's source digest before any
+/// stage runs. Independent stages with non-overlapping working directories may
+/// execute concurrently within the plan's CPU/memory envelope.
+pub async fn execute_build_logged(
+    plan: &BuildPlan,
+    request: &BuildRequest,
+    options: &ExecuteOptions,
+) -> (Result<BuildExecution>, Vec<lingopack_logging::LogEvent>) {
+    let mut canonical_plan = plan.clone();
+    if let Err(error) = canonical_plan.validate() {
+        return (Err(error), Vec::new());
+    }
+    if let Err(error) = canonical_plan.canonicalize() {
+        return (Err(error), Vec::new());
+    }
+    let mut redactor = SecretRedactor::new();
+    redactor.add_from_env_prefix("LINGOPACK_SECRET_");
+    let logger = BuildLogger::new(
+        options.build_id.clone(),
+        redactor.clone(),
+        request.json,
+        request.verbose,
+        false,
+    );
+    let result = execute_inner(canonical_plan, request, options, logger.clone(), redactor).await;
+    if let Err(error) = &result {
+        if !matches!(error, LingoPackError::Cancelled) {
+            logger.error("build_failed", None, &format!("{error}"));
+        } else {
+            logger.warn("build_cancelled", None, "build cancelled");
+        }
+    }
+    (result, logger.events())
+}
+
+pub async fn execute_build(
+    plan: &BuildPlan,
+    request: &BuildRequest,
+    options: &ExecuteOptions,
+) -> Result<BuildExecution> {
+    execute_build_logged(plan, request, options).await.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lingopack_core::model::StageKind;
+
+    #[test]
+    fn incremental_cache_key_is_stable_and_scoped() {
+        let stage = Stage {
+            id: "build".into(),
+            description: String::new(),
+            kind: StageKind::Build,
+            depends_on: vec![],
+            working_directory: ".".into(),
+            commands: vec![],
+            environment: Default::default(),
+            inputs: vec![".".into()],
+            outputs: vec![".next".into()],
+            cache: Default::default(),
+            network: Default::default(),
+            timeout_secs: 60,
+        };
+        let plan = Digest::sha256(b"plan");
+        let env_a = Digest::sha256(b"env-a");
+        let deps_a: BTreeMap<String, Digest> = BTreeMap::new();
+        let mut deps_b = deps_a.clone();
+        deps_b.insert("install".into(), Digest::sha256(b"install-key"));
+        let a = incremental_cache_key(&plan, &stage, "toolchain-a", &env_a, &deps_a).unwrap();
+        assert_eq!(
+            a,
+            incremental_cache_key(&plan, &stage, "toolchain-a", &env_a, &deps_a).unwrap()
+        );
+        assert_ne!(
+            a,
+            incremental_cache_key(
+                &Digest::sha256(b"plan-2"),
+                &stage,
+                "toolchain-a",
+                &env_a,
+                &deps_a
+            )
+            .unwrap()
+        );
+        assert_ne!(
+            a,
+            incremental_cache_key(&plan, &stage, "toolchain-b", &env_a, &deps_a).unwrap()
+        );
+        assert_ne!(
+            a,
+            incremental_cache_key(
+                &plan,
+                &stage,
+                "toolchain-a",
+                &Digest::sha256(b"env-b"),
+                &deps_a,
+            )
+            .unwrap()
+        );
+        let mut other = stage.clone();
+        other.id = "build-2".into();
+        assert_ne!(
+            a,
+            incremental_cache_key(&plan, &other, "toolchain-a", &env_a, &deps_a).unwrap()
+        );
+        let mut dependent = stage.clone();
+        dependent.depends_on = vec!["install".into()];
+        let deps_install_a = deps_b.clone();
+        let mut deps_install_b = deps_install_a.clone();
+        deps_install_b.insert("install".into(), Digest::sha256(b"install-key-2"));
+        let before_dep_change =
+            incremental_cache_key(&plan, &dependent, "toolchain-a", &env_a, &deps_install_a)
+                .unwrap();
+        assert_ne!(
+            before_dep_change,
+            incremental_cache_key(&plan, &dependent, "toolchain-a", &env_a, &deps_install_b)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn parallel_layers_use_declared_write_sets_and_read_conflicts() {
+        let mk = |id: &str, wd: &str, out: &str| Stage {
+            id: id.into(),
+            description: String::new(),
+            kind: StageKind::Build,
+            depends_on: vec![],
+            working_directory: wd.into(),
+            commands: vec![],
+            environment: Default::default(),
+            inputs: vec![".".into()],
+            outputs: vec![out.into()],
+            cache: Default::default(),
+            network: Default::default(),
+            timeout_secs: 60,
+        };
+        let a = mk("a", "services/a", "services/a/dist");
+        let b = mk("b", "services/b", "services/b/dist");
+        assert!(layer_can_run_concurrently(&[&a, &b]));
+        // Declared write sets make same-directory stages with disjoint outputs
+        // safe to run concurrently.
+        let c = mk("c", "services/a", "services/a/other");
+        assert!(layer_can_run_concurrently(&[&a, &c]));
+        // Overlapping declared writes still serialize.
+        let overlap = mk("overlap", "services/a", "services/a/dist/file");
+        assert!(!layer_can_run_concurrently(&[&a, &overlap]));
+        // A stage with undeclared writes stays conservative when it shares a
+        // working directory with another stage.
+        let mut unknown = mk("unknown", "services/a", "");
+        unknown.commands = vec![lingopack_ir::CommandSpec {
+            argv: vec!["true".into()],
+            shell: None,
+            env: Default::default(),
+        }];
+        assert!(!layer_can_run_concurrently(&[&a, &unknown]));
+        // Explicit read-after-write across stages in the same layer conflicts.
+        let mut reader = mk("reader", "services/b", "services/b/out");
+        reader.inputs = vec!["services/a/dist".into()];
+        assert!(!layer_can_run_concurrently(&[&a, &reader]));
+        // Incremental cache paths are writes and participate in conflict checks.
+        let mut incremental = mk("incremental", "services/a", "services/a/other");
+        incremental.cache.incremental_paths = vec!["services/a/dist".into()];
+        assert!(!layer_can_run_concurrently(&[&a, &incremental]));
+    }
+}
+#[cfg(all(test, unix))]
+mod end_to_end_tests {
+    use super::*;
+    use lingopack_planner::plan_build;
+    use std::fs;
+
+    async fn run(project: &Path, label: &str) -> BuildExecution {
+        let mut request = BuildRequest::new(project);
+        // Pin the host OS sandbox; Auto would prefer Docker when a daemon is reachable.
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
+        let planned = plan_build(&request).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let output = scratch.path().join("lingopack-output");
+        let mut options = ExecuteOptions::new(&output);
+        options.build_id = format!("test-{label}");
+        options.cache_root = Some(scratch.path().join("cache"));
+        options.state_dir = Some(scratch.path().join("state"));
+        let execution = execute_build(&planned.plan, &request, &options)
+            .await
+            .unwrap_or_else(|e| panic!("{label} build failed: {e}"));
+        assert!(execution
+            .output_dir
+            .as_deref()
+            .unwrap()
+            .join("metadata/build.json")
+            .is_file());
+        assert!(execution
+            .output_dir
+            .as_deref()
+            .unwrap()
+            .join("metadata/deployment-contract.json")
+            .is_file());
+        assert!(lingopack_artifacts::verify_artifacts(
+            execution.output_dir.as_deref().unwrap(),
+            None
+        )
+        .is_ok());
+        // Keep the output directory alive for the assertions below.
+        std::mem::forget(scratch);
+        execution
+    }
+
+    #[tokio::test]
+    async fn builds_static_site_end_to_end() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(
+            project.path().join("index.html"),
+            "<h1>Hello LingoPack</h1>",
+        )
+        .unwrap();
+        let execution = run(project.path(), "static").await;
+        assert_eq!(
+            fs::read_to_string(
+                execution
+                    .output_dir
+                    .as_deref()
+                    .unwrap()
+                    .join("artifact/index.html")
+            )
+            .unwrap(),
+            "<h1>Hello LingoPack</h1>"
+        );
+        let contract: serde_json::Value = serde_json::from_slice(
+            &fs::read(
+                execution
+                    .output_dir
+                    .as_deref()
+                    .unwrap()
+                    .join("metadata/deployment-contract.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(contract["runtime"]["kind"], "static-site");
+        let _ = fs::remove_dir_all(execution.output_dir.as_deref().unwrap().parent().unwrap());
+    }
+
+    #[tokio::test]
+    async fn build_confirmation_runs_stages_without_exporting_artifacts() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(
+            project.path().join("index.html"),
+            "<h1>Build confirmation only</h1>",
+        )
+        .unwrap();
+        let mut request = BuildRequest::new(project.path());
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
+        // Docker export is requested, but confirmation mode must skip both
+        // artifact staging and runtime image export (including base pulls).
+        request.artifact_formats = vec!["docker".into()];
+        request.optimized = true;
+        let planned = plan_build(&request).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let output = scratch.path().join("should-not-exist");
+        let mut options = ExecuteOptions::new(&output);
+        options.build_id = "test-build-confirmation".into();
+        options.cache_root = Some(scratch.path().join("cache"));
+        options.state_dir = Some(scratch.path().join("state"));
+        options.build_confirmation = true;
+        let execution = execute_build(&planned.plan, &request, &options)
+            .await
+            .expect("build confirmation should succeed");
+        assert!(execution.build_confirmation);
+        assert!(execution.output_dir.is_none());
+        assert!(execution.artifact_digest.is_none());
+        assert!(execution.export.output_dir.is_none());
+        assert!(execution.export.artifact_dir.is_none());
+        assert!(execution.export.image.is_none());
+        assert!(!output.exists(), "confirmation mode must not write output");
+        assert!(!execution.stage_results.is_empty());
+    }
+
+    #[tokio::test]
+    async fn builds_python_cli_end_to_end_and_reuses_cache() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(
+            project.path().join("main.py"),
+            "print('hello from python')\n",
+        )
+        .unwrap();
+        let mut request = BuildRequest::new(project.path());
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
+        let planned = plan_build(&request).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let output = scratch.path().join("out");
+        let mut options = ExecuteOptions::new(&output);
+        options.build_id = "test-python".into();
+        options.cache_root = Some(scratch.path().join("cache"));
+        options.state_dir = Some(scratch.path().join("state"));
+        let execution = execute_build(&planned.plan, &request, &options)
+            .await
+            .unwrap_or_else(|e| panic!("python build failed: {e}"));
+        assert!(execution
+            .output_dir
+            .as_deref()
+            .unwrap()
+            .join("artifact/main.py")
+            .is_file());
+        let contract: serde_json::Value = serde_json::from_slice(
+            &fs::read(
+                execution
+                    .output_dir
+                    .as_deref()
+                    .unwrap()
+                    .join("metadata/deployment-contract.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            contract["runtime"]["command"],
+            serde_json::json!(["python3", "main.py"])
+        );
+    }
+
+    #[tokio::test]
+    async fn builds_zero_dependency_rust_binary_end_to_end() {
+        let project = tempfile::tempdir().unwrap();
+        fs::create_dir_all(project.path().join("src")).unwrap();
+        fs::write(
+            project.path().join("Cargo.toml"),
+            "[package]\nname = \"rusty\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
+        fs::write(
+            project.path().join("src/main.rs"),
+            "fn main() { println!(\"rust-ok\"); }\n",
+        )
+        .unwrap();
+        let execution = run(project.path(), "rust").await;
+        assert!(execution
+            .output_dir
+            .as_deref()
+            .unwrap()
+            .join("artifact/.lingopack/target/release/rusty")
+            .is_file());
+        let contract: serde_json::Value = serde_json::from_slice(
+            &fs::read(
+                execution
+                    .output_dir
+                    .as_deref()
+                    .unwrap()
+                    .join("metadata/deployment-contract.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            contract["runtime"]["command"],
+            serde_json::json!(["./.lingopack/target/release/rusty"])
+        );
+        let _ = fs::remove_dir_all(execution.output_dir.as_deref().unwrap().parent().unwrap());
+    }
+
+    #[tokio::test]
+    async fn incremental_paths_restore_across_source_edits() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(project.path().join("index.html"), "v1").unwrap();
+        let mut request = BuildRequest::new(project.path());
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
+        let script = "mkdir -p dist .cache-incremental; if [ -f .cache-incremental/marker ]; then printf warm > dist/state; else printf cold > dist/state; fi; printf stored > .cache-incremental/marker";
+        let apply_stage = |plan: &mut BuildPlan| {
+            let stage = plan
+                .stages
+                .iter_mut()
+                .find(|stage| stage.id == "build")
+                .unwrap();
+            stage.commands = vec![lingopack_ir::CommandSpec {
+                argv: vec!["sh".into(), "-c".into(), script.into()],
+                shell: None,
+                env: Default::default(),
+            }];
+            stage.outputs = vec!["dist".into()];
+            stage.cache.paths = vec!["dist".into()];
+            stage.cache.incremental_paths = vec![".cache-incremental".into()];
+        };
+        let scratch = tempfile::tempdir().unwrap();
+        let cache_root = scratch.path().join("cache");
+        let state_dir = scratch.path().join("state");
+        let mut first_request = request.clone();
+        first_request.source_dir = project.path().to_path_buf();
+        let mut first_plan = plan_build(&first_request).unwrap().plan;
+        apply_stage(&mut first_plan);
+        let first_output = scratch.path().join("out1");
+        let mut options = ExecuteOptions::new(&first_output);
+        options.build_id = "test-incremental-1".into();
+        options.cache_root = Some(cache_root.clone());
+        options.state_dir = Some(state_dir.clone());
+        let first = execute_build(&first_plan, &first_request, &options)
+            .await
+            .unwrap();
+        assert_eq!(first.stage_results[0].cache, "miss");
+        assert_eq!(
+            fs::read_to_string(first_output.join("artifact/dist/state")).unwrap(),
+            "cold"
+        );
+
+        // Source changes invalidate the full stage key but not the incremental
+        // alias. Only the declared incremental path is restored before the
+        // build runs; stale dist output is not reused as a stage hit.
+        fs::write(project.path().join("index.html"), "v2").unwrap();
+        let mut second_plan = plan_build(&request).unwrap().plan;
+        apply_stage(&mut second_plan);
+        let second_output = scratch.path().join("out2");
+        let mut second_options = ExecuteOptions::new(&second_output);
+        second_options.build_id = "test-incremental-2".into();
+        second_options.cache_root = Some(cache_root);
+        second_options.state_dir = Some(state_dir);
+        let second = execute_build(&second_plan, &request, &second_options)
+            .await
+            .unwrap();
+        assert_eq!(second.stage_results[0].cache, "miss");
+        assert_eq!(
+            fs::read_to_string(second_output.join("artifact/dist/state")).unwrap(),
+            "warm"
+        );
+    }
+
+    #[test]
+    fn ordinary_environment_names_are_all_cache_inputs() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(project.path().join("index.html"), "x").unwrap();
+        let mut request = BuildRequest::new(project.path());
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
+        let planned = plan_build(&request).unwrap();
+        let toolchains = ToolchainResolution {
+            toolchains: vec![],
+            path_prefix: vec![],
+            fingerprint: "test-toolchains".into(),
+            evidence: vec![],
+        };
+        let mut stage = planned.plan.stages[0].clone();
+        stage.environment.insert("NPM_TOKEN".into(), "one".into());
+        stage
+            .environment
+            .insert("database_password".into(), "a".into());
+        let env_one = stage_build_environment(&planned.plan, &stage, request.backend, &toolchains);
+        assert_eq!(env_one.get("NPM_TOKEN").map(String::as_str), Some("one"));
+        assert_eq!(
+            env_one.get("database_password").map(String::as_str),
+            Some("a")
+        );
+        stage.environment.insert("NPM_TOKEN".into(), "two".into());
+        let env_two = stage_build_environment(&planned.plan, &stage, request.backend, &toolchains);
+        assert_ne!(env_one, env_two);
+    }
+
+    #[test]
+    fn stage_keys_change_for_arbitrary_env_names_in_every_scope() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(project.path().join("index.html"), "x").unwrap();
+        let request = BuildRequest::new(project.path());
+        let planned = plan_build(&request).unwrap();
+        let plan = planned.plan;
+        let stage = plan.stages[0].clone();
+        let snapshot_root = tempfile::tempdir().unwrap();
+        let manifest = snapshot_source_tree(
+            project.path(),
+            &snapshot_root.path().join("workspace"),
+            &SourceSnapshotOptions::for_source_tree(),
+        )
+        .unwrap();
+        let toolchains = ToolchainResolution {
+            toolchains: vec![],
+            path_prefix: vec![],
+            fingerprint: "test-toolchains".into(),
+            evidence: vec![],
+        };
+        let key = |plan: &BuildPlan, stage: &Stage, secret: Option<Digest>| -> Digest {
+            make_stage_key(
+                plan,
+                &Digest::sha256(b"fixed-plan-digest"),
+                stage,
+                &BTreeMap::new(),
+                &toolchains,
+                BackendKind::Docker,
+                secret,
+                &manifest,
+            )
+            .unwrap()
+        };
+        let base = key(&plan, &stage, None);
+
+        // Arbitrary plan-level keys are inputs, independent of name patterns.
+        let mut plan_changed = plan.clone();
+        plan_changed
+            .environment
+            .insert("XQ7_RANDOM_PLAN_INPUT".into(), "one".into());
+        let plan_key_one = key(&plan_changed, &stage, None);
+        assert_ne!(base, plan_key_one);
+        plan_changed
+            .environment
+            .insert("XQ7_RANDOM_PLAN_INPUT".into(), "two".into());
+        assert_ne!(plan_key_one, key(&plan_changed, &stage, None));
+
+        // Arbitrary toolchain-level keys are inputs.
+        let mut toolchain_changed = plan.clone();
+        toolchain_changed
+            .toolchains
+            .push(lingopack_ir::ToolchainRef {
+                id: "synthetic-test-toolchain".into(),
+                version: String::new(),
+                kind: lingopack_core::model::ToolchainKind::Builtin,
+                digest: None,
+                executables: vec![],
+                archive_url: None,
+                archive_sha256: None,
+                environment: BTreeMap::from([("QQ_OPAQUE_TOOLCHAIN_FLAG".into(), "one".into())]),
+            });
+        let toolchain_key_one = key(&toolchain_changed, &stage, None);
+        assert_ne!(base, toolchain_key_one);
+        toolchain_changed.toolchains[0]
+            .environment
+            .insert("QQ_OPAQUE_TOOLCHAIN_FLAG".into(), "two".into());
+        assert_ne!(toolchain_key_one, key(&toolchain_changed, &stage, None));
+
+        // Arbitrary stage-level keys are inputs.
+        let mut stage_changed = stage.clone();
+        stage_changed
+            .environment
+            .insert("STAGE_ONLY_ARBITRARY_NAME".into(), "one".into());
+        let stage_key_one = key(&plan, &stage_changed, None);
+        assert_ne!(base, stage_key_one);
+        stage_changed
+            .environment
+            .insert("STAGE_ONLY_ARBITRARY_NAME".into(), "two".into());
+        assert_ne!(stage_key_one, key(&plan, &stage_changed, None));
+
+        // Per-command env is an input even when a later command shadows the
+        // same arbitrary key name.
+        let mut commands_changed = stage.clone();
+        commands_changed.commands = vec![
+            lingopack_ir::CommandSpec {
+                argv: vec!["true".into()],
+                shell: None,
+                env: BTreeMap::from([("SHADOWED_COMMAND_ONLY_NAME".into(), "one".into())]),
+            },
+            lingopack_ir::CommandSpec {
+                argv: vec!["true".into()],
+                shell: None,
+                env: BTreeMap::from([("SHADOWED_COMMAND_ONLY_NAME".into(), "two".into())]),
+            },
+        ];
+        let commands_key_one = key(&plan, &commands_changed, None);
+        commands_changed.commands[0].env.insert(
+            "SHADOWED_COMMAND_ONLY_NAME".into(),
+            "shadowed-value-changed".into(),
+        );
+        assert_ne!(commands_key_one, key(&plan, &commands_changed, None));
+
+        // The keyed secret digest participates in the stage key: changing any
+        // secret pair changes the key, while repeating the same digest hits.
+        let secret_a = Digest::sha256(b"secret-a");
+        let secret_b = Digest::sha256(b"secret-b");
+        let secret_key_a = key(&plan, &stage, Some(secret_a));
+        assert_ne!(base, secret_key_a);
+        assert_eq!(secret_key_a, key(&plan, &stage, Some(secret_a)));
+        assert_ne!(secret_key_a, key(&plan, &stage, Some(secret_b)));
+        assert_ne!(secret_key_a, base);
+    }
+
+    #[test]
+    fn empty_stage_inputs_opt_out_of_source_fingerprinting() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(project.path().join("index.html"), "x").unwrap();
+        let mut request = BuildRequest::new(project.path());
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
+        let planned = plan_build(&request).unwrap();
+        let plan = planned.plan;
+        let snapshot_root = tempfile::tempdir().unwrap();
+        let manifest = snapshot_source_tree(
+            project.path(),
+            &snapshot_root.path().join("workspace"),
+            &SourceSnapshotOptions::for_source_tree(),
+        )
+        .unwrap();
+        let mut changed = manifest.clone();
+        changed.tree_digest = Digest::sha256(b"different-source");
+        changed.entries.clear();
+        changed.file_count = 0;
+        changed.total_bytes = 0;
+        let toolchains = ToolchainResolution {
+            toolchains: vec![],
+            path_prefix: vec![],
+            fingerprint: "test-toolchains".into(),
+            evidence: vec![],
+        };
+        let key = |stage: &Stage, manifest: &SourceManifest| {
+            make_stage_key(
+                &plan,
+                &Digest::sha256(b"fixed-plan-digest"),
+                stage,
+                &BTreeMap::new(),
+                &toolchains,
+                BackendKind::Docker,
+                None,
+                manifest,
+            )
+            .unwrap()
+        };
+        let mut provision = plan.stages[0].clone();
+        provision.inputs.clear();
+        assert_eq!(key(&provision, &manifest), key(&provision, &changed));
+        let default_inputs = plan.stages[0].clone();
+        assert_ne!(
+            key(&default_inputs, &manifest),
+            key(&default_inputs, &changed)
+        );
+    }
+
+    #[test]
+    fn image_reuse_key_tracks_every_stage_key_including_secrets() {
+        let stage_a = BTreeMap::from([("build".to_string(), Digest::sha256(b"stage-a"))]);
+        let stage_b = BTreeMap::from([("build".to_string(), Digest::sha256(b"stage-b"))]);
+        let key_a = container_image_reuse_key(&stage_a);
+        assert_eq!(key_a, container_image_reuse_key(&stage_a));
+        assert_ne!(key_a, container_image_reuse_key(&stage_b));
+        let mut two_stages = stage_a.clone();
+        two_stages.insert("extra".into(), Digest::sha256(b"extra"));
+        assert_ne!(key_a, container_image_reuse_key(&two_stages));
+    }
+}

@@ -1,0 +1,12 @@
+[application]
+name = "lage-build-system-fixture"
+
+[build]
+install_command = "git init -q && git add . && git -c user.email=fixture@example.invalid -c user.name=fixture commit -q -m init"
+
+[artifacts]
+directory = "out"
+
+[start]
+command = "sh out/run"
+kind = "cli"

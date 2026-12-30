@@ -1,0 +1,72 @@
+{"timestamp":"2026-12-30T00:38:49.875Z","level":"info","event":"source_snapshotted","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","message":"verified source snapshot 136df4cf599c33ce (1 files)"}
+{"timestamp":"2026-12-30T00:38:50.167Z","level":"info","event":"backend_selected","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-30T00:38:50.168Z","level":"debug","event":"cache_opened","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","message":"tenant cache namespace ns-ddd88d900f91f804e566db4640f28ea0cd42719b18702a554bb32f9fb795a2a6"}
+{"timestamp":"2026-12-30T00:38:50.403Z","level":"info","event":"stage_finished","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","stage_id":"build","message":"stage 'build' succeeded in 235 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:38:50.403Z","level":"info","event":"artifact_export","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:38:50.408Z","level":"info","event":"build_succeeded","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","message":"build ce2540f1-a611-4309-937b-c875534cdc44 completed in 539 ms; artifact digest sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "output-cold-3",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed",
+  "backend": "sandbox-exec",
+  "build_id": "ce2540f1-a611-4309-937b-c875534cdc44",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 0,
+    "hits": 0,
+    "misses": 1,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 539,
+  "export": {
+    "artifact_digest": "sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed",
+    "artifact_dir": "<scratch>/output-cold-3/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "<scratch>/output-cold-3/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-cold-3",
+    "primary_artifact": {
+      "executable": true,
+      "path": "main.py",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:9922fbc32a588cd34d3728654782eab481584e37ae6dee0fb7b7eb9b411f0dfc",
+      "size": 197,
+      "working_directory_relative": "main.py"
+    },
+    "resolved_runtime_command": [
+      "python3",
+      "main.py"
+    ],
+    "signature_key_id": "58464222f40f7c7c"
+  },
+  "output_dir": "<scratch>/output-cold-3",
+  "plan_digest": "sha256:cd4a73f28c8dfd622d7b006028574d0102448efb264e57e4e70be59e3dd0f40e",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:8d32dde44f4c9fb410dc9f7204fb39cf84d4fe38224f587d85c4565453ed45c8",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "miss",
+      "cache_key": "sha256:85f96b554881599f16c4443dd358f9b5415aa17422417d514b7872cf6a65624c",
+      "duration_ms": 235,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

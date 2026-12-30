@@ -1,0 +1,112 @@
+                   
+╭─────────────────╮
+│ Railpack 0.46.2 │
+╰─────────────────╯
+
+  ⚠ No node package manager detected, using npm
+  → Specify the package manager and version explicitly https://railpack.com/config/recommendations#specify-the-node-package-manager-version
+  ↳ Detected Node
+  ↳ Using npm package manager
+  → Add a `package-lock.json` for more deterministic installs https://railpack.com/architecture/recommendations
+  → Applying default exclude patterns: `node_modules`. Add a `.dockerignore` to customize https://railpack.com/config/excluding-files
+            
+  Packages  
+  ──────────
+  node  │  26.15.0  │  railpack default (lts)
+            
+  Steps     
+  ──────────
+  ▸ install
+    $ npm install
+            
+  Deploy    
+  ──────────
+    $ node index.js
+
+  Starting Docker Build...
+  ────────────────────────
+
+ INFO cache imports: []
+ INFO cache exports: []
+#1 loading .
+#1 DONE 0.0s
+
+#2 docker-image://ghcr.io/railwayapp/railpack-builder:mise-2026.12.12
+#2 resolve ghcr.io/railwayapp/railpack-builder:mise-2026.12.12
+#2 resolve ghcr.io/railwayapp/railpack-builder:mise-2026.12.12 0.4s done
+#2 DONE 0.4s
+
+#3 docker-image://ghcr.io/railwayapp/railpack-runtime:mise-2026.12.12
+#3 resolve ghcr.io/railwayapp/railpack-runtime:mise-2026.12.12 0.4s done
+#3 DONE 0.4s
+
+#1 loading .
+#1 transferring context: 60B done
+#1 DONE 0.0s
+
+#4 mkdir -p /app/node_modules/.cache
+#4 CACHED
+
+#5 copy /app
+#5 CACHED
+
+#6 copy package.json
+#6 CACHED
+
+#7 copy /mise/shims
+#7 CACHED
+
+#8 mkdir /etc/mise
+#8 CACHED
+
+#9 install mise packages: node
+#9 CACHED
+
+#10 copy / /app
+#10 CACHED
+
+#11 copy /etc/mise/config.toml
+#11 CACHED
+
+#12 copy /root/.cache
+#12 CACHED
+
+#13 copy /usr/local/bin/mise
+#13 CACHED
+
+#14 install apt packages: libatomic1
+#14 CACHED
+
+#15 copy /mise/installs
+#15 CACHED
+
+#16 copy /app/node_modules
+#16 CACHED
+
+#17 npm install
+#17 CACHED
+
+#18 create mise config
+#18 CACHED
+
+#19 copy /root/.local/state/mise
+#19 CACHED
+
+#20 [railpack] merge $packages:apt:runtime, $packages:mise, $build, $build
+#20 CACHED
+
+#21 exporting to docker image format
+#21 exporting layers done
+#21 exporting manifest sha256:dfe26376a9bd070795be527e3eb14d03349ecd115d1409f2210603e58b9b400e done
+#21 exporting config sha256:1597e685dd04d1a7326d60ae7ae9b1462e7090d7e8149c5df748a0d18af92754 done
+#21 sending tarball
+#21 sending tarball 2.9s done
+#21 DONE 2.9s
+Loaded image: lingopack-bench-railpack-node-cli-warm-3:latest
+                                                           
+╭─────────────────────────────────────────────────────────╮
+│ Successfully built image in 3.50s                       │
+│                                                         │
+│ Run:                                                    │
+│ docker run -it lingopack-bench-railpack-node-cli-warm-3 │
+╰─────────────────────────────────────────────────────────╯

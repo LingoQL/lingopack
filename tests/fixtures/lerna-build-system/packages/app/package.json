@@ -1,0 +1,7 @@
+{
+  "name": "@fixture/app",
+  "version": "0.0.1",
+  "scripts": {
+    "build": "mkdir -p ../../out && cp ../../app.sh ../../out/run"
+  }
+}

@@ -1,0 +1,495 @@
+{
+  "generated_at": "2026-12-30T06:24:12.574015+00:00",
+  "binary": "$REPO/target/release/lingopack",
+  "builder_image": "node:26-bookworm (provider default)",
+  "total": 5,
+  "passed": 5,
+  "failed": 0,
+  "results": [
+    {
+      "fixture": "npm",
+      "checks": {
+        "native": true,
+        "docker": true,
+        "warm": true,
+        "source_edit": true
+      },
+      "native_build": {
+        "ok": true,
+        "stages": {
+          "install": "miss",
+          "build": "miss",
+          "finalize": "miss"
+        },
+        "ms": 9535,
+        "error": null
+      },
+      "native_verify": {
+        "ok": true,
+        "ms": 10,
+        "verification": {
+          "artifact_digest": "sha256:0a122e9b8f8546f6de0c024de1dfdbf9fd83f4bbdef68f395b4a5952c76a5b39",
+          "build_id": "a1e73c11-9d55-48d5-811b-348ba2e06473",
+          "checksums_verified": true,
+          "files_checked": 22,
+          "key_id": "542aeed0338b6080",
+          "provenance_verified": true,
+          "signature_verified": true,
+          "warnings": []
+        }
+      },
+      "native_smoke": {
+        "ok": true,
+        "ms": 243,
+        "evidence": "> node26-npm@1.0.0 start\n> node index.js\n\nhello from node26 npm fixture"
+      },
+      "docker_build": {
+        "ok": true,
+        "stages": {
+          "install": "miss",
+          "build": "miss",
+          "finalize": "miss"
+        },
+        "ms": 6690,
+        "error": null,
+        "image": "lp-node-pm:npm",
+        "base_image": "node:26-bookworm",
+        "image_size_bytes": 1649770885,
+        "stages_have_no_corepack": true,
+        "manager_on_path": "/usr/local/bin/npm"
+      },
+      "docker_verify": {
+        "ok": true,
+        "ms": 15,
+        "verification": {
+          "artifact_digest": "sha256:0a122e9b8f8546f6de0c024de1dfdbf9fd83f4bbdef68f395b4a5952c76a5b39",
+          "build_id": "ae2a4d99-3f2f-44e9-ac05-4a675164d8eb",
+          "checksums_verified": true,
+          "files_checked": 23,
+          "key_id": "542aeed0338b6080",
+          "provenance_verified": true,
+          "signature_verified": true,
+          "warnings": []
+        }
+      },
+      "docker_smoke": {
+        "ok": true,
+        "ms": 787,
+        "evidence": "> node26-npm@1.0.0 start\n> node index.js\n\nhello from node26 npm fixture"
+      },
+      "docker_warm": {
+        "ok": true,
+        "stages": {
+          "install": "hit",
+          "build": "hit",
+          "finalize": "hit"
+        },
+        "ms": 3324,
+        "smoke_ok": true,
+        "smoke_ms": 797,
+        "smoke_evidence": "> node26-npm@1.0.0 start\n> node index.js\n\nhello from node26 npm fixture"
+      },
+      "docker_source_edit": {
+        "ok": true,
+        "stages": {
+          "install": "hit",
+          "build": "miss",
+          "finalize": "miss"
+        },
+        "ms": 4788,
+        "smoke_ok": true,
+        "smoke_ms": 862,
+        "smoke_evidence": "> node26-npm@1.0.0 start\n> node index.js\n\nhello from node26 npm fixture edited"
+      },
+      "passed": true
+    },
+    {
+      "fixture": "pnpm",
+      "checks": {
+        "native": true,
+        "docker": true,
+        "warm": true,
+        "source_edit": true
+      },
+      "native_build": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "miss",
+          "install": "miss",
+          "build": "miss"
+        },
+        "ms": 6862,
+        "error": null
+      },
+      "native_verify": {
+        "ok": true,
+        "ms": 11,
+        "verification": {
+          "artifact_digest": "sha256:76b284c54eb54efd235ef46be375c25e736d2badcfc22249779a9efcf946efbd",
+          "build_id": "cf5afff8-1af5-4151-b3b1-98016c674b0d",
+          "checksums_verified": true,
+          "files_checked": 29,
+          "key_id": "542aeed0338b6080",
+          "provenance_verified": true,
+          "signature_verified": true,
+          "warnings": []
+        }
+      },
+      "native_smoke": {
+        "ok": true,
+        "ms": 826,
+        "evidence": "hello from node26 pnpm fixture\n$ node index.js"
+      },
+      "docker_build": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "miss",
+          "install": "miss",
+          "build": "miss"
+        },
+        "ms": 11598,
+        "error": null,
+        "image": "lp-node-pm:pnpm",
+        "base_image": "node:26-bookworm",
+        "image_size_bytes": 1700476861,
+        "stages_have_no_corepack": true,
+        "manager_on_path": "/home/lingopack/node-pm/bin/pnpm"
+      },
+      "docker_verify": {
+        "ok": true,
+        "ms": 11,
+        "verification": {
+          "artifact_digest": "sha256:bbe2f063f30054588369490a9f2b2f55161117166f3afcd628104e9e597e0172",
+          "build_id": "e3ad0a2f-27b5-453a-8e2c-3d669c9c062d",
+          "checksums_verified": true,
+          "files_checked": 30,
+          "key_id": "542aeed0338b6080",
+          "provenance_verified": true,
+          "signature_verified": true,
+          "warnings": []
+        }
+      },
+      "docker_smoke": {
+        "ok": true,
+        "ms": 769,
+        "evidence": "hello from node26 pnpm fixture\n$ node index.js"
+      },
+      "docker_warm": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "hit",
+          "install": "hit",
+          "build": "hit"
+        },
+        "ms": 2552,
+        "smoke_ok": true,
+        "smoke_ms": 796,
+        "smoke_evidence": "hello from node26 pnpm fixture\n$ node index.js"
+      },
+      "docker_source_edit": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "hit",
+          "install": "hit",
+          "build": "miss"
+        },
+        "ms": 4912,
+        "smoke_ok": true,
+        "smoke_ms": 843,
+        "smoke_evidence": "hello from node26 pnpm fixture edited\n$ node index.js"
+      },
+      "passed": true
+    },
+    {
+      "fixture": "yarn-classic",
+      "checks": {
+        "native": true,
+        "docker": true,
+        "warm": true,
+        "source_edit": true
+      },
+      "native_build": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "miss",
+          "install": "miss",
+          "build": "miss"
+        },
+        "ms": 8040,
+        "error": null
+      },
+      "native_verify": {
+        "ok": true,
+        "ms": 9,
+        "verification": {
+          "artifact_digest": "sha256:912cd8905f9c9b85d858014638c1a0425e5b5d64d95ecb464849bc6cbcc9b029",
+          "build_id": "8daca0e3-72be-46b6-9a1c-275bff639556",
+          "checksums_verified": true,
+          "files_checked": 22,
+          "key_id": "542aeed0338b6080",
+          "provenance_verified": true,
+          "signature_verified": true,
+          "warnings": []
+        }
+      },
+      "native_smoke": {
+        "ok": true,
+        "ms": 988,
+        "evidence": "yarn run v1.22.22\n$ node index.js\nhello from node26 yarn classic fixture\nDone in 0.45s."
+      },
+      "docker_build": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "miss",
+          "install": "miss",
+          "build": "miss"
+        },
+        "ms": 8282,
+        "error": null,
+        "image": "lp-node-pm:yarn-classic",
+        "base_image": "node:26-bookworm",
+        "image_size_bytes": 1656424241,
+        "stages_have_no_corepack": true,
+        "manager_on_path": "/home/lingopack/node-pm/bin/yarn"
+      },
+      "docker_verify": {
+        "ok": true,
+        "ms": 16,
+        "verification": {
+          "artifact_digest": "sha256:836f5fcb90ad269fd503fb45946000456d8e312ed63b7a7eeab5282624bc653c",
+          "build_id": "cc2dbe30-d731-4f30-b6f1-ee40d3e6a4cc",
+          "checksums_verified": true,
+          "files_checked": 23,
+          "key_id": "542aeed0338b6080",
+          "provenance_verified": true,
+          "signature_verified": true,
+          "warnings": []
+        }
+      },
+      "docker_smoke": {
+        "ok": true,
+        "ms": 583,
+        "evidence": "yarn run v1.22.22\n$ node index.js\nhello from node26 yarn classic fixture\nDone in 0.06s.\nwarning You don't appear to have an internet connection. Try the --offline flag to use the cache for registry queries.\nwarning Skipping preferred cache folder \"/home/lingopack/.cache/yarn\" because it is not writable.\nwarning Selected the next writable cache folder in the list, will be \"/tmp/.yarn-cache-65532\".\nwarning Cannot find a suitable global folder. Tried these: \"/usr/local, /home/lingopack/.yarn\""
+      },
+      "docker_warm": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "hit",
+          "install": "hit",
+          "build": "hit"
+        },
+        "ms": 1331,
+        "smoke_ok": true,
+        "smoke_ms": 537,
+        "smoke_evidence": "yarn run v1.22.22\n$ node index.js\nhello from node26 yarn classic fixture\nDone in 0.07s.\nwarning You don't appear to have an internet connection. Try the --offline flag to use the cache for registry queries.\nwarning Skipping preferred cache folder \"/home/lingopack/.cache/yarn\" because it is not writable.\nwarning Selected the next writable cache folder in the list, will be \"/tmp/.yarn-cache-65532\".\nwarning Cannot find a suitable global folder. Tried these: \"/usr/local, /home/lingopack/.yarn\""
+      },
+      "docker_source_edit": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "hit",
+          "install": "hit",
+          "build": "miss"
+        },
+        "ms": 2964,
+        "smoke_ok": true,
+        "smoke_ms": 521,
+        "smoke_evidence": "yarn run v1.22.22\n$ node index.js\nhello from node26 yarn classic fixture edited\nDone in 0.08s.\nwarning You don't appear to have an internet connection. Try the --offline flag to use the cache for registry queries.\nwarning Skipping preferred cache folder \"/home/lingopack/.cache/yarn\" because it is not writable.\nwarning Selected the next writable cache folder in the list, will be \"/tmp/.yarn-cache-65532\".\nwarning Cannot find a suitable global folder. Tried these: \"/usr/local, /home/lingopack/.yarn\""
+      },
+      "passed": true
+    },
+    {
+      "fixture": "yarn-berry",
+      "checks": {
+        "native": true,
+        "docker": true,
+        "warm": true,
+        "source_edit": true
+      },
+      "native_build": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "miss",
+          "install": "miss",
+          "build": "miss"
+        },
+        "ms": 5591,
+        "error": null
+      },
+      "native_verify": {
+        "ok": true,
+        "ms": 9,
+        "verification": {
+          "artifact_digest": "sha256:cbe28eafe71f7b71cc6707083fed6df220c44330f7d389c5dfe4ca4079ea7b52",
+          "build_id": "6680dcc9-5000-4a96-8b47-39d20c54631e",
+          "checksums_verified": true,
+          "files_checked": 25,
+          "key_id": "542aeed0338b6080",
+          "provenance_verified": true,
+          "signature_verified": true,
+          "warnings": []
+        }
+      },
+      "native_smoke": {
+        "ok": true,
+        "ms": 998,
+        "evidence": "hello from node26 yarn berry fixture"
+      },
+      "docker_build": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "miss",
+          "install": "miss",
+          "build": "miss"
+        },
+        "ms": 9983,
+        "error": null,
+        "image": "lp-node-pm:yarn-berry",
+        "base_image": "node:26-bookworm",
+        "image_size_bytes": 1654866948,
+        "stages_have_no_corepack": true,
+        "manager_on_path": "/home/lingopack/node-pm/bin/yarn"
+      },
+      "docker_verify": {
+        "ok": true,
+        "ms": 26,
+        "verification": {
+          "artifact_digest": "sha256:33a92c4e9e3e370e6491d6ff8da77b2ec35fdd48e018378f8fd1c129cd6f1c90",
+          "build_id": "6d3608a4-7473-4a51-b782-dd98497bb684",
+          "checksums_verified": true,
+          "files_checked": 26,
+          "key_id": "542aeed0338b6080",
+          "provenance_verified": true,
+          "signature_verified": true,
+          "warnings": []
+        }
+      },
+      "docker_smoke": {
+        "ok": true,
+        "ms": 524,
+        "evidence": "hello from node26 yarn berry fixture"
+      },
+      "docker_warm": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "hit",
+          "install": "hit",
+          "build": "hit"
+        },
+        "ms": 1294,
+        "smoke_ok": true,
+        "smoke_ms": 498,
+        "smoke_evidence": "hello from node26 yarn berry fixture"
+      },
+      "docker_source_edit": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "hit",
+          "install": "hit",
+          "build": "miss"
+        },
+        "ms": 2549,
+        "smoke_ok": true,
+        "smoke_ms": 536,
+        "smoke_evidence": "hello from node26 yarn berry fixture edited"
+      },
+      "passed": true
+    },
+    {
+      "fixture": "yarn-pnp",
+      "checks": {
+        "native": true,
+        "docker": true,
+        "warm": true,
+        "source_edit": true
+      },
+      "native_build": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "miss",
+          "install": "miss",
+          "build": "miss"
+        },
+        "ms": 6964,
+        "error": null
+      },
+      "native_verify": {
+        "ok": true,
+        "ms": 12,
+        "verification": {
+          "artifact_digest": "sha256:e3205868ef6197166a0ffd0083bf1118b2b7b40a7776bbc2a28d36a384ed10bc",
+          "build_id": "10d5d6e5-39e2-487e-b032-dd95f4a4fd8f",
+          "checksums_verified": true,
+          "files_checked": 19,
+          "key_id": "542aeed0338b6080",
+          "provenance_verified": true,
+          "signature_verified": true,
+          "warnings": []
+        }
+      },
+      "native_smoke": {
+        "ok": true,
+        "ms": 1902,
+        "evidence": "hello from node26 yarn berry fixture"
+      },
+      "docker_build": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "miss",
+          "install": "miss",
+          "build": "miss"
+        },
+        "ms": 10379,
+        "error": null,
+        "image": "lp-node-pm:yarn-pnp",
+        "base_image": "node:26-bookworm",
+        "image_size_bytes": 1655403500,
+        "stages_have_no_corepack": true,
+        "manager_on_path": "/home/lingopack/node-pm/bin/yarn"
+      },
+      "docker_verify": {
+        "ok": true,
+        "ms": 11,
+        "verification": {
+          "artifact_digest": "sha256:a4f68e48ec987aa0f91fa9cb2245c201333118023534778a1977193e7af2491d",
+          "build_id": "a618d1ab-74f5-441b-94a3-6d10adde6539",
+          "checksums_verified": true,
+          "files_checked": 20,
+          "key_id": "542aeed0338b6080",
+          "provenance_verified": true,
+          "signature_verified": true,
+          "warnings": []
+        }
+      },
+      "docker_smoke": {
+        "ok": true,
+        "ms": 539,
+        "evidence": "hello from node26 yarn berry fixture"
+      },
+      "docker_warm": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "hit",
+          "install": "hit",
+          "build": "hit"
+        },
+        "ms": 1323,
+        "smoke_ok": true,
+        "smoke_ms": 577,
+        "smoke_evidence": "hello from node26 yarn berry fixture"
+      },
+      "docker_source_edit": {
+        "ok": true,
+        "stages": {
+          "provision-package-manager": "hit",
+          "install": "hit",
+          "build": "miss"
+        },
+        "ms": 2531,
+        "smoke_ok": true,
+        "smoke_ms": 485,
+        "smoke_evidence": "hello from node26 yarn berry fixture edited"
+      },
+      "passed": true
+    }
+  ]
+}

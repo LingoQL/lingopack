@@ -1,0 +1,80 @@
+$ lingopack build <scratch>/project --backend docker --format docker-daemon --docker-tag lingopack-bench-python-cli-optimized:latest --no-sign --json --progress none --timeout 900 --optimized
+--- stderr ---
+{"timestamp":"2026-12-30T00:41:05.535Z","level":"info","event":"source_snapshotted","build_id":"7ea766c8-9e94-4d03-9945-d291f366b564","message":"verified source snapshot 136df4cf599c33ce (1 files)"}
+{"timestamp":"2026-12-30T00:41:05.757Z","level":"info","event":"backend_selected","build_id":"7ea766c8-9e94-4d03-9945-d291f366b564","message":"execution backend: docker (requested docker) image python:3.15-bookworm"}
+{"timestamp":"2026-12-30T00:41:05.757Z","level":"debug","event":"cache_opened","build_id":"7ea766c8-9e94-4d03-9945-d291f366b564","message":"tenant cache namespace ns-be9bc466989a5df0ffe0a81b1a3f712dfb8e07ae509c1399b6116c040d26827b"}
+{"timestamp":"2026-12-30T00:41:05.835Z","level":"info","event":"image_cache_fast_path","build_id":"7ea766c8-9e94-4d03-9945-d291f366b564","message":"all 1 stage cache entries are valid and the cached container image matches; reused image without restoring stage caches or rerunning stages"}
+{"timestamp":"2026-12-30T00:41:05.836Z","level":"info","event":"build_succeeded","build_id":"7ea766c8-9e94-4d03-9945-d291f366b564","message":"build 7ea766c8-9e94-4d03-9945-d291f366b564 completed in 302 ms; container image lingopack-bench-python-cli-optimized:latest (sha256:4917de699d1458084a0b53817d17368136c516d3f0ba80c3d86ba77d813ee30e)"}
+
+--- stdout ---
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "project",
+    "plan_application": "project"
+  },
+  "backend": "docker",
+  "build_id": "7ea766c8-9e94-4d03-9945-d291f366b564",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 0,
+    "hits": 1,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 302,
+  "export": {
+    "dependency_count": 0,
+    "image": {
+      "base_image": "python:3.15-slim-bookworm",
+      "base_image_id": "sha256:d774b04182cb28e408cc2857045ca7de23fcd4e813e901ea7c7038c0f43c8017",
+      "format": "docker-daemon",
+      "image_id": "sha256:4917de699d1458084a0b53817d17368136c516d3f0ba80c3d86ba77d813ee30e",
+      "image_ref": "lingopack-bench-python-cli-optimized:latest",
+      "optimized": true,
+      "run_command": "docker run --rm lingopack-bench-python-cli-optimized:latest",
+      "size_bytes": 212794560
+    },
+    "oci_manifest_digest": null,
+    "primary_artifact": {
+      "executable": true,
+      "path": "main.py",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:9922fbc32a588cd34d3728654782eab481584e37ae6dee0fb7b7eb9b411f0dfc",
+      "size": 197,
+      "working_directory_relative": "main.py"
+    },
+    "resolved_runtime_command": [
+      "python3",
+      "main.py"
+    ],
+    "signature_key_id": ""
+  },
+  "plan_digest": "sha256:7c9ed6ab3928d7cc96d0a637486e3b1dffe1173590f0e7835cec0fedb5ad93bc",
+  "security": {
+    "actual_backend": "docker",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:e99edb9e6d8612a47543ccb7568057584440a4524327ab91a3702e28cd57c5be",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "docker"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "docker",
+      "cache": "hit",
+      "cache_key": "sha256:d6c8a7052c3fe4c74470425afea72976a95fb2697bdbed6a997570b74f8de5bb",
+      "duration_ms": 0,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}
+

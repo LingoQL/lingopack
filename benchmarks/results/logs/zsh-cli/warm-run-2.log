@@ -1,0 +1,73 @@
+{"timestamp":"2026-12-30T00:40:24.731Z","level":"info","event":"source_snapshotted","build_id":"d5e1120a-7e75-48f8-b8e5-0a1c5996183c","message":"verified source snapshot 0ed64ad754059205 (1 files)"}
+{"timestamp":"2026-12-30T00:40:24.900Z","level":"info","event":"backend_selected","build_id":"d5e1120a-7e75-48f8-b8e5-0a1c5996183c","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-30T00:40:24.900Z","level":"debug","event":"cache_opened","build_id":"d5e1120a-7e75-48f8-b8e5-0a1c5996183c","message":"tenant cache namespace ns-8b7149438d0bfc7a107539112f4c1152c107e78ec29e39501209933a59cc8075"}
+{"timestamp":"2026-12-30T00:40:24.901Z","level":"info","event":"cache_hit","build_id":"d5e1120a-7e75-48f8-b8e5-0a1c5996183c","stage_id":"build","message":"cache hit (l1) restored 0 cached path(s) (38 archive bytes)","fields":{"layer":"l1"}}
+{"timestamp":"2026-12-30T00:40:24.901Z","level":"info","event":"stage_finished","build_id":"d5e1120a-7e75-48f8-b8e5-0a1c5996183c","stage_id":"build","message":"stage 'build' succeeded in 0 ms (cache: hit)"}
+{"timestamp":"2026-12-30T00:40:24.901Z","level":"info","event":"artifact_export","build_id":"d5e1120a-7e75-48f8-b8e5-0a1c5996183c","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:40:24.905Z","level":"info","event":"build_succeeded","build_id":"d5e1120a-7e75-48f8-b8e5-0a1c5996183c","message":"build d5e1120a-7e75-48f8-b8e5-0a1c5996183c completed in 174 ms; artifact digest sha256:0ed64ad7540592055d037e076ed846ada7acd83655d9b9e99f1f94df9e742691"}
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "output-warm-2",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:0ed64ad7540592055d037e076ed846ada7acd83655d9b9e99f1f94df9e742691",
+  "backend": "sandbox-exec",
+  "build_id": "d5e1120a-7e75-48f8-b8e5-0a1c5996183c",
+  "cache": {
+    "bytes_restored": 38,
+    "bytes_stored": 0,
+    "hits": 1,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 174,
+  "export": {
+    "artifact_digest": "sha256:0ed64ad7540592055d037e076ed846ada7acd83655d9b9e99f1f94df9e742691",
+    "artifact_dir": "<scratch>/output-warm-2/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "<scratch>/output-warm-2/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "<scratch>/output-warm-2",
+    "primary_artifact": {
+      "executable": false,
+      "path": "main.zsh",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:45010c35cf6fd3986c6097c88143e5b525a22bbf932fb8479431f5914ce4067e",
+      "size": 56,
+      "working_directory_relative": "main.zsh"
+    },
+    "resolved_runtime_command": [
+      "zsh",
+      "main.zsh"
+    ],
+    "signature_key_id": "a1a30c29d5fa0f60"
+  },
+  "output_dir": "<scratch>/output-warm-2",
+  "plan_digest": "sha256:aacf5274480b8924885a0bd1bae25bda6bc67ec3d54ec39963219c1d29526ff6",
+  "security": {
+    "actual_backend": "sandbox-exec",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:8d32dde44f4c9fb410dc9f7204fb39cf84d4fe38224f587d85c4565453ed45c8",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "sandbox-exec"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "sandbox-exec",
+      "cache": "hit",
+      "cache_key": "sha256:e37faa4085bdf32fc6f8b746f16deb8b59d17e46d68cb7462a59bd4641567b93",
+      "duration_ms": 0,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}

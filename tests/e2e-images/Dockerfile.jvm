@@ -1,0 +1,7 @@
+FROM eclipse-temurin:27-jdk
+ENV DEBIAN_FRONTEND=noninteractive
+RUN sed -i 's#http://deb.debian.org#https://deb.debian.org#g; s#http://security.debian.org#https://security.debian.org#g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true; sed -i 's#http://archive.ubuntu.com#https://archive.ubuntu.com#g; s#http://security.ubuntu.com#https://security.ubuntu.com#g' /etc/apt/sources.list 2>/dev/null || true; apt-get update && apt-get install -y --no-install-recommends curl unzip ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/kotlin.zip https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip && unzip -q /tmp/kotlin.zip -d /opt && rm /tmp/kotlin.zip
+RUN curl -fsSL -o /tmp/scala3.tar.gz https://github.com/scala/scala3/releases/download/3.10.1/scala3-3.10.1.tar.gz && tar -xzf /tmp/scala3.tar.gz -C /opt && rm /tmp/scala3.tar.gz
+ENV PATH="/opt/kotlinc/bin:/opt/scala3-3.10.1/bin:${PATH}"
+ENV SCALA_CLI_HOME=/tmp/scala-cli-home COURSIER_CACHE=/tmp/coursier COURSIER_ARCHIVE_CACHE=/tmp/coursier-archive

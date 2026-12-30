@@ -1,0 +1,93 @@
+  _     _                 ____             _    
+ | |   (_)_ __   __ _  __|  _ \ __ _  ___| | __
+ | |   | | '_ \ / _` |/ _ \ |_) / _` |/ __| |/ /
+ | |___| | | | | (_| | (_) |  __/ (_| | (__|   <
+ |_____|_|_| |_|\__, |\___/|_|   \__,_|\___|_|\_\
+                |___/   Build anything. Anywhere.
+
++----------------------------------------------------------------+
+| LingoPack v0.0.1                                               |
+| App: project                                                   |
+| Detected app type: server / Next.js                            |
+| Providers: node (TypeScript)                                   |
++----------------------------------------------------------------+
+
+LingoPack 0.0.1
+Application: project (server)
+Framework: Next.js
+Providers: node
+Plan digest: sha256:10b88fe9bf1eba39cbae4636fe2806774af4c0aef642a1adc3b9defeb2ffe297
+Security: profile networked, network allow, backend docker
+Cache: enabled (tenant-isolated) | reuse allowed
+Stages (2):
+  install            corepack pnpm install --frozen-lockfile
+  build              corepack pnpm run build
+Artifact include: .next, next.config.ts, node_modules, package.json, pnpm-lock.yaml
+Executing 2 stage(s):
+  install: corepack pnpm install --frozen-lockfile
+  build: corepack pnpm run build
+
+INFO  verified source snapshot d8c22b4344160706 (7 files)
+INFO  execution backend: docker (requested docker) image node:24-bookworm
+INFO  shared L2 cache /private<scratch>/shared-l2 (tenant namespace ns-176688d8ba3e9fd2f8a279748badcbfaa90bc70e4be50465a0a336ccfc33c315)
+INFO  [install] cache hit (l1) restored 2 cached path(s) (402842082 archive bytes) {"layer":"l1"}
+INFO  [install] stage 'install' succeeded in 1816 ms (cache: hit)
+INFO  [build] restored incremental cache paths [".next/cache"] (l1, 18309199 archive bytes); full stage key missed, so the build will still run {"layer":"l1"}
+$ next build
+▲ Next.js 16.4.6 (Turbopack)
+✓ Running next.config.ts took 124ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 1573ms
+  Running TypeScript ...
+
+  We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
+  The following suggested values were added to your tsconfig.json. These values can be changed to fit your project's needs:
+
+  	- include was updated to add '.next/types/**/*.ts'
+  	- include was updated to add '.next/dev/types/**/*.ts'
+
+  The following mandatory changes were made to your tsconfig.json:
+
+  	- jsx was set to react-jsx (next.js uses the React automatic runtime)
+
+  Finished TypeScript in 1887ms ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/4) ...
+  Generating static pages using 3 workers (1/4) 
+  Generating static pages using 3 workers (2/4) 
+  Generating static pages using 3 workers (3/4) 
+✓ Generating static pages using 3 workers (4/4) in 88ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ○ /about
+
+
+○  (Static)  prerendered as static content
+
+INFO  [build] stage 'build' succeeded in 7522 ms (cache: miss)
+WARN  build modified 1 source input(s) outside declared outputs: tsconfig.json
+INFO  assembling artifacts, SBOMs, provenance, signatures, and deployment contract
+INFO  build 0951697f-a431-4a36-8475-c2cb61efcbee completed in 11663 ms; artifact digest sha256:f6926db8fadc737f582ee19019fd24c2689de4f70797c874be1502153e921cc7
+Build succeeded
+  Build ID:        0951697f-a431-4a36-8475-c2cb61efcbee
+  Artifact digest: sha256:f6926db8fadc737f582ee19019fd24c2689de4f70797c874be1502153e921cc7
+  Output:          <scratch>/out-edit
+  Artifact root:   <scratch>/out-edit/artifact
+  Primary artifact: .next/BUILD_ID (21 bytes, selected by fallback)
+  Runtime command: corepack pnpm run start
+  Backend:         docker
+  Security:        profile networked, network allow
+  Duration:        11663 ms
+  Stages:          2 completed
+  Cache:           1 hit(s), 1 miss(es), 402842082 byte(s) restored, 24000343 byte(s) stored
+  Warning: source files modified during build: tsconfig.json
+
+Stage statistics:
+  install              succeeded    1816 ms  cache=hit  exit=0
+  build                succeeded    7522 ms  cache=miss  exit=0
+
+Next: lingopack verify <scratch>/out-edit

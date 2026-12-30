@@ -1,0 +1,9 @@
+[application]
+name = "haxe-fixture"
+[build]
+command = "mkdir -p out && haxe -main Main -js out/app.js"
+[artifacts]
+directory = "out"
+[start]
+command = "node out/app.js"
+kind = "cli"

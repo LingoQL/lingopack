@@ -1,0 +1,8 @@
+{
+  "allPreferredVersions": {},
+  "allowedAlternativeVersions": {},
+  "workspaceVersions": {
+    "app": "1.0.0"
+  },
+  "semverPath": "/opt/homebrew/lib/node_modules/@microsoft/rush/node_modules/semver/index.js"
+}

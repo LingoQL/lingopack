@@ -1,0 +1,6 @@
+genrule(
+    name = "app",
+    srcs = ["app.sh"],
+    outs = ["run.sh"],
+    cmd = "cp $(location app.sh) $@",
+)

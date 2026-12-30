@@ -1,0 +1,16 @@
+PackageIdentifier: LingoQL.LingoPack
+PackageVersion: 0.0.1
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: lingopack.exe
+    PortableCommandAlias: lingopack
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/LingoQL/lingopack/releases/download/v0.0.1/lingopack-v0.0.1-x86_64-pc-windows-msvc.zip
+    InstallerSha256: __WINDOWS_X64_SHA256__
+  - Architecture: arm64
+    InstallerUrl: https://github.com/LingoQL/lingopack/releases/download/v0.0.1/lingopack-v0.0.1-aarch64-pc-windows-msvc.zip
+    InstallerSha256: __WINDOWS_ARM64_SHA256__
+ManifestType: installer
+ManifestVersion: 1.6.0

@@ -1,0 +1,2389 @@
+use std::collections::BTreeMap;
+
+use lingopack_core::model::{
+    ArtifactDraft, CommandDraft, Detection, ProviderPlan, RuntimeKind, StageDraft, StageKind,
+};
+use lingopack_core::{LingoPackError, Result};
+use serde_json::Value;
+
+use crate::util::*;
+use crate::Provider;
+
+/// Production registry fetches should fail over quickly instead of sitting
+/// idle for npm's 10-second default backoff. These are defaults only; project
+/// `[build.environment]` and `--env` can override them.
+fn apply_node_network_defaults(stage: &mut StageDraft, pm: &str) {
+    if !matches!(pm, "pnpm" | "npm") {
+        return;
+    }
+    // npm reads npm_config_*; pnpm 11 reads pnpm_config_* for these settings.
+    for prefix in ["npm_config_", "pnpm_config_"] {
+        for (key, value) in [
+            ("fetch_retries", "5"),
+            ("fetch_retry_mintimeout", "1000"),
+            ("fetch_retry_maxtimeout", "5000"),
+            ("fetch_retry_factor", "2"),
+            ("network_concurrency", "32"),
+            ("maxsockets", "32"),
+        ] {
+            stage
+                .environment
+                .entry(format!("{prefix}{key}"))
+                .or_insert_with(|| value.to_string());
+        }
+    }
+}
+
+const NODE_PM_HOME: &str = ".lingopack/home/node-pm";
+/// Deterministic fallbacks used only when a project does not pin an exact
+/// packageManager version. They are installed from npm at build time; Corepack
+/// is never required.
+const DEFAULT_PNPM_VERSION: &str = "11.22.0";
+const DEFAULT_YARN_CLASSIC_VERSION: &str = "1.22.22";
+const DEFAULT_YARN_BERRY_VERSION: &str = "4.19.0";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DeclaredPackageManager {
+    name: &'static str,
+    version: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ResolvedPackageManager {
+    name: &'static str,
+    version: String,
+    yarn_berry: bool,
+    source: String,
+    fallback: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct NodePmProvision {
+    pm: &'static str,
+    version: String,
+    yarn_berry: bool,
+    root: String,
+}
+
+impl NodePmProvision {
+    fn npm_spec(&self) -> String {
+        if self.pm == "yarn" && self.yarn_berry {
+            format!("@yarnpkg/cli-dist@{}", self.version)
+        } else {
+            format!("{}@{}", self.pm, self.version)
+        }
+    }
+
+    fn js_entry(&self) -> String {
+        let (package, bin) = match (self.pm, self.yarn_berry) {
+            ("pnpm", _) => ("pnpm", "bin/pnpm.cjs"),
+            ("yarn", true) => ("@yarnpkg/cli-dist", "bin/yarn.js"),
+            ("yarn", false) => ("yarn", "bin/yarn.js"),
+            _ => ("npm", "bin/npm-cli.js"),
+        };
+        format!("{NODE_PM_HOME}/lib/node_modules/{package}/{bin}")
+    }
+
+    fn stage_command(&self, subcommand: &str, args: &[String]) -> Vec<String> {
+        let mut argv = vec![
+            "node".into(),
+            workspace_relative_to_root(&self.root, &self.js_entry()),
+        ];
+        if !(self.pm == "yarn" && subcommand == "exec") {
+            argv.push(subcommand.into());
+        }
+        argv.extend(args.iter().cloned());
+        argv
+    }
+}
+
+/// Convert a workspace-relative path into a path relative to a provider
+/// working directory (for example `frontend` -> `../.lingopack/...`).
+fn workspace_relative_to_root(root: &str, path: &str) -> String {
+    let depth = root
+        .split('/')
+        .filter(|segment| !segment.is_empty() && *segment != ".")
+        .count();
+    if depth == 0 {
+        path.to_string()
+    } else {
+        format!("{}{}", "../".repeat(depth), path)
+    }
+}
+
+fn package_manager_name(name: &str) -> std::result::Result<&'static str, String> {
+    match name {
+        "npm" => Ok("npm"),
+        "pnpm" => Ok("pnpm"),
+        "yarn" => Ok("yarn"),
+        "bun" | "deno" => Err(format!(
+            "packageManager '{name}' is handled by the dedicated {} provider",
+            if name == "bun" { "Bun" } else { "Deno" }
+        )),
+        other => Err(format!(
+            "unsupported Node package manager '{other}' (supported: npm, pnpm, yarn)"
+        )),
+    }
+}
+
+/// Parse an exact `name@version` declaration. Ranges, tags and path-like
+/// versions are rejected: provisioning must install one immutable version.
+fn exact_package_manager_version(version: &str) -> std::result::Result<String, String> {
+    let version = version.split('+').next().unwrap_or("").trim();
+    let valid = !version.is_empty()
+        && version.starts_with(|c: char| c.is_ascii_digit())
+        && version
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'));
+    if !valid {
+        return Err(format!(
+            "package manager version '{version}' is not an exact pinned version (ranges, tags, and paths are rejected)"
+        ));
+    }
+    Ok(version.to_string())
+}
+
+fn parse_package_manager_field(raw: &str) -> std::result::Result<DeclaredPackageManager, String> {
+    let Some((name, version)) = raw.split_once('@') else {
+        return Err(format!(
+            "packageManager '{raw}' must declare an exact name@version"
+        ));
+    };
+    let name = package_manager_name(name.trim())?;
+    let version = exact_package_manager_version(version)?;
+    Ok(DeclaredPackageManager {
+        name,
+        version: Some(version),
+    })
+}
+
+/// `devEngines.packageManager` may be an object or an array. An exact version
+/// is used when present; a missing or non-exact version falls back to the
+/// deterministic default for that manager.
+fn parse_dev_engines_package_manager(
+    package: &Value,
+) -> std::result::Result<Option<DeclaredPackageManager>, String> {
+    let Some(entry) = package
+        .get("devEngines")
+        .and_then(|value| value.get("packageManager"))
+    else {
+        return Ok(None);
+    };
+    let entries: Vec<&Value> = match entry.as_array() {
+        Some(items) => items.iter().collect(),
+        None => vec![entry],
+    };
+    let mut found: Option<DeclaredPackageManager> = None;
+    for item in entries {
+        let Some(name) = item.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let name = package_manager_name(name.trim())?;
+        let version = item
+            .get("version")
+            .and_then(Value::as_str)
+            .and_then(|value| exact_package_manager_version(value).ok());
+        let declared = DeclaredPackageManager { name, version };
+        if let Some(previous) = &found {
+            if previous.name != declared.name {
+                return Err(format!(
+                    "conflicting devEngines.packageManager entries: '{}' and '{}'",
+                    previous.name, declared.name
+                ));
+            }
+            if let (Some(a), Some(b)) = (&previous.version, &declared.version) {
+                if a != b {
+                    return Err(format!(
+                        "conflicting devEngines.packageManager versions: '{}' and '{}'",
+                        a, b
+                    ));
+                }
+            }
+            if previous.version.is_none() && declared.version.is_some() {
+                found = Some(declared);
+            }
+        } else {
+            found = Some(declared);
+        }
+    }
+    Ok(found)
+}
+
+fn declared_package_manager(
+    package: &Value,
+) -> std::result::Result<Option<DeclaredPackageManager>, String> {
+    if let Some(raw) = package.get("packageManager").and_then(Value::as_str) {
+        return parse_package_manager_field(raw).map(Some);
+    }
+    parse_dev_engines_package_manager(package)
+}
+
+fn node_lockfile_managers(ctx: &RepoContext, root: &str) -> Vec<(&'static str, &'static str)> {
+    let mut found = Vec::new();
+    if ctx.has(root, "package-lock.json") || ctx.has(root, "npm-shrinkwrap.json") {
+        found.push(("npm", "package-lock.json/npm-shrinkwrap.json"));
+    }
+    if ctx.has(root, "pnpm-lock.yaml") {
+        found.push(("pnpm", "pnpm-lock.yaml"));
+    }
+    if ctx.has(root, "yarn.lock") {
+        found.push(("yarn", "yarn.lock"));
+    }
+    found
+}
+
+fn yarn_major(version: &str) -> Option<u64> {
+    version.split('.').next()?.parse().ok()
+}
+
+fn yarn_berry_uses_pnp(ctx: &RepoContext, root: &str, resolved: &ResolvedPackageManager) -> bool {
+    if resolved.name != "yarn" || !resolved.yarn_berry {
+        return false;
+    }
+    let Some(text) = ctx.read_at(root, ".yarnrc.yml") else {
+        return true;
+    };
+    !text.lines().any(|line| {
+        let line = line.split('#').next().unwrap_or("").trim();
+        line.starts_with("nodeLinker:") && line.contains("node-modules")
+    })
+}
+
+fn resolve_package_manager(
+    ctx: &RepoContext,
+    root: &str,
+    package: &Value,
+) -> std::result::Result<ResolvedPackageManager, String> {
+    let declared = declared_package_manager(package)?;
+    let lockfiles = node_lockfile_managers(ctx, root);
+    let yarnrc = ctx.has(root, ".yarnrc.yml");
+    if let Some(declared) = declared {
+        let conflicts: Vec<String> = lockfiles
+            .iter()
+            .filter(|(name, _)| *name != declared.name)
+            .map(|(name, file)| format!("{name} ({file})"))
+            .collect();
+        if !conflicts.is_empty() {
+            return Err(format!(
+                "packageManager declares '{}' but conflicting lockfile(s) are present: {}",
+                declared.name,
+                conflicts.join(", ")
+            ));
+        }
+        let source = if package.get("packageManager").is_some() {
+            "packageManager field"
+        } else {
+            "devEngines.packageManager"
+        };
+        return match declared.name {
+            "npm" => Ok(ResolvedPackageManager {
+                name: "npm",
+                version: declared.version.unwrap_or_else(|| "bundled".into()),
+                yarn_berry: false,
+                source: source.into(),
+                fallback: false,
+            }),
+            "pnpm" => {
+                let fallback = declared.version.is_none();
+                Ok(ResolvedPackageManager {
+                    name: "pnpm",
+                    version: declared
+                        .version
+                        .unwrap_or_else(|| DEFAULT_PNPM_VERSION.into()),
+                    yarn_berry: false,
+                    source: source.into(),
+                    fallback,
+                })
+            }
+            "yarn" => {
+                let declared_major = declared.version.as_deref().and_then(yarn_major);
+                let berry = yarnrc || declared_major.is_some_and(|major| major >= 2);
+                if yarnrc && declared_major == Some(1) {
+                    return Err(
+                        "packageManager declares Yarn 1 (Classic) but .yarnrc.yml selects Yarn Berry"
+                            .into(),
+                    );
+                }
+                if declared_major.is_some_and(|major| major >= 6) {
+                    return Err(format!(
+                        "Yarn {} requires Yarn Switch, which is not published by the available Yarn distribution; pin Yarn Classic 1.x or Yarn Berry 2-5",
+                        declared.version.unwrap_or_default()
+                    ));
+                }
+                let fallback = declared.version.is_none();
+                let version = declared.version.unwrap_or_else(|| {
+                    if berry {
+                        DEFAULT_YARN_BERRY_VERSION.into()
+                    } else {
+                        DEFAULT_YARN_CLASSIC_VERSION.into()
+                    }
+                });
+                Ok(ResolvedPackageManager {
+                    name: "yarn",
+                    version,
+                    yarn_berry: berry,
+                    source: source.into(),
+                    fallback,
+                })
+            }
+            _ => unreachable!(),
+        };
+    }
+    if lockfiles.len() > 1 {
+        let names = lockfiles
+            .iter()
+            .map(|(name, file)| format!("{name} ({file})"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return Err(format!(
+            "multiple Node lockfiles found without a packageManager declaration: {names}; declare packageManager in package.json"
+        ));
+    }
+    if let Some((name, file)) = lockfiles.first().copied() {
+        return Ok(match name {
+            "pnpm" => ResolvedPackageManager {
+                name: "pnpm",
+                version: DEFAULT_PNPM_VERSION.into(),
+                yarn_berry: false,
+                source: format!("{} (fallback {DEFAULT_PNPM_VERSION})", file),
+                fallback: true,
+            },
+            "yarn" => {
+                let berry = yarnrc;
+                let version = if berry {
+                    DEFAULT_YARN_BERRY_VERSION
+                } else {
+                    DEFAULT_YARN_CLASSIC_VERSION
+                };
+                ResolvedPackageManager {
+                    name: "yarn",
+                    version: version.into(),
+                    yarn_berry: berry,
+                    source: format!("{} (fallback {version})", file),
+                    fallback: true,
+                }
+            }
+            _ => ResolvedPackageManager {
+                name: "npm",
+                version: "bundled".into(),
+                yarn_berry: false,
+                source: format!("{file} (built-in npm)"),
+                fallback: false,
+            },
+        });
+    }
+    Ok(ResolvedPackageManager {
+        name: "npm",
+        version: "bundled".into(),
+        yarn_berry: false,
+        source: "default (built-in npm)".into(),
+        fallback: false,
+    })
+}
+
+/// Best-effort manager name for a detection that will fail later in planning
+/// because of a package-manager/version conflict.
+fn infer_package_manager_name(ctx: &RepoContext, root: &str, package: &Value) -> &'static str {
+    if let Some(raw) = package.get("packageManager").and_then(Value::as_str) {
+        if raw.starts_with("pnpm@") {
+            return "pnpm";
+        }
+        if raw.starts_with("yarn@") {
+            return "yarn";
+        }
+    }
+    if let Some((name, _)) = node_lockfile_managers(ctx, root).into_iter().next() {
+        return name;
+    }
+    "npm"
+}
+
+fn detect_framework(
+    ctx: &RepoContext,
+    root: &str,
+    package: &Value,
+) -> Option<(&'static str, &'static str, &'static str)> {
+    // (framework name, kind: static|server, config marker)
+    let has = |dep: &str| {
+        package
+            .get("dependencies")
+            .and_then(Value::as_object)
+            .is_some_and(|m| m.contains_key(dep))
+            || package
+                .get("devDependencies")
+                .and_then(Value::as_object)
+                .is_some_and(|m| m.contains_key(dep))
+    };
+    let has_file = |names: &[&str]| ctx.first_existing(root, names).is_some();
+    if has("next")
+        || has_file(&[
+            "next.config.js",
+            "next.config.mjs",
+            "next.config.ts",
+            "next.config.cjs",
+        ])
+    {
+        return Some(("Next.js", "server", "next"));
+    }
+    if has("nuxt") || has_file(&["nuxt.config.ts", "nuxt.config.js", "nuxt.config.mjs"]) {
+        return Some(("Nuxt", "server", "nuxt"));
+    }
+    if has("@sveltejs/kit") || has_file(&["svelte.config.js", "svelte.config.ts"]) {
+        return Some(("SvelteKit", "server", "sveltekit"));
+    }
+    if has("astro") || has_file(&["astro.config.mjs", "astro.config.ts", "astro.config.js"]) {
+        return Some(("Astro", "static", "astro"));
+    }
+    if has("@remix-run/react")
+        || has("@remix-run/node")
+        || has("@remix-run/dev")
+        || has_file(&["remix.config.js", "remix.config.ts"])
+    {
+        return Some(("Remix", "server", "remix"));
+    }
+    if has("@builder.io/qwik") || has("@builder.io/qwik-city") {
+        return Some(("Qwik", "static", "qwik"));
+    }
+    if has("@solidjs/start") {
+        return Some(("SolidStart", "server", "solidstart"));
+    }
+    if has("@angular/core") || has_file(&["angular.json"]) {
+        return Some(("Angular", "static", "angular"));
+    }
+    if has("vue") || has_file(&["vue.config.js"]) {
+        return Some(("Vue", "static", "vue"));
+    }
+    if has("svelte") {
+        return Some(("Svelte", "static", "svelte"));
+    }
+    if has("vite") || has_file(&["vite.config.ts", "vite.config.js", "vite.config.mjs"]) {
+        return Some(("Vite", "static", "vite"));
+    }
+    if has("gatsby") || has_file(&["gatsby-config.js", "gatsby-config.ts"]) {
+        return Some(("Gatsby", "static", "gatsby"));
+    }
+    if has("ember-source") || has_file(&["ember-cli-build.js"]) {
+        return Some(("Ember", "static", "ember"));
+    }
+    if has("@11ty/eleventy")
+        || has_file(&[".eleventy.js", "eleventy.config.js", "eleventy.config.cjs"])
+    {
+        return Some(("Eleventy", "static", "eleventy"));
+    }
+    None
+}
+
+fn static_output_dir(framework: &str) -> &'static str {
+    match framework {
+        "Vite" | "Astro" | "Qwik" | "Ember" | "Angular" => "dist",
+        "Gatsby" => "public",
+        "Eleventy" => "_site",
+        "SvelteKit" => "build",
+        _ => "dist",
+    }
+}
+
+fn tsconfig_out_dir(ctx: &RepoContext, root: &str) -> (String, Option<String>) {
+    let Some(text) = ctx.read_at(root, "tsconfig.json") else {
+        return (".".into(), None);
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&strip_jsonc(&text)) else {
+        return (".".into(), None);
+    };
+    let options = value.get("compilerOptions");
+    let out_dir = options
+        .and_then(|o| o.get("outDir"))
+        .and_then(Value::as_str)
+        .unwrap_or(".")
+        .trim_start_matches("./")
+        .trim_end_matches('/')
+        .to_string();
+    let root_dir = options
+        .and_then(|o| o.get("rootDir"))
+        .and_then(Value::as_str)
+        .map(|s| s.trim_start_matches("./").trim_end_matches('/').to_string());
+    (
+        if out_dir.is_empty() {
+            ".".into()
+        } else {
+            out_dir
+        },
+        root_dir,
+    )
+}
+
+fn entry_candidates() -> &'static [&'static str] {
+    &[
+        "src/index.ts",
+        "src/main.ts",
+        "src/server.ts",
+        "src/app.ts",
+        "src/index.tsx",
+        "src/main.tsx",
+        "index.ts",
+        "main.ts",
+        "server.ts",
+        "app.ts",
+        "index.tsx",
+        "main.tsx",
+        "src/index.mts",
+        "src/main.mts",
+        "index.mts",
+        "main.mts",
+        "src/index.js",
+        "src/main.js",
+        "src/server.js",
+        "src/app.js",
+        "index.js",
+        "main.js",
+        "server.js",
+        "app.js",
+        "src/index.mjs",
+        "index.mjs",
+        "src/index.cjs",
+        "index.cjs",
+        "dist/index.js",
+        "dist/main.js",
+        "build/index.js",
+    ]
+}
+
+fn source_entry(ctx: &RepoContext, root: &str, package: &Value) -> Option<String> {
+    if let Some(main) = package.get("main").and_then(Value::as_str) {
+        let main = main.trim_start_matches("./");
+        if ctx.has(root, main) {
+            return Some(main.to_string());
+        }
+        if !main.ends_with(".ts") {
+            let ts_candidate = main.trim_end_matches(".js").to_string() + ".ts";
+            if ctx.has(root, &ts_candidate) {
+                return Some(ts_candidate);
+            }
+        }
+    }
+    if let Some(bin) = pkg_bin_value(package) {
+        let bin = bin.trim_start_matches("./");
+        if ctx.has(root, bin) {
+            return Some(bin.to_string());
+        }
+    }
+    for candidate in entry_candidates() {
+        if ctx.has(root, candidate) {
+            return Some((*candidate).to_string());
+        }
+    }
+    // A lone TypeScript/JavaScript file is still an application.
+    for ext in ["ts", "tsx", "mts", "js", "mjs", "cjs", "jsx"] {
+        let files = ctx.files_with_extensions(root, &[ext]);
+        if let Some(first) = files
+            .into_iter()
+            .find(|f| !f.ends_with(".d.ts") && !f.contains("/"))
+        {
+            return Some(first);
+        }
+    }
+    None
+}
+
+fn looks_like_server(ctx: &RepoContext, root: &str, entry: Option<&str>) -> bool {
+    let Some(entry) = entry else {
+        return false;
+    };
+    let Some(text) = ctx.read_at(root, entry) else {
+        return false;
+    };
+    [
+        "createServer(",
+        ".listen(",
+        "express(",
+        "fastify(",
+        "new Koa(",
+        "Bun.serve(",
+        "Deno.serve(",
+        "http.listen(",
+    ]
+    .iter()
+    .any(|needle| text.contains(needle))
+}
+
+fn is_static_framework(framework: Option<&str>) -> bool {
+    matches!(
+        framework,
+        Some("Vite")
+            | Some("Astro")
+            | Some("Qwik")
+            | Some("Gatsby")
+            | Some("Ember")
+            | Some("Eleventy")
+            | Some("Angular")
+            | Some("Vue")
+            | Some("Svelte")
+    )
+}
+
+fn next_exports_static(ctx: &RepoContext, root: &str) -> bool {
+    for name in [
+        "next.config.js",
+        "next.config.mjs",
+        "next.config.ts",
+        "next.config.cjs",
+    ] {
+        if let Some(text) = ctx.read_at(root, name) {
+            if text.contains("output") && text.contains("export") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn sveltekit_adapter(ctx: &RepoContext, root: &str) -> &'static str {
+    for name in ["svelte.config.js", "svelte.config.ts"] {
+        if let Some(text) = ctx.read_at(root, name) {
+            if text.contains("adapter-static") {
+                return "static";
+            }
+            if text.contains("adapter-node") {
+                return "node";
+            }
+        }
+    }
+    "node"
+}
+
+fn node_install_argv(
+    pm: &str,
+    ctx: &RepoContext,
+    root: &str,
+    provision: Option<&NodePmProvision>,
+) -> Vec<String> {
+    let args: Vec<String> = match pm {
+        "pnpm" => {
+            if ctx.has(root, "pnpm-lock.yaml") {
+                vec!["install".into(), "--frozen-lockfile".into()]
+            } else {
+                vec!["install".into()]
+            }
+        }
+        "yarn" => {
+            if ctx.has(root, ".yarnrc.yml") {
+                vec!["install".into(), "--immutable".into()]
+            } else if ctx.has(root, "yarn.lock") {
+                vec!["install".into(), "--frozen-lockfile".into()]
+            } else {
+                vec!["install".into()]
+            }
+        }
+        _ => {
+            if ctx.has(root, "package-lock.json") || ctx.has(root, "npm-shrinkwrap.json") {
+                vec!["ci".into(), "--no-audit".into(), "--no-fund".into()]
+            } else {
+                vec!["install".into(), "--no-audit".into(), "--no-fund".into()]
+            }
+        }
+    };
+    if matches!(pm, "pnpm" | "yarn") {
+        let subcommand = args.first().cloned().unwrap_or_else(|| "install".into());
+        let rest: Vec<String> = args.iter().skip(1).cloned().collect();
+        if let Some(provision) = provision {
+            provision.stage_command(&subcommand, &rest)
+        } else {
+            let mut argv = node_pm_command(pm, &subcommand);
+            argv.extend(rest);
+            argv
+        }
+    } else {
+        let mut argv = vec!["npm".into()];
+        argv.extend(args);
+        argv
+    }
+}
+
+/// Build-time package-manager run command. pnpm/yarn use the manager JS entry
+/// provisioned inside the workspace; npm uses the image/host npm.
+fn pm_run_argv(pm: &str, provision: Option<&NodePmProvision>, script: &str) -> Vec<String> {
+    if let Some(provision) = provision {
+        return provision.stage_command("run", &[script.to_string()]);
+    }
+    node_pm_command(pm, "run")
+        .into_iter()
+        .chain(std::iter::once(script.to_string()))
+        .collect()
+}
+fn pm_exec_argv(
+    pm: &str,
+    provision: Option<&NodePmProvision>,
+    tool: &str,
+    args: &[&str],
+) -> Vec<String> {
+    let mut extra = vec![tool.to_string()];
+    extra.extend(args.iter().map(|s| s.to_string()));
+    if let Some(provision) = provision {
+        return provision.stage_command("exec", &extra);
+    }
+    node_pm_command(pm, "exec")
+        .into_iter()
+        .chain(extra)
+        .collect()
+}
+
+/// Runtime commands run in the exported workspace/image where the generated
+/// image exposes the provisioned manager on PATH (and host/native installs use
+/// their standard PATH). They never invoke Corepack.
+fn pm_run_runtime_argv(pm: &str, script: &str) -> Vec<String> {
+    node_pm_command(pm, "run")
+        .into_iter()
+        .chain(std::iter::once(script.to_string()))
+        .collect()
+}
+fn pm_exec_runtime_argv(pm: &str, tool: &str, args: &[&str]) -> Vec<String> {
+    node_pm_command(pm, "exec")
+        .into_iter()
+        .chain(std::iter::once(tool.to_string()))
+        .chain(args.iter().map(|s| s.to_string()))
+        .collect()
+}
+
+pub struct NodeProvider;
+
+impl Provider for NodeProvider {
+    fn id(&self) -> &'static str {
+        "node"
+    }
+    fn languages(&self) -> Vec<&'static str> {
+        vec!["JavaScript", "TypeScript", "Node.js"]
+    }
+
+    fn detect(&self, ctx: &RepoContext, root: &str) -> Vec<Detection> {
+        let Some(package) = ctx.package_json(root) else {
+            return Vec::new();
+        };
+        if !package.is_object() {
+            return Vec::new();
+        }
+        if ctx.has(root, "bun.lock") || ctx.has(root, "bun.lockb") || ctx.has(root, "bunfig.toml") {
+            return Vec::new();
+        }
+        if ctx.has(root, "deno.json") || ctx.has(root, "deno.jsonc") || ctx.has(root, "deno.lock") {
+            return Vec::new();
+        }
+        if package
+            .get("packageManager")
+            .and_then(Value::as_str)
+            .is_some_and(|s| s.starts_with("bun@") || s.starts_with("deno@"))
+        {
+            return Vec::new();
+        }
+        let resolved_pm = resolve_package_manager(ctx, root, &package);
+        let (pm, pm_evidence) = match &resolved_pm {
+            Ok(resolved) => (
+                resolved.name,
+                format!(
+                    "{}: {}@{} {}",
+                    resolved.source,
+                    resolved.name,
+                    resolved.version,
+                    if resolved.fallback {
+                        "(deterministic fallback)"
+                    } else {
+                        ""
+                    }
+                ),
+            ),
+            Err(error) => (
+                infer_package_manager_name(ctx, root, &package),
+                format!("unresolved: {error}"),
+            ),
+        };
+        let ts_files = ctx.files_with_extensions(root, &["ts", "tsx", "mts", "cts"]);
+        let ts_signal = ctx.has(root, "tsconfig.json")
+            || !ts_files.is_empty()
+            || pkg_has_dep(&package, &["typescript"]);
+        let language = if ts_signal {
+            "TypeScript"
+        } else {
+            "JavaScript"
+        };
+        let framework = detect_framework(ctx, root, &package);
+        let scripts = pkg_scripts(&package);
+        let entry = source_entry(ctx, root, &package);
+        let static_export = framework.is_some_and(|(name, _, _)| name == "Next.js")
+            && next_exports_static(ctx, root);
+        let (kind, framework_name) = match framework {
+            Some((name, "static", _)) => (RuntimeKind::StaticSite, Some(name)),
+            Some(("Next.js", _, _)) if static_export => (RuntimeKind::StaticSite, Some("Next.js")),
+            Some((name, _, _)) => (RuntimeKind::Server, Some(name)),
+            None if scripts.contains_key("start")
+                || looks_like_server(ctx, root, entry.as_deref()) =>
+            {
+                (RuntimeKind::Server, None)
+            }
+            None if entry.is_none() && ctx.has(root, "index.html") => {
+                (RuntimeKind::StaticSite, None)
+            }
+            None if entry.is_none() && !scripts.contains_key("build") => {
+                (RuntimeKind::Library, None)
+            }
+            None => (RuntimeKind::Cli, None),
+        };
+        let mut detection = new_detection(
+            "node",
+            language,
+            "javascript",
+            root,
+            if framework.is_some() { 0.98 } else { 0.94 },
+            &["package.json"],
+        );
+        detection
+            .evidence
+            .push(format!("package manager: {pm} ({pm_evidence})"));
+        match &resolved_pm {
+            Ok(resolved) => {
+                detection
+                    .metadata
+                    .insert("package_manager_version".into(), resolved.version.clone());
+                detection
+                    .metadata
+                    .insert("package_manager_source".into(), resolved.source.clone());
+                detection.metadata.insert(
+                    "package_manager_fallback".into(),
+                    resolved.fallback.to_string(),
+                );
+                if resolved.name == "yarn" {
+                    detection
+                        .metadata
+                        .insert("yarn_berry".into(), resolved.yarn_berry.to_string());
+                }
+            }
+            Err(error) => {
+                detection
+                    .metadata
+                    .insert("package_manager_conflict".into(), error.clone());
+            }
+        }
+        if let Some(frame) = framework_name {
+            detection.evidence.push(format!("framework: {frame}"));
+            detection.framework = Some(frame.to_string());
+        }
+        if ts_signal {
+            detection.evidence.push(
+                "TypeScript signal: tsconfig.json, .ts sources, or typescript dependency".into(),
+            );
+        }
+        if scripts.contains_key("build") {
+            detection.evidence.push("build script: build".into());
+        }
+        if scripts.contains_key("start") {
+            detection.evidence.push("start script: start".into());
+        }
+        if let Some(entry) = &entry {
+            detection.evidence.push(format!("entry candidate: {entry}"));
+            detection.metadata.insert("entry".into(), entry.clone());
+        }
+        detection.kind = kind;
+        detection.package_manager = Some(pm.into());
+        detection.toolchains = vec!["node".into()];
+        let workspace_wide = package.get("workspaces").is_some_and(|w| {
+            w.as_array().is_some_and(|a| !a.is_empty())
+                || w.as_object().is_some_and(|o| !o.is_empty())
+        }) || ctx.has(root, "pnpm-workspace.yaml");
+        if workspace_wide {
+            detection
+                .metadata
+                .insert("workspace_wide".into(), "true".into());
+            detection
+                .evidence
+                .push("workspace definition detected (monorepo build at root)".into());
+        }
+        vec![detection]
+    }
+
+    fn plan(&self, ctx: &RepoContext, detection: &Detection) -> Result<ProviderPlan> {
+        let root = detection.root.as_str();
+        let package = ctx.package_json(root).unwrap_or(Value::Null);
+        if let Some(conflict) = detection.metadata.get("package_manager_conflict") {
+            return Err(LingoPackError::InvalidInput(format!(
+                "Node package manager conflict: {conflict}"
+            )));
+        }
+        let resolved_pm = resolve_package_manager(ctx, root, &package).map_err(|error| {
+            LingoPackError::InvalidInput(format!("Node package manager resolution failed: {error}"))
+        })?;
+        let pm = resolved_pm.name;
+        let yarn_pnp = yarn_berry_uses_pnp(ctx, root, &resolved_pm);
+        let pm_provision = if matches!(pm, "pnpm" | "yarn") {
+            Some(NodePmProvision {
+                pm,
+                version: resolved_pm.version.clone(),
+                yarn_berry: resolved_pm.yarn_berry,
+                root: root.to_string(),
+            })
+        } else {
+            None
+        };
+        let framework = detection.framework.as_deref();
+        let language = detection.language.as_str();
+        let scripts = pkg_scripts(&package);
+        let mut plan = base_plan(detection);
+        plan.runtime_kind = detection.kind;
+        // pnpm/yarn are provisioned inside the build workspace from npm, so
+        // the host/container only needs Node and its bundled npm. Corepack is
+        // not a toolchain requirement.
+        let required_tools: Vec<&str> = if matches!(pm, "pnpm" | "yarn") {
+            vec!["node", "npm"]
+        } else {
+            vec!["node", pm]
+        };
+        plan.toolchains = vec![toolchain("node", &required_tools, None)];
+        plan.package_manager = Some(pm.into());
+        plan.build_system = Some(framework.unwrap_or("node").into());
+
+        // Host node_modules is excluded from the isolated source snapshot, so
+        // declared dependencies always come from a fresh, policy-controlled
+        // install stage instead of trusting a pre-existing host tree.
+        let install_needed = pkg_has_any_deps(&package);
+        let mut build_deps: Vec<String> = Vec::new();
+        let mut provision_stage_id: Option<String> = None;
+        if let Some(provision) = &pm_provision {
+            let prefix = workspace_relative_to_root(root, NODE_PM_HOME);
+            let spec = provision.npm_spec();
+            let argv: Vec<String> = vec![
+                "npm".into(),
+                "install".into(),
+                "--global".into(),
+                "--prefix".into(),
+                prefix,
+                "--ignore-scripts".into(),
+                "--no-audit".into(),
+                "--no-fund".into(),
+                spec,
+            ];
+            let argv_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+            let id = "provision-package-manager";
+            let mut stage = install_stage(
+                id,
+                &format!(
+                    "Provision {}@{} without Corepack",
+                    provision.pm, provision.version
+                ),
+                &argv_refs,
+                root,
+            );
+            // The only inputs are the exact manager spec and installer
+            // (encoded in argv/toolchain); application source, lockfile and
+            // dependency changes must not invalidate this stage.
+            stage.inputs.clear();
+            stage.outputs = vec![NODE_PM_HOME.into()];
+            stage.cache.paths = vec![NODE_PM_HOME.into()];
+            stage.environment.insert(
+                "npm_config_cache".into(),
+                "${WORKSPACE}/.lingopack/home/.npm".into(),
+            );
+            stage = stage.package_store_paths("node", &[".lingopack/home/.npm"]);
+            plan.stages.push(stage);
+            plan.cache_paths.push(NODE_PM_HOME.into());
+            provision_stage_id = Some(id.into());
+            build_deps.push(id.into());
+        }
+        if install_needed {
+            let argv = node_install_argv(pm, ctx, root, pm_provision.as_ref());
+            let argv_refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+            let node_modules = ctx.global(root, "node_modules");
+            let mut install_outputs = if yarn_pnp {
+                Vec::new()
+            } else {
+                vec![node_modules.clone()]
+            };
+            let mut install_cache_paths = install_outputs.clone();
+            if pm == "yarn" && resolved_pm.yarn_berry {
+                for global in [
+                    ctx.global(root, ".pnp.cjs"),
+                    ctx.global(root, ".pnp.loader.mjs"),
+                    ctx.global(root, ".yarn"),
+                ] {
+                    install_outputs.push(global.clone());
+                    install_cache_paths.push(global.clone());
+                }
+            }
+            let output_refs: Vec<&str> = install_outputs.iter().map(String::as_str).collect();
+            let cache_refs: Vec<&str> = install_cache_paths.iter().map(String::as_str).collect();
+            let mut stage = install_stage(
+                "install",
+                &format!("Install dependencies with {pm}"),
+                &argv_refs,
+                root,
+            )
+            .outputs(&output_refs)
+            .cache_paths(&cache_refs);
+            if let Some(dep) = &provision_stage_id {
+                stage.depends_on.push(dep.clone());
+            }
+            // Dependency installation only depends on manifests/lockfiles and
+            // local package-manager config, not on application source files.
+            // Give the executor an explicit input set so editing src/ does not
+            // invalidate the dependency stage cache.
+            let mut install_inputs = vec![ctx.global(root, "package.json")];
+            for manifest in [
+                "pnpm-lock.yaml",
+                "pnpm-workspace.yaml",
+                "package-lock.json",
+                "npm-shrinkwrap.json",
+                "yarn.lock",
+                ".npmrc",
+                ".yarnrc.yml",
+            ] {
+                if ctx.has(root, manifest) {
+                    install_inputs.push(ctx.global(root, manifest));
+                }
+            }
+            let root_prefix = if root == "." {
+                String::new()
+            } else {
+                format!("{root}/")
+            };
+            for file in ctx.files.iter() {
+                if file.starts_with(&root_prefix)
+                    && (file.ends_with("/package.json") || file == "package.json")
+                {
+                    install_inputs.push(file.clone());
+                }
+            }
+            if ctx
+                .files
+                .iter()
+                .any(|file| file.starts_with(&format!("{root_prefix}patches/")))
+            {
+                install_inputs.push(ctx.global(root, "patches"));
+            }
+            install_inputs.sort();
+            install_inputs.dedup();
+            stage.inputs = install_inputs;
+            // Shared package-manager download caches. Only declare them when
+            // the corresponding lockfile pins the dependency graph so a cache
+            // from an unrelated resolution cannot be seeded into this build.
+            let npm_lockfile =
+                ctx.has(root, "package-lock.json") || ctx.has(root, "npm-shrinkwrap.json");
+            let pnpm_lockfile = ctx.has(root, "pnpm-lock.yaml");
+            let yarn_lockfile = ctx.has(root, "yarn.lock");
+            let mut package_store_paths: Vec<String> = Vec::new();
+            if npm_lockfile {
+                stage.environment.insert(
+                    "npm_config_cache".into(),
+                    "${WORKSPACE}/.lingopack/home/.npm".into(),
+                );
+                package_store_paths.push(".lingopack/home/.npm".into());
+            }
+            if pnpm_lockfile {
+                let pnpm_store = "${WORKSPACE}/.lingopack/home/.cache/pnpm/store";
+                stage
+                    .environment
+                    .insert("npm_config_store_dir".into(), pnpm_store.into());
+                stage
+                    .environment
+                    .insert("pnpm_config_store_dir".into(), pnpm_store.into());
+                package_store_paths.push(".lingopack/home/.cache/pnpm/store".into());
+            }
+            if yarn_lockfile {
+                // Yarn Plug'n'Play stores package zip paths in .pnp.cjs and
+                // needs the cache at runtime. Keep that cache inside the
+                // artifact root for PnP; node-modules Berry/Classic can keep
+                // the download cache under .lingopack (not exported).
+                let yarn_cache = if yarn_pnp {
+                    ctx.global(root, ".yarn/cache")
+                } else {
+                    ".lingopack/home/.cache/yarn".into()
+                };
+                stage.environment.insert(
+                    "YARN_CACHE_FOLDER".into(),
+                    format!("${{WORKSPACE}}/{yarn_cache}"),
+                );
+                package_store_paths.push(yarn_cache);
+            }
+            if !package_store_paths.is_empty() {
+                let refs: Vec<&str> = package_store_paths.iter().map(String::as_str).collect();
+                stage = stage.package_store_paths("node", &refs);
+            }
+            apply_node_network_defaults(&mut stage, pm);
+            plan.stages.push(stage);
+            plan.cache_paths.extend(install_outputs);
+            build_deps.push("install".into());
+        }
+
+        let global_root = ctx.global(root, ".");
+        let ts_compile_output = tsconfig_out_dir(ctx, root);
+        let entry = detection
+            .metadata
+            .get("entry")
+            .cloned()
+            .or_else(|| source_entry(ctx, root, &package));
+        let mut runtime_workdir = global_root.clone();
+        let mut build_commands: Vec<CommandDraft> = Vec::new();
+        let mut build_outputs: Vec<String> = Vec::new();
+        let cache_build: bool;
+        let mut static_root: Option<String> = None;
+        let mut server_command: Vec<String> = Vec::new();
+        let mut runtime_kind = detection.kind;
+        let mut artifact = ArtifactDraft::default();
+        let mut exclude_generic = vec![
+            ctx.global(root, ".lingopack"),
+            ctx.global(root, "lingopack-output"),
+            ctx.global(root, "node_modules/.cache"),
+            ctx.global(root, "node_modules/.vite"),
+            ctx.global(root, ".turbo"),
+            ctx.global(root, ".parcel-cache"),
+            ctx.global(root, ".astro"),
+            ctx.global(root, ".svelte-kit"),
+            ctx.global(root, ".nuxt"),
+            ctx.global(root, ".angular"),
+        ];
+
+        let has_install_output = install_needed || ctx.exists_on_disk(root, "node_modules");
+        let mut framework_includes: Vec<String> = Vec::new();
+        match framework {
+            Some("Next.js") => {
+                let build_argv = if scripts.contains_key("build") {
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
+                } else {
+                    pm_exec_argv(pm, pm_provision.as_ref(), "next", &["build"])
+                };
+                let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+                build_commands.push(CommandDraft::argv(refs));
+                if next_exports_static(ctx, root) {
+                    runtime_kind = RuntimeKind::StaticSite;
+                    static_root = Some(ctx.global(root, "out"));
+                    framework_includes.push(ctx.global(root, "out"));
+                    build_outputs.push(ctx.global(root, "out"));
+                } else {
+                    framework_includes.push(ctx.global(root, ".next"));
+                    build_outputs.push(ctx.global(root, ".next"));
+                    let start_argv = if scripts.contains_key("start") {
+                        pm_run_runtime_argv(pm, "start")
+                    } else {
+                        pm_exec_runtime_argv(pm, "next", &["start"])
+                    };
+                    server_command = start_argv;
+                    runtime_kind = RuntimeKind::Server;
+                }
+                cache_build = true;
+            }
+            Some("Nuxt") => {
+                let build_argv = if scripts.contains_key("build") {
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
+                } else {
+                    pm_exec_argv(pm, pm_provision.as_ref(), "nuxt", &["build"])
+                };
+                let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+                build_commands.push(CommandDraft::argv(refs));
+                framework_includes.push(ctx.global(root, ".output"));
+                build_outputs.push(ctx.global(root, ".output"));
+                server_command = vec!["node".into(), ".output/server/index.mjs".into()];
+                runtime_kind = RuntimeKind::Server;
+                cache_build = true;
+            }
+            Some("Astro") => {
+                let build_argv = if scripts.contains_key("build") {
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
+                } else {
+                    pm_exec_argv(pm, pm_provision.as_ref(), "astro", &["build"])
+                };
+                let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+                build_commands.push(CommandDraft::argv(refs));
+                static_root = Some(ctx.global(root, "dist"));
+                build_outputs.push(ctx.global(root, "dist"));
+                cache_build = true;
+            }
+            Some("SvelteKit") => {
+                let build_argv = if scripts.contains_key("build") {
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
+                } else {
+                    pm_exec_argv(pm, pm_provision.as_ref(), "vite", &["build"])
+                };
+                let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+                build_commands.push(CommandDraft::argv(refs));
+                if sveltekit_adapter(ctx, root) == "static" {
+                    static_root = Some(ctx.global(root, "build"));
+                    build_outputs.push(ctx.global(root, "build"));
+                    runtime_kind = RuntimeKind::StaticSite;
+                } else {
+                    framework_includes.push(ctx.global(root, "build"));
+                    build_outputs.push(ctx.global(root, "build"));
+                    server_command = vec!["node".into(), "build".into()];
+                    runtime_kind = RuntimeKind::Server;
+                }
+                cache_build = true;
+            }
+            Some("Remix") => {
+                let build_argv = if scripts.contains_key("build") {
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
+                } else {
+                    pm_exec_argv(pm, pm_provision.as_ref(), "remix", &["build"])
+                };
+                let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+                build_commands.push(CommandDraft::argv(refs));
+                framework_includes.push(ctx.global(root, "build"));
+                build_outputs.push(ctx.global(root, "build"));
+                server_command = if scripts.contains_key("start") {
+                    pm_run_runtime_argv(pm, "start")
+                } else {
+                    vec![
+                        "npx".into(),
+                        "remix-serve".into(),
+                        "./build/server/index.js".into(),
+                    ]
+                };
+                runtime_kind = RuntimeKind::Server;
+                cache_build = true;
+            }
+            Some("SolidStart") => {
+                let build_argv = if scripts.contains_key("build") {
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
+                } else {
+                    pm_exec_argv(pm, pm_provision.as_ref(), "vinxi", &["build"])
+                };
+                let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+                build_commands.push(CommandDraft::argv(refs));
+                framework_includes.push(ctx.global(root, ".output"));
+                build_outputs.push(ctx.global(root, ".output"));
+                server_command = if scripts.contains_key("start") {
+                    pm_run_runtime_argv(pm, "start")
+                } else {
+                    vec!["node".into(), ".output/server/index.mjs".into()]
+                };
+                runtime_kind = RuntimeKind::Server;
+                cache_build = true;
+            }
+            Some(
+                name @ ("Vite" | "Qwik" | "Gatsby" | "Ember" | "Eleventy" | "Angular" | "Vue"
+                | "Svelte"),
+            ) => {
+                let default_tool = match name {
+                    "Vite" => "vite",
+                    "Gatsby" => "gatsby",
+                    "Ember" => "ember",
+                    "Eleventy" => "eleventy",
+                    "Angular" => "ng",
+                    "Vue" | "Svelte" => "vite",
+                    _ => "qwik",
+                };
+                let build_argv = if scripts.contains_key("build") {
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
+                } else if name == "Angular" {
+                    vec!["npx".into(), "ng".into(), "build".into()]
+                } else {
+                    pm_exec_argv(pm, pm_provision.as_ref(), default_tool, &["build"])
+                };
+                let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+                build_commands.push(CommandDraft::argv(refs));
+                let out = static_output_dir(name);
+                static_root = Some(ctx.global(root, out));
+                build_outputs.push(ctx.global(root, out));
+                cache_build = true;
+                runtime_kind = RuntimeKind::StaticSite;
+            }
+            _ => {
+                if let Some(script) = scripts.get("build") {
+                    let _ = script;
+                    let build_argv = pm_run_argv(pm, pm_provision.as_ref(), "build");
+                    let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+                    build_commands.push(CommandDraft::argv(refs));
+                    for candidate in ["dist", "build", "out", "public"] {
+                        let path = ctx.global(root, candidate);
+                        build_outputs.push(path.clone());
+                    }
+                    cache_build = true;
+                } else if language == "TypeScript"
+                    && (pkg_has_dep(&package, &["typescript"])
+                        || ctx.exists_on_disk(root, "node_modules/typescript"))
+                {
+                    let argv = if ctx.has(root, "tsconfig.json") {
+                        pm_exec_argv(pm, pm_provision.as_ref(), "tsc", &["-p", "tsconfig.json"])
+                    } else {
+                        let ts_sources = ctx
+                            .files_with_extensions(root, &["ts", "tsx", "mts", "cts"])
+                            .into_iter()
+                            .filter(|f| !f.ends_with(".d.ts"))
+                            .collect::<Vec<_>>();
+                        let mut args: Vec<String> = ts_sources;
+                        args.extend(
+                            [
+                                "--outDir",
+                                "dist",
+                                "--module",
+                                "commonjs",
+                                "--target",
+                                "es2022",
+                                "--esModuleInterop",
+                            ]
+                            .iter()
+                            .map(|s| s.to_string()),
+                        );
+                        let mut argv = pm_exec_argv(pm, pm_provision.as_ref(), "tsc", &[]);
+                        argv.extend(args);
+                        argv
+                    };
+                    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+                    build_commands.push(CommandDraft::argv(refs));
+                    let out_dir = ts_compile_output.0.clone();
+                    if out_dir != "." {
+                        build_outputs.push(ctx.global(root, &out_dir));
+                        cache_build = true;
+                    } else {
+                        cache_build = false;
+                    }
+                } else {
+                    // Plain JavaScript needs no compilation; still emit an explicit, auditable stage.
+                    build_commands.push(CommandDraft::argv(["true"]));
+                    cache_build = false;
+                }
+            }
+        }
+
+        // Runtime command and artifact layout.
+        if runtime_kind == RuntimeKind::StaticSite {
+            let static_dir = static_root.clone().unwrap_or_else(|| global_root.clone());
+            runtime_workdir = static_dir.clone();
+            if framework.is_none() {
+                artifact.include = vec![global_root.clone()];
+                artifact.exclude = exclude_generic.clone();
+            } else {
+                artifact.include = vec![static_dir.clone()];
+                if framework == Some("SvelteKit") {
+                    exclude_generic.clear();
+                }
+                artifact.exclude = Vec::new();
+            }
+            artifact.auto_discover = false;
+            plan.runtime = runtime_draft(RuntimeKind::StaticSite, &[], &runtime_workdir);
+        } else {
+            let (command, final_kind) = if !server_command.is_empty() {
+                (server_command, RuntimeKind::Server)
+            } else if scripts.contains_key("start") {
+                (pm_run_runtime_argv(pm, "start"), RuntimeKind::Server)
+            } else if runtime_kind == RuntimeKind::Library && entry.is_none() {
+                (Vec::new(), RuntimeKind::Library)
+            } else if let Some(entry) = &entry {
+                let entry = entry.clone();
+                if language == "TypeScript"
+                    && build_commands
+                        .iter()
+                        .any(|c| c.argv.iter().any(|a| a == "tsc"))
+                {
+                    let (out_dir, root_dir) = ts_compile_output;
+                    let rel_ts = root_dir
+                        .as_deref()
+                        .and_then(|rd| entry.strip_prefix(&format!("{rd}/")))
+                        .unwrap_or(&entry);
+                    let js_rel = rel_ts
+                        .trim_end_matches(".tsx")
+                        .trim_end_matches(".ts")
+                        .trim_end_matches(".mts")
+                        .trim_end_matches(".cts")
+                        .to_string()
+                        + ".js";
+                    let out_path = if out_dir == "." {
+                        js_rel
+                    } else {
+                        format!("{out_dir}/{js_rel}")
+                    };
+                    (vec!["node".into(), out_path], runtime_kind)
+                } else if language == "TypeScript" {
+                    // Node >=22.18 strips types natively; no compiler dependency needed for simple TS.
+                    (vec!["node".into(), entry], runtime_kind)
+                } else {
+                    (vec!["node".into(), entry], runtime_kind)
+                }
+            } else {
+                (pm_run_runtime_argv(pm, "start"), RuntimeKind::Server)
+            };
+            let final_kind = if matches!(final_kind, RuntimeKind::Unknown) {
+                RuntimeKind::Server
+            } else {
+                final_kind
+            };
+            runtime_kind = final_kind;
+            let cmd_refs: Vec<&str> = command.iter().map(String::as_str).collect();
+            plan.runtime = runtime_draft(final_kind, &cmd_refs, &runtime_workdir);
+            if matches!(
+                final_kind,
+                RuntimeKind::Server | RuntimeKind::Api | RuntimeKind::WebSocket
+            ) {
+                // Advertise the default TCP port in the runtime contract and
+                // Dockerfile EXPOSE; a lingopack.toml [start] port overrides it.
+                plan.runtime.port = Some(3000);
+                plan.runtime.required_env.push(env_optional(
+                    "PORT",
+                    Some("3000"),
+                    "TCP port the application should listen on",
+                ));
+            }
+            if pm == "pnpm" {
+                // The runtime image/workspace already contains installed
+                // dependencies; pnpm 11 otherwise runs an install-status
+                // check that rewrites the virtual store or aborts when the
+                // artifact path differs from the build workspace.
+                plan.runtime.required_env.push(env_optional(
+                    "pnpm_config_verify_deps_before_run",
+                    Some("false"),
+                    "Skip pnpm's runtime dependency-status check; dependencies are already installed",
+                ));
+            }
+            if framework.is_some() {
+                // Framework builds emit only their runtime files plus package metadata/dependencies.
+                artifact.include = framework_includes.clone();
+                artifact.include.push(ctx.global(root, "package.json"));
+                if !matches!(framework, Some("Next.js")) || !next_exports_static(ctx, root) {
+                    artifact.include.push(ctx.global(root, "public"));
+                }
+                for cfg in [
+                    "next.config.js",
+                    "next.config.mjs",
+                    "next.config.ts",
+                    "next.config.cjs",
+                    "nuxt.config.ts",
+                    "nuxt.config.js",
+                    "svelte.config.js",
+                    "package-lock.json",
+                    "pnpm-lock.yaml",
+                    "yarn.lock",
+                    ".yarnrc.yml",
+                    ".pnp.cjs",
+                    ".pnp.loader.mjs",
+                ] {
+                    if ctx.has(root, cfg) {
+                        artifact.include.push(ctx.global(root, cfg));
+                    }
+                }
+                if resolved_pm.name == "yarn" && resolved_pm.yarn_berry {
+                    artifact.include.push(ctx.global(root, ".pnp.cjs"));
+                    artifact.include.push(ctx.global(root, ".pnp.loader.mjs"));
+                    artifact.include.push(ctx.global(root, ".yarnrc.yml"));
+                    artifact.include.push(ctx.global(root, ".yarn"));
+                }
+                if has_install_output && !yarn_pnp {
+                    artifact.include.push(ctx.global(root, "node_modules"));
+                }
+                artifact.include.retain(|p| {
+                    ctx.exists_on_disk(root, p.strip_prefix(&format!("{root}/")).unwrap_or(p))
+                        || p == &ctx.global(root, "package.json")
+                        || p.ends_with("/node_modules")
+                        || p == "node_modules"
+                        || build_outputs.contains(p)
+                        || framework_includes.contains(p)
+                        || (resolved_pm.name == "yarn"
+                            && resolved_pm.yarn_berry
+                            && (p.ends_with("/.pnp.cjs")
+                                || p.ends_with("/.pnp.loader.mjs")
+                                || p.ends_with("/.yarnrc.yml")
+                                || p.ends_with("/.yarn")))
+                });
+                artifact.exclude = vec![
+                    ctx.global(root, ".next/cache"),
+                    ctx.global(root, "node_modules/.cache"),
+                    ctx.global(root, "node_modules/.vite"),
+                    ctx.global(root, ".turbo"),
+                    ctx.global(root, ".parcel-cache"),
+                    ctx.global(root, ".astro"),
+                    ctx.global(root, ".svelte-kit"),
+                    ctx.global(root, ".nuxt"),
+                    ctx.global(root, ".angular"),
+                ];
+            } else {
+                artifact.include = vec![global_root.clone()];
+                // Dependency directories are pruned from generic payloads as
+                // "heavy", so explicitly include node_modules for runnable
+                // Node apps; otherwise the artifact cannot require() packages.
+                if !yarn_pnp
+                    && (install_needed
+                        || detection
+                            .metadata
+                            .get("has_install_output")
+                            .map(String::as_str)
+                            == Some("true")
+                        || ctx.exists_on_disk(root, "node_modules"))
+                {
+                    artifact.include.push(ctx.global(root, "node_modules"));
+                }
+                artifact.exclude = std::mem::take(&mut exclude_generic);
+            }
+        }
+        plan.runtime_kind = runtime_kind;
+        let first_artifact_include = artifact.include.first().cloned();
+        plan.artifact = artifact;
+        plan.artifact.exclude.retain(|p| !p.is_empty());
+
+        // Finalize stage: prune development dependencies for npm when production dependencies exist.
+        let mut has_finalize = false;
+        if install_needed && pm == "npm" && pkg_has_runtime_deps(&package) {
+            let node_modules = ctx.global(root, "node_modules");
+            let stage = build_stage(
+                "finalize",
+                "Prune development dependencies from the runtime artifact",
+                &["npm", "prune", "--omit=dev", "--no-audit", "--no-fund"],
+                root,
+            )
+            .after("build")
+            .outputs(&[node_modules.as_str()])
+            .cache_paths(&[node_modules.as_str()]);
+            plan.stages.push(stage);
+            plan.cache_paths.push(node_modules);
+            has_finalize = true;
+        }
+
+        let input = ctx.global(root, ".");
+        let no_op_build = !build_commands.is_empty()
+            && build_commands
+                .iter()
+                .all(|c| c.argv.len() == 1 && c.argv[0] == "true");
+        let mut build_stage_draft = StageDraft::new("build", StageKind::Build, build_commands)
+            .with_desc("Build the Node.js application");
+        build_stage_draft.working_directory = root.into();
+        build_stage_draft.inputs = vec![input];
+        build_stage_draft
+            .environment
+            .insert("CI".into(), "true".into());
+        apply_node_network_defaults(&mut build_stage_draft, pm);
+        if framework == Some("Nuxt") {
+            build_stage_draft
+                .environment
+                .insert("NUXT_TELEMETRY_DISABLED".into(), "1".into());
+        }
+        for dep in &build_deps {
+            build_stage_draft = build_stage_draft.after(dep);
+        }
+        if cache_build {
+            build_stage_draft.outputs = build_outputs.clone();
+            build_stage_draft.cache.paths = build_outputs.clone();
+            build_stage_draft.cache.enabled = true;
+            // Framework/build-tool caches that survive source edits. Next's
+            // filesystem build cache lives in `.next/cache`; the other
+            // conventional JS tool cache directories are declared for every
+            // framework build (missing paths are simply skipped).
+            let mut incremental = vec![
+                ctx.global(root, "node_modules/.cache"),
+                ctx.global(root, "node_modules/.vite"),
+                ctx.global(root, ".turbo"),
+                ctx.global(root, ".parcel-cache"),
+                ctx.global(root, ".astro"),
+                ctx.global(root, ".svelte-kit"),
+                ctx.global(root, ".nuxt"),
+                ctx.global(root, ".angular/cache"),
+                ctx.global(root, "tsconfig.tsbuildinfo"),
+            ];
+            if framework == Some("Next.js") {
+                // The compiled `.next` output itself remains owned by the
+                // full stage cache; only the filesystem build cache is
+                // preserved across source edits.
+                incremental.push(ctx.global(root, ".next/cache"));
+            }
+            incremental.sort();
+            incremental.dedup();
+            build_stage_draft.cache.incremental_paths = incremental;
+            plan.cache_paths.extend(build_outputs.clone());
+        } else if no_op_build {
+            // Plain JS/TS needs no compilation; cache the successful no-op
+            // validation result so warm builds can skip the stage entirely.
+            build_stage_draft.cache.enabled = true;
+        } else {
+            build_stage_draft.cache.enabled = false;
+        }
+        // Insert build before the finalize stage (finalize was pushed early).
+        if has_finalize {
+            let finalize = plan.stages.pop().expect("finalize exists");
+            plan.stages.push(build_stage_draft);
+            plan.stages.push(finalize);
+        } else {
+            plan.stages.push(build_stage_draft);
+        }
+        plan.output_directory = first_artifact_include;
+        plan.cache_paths.sort();
+        plan.cache_paths.dedup();
+        Ok(plan)
+    }
+}
+
+fn bun_install_argv(ctx: &RepoContext, root: &str) -> Vec<String> {
+    if ctx.has(root, "bun.lock") || ctx.has(root, "bun.lockb") {
+        vec!["bun".into(), "install".into(), "--frozen-lockfile".into()]
+    } else {
+        vec!["bun".into(), "install".into()]
+    }
+}
+
+pub struct BunProvider;
+
+impl Provider for BunProvider {
+    fn id(&self) -> &'static str {
+        "bun"
+    }
+    fn languages(&self) -> Vec<&'static str> {
+        vec!["JavaScript", "TypeScript", "Bun"]
+    }
+
+    fn detect(&self, ctx: &RepoContext, root: &str) -> Vec<Detection> {
+        let package = ctx.package_json(root);
+        let pm_declares_bun = package
+            .as_ref()
+            .and_then(|p| p.get("packageManager"))
+            .and_then(Value::as_str)
+            .is_some_and(|s| s.starts_with("bun@"));
+        if !(ctx.has(root, "bun.lock")
+            || ctx.has(root, "bun.lockb")
+            || ctx.has(root, "bunfig.toml")
+            || pm_declares_bun)
+        {
+            return Vec::new();
+        }
+        let package = package.unwrap_or(Value::Null);
+        let ts_files = ctx.files_with_extensions(root, &["ts", "tsx", "mts", "cts"]);
+        let ts_signal = ctx.has(root, "tsconfig.json") || !ts_files.is_empty();
+        let language = if ts_signal {
+            "TypeScript"
+        } else {
+            "JavaScript"
+        };
+        let framework = detect_framework(ctx, root, &package);
+        let entry = source_entry(ctx, root, &package);
+        let scripts = pkg_scripts(&package);
+        let (kind, framework_name) = match framework {
+            Some((name, "static", _)) => (RuntimeKind::StaticSite, Some(name)),
+            Some((name, _, _)) => (RuntimeKind::Server, Some(name)),
+            None if scripts.contains_key("start")
+                || looks_like_server(ctx, root, entry.as_deref()) =>
+            {
+                (RuntimeKind::Server, None)
+            }
+            None if entry.is_none() => (RuntimeKind::Library, None),
+            None => (RuntimeKind::Cli, None),
+        };
+        let mut detection = new_detection(
+            "bun",
+            language,
+            "javascript",
+            root,
+            0.97,
+            &["Bun lockfile/config"],
+        );
+        detection.evidence.push("package manager: bun".into());
+        if let Some(frame) = framework_name {
+            detection.framework = Some(frame.into());
+            detection.evidence.push(format!("framework: {frame}"));
+        }
+        if let Some(entry) = &entry {
+            detection.metadata.insert("entry".into(), entry.clone());
+            detection.evidence.push(format!("entry candidate: {entry}"));
+        }
+        detection.kind = kind;
+        detection.package_manager = Some("bun".into());
+        detection.toolchains = vec!["bun".into()];
+        vec![detection]
+    }
+
+    fn plan(&self, ctx: &RepoContext, detection: &Detection) -> Result<ProviderPlan> {
+        let root = detection.root.as_str();
+        let package = ctx.package_json(root).unwrap_or(Value::Null);
+        let framework = detection.framework.as_deref();
+        let scripts = pkg_scripts(&package);
+        let entry = detection
+            .metadata
+            .get("entry")
+            .cloned()
+            .or_else(|| source_entry(ctx, root, &package));
+        let mut plan = base_plan(detection);
+        plan.toolchains = vec![toolchain("bun", &["bun"], None)];
+        plan.package_manager = Some("bun".into());
+        plan.build_system = Some(framework.unwrap_or("bun").into());
+        let global_root = ctx.global(root, ".");
+        let mut deps: Vec<String> = Vec::new();
+        let install_needed = pkg_has_any_deps(&package);
+        if install_needed {
+            let argv = bun_install_argv(ctx, root);
+            let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+            let node_modules = ctx.global(root, "node_modules");
+            let mut stage = install_stage("install", "Install dependencies with Bun", &refs, root)
+                .outputs(&[node_modules.as_str()])
+                .cache_paths(&[node_modules.as_str()]);
+            stage.inputs = manifest_inputs(
+                ctx,
+                root,
+                &[
+                    "package.json",
+                    "bun.lock",
+                    "bun.lockb",
+                    "bunfig.toml",
+                    "package-lock.json",
+                    "**/package.json",
+                ],
+            );
+            if ctx.has(root, "bun.lock") || ctx.has(root, "bun.lockb") {
+                stage.environment.insert(
+                    "BUN_INSTALL_CACHE_DIR".into(),
+                    "${WORKSPACE}/.lingopack/home/.bun/install/cache".into(),
+                );
+                stage = stage.package_store_paths("bun", &[".lingopack/home/.bun/install/cache"]);
+            }
+            plan.stages.push(stage);
+            deps.push("install".into());
+            plan.cache_paths.push(node_modules);
+        }
+        let mut kind = detection.kind;
+        let mut runtime_workdir = global_root.clone();
+        let mut artifact = ArtifactDraft {
+            include: vec![global_root.clone()],
+            exclude: vec![
+                ctx.global(root, ".lingopack"),
+                ctx.global(root, "lingopack-output"),
+                ctx.global(root, "node_modules/.cache"),
+                ctx.global(root, "node_modules/.vite"),
+                ctx.global(root, ".turbo"),
+                ctx.global(root, ".parcel-cache"),
+                ctx.global(root, ".astro"),
+                ctx.global(root, ".svelte-kit"),
+                ctx.global(root, ".nuxt"),
+            ],
+            auto_discover: false,
+        };
+        if install_needed {
+            // Generic artifact collection prunes heavy node_modules by
+            // default; Bun runtime dependencies are required to run the
+            // installed entrypoint, so opt them back in explicitly (matching
+            // the Node and Deno providers).
+            let node_modules = ctx.global(root, "node_modules");
+            if !artifact.include.contains(&node_modules) {
+                artifact.include.push(node_modules);
+            }
+        }
+        let mut build_outputs: Vec<String> = Vec::new();
+        let build_argv: Vec<String> =
+            if let Some(static_name) = framework.filter(|f| is_static_framework(Some(f))) {
+                kind = RuntimeKind::StaticSite;
+                let out = match static_name {
+                    "Gatsby" => "public",
+                    "Eleventy" => "_site",
+                    "Astro" | "Vite" | "Qwik" | "Ember" | "Angular" | "Vue" | "Svelte" => "dist",
+                    _ => "dist",
+                };
+                let path = ctx.global(root, out);
+                build_outputs.push(path.clone());
+                runtime_workdir = path.clone();
+                artifact.include = vec![path];
+                artifact.exclude.clear();
+                if scripts.contains_key("build") {
+                    pm_run_argv("bun", None, "build")
+                } else {
+                    vec!["bunx".into(), "vite".into(), "build".into()]
+                }
+            } else if scripts.contains_key("build") {
+                for candidate in ["dist", "build", "out", "public", ".output", ".next"] {
+                    build_outputs.push(ctx.global(root, candidate));
+                }
+                pm_run_argv("bun", None, "build")
+            } else {
+                vec!["true".into()]
+            };
+        let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+        let mut build_stage =
+            StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(refs)])
+                .with_desc("Build the Bun application")
+                .in_dir(root)
+                .env("CI", "true");
+        build_stage.inputs = vec![global_root.clone()];
+        build_stage.depends_on = deps;
+        if !build_outputs.is_empty() {
+            build_stage.outputs = build_outputs.clone();
+            build_stage.cache.paths = build_outputs.clone();
+            build_stage.cache.enabled = true;
+            build_stage.cache.incremental_paths = vec![
+                ctx.global(root, "node_modules/.cache"),
+                ctx.global(root, "node_modules/.vite"),
+                ctx.global(root, ".turbo"),
+                ctx.global(root, ".parcel-cache"),
+                ctx.global(root, ".astro"),
+                ctx.global(root, ".svelte-kit"),
+                ctx.global(root, ".nuxt"),
+                ctx.global(root, ".angular/cache"),
+                ctx.global(root, "tsconfig.tsbuildinfo"),
+            ];
+            plan.cache_paths.extend(build_outputs);
+        } else if build_argv.len() == 1 && build_argv[0] == "true" {
+            // Plain Bun CLI without a build script: cache the successful
+            // no-op validation result so warm builds skip the stage.
+            build_stage.cache.enabled = true;
+        } else {
+            build_stage.cache.enabled = false;
+        }
+        plan.stages.push(build_stage);
+        let runtime_command: Vec<String> = if kind == RuntimeKind::StaticSite {
+            Vec::new()
+        } else if scripts.contains_key("start") {
+            kind = RuntimeKind::Server;
+            pm_run_argv("bun", None, "start")
+        } else if let Some(entry) = &entry {
+            vec!["bun".into(), entry.clone()]
+        } else {
+            Vec::new()
+        };
+        let cmd_refs: Vec<&str> = runtime_command.iter().map(String::as_str).collect();
+        plan.runtime = runtime_draft(kind, &cmd_refs, &runtime_workdir);
+        if kind == RuntimeKind::Server {
+            plan.runtime.required_env.push(env_optional(
+                "PORT",
+                Some("3000"),
+                "TCP port the application should listen on",
+            ));
+        }
+        plan.runtime_kind = kind;
+        plan.artifact = artifact;
+        plan.output_directory = plan.artifact.include.first().cloned();
+        plan.cache_paths.sort();
+        plan.cache_paths.dedup();
+        Ok(plan)
+    }
+}
+
+pub struct DenoProvider;
+
+impl Provider for DenoProvider {
+    fn id(&self) -> &'static str {
+        "deno"
+    }
+    fn languages(&self) -> Vec<&'static str> {
+        vec!["TypeScript", "JavaScript", "Deno"]
+    }
+
+    fn detect(&self, ctx: &RepoContext, root: &str) -> Vec<Detection> {
+        let config_name = ctx.first_existing(root, &["deno.json", "deno.jsonc"]);
+        let package_deno = ctx
+            .package_json(root)
+            .and_then(|p| {
+                p.get("packageManager")
+                    .and_then(Value::as_str)
+                    .map(|s| s.starts_with("deno@"))
+            })
+            .unwrap_or(false);
+        if config_name.is_none() && !ctx.has(root, "deno.lock") && !package_deno {
+            return Vec::new();
+        }
+        let mut evidence = Vec::new();
+        if let Some(config) = &config_name {
+            evidence.push(format!("config: {config}"));
+        }
+        if ctx.has(root, "deno.lock") {
+            evidence.push("deno.lock".into());
+        }
+        let tasks: BTreeMap<String, String> = config_name
+            .as_ref()
+            .and_then(|name| ctx.read_at(root, name))
+            .and_then(|t| serde_json::from_str::<Value>(&strip_jsonc(&t)).ok())
+            .and_then(|v| v.get("tasks").and_then(Value::as_object).cloned())
+            .map(|m| {
+                m.into_iter()
+                    .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let entry = ctx
+            .first_existing(
+                root,
+                &[
+                    "main.ts",
+                    "main.js",
+                    "src/main.ts",
+                    "src/main.js",
+                    "mod.ts",
+                    "server.ts",
+                    "src/server.ts",
+                    "index.ts",
+                    "index.js",
+                    "app.ts",
+                ],
+            )
+            .or_else(|| {
+                ctx.files_with_extensions(root, &["ts", "js"])
+                    .into_iter()
+                    .next()
+            });
+        let mut detection = new_detection(
+            "deno",
+            if entry.as_deref().is_some_and(|e| e.ends_with(".js")) && !ctx.has(root, "deno.json") {
+                "JavaScript"
+            } else {
+                "TypeScript"
+            },
+            "javascript",
+            root,
+            0.96,
+            &evidence.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        if tasks.contains_key("start") {
+            detection.evidence.push("deno task: start".into());
+            detection.kind = RuntimeKind::Server;
+        } else if let Some(entry) = &entry {
+            detection.evidence.push(format!("entry: {entry}"));
+            detection.metadata.insert("entry".into(), entry.clone());
+            detection.kind = if looks_like_server(ctx, root, Some(entry)) {
+                RuntimeKind::Server
+            } else {
+                RuntimeKind::Cli
+            };
+        } else {
+            detection.kind = RuntimeKind::Library;
+        }
+        if let Some(entry) = entry {
+            detection.metadata.insert("entry".into(), entry);
+        }
+        detection.package_manager = Some("deno".into());
+        detection.toolchains = vec!["deno".into()];
+        detection.build_system = Some("deno".into());
+        vec![detection]
+    }
+
+    fn plan(&self, ctx: &RepoContext, detection: &Detection) -> Result<ProviderPlan> {
+        let root = detection.root.as_str();
+        let config_name = ctx.first_existing(root, &["deno.json", "deno.jsonc"]);
+        let tasks: BTreeMap<String, String> = config_name
+            .as_ref()
+            .and_then(|name| ctx.read_at(root, name))
+            .and_then(|t| serde_json::from_str::<Value>(&strip_jsonc(&t)).ok())
+            .and_then(|v| v.get("tasks").and_then(Value::as_object).cloned())
+            .map(|m| {
+                m.into_iter()
+                    .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let entry = detection.metadata.get("entry").cloned();
+        let mut plan = base_plan(detection);
+        plan.toolchains = vec![toolchain("deno", &["deno"], None)];
+        plan.package_manager = Some("deno".into());
+        plan.build_system = Some("deno".into());
+        let global_root = ctx.global(root, ".");
+        let mut deps = Vec::new();
+        let deno_cache = ".lingopack/home/.cache/deno";
+        let deno_cache_abs = ctx.global(root, deno_cache);
+        if ctx.has(root, "deno.lock") {
+            let node_modules = ctx.global(root, "node_modules");
+            let mut stage = install_stage(
+                "install",
+                "Install locked Deno dependencies",
+                &["deno", "install", "--frozen"],
+                root,
+            )
+            .outputs(&[node_modules.as_str(), deno_cache_abs.as_str()])
+            .cache_paths(&[node_modules.as_str(), deno_cache_abs.as_str()])
+            .incremental_cache_paths(&[deno_cache_abs.as_str()]);
+            stage.inputs = manifest_inputs(
+                ctx,
+                root,
+                &[
+                    "deno.json",
+                    "deno.jsonc",
+                    "deno.lock",
+                    "package.json",
+                    "**/deno.json",
+                    "**/deno.jsonc",
+                ],
+            );
+            stage
+                .environment
+                .insert("DENO_DIR".into(), format!("${{WORKSPACE}}/{deno_cache}"));
+            stage = stage.package_store_paths("deno", &[deno_cache]);
+            plan.stages.push(stage);
+            plan.cache_paths.push(node_modules);
+            deps.push("install".into());
+        }
+        let build_argv: Vec<String> = if tasks.contains_key("build") {
+            vec!["deno".into(), "task".into(), "build".into()]
+        } else if let Some(entry) = &entry {
+            vec!["deno".into(), "check".into(), entry.clone()]
+        } else {
+            vec!["deno".into(), "cache".into()]
+        };
+        let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+        let mut build_stage =
+            StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(refs)])
+                .with_desc("Check/build the Deno application")
+                .in_dir(root);
+        build_stage.inputs = vec![global_root.clone()];
+        build_stage.depends_on = deps;
+        build_stage.cache.enabled = true;
+        build_stage.cache.incremental_paths = vec![deno_cache_abs.clone()];
+        if tasks.contains_key("build") {
+            let mut outputs = Vec::new();
+            for candidate in ["dist", "build", "out", "public", "_site"] {
+                outputs.push(ctx.global(root, candidate));
+            }
+            build_stage.outputs = outputs.clone();
+            build_stage.cache.paths = outputs;
+        }
+        build_stage
+            .environment
+            .insert("DENO_DIR".into(), format!("${{WORKSPACE}}/{deno_cache}"));
+        if ctx.has(root, "deno.lock") {
+            build_stage = build_stage.package_store_paths("deno", &[deno_cache]);
+        }
+        plan.stages.push(build_stage);
+        let kind = detection.kind;
+        let runtime_command: Vec<String> = if kind == RuntimeKind::StaticSite {
+            Vec::new()
+        } else if tasks.contains_key("start") {
+            vec!["deno".into(), "task".into(), "start".into()]
+        } else if let Some(entry) = &entry {
+            vec![
+                "deno".into(),
+                "run".into(),
+                "--allow-env".into(),
+                "--allow-net".into(),
+                entry.clone(),
+            ]
+        } else {
+            Vec::new()
+        };
+        let cmd_refs: Vec<&str> = runtime_command.iter().map(String::as_str).collect();
+        plan.runtime = runtime_draft(kind, &cmd_refs, &global_root);
+        if matches!(kind, RuntimeKind::Server | RuntimeKind::Api) {
+            plan.runtime.required_env.push(env_optional(
+                "PORT",
+                Some("8000"),
+                "TCP port the application should listen on",
+            ));
+        }
+        plan.runtime_kind = kind;
+        plan.artifact = ArtifactDraft {
+            include: vec![global_root.clone()],
+            exclude: vec![
+                ctx.global(root, ".lingopack"),
+                ctx.global(root, "lingopack-output"),
+            ],
+            auto_discover: false,
+        };
+        plan.output_directory = Some(global_root);
+        plan.cache_paths.sort();
+        plan.cache_paths.dedup();
+        Ok(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::util::collect_test_files;
+    use std::fs;
+
+    fn write(root: &std::path::Path, rel: &str, content: &str) {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, content).unwrap();
+    }
+
+    #[test]
+    fn next_plan_declares_incremental_caches_and_package_store() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            "{\"name\":\"next-cache-test\",\"dependencies\":{\"next\":\"16.4.6\"},\"scripts\":{\"build\":\"next build\"}}\n",
+        );
+        write(dir.path(), "next.config.ts", "export default {};\n");
+        write(dir.path(), "pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+        write(
+            dir.path(),
+            "app/page.tsx",
+            "export default function Page() { return null; }\n",
+        );
+        write(dir.path(), "tsconfig.json", "{}");
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider
+            .detect(&ctx, ".")
+            .into_iter()
+            .next()
+            .expect("node detection");
+        assert_eq!(detection.framework.as_deref(), Some("Next.js"));
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(install.inputs.contains(&"package.json".to_string()));
+        assert!(install.inputs.contains(&"pnpm-lock.yaml".to_string()));
+        assert!(!install.inputs.iter().any(|p| p == "app/page.tsx"));
+        let store = install.cache.package_store.get("node").unwrap();
+        assert!(store.contains(&".lingopack/home/.cache/pnpm/store".to_string()));
+        assert!(!store.iter().any(|p| p.contains("corepack")));
+        assert!(install.environment.contains_key("pnpm_config_store_dir"));
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-package-manager")
+            .expect("pnpm provisioning stage");
+        assert!(provision.inputs.is_empty());
+        assert_eq!(
+            provision.outputs,
+            vec![".lingopack/home/node-pm".to_string()]
+        );
+        assert!(provision
+            .cache
+            .paths
+            .contains(&".lingopack/home/node-pm".to_string()));
+        let provision_argv = &provision.commands[0].argv;
+        assert_eq!(provision_argv[0], "npm");
+        assert!(provision_argv.contains(&"pnpm@11.22.0".to_string()));
+        assert!(provision_argv.contains(&"--ignore-scripts".to_string()));
+        assert!(install
+            .depends_on
+            .contains(&"provision-package-manager".to_string()));
+        assert_eq!(
+            install.commands[0].argv[0], "node",
+            "pnpm install must invoke the provisioned JS entry, not Corepack"
+        );
+        assert!(install.commands[0].argv[1]
+            .contains(".lingopack/home/node-pm/lib/node_modules/pnpm/bin/pnpm.cjs"));
+        assert!(!install.commands[0].argv.iter().any(|arg| arg == "corepack"));
+
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert_eq!(build.commands[0].argv[0], "node");
+        assert!(build.commands[0].argv[1].contains("pnpm.cjs"));
+        assert_eq!(
+            build.depends_on,
+            vec![
+                "provision-package-manager".to_string(),
+                "install".to_string()
+            ]
+        );
+        let incremental = &build.cache.incremental_paths;
+        assert!(incremental.iter().any(|p| p == ".next/cache"));
+        assert!(incremental.iter().any(|p| p == "node_modules/.cache"));
+        assert!(plan.artifact.exclude.iter().any(|p| p == ".next/cache"));
+        assert_eq!(plan.runtime.command, vec!["pnpm", "exec", "next", "start"]);
+    }
+
+    #[test]
+    fn npm_lock_plan_declares_npm_cache_and_narrow_inputs() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            "{\"name\":\"npm-cache-test\",\"dependencies\":{\"left-pad\":\"1.3.0\"},\"scripts\":{\"build\":\"true\"}}\n",
+        );
+        write(dir.path(), "package-lock.json", "{\"lockfileVersion\":3}\n");
+        write(dir.path(), "index.js", "console.log('hi');\n");
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert_eq!(install.inputs, vec!["package-lock.json", "package.json"]);
+        assert_eq!(
+            install
+                .environment
+                .get("npm_config_cache")
+                .map(String::as_str),
+            Some("${WORKSPACE}/.lingopack/home/.npm")
+        );
+        assert!(install
+            .cache
+            .package_store
+            .get("node")
+            .unwrap()
+            .contains(&".lingopack/home/.npm".to_string()));
+        assert!(!plan
+            .stages
+            .iter()
+            .any(|s| s.id == "provision-package-manager"));
+        assert_eq!(install.commands[0].argv[0], "npm");
+    }
+
+    #[test]
+    fn package_manager_versions_are_exact_and_provisioned() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            "{\"name\":\"pinned-pnpm\",\"packageManager\":\"pnpm@12.31.0\",\"scripts\":{\"build\":\"node -e \\\"console.log(1)\\\"\"}}",
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(detection.package_manager.as_deref(), Some("pnpm"));
+        assert_eq!(
+            detection
+                .metadata
+                .get("package_manager_version")
+                .map(String::as_str),
+            Some("12.31.0")
+        );
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-package-manager")
+            .unwrap();
+        assert!(provision.commands[0]
+            .argv
+            .contains(&"pnpm@12.31.0".to_string()));
+        assert!(plan.toolchains[0].executables.contains(&"npm".to_string()));
+        assert!(!plan.toolchains[0].executables.contains(&"pnpm".to_string()));
+    }
+
+    #[test]
+    fn yarn_classic_and_berry_select_direct_distributions() {
+        let classic = tempfile::tempdir().unwrap();
+        write(
+            classic.path(),
+            "package.json",
+            "{\"name\":\"yarn-classic\",\"packageManager\":\"yarn@1.22.22\",\"dependencies\":{\"picocolors\":\"1.1.1\"},\"scripts\":{\"start\":\"node index.js\",\"build\":\"node -e \\\"console.log(1)\\\"\"}}",
+        );
+        write(classic.path(), "yarn.lock", "# yarn lockfile v1\n");
+        let files = collect_test_files(classic.path());
+        let ctx = RepoContext {
+            root: classic.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = NodeProvider.plan(&ctx, &d).unwrap();
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-package-manager")
+            .unwrap();
+        assert!(provision.commands[0]
+            .argv
+            .contains(&"yarn@1.22.22".to_string()));
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(install.commands[0].argv[1].contains("lib/node_modules/yarn/bin/yarn.js"));
+        assert!(install.commands[0]
+            .argv
+            .contains(&"--frozen-lockfile".to_string()));
+
+        let berry = tempfile::tempdir().unwrap();
+        write(
+            berry.path(),
+            "package.json",
+            "{\"name\":\"yarn-berry\",\"packageManager\":\"yarn@4.19.0+sha512.deadbeef\",\"dependencies\":{\"picocolors\":\"1.1.1\"},\"scripts\":{\"start\":\"node index.js\",\"build\":\"node -e \\\"console.log(1)\\\"\"}}",
+        );
+        write(berry.path(), "yarn.lock", "__metadata:\n  version: 8\n");
+        write(berry.path(), ".yarnrc.yml", "nodeLinker: node-modules\n");
+        let files = collect_test_files(berry.path());
+        let ctx = RepoContext {
+            root: berry.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = NodeProvider.plan(&ctx, &d).unwrap();
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-package-manager")
+            .unwrap();
+        assert!(provision.commands[0]
+            .argv
+            .contains(&"@yarnpkg/cli-dist@4.19.0".to_string()));
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(install.commands[0].argv[1].contains("@yarnpkg/cli-dist/bin/yarn.js"));
+        assert!(install.commands[0]
+            .argv
+            .contains(&"--immutable".to_string()));
+        assert!(plan.artifact.include.iter().any(|p| p == "."));
+        assert!(!plan
+            .artifact
+            .exclude
+            .iter()
+            .any(|p| p.ends_with(".pnp.cjs")));
+    }
+
+    #[test]
+    fn conflicting_lockfiles_and_unpublished_yarn6_fail_closed() {
+        let conflict = tempfile::tempdir().unwrap();
+        write(conflict.path(), "package.json", "{\"name\":\"conflict\"}\n");
+        write(conflict.path(), "package-lock.json", "{}");
+        write(
+            conflict.path(),
+            "pnpm-lock.yaml",
+            "lockfileVersion: '9.0'\n",
+        );
+        let files = collect_test_files(conflict.path());
+        let ctx = RepoContext {
+            root: conflict.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let error = NodeProvider.plan(&ctx, &d).unwrap_err().to_string();
+        assert!(error.contains("multiple Node lockfiles"), "{error}");
+
+        let declared_conflict = tempfile::tempdir().unwrap();
+        write(
+            declared_conflict.path(),
+            "package.json",
+            "{\"name\":\"declared-conflict\",\"packageManager\":\"pnpm@11.22.0\"}\n",
+        );
+        write(
+            declared_conflict.path(),
+            "yarn.lock",
+            "# yarn lockfile v1\n",
+        );
+        let files = collect_test_files(declared_conflict.path());
+        let ctx = RepoContext {
+            root: declared_conflict.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let error = NodeProvider.plan(&ctx, &d).unwrap_err().to_string();
+        assert!(error.contains("conflicting lockfile"), "{error}");
+
+        let yarn6 = tempfile::tempdir().unwrap();
+        write(
+            yarn6.path(),
+            "package.json",
+            "{\"name\":\"yarn6\",\"packageManager\":\"yarn@6.0.0\"}\n",
+        );
+        let files = collect_test_files(yarn6.path());
+        let ctx = RepoContext {
+            root: yarn6.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let error = NodeProvider.plan(&ctx, &d).unwrap_err().to_string();
+        assert!(error.contains("not published"), "{error}");
+    }
+
+    #[test]
+    fn dev_engines_and_nonexact_versions_fall_back_deterministically() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            "{\"name\":\"dev-engines\",\"devEngines\":{\"packageManager\":{\"name\":\"pnpm\",\"version\":\"^11.0.0\"}}}\n",
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let d = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(d.package_manager.as_deref(), Some("pnpm"));
+        assert_eq!(
+            d.metadata
+                .get("package_manager_fallback")
+                .map(String::as_str),
+            Some("true")
+        );
+        let plan = NodeProvider.plan(&ctx, &d).unwrap();
+        assert!(plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-package-manager")
+            .unwrap()
+            .commands[0]
+            .argv
+            .contains(&format!("pnpm@{DEFAULT_PNPM_VERSION}")));
+    }
+}

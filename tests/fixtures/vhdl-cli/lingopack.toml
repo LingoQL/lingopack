@@ -1,0 +1,12 @@
+[application]
+name = "vhdl-fixture"
+
+[build]
+command = "mkdir -p out && ghdl -a hello.vhdl && ghdl --elab-run hello > out/sim.log 2>&1"
+
+[artifacts]
+directory = "out"
+
+[start]
+command = "cat out/sim.log"
+kind = "cli"
