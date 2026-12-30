@@ -17,7 +17,7 @@ use lingopack_cache::{
     compute_stage_cache_key, CacheGetResult, CacheIdentity, CachePutResult, CacheStore,
     StageFingerprint,
 };
-use lingopack_core::digest::Digest;
+use lingopack_core::digest::{Digest, DigestWriter};
 use lingopack_core::model::{
     default_container_image, BackendKind, BuildRequest, NetworkPolicy, ResourceLimits, RuntimeKind,
 };
@@ -223,18 +223,51 @@ struct StageContext {
     cancel: CancelToken,
     allowed_read_paths: Vec<PathBuf>,
     secret_vars: BTreeMap<String, String>,
+    /// Keyed digest of `secret_vars` (names + values) for cache keys. Raw
+    /// values are never serialized into plans, cache manifests, or logs.
+    secret_environment_digest: Option<Digest>,
     cache_summary: Arc<Mutex<CacheSummary>>,
     actual_backend: BackendKind,
     /// Selected image for the Docker backend (None for native backends).
     container_image: Option<String>,
 }
 
-/// Every ordinary environment variable is a build input. Values participate
-/// in the cache fingerprint (hashed, never stored in manifests or logs).
-/// Secrets are delivered explicitly through `LINGOPACK_SECRET_*` at process
-/// spawn and never enter the plan, so they are absent by construction rather
-/// than being guessed from variable names.
-fn stage_build_environment(plan: &BuildPlan, stage: &Stage) -> BTreeMap<String, String> {
+/// Apply the native backend's automatically injected runtime environment. The
+/// same helper is used when building the cache fingerprint and when spawning a
+/// stage, so an effective host `PATH` or auto-detected `RUSTUP_HOME` cannot
+/// silently change the build without changing the cache key.
+fn apply_native_runtime_environment(
+    env: &mut BTreeMap<String, String>,
+    toolchains: &ToolchainResolution,
+) {
+    if !env.contains_key("RUSTUP_HOME") {
+        if let Some(home) = std::env::var_os("HOME") {
+            let rustup = PathBuf::from(home).join(".rustup");
+            if rustup.is_dir() {
+                env.insert("RUSTUP_HOME".into(), rustup.to_string_lossy().to_string());
+            }
+        }
+    }
+    let host_path = std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into());
+    let mut path_entries: Vec<PathBuf> = toolchains.path_prefix.clone();
+    path_entries.extend(std::env::split_paths(&host_path));
+    let path = std::env::join_paths(path_entries)
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or(host_path);
+    env.insert("PATH".into(), path);
+}
+
+/// Every environment variable visible to a stage is a build input. The map
+/// covers arbitrary plan, toolchain, stage, and command keys plus the backend's
+/// automatic runtime environment. Explicit `LINGOPACK_SECRET_*` values are
+/// tracked separately as a keyed digest so a changed secret also invalidates
+/// the stage without putting raw secret values in the plan or fingerprint.
+fn stage_build_environment(
+    plan: &BuildPlan,
+    stage: &Stage,
+    actual_backend: BackendKind,
+    toolchains: &ToolchainResolution,
+) -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
     for (key, value) in &plan.environment {
         env.insert(key.clone(), value.clone());
@@ -257,6 +290,9 @@ fn stage_build_environment(plan: &BuildPlan, stage: &Stage) -> BTreeMap<String, 
     env.entry("LANG".into()).or_insert_with(|| "C.UTF-8".into());
     env.entry("LC_ALL".into())
         .or_insert_with(|| "C.UTF-8".into());
+    if actual_backend != BackendKind::Docker {
+        apply_native_runtime_environment(&mut env, toolchains);
+    }
     if plan.reproducibility.enabled {
         env.entry("SOURCE_DATE_EPOCH".into())
             .or_insert_with(|| "0".into());
@@ -268,12 +304,44 @@ fn stage_build_environment(plan: &BuildPlan, stage: &Stage) -> BTreeMap<String, 
     env
 }
 
+/// Collapse a stage's effective environment (ordinary values + keyed secret
+/// digest) into one digest for auxiliary caches such as incremental compiler
+/// caches that must be isolated whenever any environment input changes.
+fn stage_environment_digest(
+    plan: &BuildPlan,
+    stage: &Stage,
+    actual_backend: BackendKind,
+    toolchains: &ToolchainResolution,
+    secret_environment_digest: Option<&Digest>,
+) -> Digest {
+    let env = stage_build_environment(plan, stage, actual_backend, toolchains);
+    let mut writer = DigestWriter::new("lingopack-stage-environment-v1");
+    writer.field_u64(env.len() as u64);
+    for (key, value) in &env {
+        writer.field_str(key);
+        writer.field_str(value);
+    }
+    match secret_environment_digest {
+        Some(digest) => {
+            writer.field(b"secret-env");
+            writer.field(digest.as_bytes());
+        }
+        None => {
+            writer.field(b"no-secret-env");
+        }
+    }
+    writer.finish()
+}
+
+#[allow(clippy::too_many_arguments)]
 fn make_stage_key(
     plan: &BuildPlan,
     plan_digest: &Digest,
     stage: &Stage,
     dependency_keys: &BTreeMap<String, Digest>,
-    toolchain_fingerprint: &str,
+    toolchains: &ToolchainResolution,
+    actual_backend: BackendKind,
+    secret_environment_digest: Option<Digest>,
     manifest: &SourceManifest,
 ) -> Result<Digest> {
     let stage_bytes = serde_json::to_vec(stage)?;
@@ -314,9 +382,10 @@ fn make_stage_key(
         platform: plan.target.platform.clone(),
         architecture: plan.target.architecture.clone(),
         policy_version: plan.security.policy_version,
-        toolchain_fingerprint: toolchain_fingerprint.to_string(),
+        toolchain_fingerprint: toolchains.fingerprint.clone(),
         relevant_inputs_digest,
-        environment: stage_build_environment(plan, stage),
+        environment: stage_build_environment(plan, stage, actual_backend, toolchains),
+        secret_environment_digest,
         provider_versions,
     };
     Ok(compute_stage_cache_key(&fingerprint))
@@ -324,23 +393,41 @@ fn make_stage_key(
 
 /// Incremental compiler caches (for example Next.js `.next/cache`) are keyed
 /// independently from the full stage key so they survive source edits while
-/// remaining isolated by plan, stage, toolchain, and cache namespace. They
-/// never satisfy a stage build on their own.
+/// remaining isolated by plan, stage, toolchain, effective environment
+/// (including the keyed secret digest), and cache namespace. They never satisfy
+/// a stage build on their own.
 fn incremental_cache_key(
     stage_plan_digest: &Digest,
     stage: &Stage,
     toolchain_fingerprint: &str,
+    environment_digest: &Digest,
 ) -> Digest {
     let paths = stage.cache.incremental_paths.join("\0");
     Digest::tagged(
-        "lingopack-stage-incremental-cache-v1",
+        "lingopack-stage-incremental-cache-v2",
         &[
             stage_plan_digest.as_bytes(),
             stage.id.as_bytes(),
             toolchain_fingerprint.as_bytes(),
+            environment_digest.as_bytes(),
             paths.as_bytes(),
         ],
     )
+}
+
+/// Key the local container-image reuse index by the complete set of stage keys
+/// rather than only by the plan digest. Stage keys include environment and the
+/// keyed secret digest; without this, toggling a secret A -> B -> A could reuse
+/// the B image because the plan digest is unchanged. This identifier is only
+/// used to name a cache path and never includes raw secret material.
+fn container_image_reuse_key(stage_keys: &BTreeMap<String, Digest>) -> Digest {
+    let mut writer = DigestWriter::new("lingopack-image-reuse-key-v1");
+    writer.field_u64(stage_keys.len() as u64);
+    for (stage, key) in stage_keys {
+        writer.field_str(stage);
+        writer.field(key.as_bytes());
+    }
+    writer.finish()
 }
 
 /// Stage outputs depend on the source, stages, policy and toolchains, not on
@@ -465,17 +552,12 @@ fn env_with_secrets_and_base(
     env.entry("LANG".into()).or_insert_with(|| "C.UTF-8".into());
     env.entry("LC_ALL".into())
         .or_insert_with(|| "C.UTF-8".into());
+    // Native sandboxes need the host's rustup directory and the verified
+    // toolchain prefix followed by the operator's host PATH. Docker stages keep
+    // the image's own PATH (or an explicit plan/stage PATH); overwriting it with
+    // the host PATH breaks images whose toolchains live only in the container.
     if ctx.actual_backend != BackendKind::Docker {
-        // Rustup shims need the host's read-only toolchain directory explicitly
-        // because HOME inside the native sandbox is the private workspace home.
-        if !env.contains_key("RUSTUP_HOME") {
-            if let Some(home) = std::env::var_os("HOME") {
-                let rustup = PathBuf::from(home).join(".rustup");
-                if rustup.is_dir() {
-                    env.insert("RUSTUP_HOME".into(), rustup.to_string_lossy().to_string());
-                }
-            }
-        }
+        apply_native_runtime_environment(&mut env, &ctx.toolchains);
     }
     if ctx.plan.reproducibility.enabled {
         env.entry("SOURCE_DATE_EPOCH".into())
@@ -484,23 +566,6 @@ fn env_with_secrets_and_base(
             .or_insert_with(|| "1".into());
         env.entry("PYTHONHASHSEED".into())
             .or_insert_with(|| "0".into());
-    }
-    // Native sandboxes need the verified toolchain prefix followed by the
-    // operator's host PATH. Docker stages must keep the image's own PATH (or
-    // an explicit plan/stage PATH): overwriting it with the host PATH breaks
-    // images whose toolchains live only in the container (for example
-    // /opt/java/openjdk/bin in eclipse-temurin).
-    if ctx.actual_backend != BackendKind::Docker {
-        let host_path =
-            std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into());
-        let mut path_entries: Vec<PathBuf> = ctx.toolchains.path_prefix.clone();
-        path_entries.extend(std::env::split_paths(&host_path));
-        env.insert(
-            "PATH".into(),
-            std::env::join_paths(path_entries)
-                .map(|p| p.to_string_lossy().to_string())
-                .unwrap_or(host_path),
-        );
     }
     // Ephemeral secret delivery: values are only placed in the child process environment.
     for (key, value) in &ctx.secret_vars {
@@ -700,10 +765,18 @@ async fn execute_one_stage(
         cache_state = "disabled".into();
     }
     let incremental_key = if !stage.cache.incremental_paths.is_empty() {
+        let environment_digest = stage_environment_digest(
+            &ctx.plan,
+            &stage,
+            ctx.actual_backend,
+            &ctx.toolchains,
+            ctx.secret_environment_digest.as_ref(),
+        );
         Some(incremental_cache_key(
             &ctx.stage_plan_digest,
             &stage,
             &ctx.toolchains.fingerprint,
+            &environment_digest,
         ))
     } else {
         None
@@ -1453,6 +1526,36 @@ async fn execute_inner(
             }
         }
     }
+    // Every explicit secret name/value is a build input too. Only a keyed
+    // digest enters stage, incremental, and container-image reuse keys; raw
+    // values remain confined to the ephemeral child environment.
+    let secret_environment_digest = if secret_vars.is_empty() {
+        None
+    } else {
+        let shared_digest = match shared_cache.as_ref() {
+            Some(shared) => match shared.secret_environment_digest(&secret_vars) {
+                Ok(digest) => Some(digest),
+                Err(error) => {
+                    logger.warn(
+                        "shared_cache_key_warning",
+                        None,
+                        &format!(
+                            "could not derive the shared-cache secret fingerprint key: {error}; using the local cache key"
+                        ),
+                    );
+                    None
+                }
+            },
+            None => None,
+        };
+        Some(match shared_digest {
+            Some(digest) => digest,
+            None => match cache_store.as_ref() {
+                Some(store) => store.secret_environment_digest(&secret_vars)?,
+                None => lingopack_cache::ephemeral_secret_environment_digest(&secret_vars)?,
+            },
+        })
+    };
     let allowed_read_paths = compute_allowed_read_paths(&store, &toolchains);
 
     let context = Arc::new(StageContext {
@@ -1468,6 +1571,7 @@ async fn execute_inner(
         cancel: options.cancel.clone(),
         allowed_read_paths,
         secret_vars,
+        secret_environment_digest,
         cache_summary: cache_summary.clone(),
         actual_backend,
         container_image: if actual_backend == BackendKind::Docker {
@@ -1499,13 +1603,16 @@ async fn execute_inner(
                 &stage_plan_digest,
                 stage,
                 &dependency_keys,
-                &toolchains.fingerprint,
+                &toolchains,
+                actual_backend,
+                secret_environment_digest,
                 &initial_manifest,
             )?;
             dependency_keys.insert(stage.id.clone(), key);
             stage_keys.insert(stage.id.clone(), key);
         }
     }
+    let image_reuse_key = container_image_reuse_key(&stage_keys);
     let image_only = !options.output_requested
         && plan.runtime.kind != RuntimeKind::StaticSite
         && !plan.artifact.formats.is_empty()
@@ -1551,7 +1658,7 @@ async fn execute_inner(
                     }),
                     docker_tag: request.docker_tag.clone(),
                     optimized: request.optimized,
-                    reuse_image_key: Some(stage_plan_digest.to_hex()),
+                    reuse_image_key: Some(image_reuse_key.to_hex()),
                     allow_image_reuse: true,
                     ..ExportOptions::default()
                 };
@@ -1758,7 +1865,7 @@ async fn execute_inner(
             .to_ascii_lowercase(),
         // Always record the key so a cold build populates the daemon-image
         // cache; only an all-stage cache hit is allowed to reuse it.
-        reuse_image_key: Some(stage_plan_digest.to_hex()),
+        reuse_image_key: Some(image_reuse_key.to_hex()),
         allow_image_reuse: !all_results.is_empty()
             && all_results.iter().all(|result| result.cache == "hit"),
         container_context_key: Some({
@@ -1927,16 +2034,30 @@ mod tests {
             timeout_secs: 60,
         };
         let plan = Digest::sha256(b"plan");
-        let a = incremental_cache_key(&plan, &stage, "toolchain-a");
-        assert_eq!(a, incremental_cache_key(&plan, &stage, "toolchain-a"));
+        let env_a = Digest::sha256(b"env-a");
+        let a = incremental_cache_key(&plan, &stage, "toolchain-a", &env_a);
+        assert_eq!(
+            a,
+            incremental_cache_key(&plan, &stage, "toolchain-a", &env_a)
+        );
         assert_ne!(
             a,
-            incremental_cache_key(&Digest::sha256(b"plan-2"), &stage, "toolchain-a")
+            incremental_cache_key(&Digest::sha256(b"plan-2"), &stage, "toolchain-a", &env_a)
         );
-        assert_ne!(a, incremental_cache_key(&plan, &stage, "toolchain-b"));
+        assert_ne!(
+            a,
+            incremental_cache_key(&plan, &stage, "toolchain-b", &env_a)
+        );
+        assert_ne!(
+            a,
+            incremental_cache_key(&plan, &stage, "toolchain-a", &Digest::sha256(b"env-b"))
+        );
         let mut other = stage.clone();
         other.id = "build-2".into();
-        assert_ne!(a, incremental_cache_key(&plan, &other, "toolchain-a"));
+        assert_ne!(
+            a,
+            incremental_cache_key(&plan, &other, "toolchain-a", &env_a)
+        );
     }
 
     #[test]
@@ -2230,19 +2351,151 @@ mod end_to_end_tests {
             BackendKind::Bubblewrap
         };
         let planned = plan_build(&request).unwrap();
+        let toolchains = ToolchainResolution {
+            toolchains: vec![],
+            path_prefix: vec![],
+            fingerprint: "test-toolchains".into(),
+            evidence: vec![],
+        };
         let mut stage = planned.plan.stages[0].clone();
         stage.environment.insert("NPM_TOKEN".into(), "one".into());
         stage
             .environment
             .insert("database_password".into(), "a".into());
-        let env_one = stage_build_environment(&planned.plan, &stage);
+        let env_one = stage_build_environment(&planned.plan, &stage, request.backend, &toolchains);
         assert_eq!(env_one.get("NPM_TOKEN").map(String::as_str), Some("one"));
         assert_eq!(
             env_one.get("database_password").map(String::as_str),
             Some("a")
         );
         stage.environment.insert("NPM_TOKEN".into(), "two".into());
-        let env_two = stage_build_environment(&planned.plan, &stage);
+        let env_two = stage_build_environment(&planned.plan, &stage, request.backend, &toolchains);
         assert_ne!(env_one, env_two);
+    }
+
+    #[test]
+    fn stage_keys_change_for_arbitrary_env_names_in_every_scope() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(project.path().join("index.html"), "x").unwrap();
+        let request = BuildRequest::new(project.path());
+        let planned = plan_build(&request).unwrap();
+        let plan = planned.plan;
+        let stage = plan.stages[0].clone();
+        let snapshot_root = tempfile::tempdir().unwrap();
+        let manifest = snapshot_source_tree(
+            project.path(),
+            &snapshot_root.path().join("workspace"),
+            &SourceSnapshotOptions::for_source_tree(),
+        )
+        .unwrap();
+        let toolchains = ToolchainResolution {
+            toolchains: vec![],
+            path_prefix: vec![],
+            fingerprint: "test-toolchains".into(),
+            evidence: vec![],
+        };
+        let key = |plan: &BuildPlan, stage: &Stage, secret: Option<Digest>| -> Digest {
+            make_stage_key(
+                plan,
+                &Digest::sha256(b"fixed-plan-digest"),
+                stage,
+                &BTreeMap::new(),
+                &toolchains,
+                BackendKind::Docker,
+                secret,
+                &manifest,
+            )
+            .unwrap()
+        };
+        let base = key(&plan, &stage, None);
+
+        // Arbitrary plan-level keys are inputs, independent of name patterns.
+        let mut plan_changed = plan.clone();
+        plan_changed
+            .environment
+            .insert("XQ7_RANDOM_PLAN_INPUT".into(), "one".into());
+        let plan_key_one = key(&plan_changed, &stage, None);
+        assert_ne!(base, plan_key_one);
+        plan_changed
+            .environment
+            .insert("XQ7_RANDOM_PLAN_INPUT".into(), "two".into());
+        assert_ne!(plan_key_one, key(&plan_changed, &stage, None));
+
+        // Arbitrary toolchain-level keys are inputs.
+        let mut toolchain_changed = plan.clone();
+        toolchain_changed
+            .toolchains
+            .push(lingopack_ir::ToolchainRef {
+                id: "synthetic-test-toolchain".into(),
+                version: String::new(),
+                kind: lingopack_core::model::ToolchainKind::Builtin,
+                digest: None,
+                executables: vec![],
+                archive_url: None,
+                archive_sha256: None,
+                environment: BTreeMap::from([("QQ_OPAQUE_TOOLCHAIN_FLAG".into(), "one".into())]),
+            });
+        let toolchain_key_one = key(&toolchain_changed, &stage, None);
+        assert_ne!(base, toolchain_key_one);
+        toolchain_changed.toolchains[0]
+            .environment
+            .insert("QQ_OPAQUE_TOOLCHAIN_FLAG".into(), "two".into());
+        assert_ne!(toolchain_key_one, key(&toolchain_changed, &stage, None));
+
+        // Arbitrary stage-level keys are inputs.
+        let mut stage_changed = stage.clone();
+        stage_changed
+            .environment
+            .insert("STAGE_ONLY_ARBITRARY_NAME".into(), "one".into());
+        let stage_key_one = key(&plan, &stage_changed, None);
+        assert_ne!(base, stage_key_one);
+        stage_changed
+            .environment
+            .insert("STAGE_ONLY_ARBITRARY_NAME".into(), "two".into());
+        assert_ne!(stage_key_one, key(&plan, &stage_changed, None));
+
+        // Per-command env is an input even when a later command shadows the
+        // same arbitrary key name.
+        let mut commands_changed = stage.clone();
+        commands_changed.commands = vec![
+            lingopack_ir::CommandSpec {
+                argv: vec!["true".into()],
+                shell: None,
+                env: BTreeMap::from([("SHADOWED_COMMAND_ONLY_NAME".into(), "one".into())]),
+            },
+            lingopack_ir::CommandSpec {
+                argv: vec!["true".into()],
+                shell: None,
+                env: BTreeMap::from([("SHADOWED_COMMAND_ONLY_NAME".into(), "two".into())]),
+            },
+        ];
+        let commands_key_one = key(&plan, &commands_changed, None);
+        commands_changed.commands[0].env.insert(
+            "SHADOWED_COMMAND_ONLY_NAME".into(),
+            "shadowed-value-changed".into(),
+        );
+        assert_ne!(commands_key_one, key(&plan, &commands_changed, None));
+
+        // The keyed secret digest participates in the stage key: changing any
+        // secret pair changes the key, while repeating the same digest hits.
+        let secret_a = Digest::sha256(b"secret-a");
+        let secret_b = Digest::sha256(b"secret-b");
+        let secret_key_a = key(&plan, &stage, Some(secret_a));
+        assert_ne!(base, secret_key_a);
+        assert_eq!(secret_key_a, key(&plan, &stage, Some(secret_a)));
+        assert_ne!(secret_key_a, key(&plan, &stage, Some(secret_b)));
+        assert_ne!(secret_key_a, base);
+    }
+
+    #[test]
+    fn image_reuse_key_tracks_every_stage_key_including_secrets() {
+        let stage_a = BTreeMap::from([("build".to_string(), Digest::sha256(b"stage-a"))]);
+        let stage_b = BTreeMap::from([("build".to_string(), Digest::sha256(b"stage-b"))]);
+        let key_a = container_image_reuse_key(&stage_a);
+        assert_eq!(key_a, container_image_reuse_key(&stage_a));
+        assert_ne!(key_a, container_image_reuse_key(&stage_b));
+        let mut two_stages = stage_a.clone();
+        two_stages.insert("extra".into(), Digest::sha256(b"extra"));
+        assert_ne!(key_a, container_image_reuse_key(&two_stages));
     }
 }

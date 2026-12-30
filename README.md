@@ -254,12 +254,17 @@ metadata, so do not store credentials there. Secrets belong in the host
 environment with the `LINGOPACK_SECRET_` prefix (for example
 `LINGOPACK_SECRET_NPM_TOKEN` is delivered to stages as `NPM_TOKEN`) and are
 redacted from logs, excluded from caches and blocked from artifact export.
-Every ordinary environment value is hashed into the stage cache key — there
-is no name-based secret heuristic, so changing `NODE_ENV` or a variable named
-`MY_API_TOKEN` invalidates cached stages. Explicit `LINGOPACK_SECRET_*`
-values are deliberately absent from the plan and cache key; changing a secret
-does not invalidate a cached stage, so avoid caching outputs whose contents
-depend on secret values.
+Every environment value delivered to a stage is hashed into the stage cache
+key — there is no name-based secret heuristic or fixed allowlist, so changing
+`NODE_ENV`, an arbitrary `--env` key, or a variable named `MY_API_TOKEN`
+invalidates cached stages. Explicit `LINGOPACK_SECRET_*` names and values are
+never written to the plan, logs, or cache manifests; instead their canonical
+keyed digest is included in the stage key, incremental cache key, and
+container-image reuse key. Changing, adding, or removing any secret therefore
+also forces a rebuild without exposing the secret or creating an unkeyed
+guessing oracle from the cache key. Ambient host variables not declared through
+`--env`, `[build.environment]`, or `LINGOPACK_SECRET_*` are not inherited by
+build stages, so they cannot affect outputs.
 
 CLI resource flags override `[resources]` for that build and are capped by the
 evaluated platform/organization policy; values above a cap are clamped, never
@@ -941,13 +946,20 @@ entries remain isolated per local user/project and signed.
 
 ### Environment inputs, incremental caches, and shared L2
 
-- **Environment values are build inputs.** All ordinary plan, toolchain,
-  stage, and command environment entries are included in the stage cache key
-  (hashed with the rest of the fingerprint; raw values are never written into
-  cache manifests or logs). There is no hardcoded list of secret-sounding key
-  names. Only values delivered through the explicit `LINGOPACK_SECRET_*`
-  channel are omitted from the key; they are injected into the child process
-  environment at command time.
+- **Environment values are build inputs.** Every plan, toolchain, stage, and
+  command environment entry plus the native backend's effective `PATH` and
+  auto-detected `RUSTUP_HOME` is included in the stage cache key (hashed with
+  the rest of the fingerprint; raw values are never written into cache
+  manifests or logs). There is no hardcoded key allowlist or name-based secret
+  heuristic. Explicit `LINGOPACK_SECRET_*` values are injected into the child
+  process environment at command time and never enter plans, logs, or cache
+  manifests in plaintext; a keyed digest of every secret name and value is
+  included in the stage key, incremental cache key, and container-image reuse
+  key, so changing, adding, or removing any secret invalidates cached results.
+  The digest key is derived from the cache signing key (the shared-cache
+  signing key when L2 is configured), so secret-dependent entries are scoped
+  to that cache trust root. Ambient host variables that are not explicitly
+  declared are not inherited by stages.
 - **Incremental compiler caches.** A stage may declare
   `cache.incremental_paths` (the Node/Next.js provider sets `.next/cache`). On
   a full stage-cache miss LingoPack verifies and restores only those paths,
