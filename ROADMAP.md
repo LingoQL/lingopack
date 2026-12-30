@@ -1,56 +1,72 @@
 # Roadmap
 
-This roadmap is intentionally honest about what is complete and what is not.
-Version numbers are targets, not guarantees.
+This roadmap separates what is implemented and verified from what remains future work. Version labels are targets, not guarantees.
 
-## 0.1.0 — public source release (current)
+## Current public release — v0.0.1
 
-Implemented, tested locally on macOS arm64 (Seatbelt): detection, planning,
-universal custom builds, local tenant cache, signed artifacts/SBOM/provenance,
-verified Node.js and Go toolchains, CLI, security harness,
-benchmarks, docs, CI and install scripts.
+Implemented and documented in the public repository:
 
-Limitations are listed in the [changelog](CHANGELOG.md) and
-[feature matrix](FEATURE_MATRIX.md).
+- Automatic language/framework detection, canonical BuildPlan IR, and universal custom builds.
+- 81 provider catalog records with 97 fixture plans and 80 verified language records; CUDA remains unverified without a GPU host.
+- Isolated execution backends: Docker (default when reachable), macOS Seatbelt, Linux Bubblewrap,
+  rootless Podman OCI code, and fail-closed experimental microVM/bare-metal gates.
+- Signed, tenant-isolated L1 cache; shared filesystem L2 cache; signed HTTP/object-store L2 cache;
+  cross-project package download store; prebuilt builder layers; incremental caches across ecosystems.
+- Corepack-free Node 26 package-manager provisioning; Rust fast release profile with targeted
+  workspace binaries; build-time environment and resource controls; build confirmation mode.
+- Signed artifacts, checksums, SPDX/CycloneDX SBOMs, SLSA-aligned provenance, reproducibility
+  comparison, OSV advisory policy, and optional cosign signing.
+- CLI/doctor/info/benchmark/upgrade tooling, installers, GitHub Actions CI (Linux and Windows),
+  benchmark and language-matrix workflows, GitHub Pages documentation, and automated upgrade tooling.
 
-## 0.2 — Linux execution hardening (next)
+The [changelog](CHANGELOG.md) and [feature matrix](FEATURE_MATRIX.md) record the detailed evidence and known limitations.
 
-- Run the full test, security and fixture harness on Linux in CI.
-- Validate rootless Bubblewrap backend and OCI backend against the adversarial
-  suite on Linux runners (with rootless Podman preloaded images).
-- Add integration tests on Linux/macOS for package-manager network installs
-  (npm/pnpm/yarn, pip/uv/poetry) beyond zero-dependency fixtures.
-- Harden cancellation cleanup for the OCI backend so container removal is
-  guaranteed on drop/cancel.
-- Expand real build-system adapter fixtures (CMake, Ninja, Meson, Bazel) where
-  tools are available.
+## Next — security and reliability hardening
 
-## 0.3 — Supply chain and cache evolution
+- Add host-controlled network egress policy with domain/IP allowlists, private-network and cloud
+  metadata blocking, DNS-rebinding/redirect protection, per-stage policies, and egress audit logs.
+  Network allowlist enforcement is **not implemented**; builds remain fail-closed or constrained by
+  the existing deny/allow profiles.
+- Complete Linux execution validation for the rootless OCI backend: real lifecycle, resource limits,
+  network policy, cancellation, deterministic cleanup, and concurrent execution tests.
+- Expand the Linux adversarial suite across Docker, Bubblewrap, and OCI backends, verifying host safety
+  and cleanup as well as build failure behavior.
+- Broaden networked dependency-install integration tests (npm/pnpm/Yarn, pip/uv/Poetry, and others)
+  and keep the Linux/Windows CI matrices current.
+- Reconcile public status documents and release metadata as part of every release.
 
-- Sigstore/cosign keyless signing and transparency-log anchoring.
-- Object-store/HTTP cache replication and trusted multi-writer signing keys
-  beyond the shared-filesystem L2 (`LINGOPACK_SHARED_CACHE_DIR`).
-- Signed, reproducible toolchain manifests for more ecosystems beyond
-  Node.js and Go verified downloads.
-- Network allowlist enforcement via host-controlled proxy/DNS policy (and
-  continued fail-closed behavior until then).
+## Later — stronger isolation
 
-## 0.4 — Isolated execution
+- Make the Firecracker microVM backend operational with verified kernel/rootfs lifecycle, guest agent,
+  resource enforcement, secure artifact transfer, cancellation/crash recovery, and escape testing.
+  The current implementation is configuration/preflight only and fails closed.
+- Evaluate optional BuildKit-compatible frontend/backend integration.
 
-- Operable Firecracker microVM backend with a verified guest agent, kernel
-  and rootfs lifecycle; current code is a deterministic config/preflight model.
-- Optional BuildKit-compatible frontend/backend integration.
-- Authenticated worker/service orchestration protocol and queue for
-  large-scale hosted build services (optional internal adapters exist).
+## Later — distributed execution and scale
 
-## Research / evaluate
+- Add an authenticated coordinator/worker protocol with registration, heartbeats, resource
+  advertisement, build leases and renewal, cancellation, idempotent result publication, and
+  cache-aware placement. No distributed coordinator is shipped in the public CLI today.
+- Add tenant concurrency/resource fairness, multi-architecture native workers, and multi-platform
+  artifact/OCI manifests with architecture-aware cache keys.
 
-- Cross-compilation and multi-architecture artifacts.
-- Additional provider-specific optimizations and richer SBOM attribution.
-- Formal verification/audit of path and archive extraction invariants.
+## Later — reproducibility and supply-chain depth
+
+- Verify reproducibility across independent workers, hosts, cache states, and execution backends;
+  introduce explicit nondeterminism accounting and cross-machine reproduction workflows.
+- Expand signed verified toolchain manifests beyond Node.js and Go, and deepen provenance/dependency
+  attribution and external attestation verification.
+
+## Research and advanced optimization
+
+- Lazy cache restoration, persistent infrastructure workers, critical-path build analysis, build
+  failure classification, build profiles, explainability commands, predictive prewarming, and
+  realistic head-to-head benchmarks (Next.js, Rust/Python/Go APIs, monorepos, dependency-heavy apps).
+- Artifact retention/reference-aware garbage collection, storage accounting, BuildKit evaluation,
+  and further multi-architecture/cross-compilation support.
 
 ## How items move
 
-An item is complete only when implementation, tests, documentation and
-evidence agree. Benchmarks are published only from measured runs, with raw
-data and methodology available.
+An item is complete only when implementation, tests, documentation, and evidence agree. Benchmarks
+are published only from measured runs with methodology and raw data available. Features are
+distinguished as locally tested, CI-tested, or production-operated rather than treated as equivalent.

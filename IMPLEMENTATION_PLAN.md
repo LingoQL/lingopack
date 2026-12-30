@@ -1,33 +1,31 @@
 # Implementation plan and delivery ledger
 
-This ledger records the phases used to build LingoPack 0.1.0. It is a status
-document, not a claim that future work is complete.
+This ledger records the phases used to build LingoPack v0.0.1. It is a status document and does not claim that future work is complete.
 
-| Phase | Scope | Status |
-|-------|-------|--------|
+| Phase | Scope | Current status |
+|-------|-------|----------------|
 | 0 | Workspace, toolchain, shared model/error/IR foundations | Complete |
-| 1 | Detector + providers (native, table, build-system, catalog) | Complete: 81 records; only executed fixtures count as integration-tested |
+| 1 | Detector + providers (native, table, build-system, catalog) | Complete: 81 catalog records; 97 fixture plans; 80 verified language records; only executed evidence counts as integration-tested |
 | 2 | Planner/config overrides/custom toolchains/multi-service | Complete, tested |
 | 3 | Policy engine, precedence, bare-metal authorization | Complete, tested |
 | 4 | Security primitives (paths, archives, secrets, snapshots) | Complete, tested |
-| 5 | Sandbox backends + bounded process runtime | Seatbelt executed; Bubblewrap/OCI implemented unexecuted locally; microVM config/preflight only; bare metal trusted gate |
-| 6 | Toolchains (verified Node/Go downloads, bundles, resolution) | Complete; live Node 22.24.0 and Go 1.27.5 installs verified |
-| 7 | Cache (identity, keys, signed CAS, GC, verify/repair, secret scan) | Complete, tested |
-| 8 | Artifacts (seal, SBOM, provenance, signing, bundle, OCI, verify, reproducibility) | Complete, tested |
-| 9 | Logging + executor (DAG, cache, sandbox, export, build records, cancel) | Complete; 15 fixtures E2E; OCI cancel cleanup documented best-effort |
-| 10 | Optional internal integration adapter (feature-gated; outside standalone CLI) | Present under `integrations/`; excluded from public binary/docs |
-| 11 | CLI (all commands, info/doctor, benchmark, upgrade, completions) | Complete, exercised; strict clippy/fmt clean |
-| 12 | Fixtures + E2E harness + evidence overlay | Complete: 15/15 pass build+verify+smoke; `tests/verified.json` updated |
-| 13 | Adversarial security harness + report | Complete: 12/12 pass on macOS Seatbelt |
-| 14 | Benchmarks + charts + competitor comparison | LingoPack 90/90 runs and chart complete; competitor attempts recorded in benchmark report (only actual results) |
-| 15 | Documentation, license, ADRs, community, CI, installer, templates | Complete in repo |
-| 16 | Git init, secret scan, public GitHub repo, tag/release, install verification | Pending (see release report for exact publication status) |
-| 17 | Post-release: Linux CI validation, package-manager fixtures, Sigstore, allowlists, remote cache, microVM, orchestration server | Roadmap (not 0.1.0 implementation) |
+| 5 | Sandbox backends + bounded process runtime | Docker and Bubblewrap CI-exercised; macOS Seatbelt locally tested; OCI implemented with execution validation still pending; microVM preflight only; bare-metal trusted gate |
+| 6 | Toolchains (verified Node/Go downloads, bundles, resolution) | Complete for verified built-in toolchains; expand coverage later |
+| 7 | Cache (identity, keys, signed CAS, GC, verify/repair, secret scan) | Complete: L1, shared filesystem L2, signed remote L2, package store, builder layers, incremental caches |
+| 8 | Artifacts (seal, SBOM, provenance, signing, bundle, OCI, verify, reproducibility) | Complete and tested; formal SLSA certification not claimed |
+| 9 | Logging + executor (DAG, cache, sandbox, export, records, cancel, build confirmation) | Complete; read/write-aware DAG concurrency; OCI cancellation cleanup validation remains a roadmap item |
+| 10 | Public CLI and docs | Complete: commands, doctor/info/benchmark/upgrade/completions, Corepack-free Node 26, Rust fast profile, responsive performance/configuration/environment docs; only public `lingopack deploy` LingoQL capability is documented |
+| 11 | Fixtures + E2E harness + evidence overlay | Complete: 97 fixtures, 17-language incremental matrix, 7-ecosystem dependency workloads, 90/90 attempted Docker fixtures with explicit skips recorded |
+| 12 | Adversarial security harness + report | Complete on macOS Seatbelt; expanded Linux cross-backend suite is next work |
+| 13 | Benchmarks + charts + competitor comparison | Complete evidence for current fixtures; realistic head-to-head fixtures remain future work |
+| 14 | Documentation, license, ADRs, community, CI, installers, templates | Complete; documentation site published at https://lingoql.github.io/lingopack/ |
+| 15 | Public repository, release, install verification, history hygiene | Complete: v0.0.1 tag/release, installers, CI, and sanitized public history |
+| 16 | Post-release security/isolation/scale work | Roadmap: host-controlled network allowlists, OCI validation, adversarial matrix, Firecracker, distributed coordination, cross-machine reproducibility |
 
 ## Working agreements
 
-- Fail closed on unavailable isolation; no silent bare-metal fallback.
+- Fail closed on unavailable isolation; never fall back to bare metal automatically.
 - Update compatibility evidence only from actual harness runs.
-- Verify third-party release binaries against published checksums/digests
-  before executing them in benchmarks.
-- Never claim CI, cross-platform, or benchmark results that were not observed.
+- Verify third-party release binaries against published checksums/digests before executing them in benchmarks.
+- Never claim CI, cross-platform, production-operation, or benchmark results that were not observed.
+- Keep README, roadmap, feature matrix, changelog, and release metadata synchronized at release time.
