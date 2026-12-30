@@ -51,7 +51,7 @@
 | `--network deny\|allow` | Explicit network override. |
 | `--offline` | Disable network for stages/toolchains and cache uploads. |
 | `--cache enabled\|disabled`, `--no-cache`, `--cache-key <key>` | Ensure cache use, disable reuse for this build, or set a standalone cache scope label. |
-| `--timeout <secs>`, `--cpu <cores>`, `--memory <size>`, `--pids-limit <n>`, `--disk <size>` | Per-build limits; defaults are 8 CPUs, 8 GiB memory, 4096 PIDs, 16 GiB disk, 30 min timeout, clamped to policy caps. |
+| `--timeout <secs>`, `--cpu <cores>`, `--memory <size>`, `--pids-limit <n>`, `--disk <size>` | Per-build limits; defaults use available CPUs (up to 8), 8 GiB memory, 4096 PIDs, 16 GiB disk, 30 min timeout, clamped to policy caps. |
 | `--env KEY=VALUE` | Repeatable stage environment values. Use `LINGOPACK_SECRET_*` for secrets; values are redacted and never used as plain cache-key names. |
 | `--reproducible`, `--advisory-policy off\|warn\|fail` | Repro metadata controls; OSV dependency advisory policy during build. |
 | `--keep-workspace`, `--no-sign`, `--stats`, `--json`, `--verbose` | Diagnostics and signing controls. |

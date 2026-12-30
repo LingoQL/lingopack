@@ -20,8 +20,9 @@ versions use [Semantic Versioning](https://semver.org/).
   integrations, architecture, deployment, security, benchmarks and the full
   README. `.github/workflows/pages.yml` publishes it to GitHub Pages at
   https://lingoql.github.io/lingopack/.
-- Cold-build speedups across languages: default CPU envelope raised from 4 to
-  8 cores; Rust provider uses `CARGO_INCREMENTAL=0`, release opt-level 2,
+- Cold-build speedups across languages: default CPU envelope is now host-aware
+  (available CPUs capped at 8, clamped again by Docker/OCI to the host count);
+  Rust provider uses `CARGO_INCREMENTAL=0`, release opt-level 2,
   256 codegen units, debug/LTO off, and builds only workspace packages owning
   discovered binaries (`-p <pkg> --bin <bin>`) instead of every workspace
   member; GNU Make/Autotools/SCons parallelize with `-j`; Maven adds `-T 1C`,

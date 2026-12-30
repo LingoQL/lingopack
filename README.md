@@ -272,7 +272,7 @@ build stages, so they cannot affect outputs.
 
 CLI resource flags override `[resources]` for that build and are capped by the
 evaluated platform/organization policy; values above a cap are clamped, never
-allowed to weaken policy. Defaults are 8 CPU cores, 8 GiB memory, 4096 PIDs,
+allowed to weaken policy. Defaults use available CPU cores up to 8, 8 GiB memory, 4096 PIDs,
 16 GiB disk and 1800 seconds; `--timeout` remains an independent request-level
 override (capped at 3600 seconds by the default platform policy).
 
@@ -291,7 +291,7 @@ cached independently of application dependencies; deterministic fallbacks are
 pnpm 11.22.0, Yarn Classic 1.22.22 and Yarn Berry 4.19.0. Package-manager
 provisioning and dependency-install stages automatically use the networked
 profile when policy permits; build stages do not invoke Corepack. Default stage resources are sized for modern frameworks: **8 GiB
-memory, 8 CPUs, 4096 PIDs, 16 GiB disk, 4096 open files** (all still bounded by
+memory, up to 8 CPUs, 4096 PIDs, 16 GiB disk, 4096 open files** (all still bounded by
 platform policy caps; override with `[resources]` in `lingopack.toml`).
 
 Host `node_modules` and `.next` directories are excluded from the isolated source

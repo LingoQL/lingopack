@@ -153,7 +153,14 @@ impl ExecutionBackend for OciBackend {
             return Err(LingoPackError::Backend(format!("OCI image '{image}' is not present locally; pre-pull it explicitly and pin a digest with LINGOPACK_OCI_IMAGE")));
         }
         let name = container_name();
-        let cpus = format!("{:.3}", spec.resources.cpu_millis as f64 / 1000.0);
+        let host_cpus = std::thread::available_parallelism()
+            .map(|n| n.get() as u32)
+            .unwrap_or(4)
+            .max(1);
+        let cpus = format!(
+            "{:.3}",
+            spec.resources.cpu_millis.min(host_cpus * 1000) as f64 / 1000.0
+        );
         let memory = format!("{}m", spec.resources.memory_mib);
         let ulimit_fsize = spec.resources.max_file_size_mib.saturating_mul(1024 * 1024);
         let tmpfs_size = spec.resources.disk_mib.clamp(64, 1024);

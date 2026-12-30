@@ -6,7 +6,7 @@ Cold builds are dominated by dependency downloads, compilation, typechecking and
 
 Large Rust workspaces (for example rainbow with ~600 crates and AWS/rav1e/sqlx/image dependencies) are CPU-bound during `cargo build --release`. LingoPack’s Rust provider now applies:
 
-- **8-CPU default envelope** (up from 4; platform cap is 8) so Cargo can use the whole Docker VM/available host CPUs. Override with `--cpu` or `[resources] cpu`.
+- **Available-CPU default envelope, up to 8 cores** (for example 8 on an 8-core worker, 4 on a 4-core CI runner; platform cap is 8) so Cargo can use the whole Docker VM/available host CPUs without requesting more CPUs than Docker allows. Override with `--cpu` or `[resources] cpu`.
 - **Fast release profile**:
   - `CARGO_INCREMENTAL=0` — release incremental data adds compile and cache-save overhead and is not reused across fresh temporary workspaces
   - `CARGO_PROFILE_RELEASE_OPT_LEVEL=2` — still optimized, meaningfully faster compilation than opt-level 3
@@ -30,7 +30,7 @@ Or use `--build-confirmation` / `--cpu 8` / warm caches via `lingopack prewarm -
 
 ## Node.js / Next.js / Bun / Deno
 
-- **8-CPU default** lets Turbopack/Next workers and Node builds use available cores; Node heap sizing derives from memory budget.
+- **Available-CPU default (up to 8)** lets Turbopack/Next workers and Node builds use available cores; Node heap sizing derives from memory budget.
 - **Package-manager provisioning is separate and cached**: pnpm/Yarn install into `.lingopack/home/node-pm` in a stage with empty source inputs, so source edits do not reinstall managers. Install stage is manifest-narrowed and uses lockfile/package store caches.
 - **Incremental framework caches** (`.next/cache`, `.angular/cache`, `tsconfig.tsbuildinfo`, `.turbo`, Vite/Parcel/Astro/SvelteKit/Nuxt caches) make source-edit rebuilds much faster.
 - **Build confirmation** skips image export and runtime slim-base pulls; use it for compile checks where no artifact is needed.
@@ -39,7 +39,7 @@ Or use `--build-confirmation` / `--cpu 8` / warm caches via `lingopack prewarm -
 
 ## Other languages
 
-- **8 CPU default** benefits Go/Cargo/CMake/Meson/Ninja/Gradle/etc. automatically.
+- **Available CPU default (up to 8)** benefits Go/Cargo/CMake/Meson/Ninja/Gradle/etc. automatically.
 - **GNU Make, Autotools and SCons** now run parallel jobs via `-j $(nproc || getconf _NPROCESSORS_ONLN)`.
 - **Maven** adds `-T 1C`; **Gradle** adds `--parallel`; **Bundler** installs with `BUNDLE_JOBS=4`.
 - **JVM/Swift/Zig/Go/CMake/Meson/Ninja** build tools generally parallelize by default; with 8 CPUs allocated they use the larger envelope.

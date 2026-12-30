@@ -1041,11 +1041,14 @@ pub struct ResourceLimits {
 }
 
 fn default_cpu_millis() -> u32 {
-    // Match the standalone platform cap on an 8-core developer/CI worker so
-    // cold compiler builds (Cargo, make, Gradle, Next/Turbopack, etc.) use the
-    // full available CPU envelope by default. Users can still lower this with
-    // --cpu or [resources].
-    8000
+    // Use the available CPU envelope (up to the 8-CPU platform cap) so cold
+    // compiler builds use the whole worker without requesting more CPUs than a
+    // smaller CI/Docker host has (Docker rejects `--cpus` above host capacity).
+    let cores = std::thread::available_parallelism()
+        .map(|n| n.get() as u32)
+        .unwrap_or(4)
+        .clamp(1, 8);
+    cores * 1000
 }
 fn default_memory_mib() -> u64 {
     8192

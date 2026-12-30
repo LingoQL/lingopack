@@ -24,7 +24,7 @@ output_directory = "dist"
 NODE_OPTIONS = "--max-old-space-size=3072"
 
 [resources]
-# Bounded by policy caps (defaults: 8 CPUs, 8192 MiB, 4096 PIDs, 16384 MiB disk,
+# Bounded by policy caps (defaults: available CPUs up to 8, 8192 MiB, 4096 PIDs, 16384 MiB disk,
 # 1800 s timeout). Override per build with --cpu/--memory/etc.
 cpu = 4
 memory = "8GiB"
