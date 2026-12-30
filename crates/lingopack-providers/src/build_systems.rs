@@ -166,9 +166,6 @@ fn with_node_download_cache(mut stage: StageDraft, ctx: &RepoContext, root: &str
         );
         stores.push(".lingopack/home/.cache/yarn");
     }
-    if pnpm_lock || yarn_lock {
-        stores.push(".lingopack/home/.cache/node/corepack");
-    }
     if !stores.is_empty() {
         stage = stage.package_store_paths("node", &stores);
     }

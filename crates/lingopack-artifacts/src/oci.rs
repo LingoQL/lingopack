@@ -487,15 +487,13 @@ http {
         dockerfile.push_str(&format!("FROM {base_image}\n"));
         dockerfile.push_str("WORKDIR /app\n");
         // The generated image runs as UID 65532. Give it a writable HOME and
-        // the Corepack cache prepared during the build so runtime commands such
-        // as `corepack pnpm run start` never try to write to `/.cache` or
-        // download a package manager on first container start.
+        // the package manager provisioned during the build so runtime commands
+        // such as `pnpm run start` never need Corepack, network access, or a
+        // write to `/.cache` on first container start.
         dockerfile.push_str("ENV HOME=/home/lingopack\n");
-        dockerfile.push_str("ENV COREPACK_HOME=/home/lingopack/.cache/node/corepack\n");
-        // pnpm 11 defaults verifyDepsBeforeRun to "install", which tries to
-        // rewrite the virtual store because paths differ between /workspace
-        // and /app. The image already contains the installed dependencies.
-        dockerfile.push_str("ENV pnpm_config_verify_deps_before_run=false\n");
+        if staging.join(".lingopack-runtime/home/node-pm/bin").is_dir() {
+            dockerfile.push_str("ENV PATH=/home/lingopack/node-pm/bin:$PATH\n");
+        }
         dockerfile.push_str("COPY --chown=65532:65532 .lingopack-runtime/home /home/lingopack\n");
         for line in docker_layer_copies(artifact_dir, optimized, "/app")? {
             dockerfile.push_str(&line);

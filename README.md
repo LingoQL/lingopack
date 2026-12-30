@@ -156,8 +156,8 @@ version, app name, detected app type/framework and providers.
 
 `lingopack plan ./` succeeds even when the project has dependency-install
 stages that need network access. When a plan contains stages that need
-registry access (pip/npm/cargo/go installs, pnpm/yarn through Corepack, or a
-custom `install_command`), LingoPack automatically applies the `networked`
+registry access (pip/npm/cargo/go installs, Node package-manager provisioning
+for pnpm/yarn, or a custom `install_command`), LingoPack automatically applies the `networked`
 profile for the build when platform policy permits it — no extra flag is
 required. Builds with no network-requiring stages keep the hardened,
 network-denied default. An explicit `--security-profile hardened`, a
@@ -209,7 +209,7 @@ a stage runs.
 | `--docker-tag <ref>` | Output image reference for Docker export (default `lingopack/<app>:<version>`). |
 | `--optimized` | Optimize the exported Docker image: slimmer runtime base, production env defaults (`NODE_ENV=production` / `PYTHONUNBUFFERED=1`), non-root-owned app files. App files are always owned by UID 65532 in both modes. Optional; `--optimzed` is accepted as an alias. |
 | `--format <list>` | Artifact formats: `directory`, `bundle`, `oci`, `docker`, `docker-daemon`, `static-directory`, `executable`. Repeat or comma-separate. Giving `--format` replaces the default `directory` format; `docker`/`docker-daemon` are image-only by default (no output tree) unless `--output` is passed. |
-| `--security-profile hardened\|networked\|trusted-bare-metal` | Policy profile. Defaults to hardened; plans with registry-access stages (dependency installs, pnpm/yarn through Corepack, custom `install_command`) automatically select networked when policy permits. |
+| `--security-profile hardened\|networked\|trusted-bare-metal` | Policy profile. Defaults to hardened; plans with registry-access stages (dependency installs, pnpm/yarn package-manager provisioning, custom `install_command`) automatically select networked when policy permits. |
 | `--network deny\|allow` | Explicit network override for stages. |
 | `--cache enabled\|disabled`, `--no-cache`, `--cache-key <key>` | Cache controls. |
 | `--output <dir>`, `--progress auto\|plain\|none`, `--stats`, `--json`, `--verbose` | Output directory (explicitly opts container builds back into writing artifact tree/metadata/image.tar), progress, timing and diagnostics. |
@@ -274,11 +274,19 @@ override (capped at 3600 seconds by the default platform policy).
 
 ### Node projects and package managers
 
-The Node provider supports npm (`npm ci`/`npm install`), pnpm (`corepack pnpm
-install`, frozen lockfile when present) and yarn (Corepack, immutable/frozen
-lockfile when present), including Next.js/Turbopack builds. Dependency install
-and pnpm/yarn/Corepack stages automatically use the networked profile when
-policy permits. Default stage resources are sized for modern frameworks: **8 GiB
+The Node provider supports npm (`npm ci`/`npm install`; bundled with Node),
+pnpm (frozen lockfile when present) and Yarn (Classic 1.x and Berry 2-5,
+including PnP, immutable/frozen lockfile when present), including
+Next.js/Turbopack builds, **without Corepack**. The builder resolves the
+package manager from `package.json` `packageManager` (or
+`devEngines.packageManager`), requires exact pinned versions, reports multiple
+conflicting lockfiles as a planning error, and provisions pnpm/Yarn from npm
+into a dedicated cacheable `provision-package-manager` stage
+(`npm install --global --ignore-scripts`). Exact version manager binaries are
+cached independently of application dependencies; deterministic fallbacks are
+pnpm 11.22.0, Yarn Classic 1.22.22 and Yarn Berry 4.19.0. Package-manager
+provisioning and dependency-install stages automatically use the networked
+profile when policy permits; build stages do not invoke Corepack. Default stage resources are sized for modern frameworks: **8 GiB
 memory, 4 CPUs, 4096 PIDs, 16 GiB disk, 4096 open files** (all still bounded by
 platform policy caps; override with `[resources]` in `lingopack.toml`).
 
@@ -331,7 +339,7 @@ LingoPack does not patch CVEs in base images or language packages. It seals
 artifacts with checksums, an Ed25519 signature, SPDX/CycloneDX SBOMs and
 provenance, and `--advisory-policy warn|fail` queries OSV for SBOM components;
 Docker Scout/Trivy findings in an image include upstream OS packages from the
-base image (for example `node:24-bookworm`). Use `--optimized` for the slim
+base image (for example `node:26-bookworm`). Use `--optimized` for the slim
 runtime base, refresh/pin the base image, and patch dependencies in the
 project lockfile; re-scan after rebuilding. LingoPack cannot make an old base
 image vulnerability-free. Base defaults now use current LTS/stable releases;
@@ -436,14 +444,14 @@ Build failures print suggested next commands (for example `--verbose --keep-work
   `lingopack prewarm` (or `lingopack prewarm --all`):
 
   ```bash
-  docker pull node:24-bookworm
-  lingopack build . --image node:24-bookworm
-  lingopack prewarm --image node:24-bookworm
+  docker pull node:26-bookworm
+  lingopack build . --image node:26-bookworm
+  lingopack prewarm --image node:26-bookworm
   lingopack prewarm . --layers   # also build/sign project builder layers for cacheable stages
   ```
 
   Without `--image`, LingoPack picks an official image for the detected
-  language (for example `node:24-bookworm`, `python:3.15-bookworm`,
+  language (for example `node:26-bookworm`, `python:3.15-bookworm`,
   `rust:1-bookworm`, `golang:1-bookworm`, `eclipse-temurin:27-jdk`,
   `gcc:15-bookworm`, `ruby:4-bookworm`, or `ubuntu:27.04` for generic
   projects). `LINGOPACK_CONTAINER_IMAGE` sets the same override.
@@ -462,7 +470,7 @@ registry. It selects an official per-language base automatically:
 
 | Project | Default base image |
 |---------|--------------------|
-| Node / JavaScript / TypeScript | `node:24-bookworm` |
+| Node / JavaScript / TypeScript | `node:26-bookworm` |
 | Bun | `oven/bun:1-debian` |
 | Deno | `denoland/deno:debian` |
 | Python | `python:3.15-bookworm` |
@@ -486,10 +494,11 @@ type and uses the appropriate default. If that image is not on the machine
 yet, it pulls it automatically on first use (the registry pull is a host
 operation; build stages still run with network denied under the hardened
 profile). Later builds reuse the local image unless you request a refresh with
-`--image-pull always` (or `LINGOPACK_IMAGE_PULL=always`). Node defaults to the
-Node 24 LTS image because Node 26 removed bundled Corepack, which the
-pnpm/yarn provider stages currently invoke; pin `--image node:26-bookworm`
-only when your project uses npm or supplies Corepack itself.
+`--image-pull always` (or `LINGOPACK_IMAGE_PULL=always`). Node defaults to
+the Node 26 builder image. Node 26 has npm built in and no Corepack; pnpm and
+Yarn are provisioned directly inside the workspace (see
+[Node projects and package managers](#node-projects-and-package-managers)).
+Pin `--image node:24-bookworm` only when a project needs an older runtime.
 
 Pass `--image <ref>` (or set `LINGOPACK_CONTAINER_IMAGE`) only when you want
 to override the default — for example to pin Node 24, use a slimmer distro, a
@@ -502,7 +511,7 @@ authenticate Docker first; an unsatisfied pull fails with an actionable error.
 
 ```bash
 # Fast default: build/tag the image in the local Docker daemon; no output tree
-lingopack build . --image node:24-bookworm --format docker
+lingopack build . --image node:26-bookworm --format docker
 docker run --rm lingopack/my-app:1.0.0
 
 # Custom tag, still image-only
@@ -511,7 +520,7 @@ lingopack build . --backend docker --format docker-daemon \
 docker run --rm my-app:latest
 
 # Opt in to a portable archive plus artifact tree and metadata
-lingopack build . --image node:24-bookworm --format docker --output ./out
+lingopack build . --image node:26-bookworm --format docker --output ./out
 docker load -i ./out/image.tar
 docker run --rm lingopack/my-app:1.0.0
 
@@ -568,12 +577,13 @@ application code changes. `--docker-tag` sets the output image reference
 layout under `oci/`, and `--format bundle` writes `bundle.tar.gz`.
 
 Generated images run as non-root UID 65532 with a writable
-`HOME=/home/lingopack`, the Corepack package-manager cache copied from the
-build, `COREPACK_HOME` set, and pnpm's `verifyDepsBeforeRun` install check
-disabled (the image already contains installed dependencies). App files are
-owned by the runtime user, so `corepack pnpm run start` works offline without
-writes to `/.cache/node/corepack`. Standard and `--optimized` images were both
-built and run with `docker run --network none` on a pnpm fixture.
+`HOME=/home/lingopack`, the exact package manager provisioned during the build
+(pnpm or Yarn) copied to `/home/lingopack/node-pm` and added to `PATH`, and
+pnpm's `verifyDepsBeforeRun` install check disabled (the image already
+contains installed dependencies). App files are owned by the runtime user, so
+`pnpm run start` / `yarn run start` / `npm run start` work offline without
+Corepack or writes to `/.cache`. Standard and `--optimized` images were built
+and run with `docker run --network none` on Node 26 fixtures.
 
 Static sites get a generated nginx image that serves the artifact on port 3000
 and works with `--read-only --tmpfs /tmp:rw`.
@@ -584,7 +594,7 @@ Pass **`--optimized`** with a Docker image export to produce a smaller runtime i
 
 | Project | Standard runtime base | Optimized runtime base |
 |---------|------------------------|------------------------|
-| Node / JavaScript / TypeScript | `node:24-bookworm` | `node:24-bookworm-slim` |
+| Node / JavaScript / TypeScript | `node:26-bookworm` | `node:26-bookworm-slim` |
 | Python | `python:3.15-bookworm` | `python:3.15-slim-bookworm` |
 | Ruby | `ruby:4-bookworm` | `ruby:4-slim-bookworm` |
 | Java (JVM) | `eclipse-temurin:27-jdk` | `eclipse-temurin:27-jre` |
@@ -678,7 +688,7 @@ you the raw files to upload.
 The container readiness harness tests all of these paths:
 
 ```bash
-docker pull node:24-bookworm python:3.15-bookworm nginx:stable-alpine
+docker pull node:26-bookworm python:3.15-bookworm nginx:stable-alpine
 python3 tests/docker_readiness.py target/release/lingopack
 ```
 
@@ -746,7 +756,7 @@ What these numbers mean:
 All rows are real `lingopack build --backend docker --format docker-daemon`
 runs with no `--output` tree (the default image-only flow), measured on
 2026-12-30. Images are the default builder/runtime images from
-`tools/upgrade-config.json` (Node 24, Python 3.15, Java 27, PHP 8.6, Ruby 4,
+`tools/upgrade-config.json` (Node 26, Python 3.15, Java 27, PHP 8.6, Ruby 4,
 Go 1, Rust 1, GCC 15, nginx stable-alpine). Cold = fresh LingoPack cache per
 run; warm = populated cache (untimed warm-up, then timed runs). Each CLI
 fixture has 3 cold + 3 warm runs; the realistic Next.js 16.4.6 `next-mini`
@@ -875,7 +885,7 @@ Default policy is hardened: network denied during builds that do not require
 registries, non-root execution, no-new-privileges, tenant-isolated signed
 cache, secret redaction and secret scanning before cache/artifact export.
 Only stages that declare registry access (dependency installs and
-pnpm/yarn/Corepack) auto-select the networked profile, and only when policy
+pnpm/yarn package-manager provisioning) auto-select the networked profile, and only when policy
 permits. Repository config can only tighten policy; platform policy can be
 pinned with `--platform-policy`.
 
@@ -1055,8 +1065,8 @@ entries remain isolated per local user/project and signed.
   create-only and atomic (existing shared files are never overwritten), skips
   symlinks and special files, caps files at 2 GiB and writes at 16 GiB per
   operation, and scans every synced file with the active secret redactor.
-  Ecosystem scopes are isolated; declarations are present for npm/pnpm/yarn/
-  Corepack, Cargo registry/git, Go module cache, pip/uv, Maven/Gradle/SBT,
+  Ecosystem scopes are isolated; declarations are present for npm/pnpm/yarn
+  download caches, Cargo registry/git, Go module cache, pip/uv, Maven/Gradle/SBT,
   NuGet, Composer, Hex, pub and Gleam where manifests/lockfiles make reuse
   meaningful. The store is an untrusted cache hint and package managers still
   verify lockfile integrity.
@@ -1276,6 +1286,20 @@ Move/Sui, GNU Smalltalk; and 1 unsupported: macOS Mach-O assembly). Skips are
 reported explicitly and never counted as passes. Native macOS coverage
 remains 97/97.
 
+Corepack-free Node 26 package-manager provisioning has its own native + Docker
+harness and committed fixtures for npm, pnpm, Yarn Classic, Yarn Berry
+(node-modules) and Yarn Berry PnP:
+
+```bash
+python3 tests/node_package_managers.py --binary target/release/lingopack
+```
+
+Latest evidence
+([`reports/node-package-manager-evidence.json`](reports/node-package-manager-evidence.json)):
+5/5 fixtures passed native build/verify/runtime, Docker build/verify/offline
+generated-image runtime, warm-cache reuse, and source-edit cache behavior
+(provision + install hit, build miss) on `node:26-bookworm`.
+
 ## Configuration example
 
 ```toml
@@ -1314,18 +1338,19 @@ Compared with Railpack, the equivalent configuration fields map directly:
 | `publishDirectory` | `[build] output_directory` or `[artifacts] directory` |
 | `startCommand` | `[start] command` |
 
-Projects using pnpm/yarn run those managers through Corepack inside the build
-container. Corepack may need to fetch the requested manager version on first
-use, so the corresponding stage is marked as requiring registry access; the
-build automatically selects the networked profile when policy permits — no
-extra flag is needed. The same applies to dependency install stages.
-
-Node 26 removed bundled Corepack from the official image. npm-only projects can
-use `--image node:26-bookworm` today; projects using pnpm/yarn need Corepack, so
-the default remains Node 24 LTS until the provider provisions pnpm/yarn without
-Corepack (for example from the npm-published Corepack package or a pinned
-standalone manager). Running a pnpm/yarn build on a Corepack-less Node image
-fails during the install stage with a missing `corepack` executable.
+Projects using pnpm or Yarn are **Corepack-free**. The provider reads an exact
+`packageManager` (or `devEngines.packageManager`) declaration, or uses a
+deterministic fallback when a lockfile is present without one, and provisions
+the pinned manager with `npm install --global --ignore-scripts` into the build
+workspace. Provisioning and dependency install are the only stages that need
+registry access, so the build automatically selects the networked profile when
+policy permits — no extra flag is needed. The custom build stage and generated
+runtime image run offline and invoke the provisioned manager directly.
+Conflicting lockfiles fail closed instead of silently choosing a manager.
+Yarn 6/Yarn Switch is not currently published by the available Yarn
+distribution (npm `@yarnpkg/cli-dist` ends at 4.19.0 and the official installer
+URL returns 404), so Yarn 6 declarations fail with a clear error rather than
+installing an unverified substitute.
 
 Custom toolchains and verified archives are covered in
 [examples/README.md](examples/README.md) and the [architecture docs](docs/architecture/overview.md).
@@ -1342,7 +1367,7 @@ cargo test --workspace --all-targets
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 python3 tests/run_e2e.py target/release/lingopack
 python3 tests/security/adversarial.py target/release/lingopack
-python3 tests/docker_smoke.py target/release/lingopack node:24-bookworm
+python3 tests/docker_smoke.py target/release/lingopack node:26-bookworm
 python3 tests/docker_language_matrix.py --binary target/release/lingopack
 ```
 
@@ -1361,8 +1386,9 @@ from it. The upgrade tooling checks the latest Rust stable channel, updates
 `rust-toolchain.toml`/workspace MSRV and workflow pins, refreshes `Cargo.lock`,
 checks every configured image tag against Docker Hub/MCR, regenerates image
 constants/docs, and records a report in `reports/upgrade-report.md` plus a
-CHANGELOG section. Policy can hold back incompatible majors (Node is currently
-capped at 24 because Node 25+ removed Corepack).
+CHANGELOG section. The Node builder tracks the current official Node 26 image; pnpm/Yarn
+provisioning is Corepack-independent so Node upgrades are no longer blocked
+by Corepack removal.
 
 ```bash
 python3 scripts/upgrade.py check          # dry run: show available upgrades
@@ -1372,7 +1398,7 @@ python3 scripts/upgrade.py selftest
 
 The manual **Automated Upgrade** GitHub workflow (`.github/workflows/upgrade.yml`)
 runs `apply`, then Rust format/clippy/tests/release build, security and Docker
-smoke/readiness/optimized harnesses, a pnpm/Corepack Next.js Docker smoke, and
+smoke/readiness/optimized harnesses, a pnpm Next.js Docker smoke, and
 the full language-matrix fixture groups. Only if every job passes does it merge
 its automatically created PR, tag the next semantic version, and let the
 release workflow publish the new version; the generated upgrade report and

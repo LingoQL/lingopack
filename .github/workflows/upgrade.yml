@@ -108,11 +108,14 @@ jobs:
           python3 tests/docker_smoke.py target/release/lingopack "$(python3 scripts/upgrade.py image NODE_IMAGE)" reports/docker-smoke-evidence.json
           python3 tests/docker_readiness.py target/release/lingopack reports/docker-readiness-evidence.json
           python3 tests/docker_optimized.py target/release/lingopack
-      - name: pnpm/Corepack Docker smoke (Next.js fixture)
+      - name: pnpm Docker smoke (Next.js fixture, Corepack-free Node 26)
         run: |
           target/release/lingopack build benchmarks/fixtures/next-mini --backend docker --format docker-daemon --docker-tag lp-upgrade-pnpm-smoke:latest --no-sign --progress none --stats
           docker rm -f lp-upgrade-pnpm-smoke >/dev/null 2>&1 || true
           docker rmi -f lp-upgrade-pnpm-smoke:latest >/dev/null 2>&1 || true
+      - name: Node 26 Corepack-free package-manager harness (Docker)
+        run: |
+          python3 tests/node_package_managers.py --binary target/release/lingopack --skip-native --output reports/node-package-manager-evidence.json
 
   docker-language-matrix:
     needs: prepare

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T03:20:55.820592+00:00",
+  "generated_at": "2026-12-30T07:09:02.770461+00:00",
   "binary": "target/release/lingopack",
   "platform": "macos-arm64",
   "total": 97,
@@ -11,7 +11,7 @@
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "d9126649-981d-4f89-b527-e5509ee43f91",
+      "build_id": "b9cfcd01-2f07-4c27-9596-fde9944f8460",
       "artifact_digest": "sha256:412f7057706191be92bb3386fc248fd063e7ce3458a050387df4c1988d4fd7d2",
       "backend": "sandbox-exec",
       "stages": [
@@ -69,14 +69,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "agda-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "085d7eb5-1488-43ec-845a-4bef036e99a3",
+      "build_id": "7faab079-f80d-4d6d-84e9-46e724833fcf",
       "artifact_digest": "sha256:212d6d1ba37626c0bf5b72ad332cf1803a275cbb4805bb4ade393ba2fbd9ab69",
       "backend": "sandbox-exec",
       "stages": [
@@ -134,14 +135,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "assembly-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "c8bc56a6-a848-4200-9fcf-14a8fa011fad",
+      "build_id": "a0b2f165-6496-44a5-88e0-59de653bf739",
       "artifact_digest": "sha256:7648dadf7b066b2e1ad9fec94e9bae8d0de9f10550b5984b5660a62d72064577",
       "backend": "sandbox-exec",
       "stages": [
@@ -199,15 +201,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "autotools-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "e7f908a1-86a4-40c8-bd77-4a4aa0ef8693",
-      "artifact_digest": "sha256:7f195181d96406c2ae20cf0d0d46fa5dbbd34bb620fa2d839a570a4d7e209067",
+      "build_id": "337fcb51-910e-4983-bb94-f539274c0404",
+      "artifact_digest": "sha256:4946154ac968b19439a8d618392cabe6a30bf1734962dbc7b371c6e51be84973",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -264,14 +267,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "bash-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "11692660-1d50-41ea-9f1e-52ec7054dee9",
+      "build_id": "83e68c8e-8ade-47cd-b834-263727f84d35",
       "artifact_digest": "sha256:ac91c5a0e46c9adb45fb805158e5f5b80abea83a7c894aae38b832e2c8fa5d8f",
       "backend": "sandbox-exec",
       "stages": [
@@ -329,15 +333,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "bazel-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "e34fc0a9-58d2-47d2-9c74-1171091b1eb6",
-      "artifact_digest": "sha256:74eca013219ed8b83822918244c72a01cfd99bf4ce991c0bcc0e4a1c0acbf853",
+      "build_id": "1dc74f04-c1d4-4554-b2c0-1a2c59aa6ee1",
+      "artifact_digest": "sha256:019040a1988e849359c3aab96de2719aa0491b46c38e7028ae76881c753703e4",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -346,7 +351,7 @@
           "disabled"
         ]
       ],
-      "primary_artifact": ".lingopack/bazel/3d35c2d1e18a9ef215a5d27d415ff9a7/execroot/_main/bazel-out/darwin_arm64-fastbuild/bin/run.sh",
+      "primary_artifact": ".lingopack/bazel/f35451136ee0894cdc04e29a09854c09/execroot/_main/bazel-out/darwin_arm64-fastbuild/bin/run.sh",
       "verify_exit": 0,
       "verify_ok": true,
       "smoke_ok": true,
@@ -394,14 +399,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "buck2-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "bbdabe14-4122-4d35-9a67-0658b9b8e6d5",
+      "build_id": "5a486b96-7750-4f3e-86bd-c41fe4b065ac",
       "artifact_digest": "sha256:ef3663f603e2a140afcfcd98e4b944c7977a9c10c314ad45f06152bc24bb543f",
       "backend": "sandbox-exec",
       "stages": [
@@ -459,14 +465,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "bun-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "afd76375-f9f0-46e7-83ef-b1307ccf9e04",
+      "build_id": "69a1db90-f621-48b9-80d0-779b5733ec80",
       "artifact_digest": "sha256:91bfe4c8b7ad56140245dc3dbd71687b5ac5e22a7faaa44d73eb33aa70482bba",
       "backend": "sandbox-exec",
       "stages": [
@@ -529,14 +536,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "c-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "192e9251-2412-48ac-b380-caecb3ad6ad1",
+      "build_id": "dda12a67-2dc0-458e-a7b8-149f7281fcae",
       "artifact_digest": "sha256:e3ab2239ee62361564fb373700c1a7ed47beba46a0b43c7e0a7485d9e0809976",
       "backend": "sandbox-exec",
       "stages": [
@@ -594,15 +602,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "cairo-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "af127424-636b-4340-a5dc-54a639d9c77d",
-      "artifact_digest": "sha256:facf8a5d02ad0dca177369d795341090a552e6605c81f506ddaa4ef78eb7fc37",
+      "build_id": "6d6e5cff-a203-4620-b500-745c633c9141",
+      "artifact_digest": "sha256:104dde92b0114d46e95c6e958cc996fbd2b6b864d82086edb6d77e8503c3f2c9",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -659,15 +668,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "clojure-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "2e756dce-e6d1-471d-90fc-ae2d1da2159c",
-      "artifact_digest": "sha256:009077d30e51529441ea61fcd6da71c187987f0d7be094128631c09788ece04a",
+      "build_id": "4f3f9acb-b8fd-49b0-9179-b2368123c800",
+      "artifact_digest": "sha256:0ca7cbd53c559275795438adb1fa8628195d2c19a99126653a290bc2a57bf68b",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -724,14 +734,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "cmake-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "50297ce2-4bd9-4879-bc65-49e813623f9c",
+      "build_id": "0006c98c-a30c-4223-8fcb-34c0855cd5ea",
       "artifact_digest": "sha256:059434a2d1d9eb1e2c6f11cb0595f24e21b817aeb43fcd0a49064132f9ed4a58",
       "backend": "sandbox-exec",
       "stages": [
@@ -794,15 +805,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "cobol-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ba862940-1930-4fed-8a25-440465168092",
-      "artifact_digest": "sha256:a62b4120bc8d8ddb21ec8d36fe0dc4827d07506119a4d5688460f32e5a610a38",
+      "build_id": "7b5e338a-9854-499e-a164-e6be48650cbc",
+      "artifact_digest": "sha256:0210166129d71a71bc1f98c03a1fdd3ed94c9b4fcdc539cef47afa59f1a1181c",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -859,15 +871,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "common-lisp-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "7b54dcda-6472-4e26-8a34-92dfa944abc5",
-      "artifact_digest": "sha256:18ba5b7c4f0a0b6cd0f5a7e1089195636052181fa79955d81f3512668cedea8c",
+      "build_id": "bb30780c-06e2-4ffd-a51a-2fc0c576676e",
+      "artifact_digest": "sha256:c26733b92557e728c2d7ac1d10c0c5608b462f96185990db987801e6e406f184",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -924,14 +937,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "cpp-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ff4c025e-e9fe-45c3-bec7-8d691e5938b4",
+      "build_id": "e588a18a-55e7-44fd-a904-cb08a547ca66",
       "artifact_digest": "sha256:abb8b4e172e15508e456e9d7d27e021c032158028a16cd24c08919c9503f7fad",
       "backend": "sandbox-exec",
       "stages": [
@@ -989,15 +1003,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "crystal-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a6a830ce-0fdc-4911-aeeb-b56a3128f083",
-      "artifact_digest": "sha256:5e5d1c4e6ffdc20426d2178c4041d5eb5fb6383421acd87fbba3cf365969a1ba",
+      "build_id": "9d814483-7ed4-415c-919a-efdbd65c561c",
+      "artifact_digest": "sha256:399cbd5c7b44dff86a51238efc5f3b85ec140899491a490e75072339fa3594d2",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -1054,14 +1069,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "custom-build",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "8ea107fb-5256-404e-ad24-e9e093e77426",
+      "build_id": "674bad00-8cc1-4881-b959-650b2a43e667",
       "artifact_digest": "sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41",
       "backend": "sandbox-exec",
       "stages": [
@@ -1119,15 +1135,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "dart-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "e77a19bb-0026-46f1-98ce-8d6649a800b8",
-      "artifact_digest": "sha256:e0c5aeeed699ffc9913be01722ec5f86a2d5f71cdc5e4483fea56d95345e9cee",
+      "build_id": "2043d36a-b49d-4994-b6ff-0b96571304be",
+      "artifact_digest": "sha256:da9277c3f2e893098d103197ffa9b7402a14c70b04194956b696562f470aefdb",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -1189,14 +1206,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "delphi-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "32ca115a-7e9d-4fde-8201-06fe64742650",
+      "build_id": "9abe537f-b9c5-462b-871e-e1e1c5b87145",
       "artifact_digest": "sha256:cf1610f3849db632354bf7596ef5e7d77a508a67be5b67c8ca35c2a6d4e4d2df",
       "backend": "sandbox-exec",
       "stages": [
@@ -1254,14 +1272,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "deno-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "91928886-46d8-4b21-b8f2-8e988cb64e90",
+      "build_id": "8e2063bd-7249-4879-9d7e-775096e93631",
       "artifact_digest": "sha256:7239f28224d70ce98115953ef46193c1e70c37cd52a48f9809d74e65e94be005",
       "backend": "sandbox-exec",
       "stages": [
@@ -1319,14 +1338,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "dlang-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "c30b510c-89c7-48b3-b2dd-71b90d8c74b1",
+      "build_id": "0727dfef-7b2a-43f9-9fe4-9e1d21c05e59",
       "artifact_digest": "sha256:e6d34bf8f77880d220830e29436f0017fc42cd9f203326964c4fd05339f50287",
       "backend": "sandbox-exec",
       "stages": [
@@ -1384,15 +1404,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "dotnet-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "cb2eca45-7acc-4123-856c-085ac8f9edd2",
-      "artifact_digest": "sha256:e200100361b73b3c70813c6386e63cd5b7d90473baadb5a181da82fd0106014e",
+      "build_id": "dcba44fd-c9e7-4802-806a-b1e41580da1f",
+      "artifact_digest": "sha256:39626629761972870baed1210376d723c81da153b20fb5f028feb9523c81be61",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -1449,14 +1470,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "elixir-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "914e4935-c162-4db0-9b54-ef6f0ba1e133",
+      "build_id": "0d3e9108-95d2-4df2-94b6-aaed65e2ace7",
       "artifact_digest": "sha256:66d2075fb19d0bef33701fa248e8236db1e0c6b477c0c46e4df9734f6df10fe5",
       "backend": "sandbox-exec",
       "stages": [
@@ -1514,14 +1536,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "elm-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "b46f8d1f-5091-49dd-ac78-5126e6391734",
+      "build_id": "2afeb0c9-1d6f-4d61-99f3-adc5e0834e43",
       "artifact_digest": "sha256:a498cb7e9bb170eec46c99e66f0a556ee8f03aa26583d880d1ddfc5dac1f012a",
       "backend": "sandbox-exec",
       "stages": [
@@ -1584,14 +1607,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 2
     },
     {
       "fixture": "fish-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ad0759bc-2d1d-47ad-8959-5401fef6498f",
+      "build_id": "e68274a6-66d0-4e89-9879-1bc7577384ea",
       "artifact_digest": "sha256:996acb82273e5deff143b627c0ee1dfc30d2a9ca5b72ea35620025b93a251599",
       "backend": "sandbox-exec",
       "stages": [
@@ -1649,15 +1673,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "flutter-site",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "8accadae-d63e-4015-bfb7-f2934b80700b",
-      "artifact_digest": "sha256:b249e3b1b1d0da91810021560e3981cb8e2af4dd1cf27c3df3ae1b51477f9b30",
+      "build_id": "ca8ae5af-1c84-49e9-afed-9dd77e5df313",
+      "artifact_digest": "sha256:38001048bd1d909bbedc721c7be7f990881e05f4f357bf1af4bb1931683d2be7",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -1719,14 +1744,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "fortran-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "b25022f0-a0f2-4938-be59-9b2f34e80f03",
+      "build_id": "aeea6ada-9380-41e2-a79a-394aeaaf4946",
       "artifact_digest": "sha256:b38016da8d960c612e54a311bc09a3a81a7e3c07e46280f2d4643c0d0bb11ca7",
       "backend": "sandbox-exec",
       "stages": [
@@ -1784,15 +1810,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "fsharp-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "8eef1beb-5d50-42bd-aa94-abf30df7b880",
-      "artifact_digest": "sha256:0982149661e8a29313937c585c330a66e6fb748fb6d89bdc600a9330fdd70990",
+      "build_id": "4e4b33f8-0d46-4caf-973a-cb9fe92e8666",
+      "artifact_digest": "sha256:b6e6ccc20534b8751c871e7079989076ed11a75db2428e26a96bf5408feab5dd",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -1849,15 +1876,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "gleam-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "7a8fc197-5de4-4e05-8ed9-cce7b3a5e337",
-      "artifact_digest": "sha256:7d8ddd27358d266134d17b5572af71c498cd5b61d63c39524493d5628061ec16",
+      "build_id": "6371f96a-b141-4430-8508-da52c87ad205",
+      "artifact_digest": "sha256:416934300c647607c34264e0b435216052404cb1feeb0111bea4f15ed02c9118",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -1875,7 +1903,7 @@
       "verify_exit": 0,
       "verify_ok": true,
       "smoke_ok": true,
-      "smoke_evidence": "hello from gleam fixture\n   Compiled in 0.01s\n    Running gleam_fixture.main",
+      "smoke_evidence": "hello from gleam fixture\n   Compiled in 0.00s\n    Running gleam_fixture.main",
       "security_report_config": {
         "artifact_verification": {
           "algorithm": "ed25519",
@@ -1919,14 +1947,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "go-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a3a22340-d4da-46bc-8f64-76d3b8099665",
+      "build_id": "de03b25a-2c38-437d-85b5-eda13433ab30",
       "artifact_digest": "sha256:0e52dd68f2df7b3daf46f221bdb1a3e5ec51f44d76b110d127a553fa7940d4bb",
       "backend": "sandbox-exec",
       "stages": [
@@ -1984,14 +2013,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "godot-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ac16ed80-45bb-4e54-94f9-672c81264752",
+      "build_id": "49df7a66-3662-4785-91bd-dd81eb2d1eeb",
       "artifact_digest": "sha256:a8bc04efc1c45f7f522b0a02848f6dc4c7b73f62cd625994862bd9dee03747d8",
       "backend": "sandbox-exec",
       "stages": [
@@ -2049,14 +2079,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "groovy-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "7af3f049-6440-43fe-bd6e-200ffdbc956f",
+      "build_id": "0340dd31-e134-4057-a1c8-0eda5db0806b",
       "artifact_digest": "sha256:a8095a18ecc21185902bb253d773e706f925336634a13b50f75b5fa3919500c7",
       "backend": "sandbox-exec",
       "stages": [
@@ -2114,14 +2145,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "haskell-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "29d0f0cf-f025-4f86-8496-9089aeb5115f",
+      "build_id": "e8f98d4d-bc58-41cf-9b6f-8c29ee503e26",
       "artifact_digest": "sha256:ee0f3fdb40dbce31812756d38f39cc2fde37e7209089de1bebf163ea6cdb4a4d",
       "backend": "sandbox-exec",
       "stages": [
@@ -2179,14 +2211,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "haxe-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "3ee1467b-fd27-4b8b-9619-543e95408425",
+      "build_id": "fd94eff1-cfbe-42b9-9f34-e65e7cca1c69",
       "artifact_digest": "sha256:543f2c4459500d6f4b317015bba5e09c7f78f23584cf1d8c6c6374d3687388fb",
       "backend": "sandbox-exec",
       "stages": [
@@ -2244,14 +2277,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "hugo-site",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "915fe80c-75d9-46c0-8628-12543341432e",
+      "build_id": "41aa7b41-058d-4206-a45a-0959b7cf9ff0",
       "artifact_digest": "sha256:8afc72679145a5bd5f104c87603fc9dece1e392c34dbdb338ed38b0d59fee05e",
       "backend": "sandbox-exec",
       "stages": [
@@ -2309,15 +2343,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "idris2-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a8e020b6-d009-4653-99e7-38d903c6126b",
-      "artifact_digest": "sha256:58568b17bc4e3a77545dbe3dc6f1de8e143246d0b7cee41a29a180578528a6a1",
+      "build_id": "a5a60dec-f5bf-4f8e-b66f-3a0728a1d6b8",
+      "artifact_digest": "sha256:a84342c3875726b9bf475c26cced7ec3fa189264ad5a6d7a17bf2cc62056a56f",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -2374,15 +2409,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "java-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "bf3c0e29-d7e3-4f2c-9f06-038b48cad2f5",
-      "artifact_digest": "sha256:c519f55c2059b5ad97c8dc2a0d6f08aa3a1ffbc72ef1d4364489c24277909277",
+      "build_id": "5d65acb8-b159-4e4c-94e0-e3fe41200d4d",
+      "artifact_digest": "sha256:0378c252b5da3803b8339e90e8fa1d5720f27c476092aebd9fc774cff3b61895",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -2439,14 +2475,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "jekyll-site",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "e3b94a89-ed49-40a9-adb4-e6e68f046a90",
+      "build_id": "ba1ba1db-84b0-467d-80b2-00c4d9367693",
       "artifact_digest": "sha256:4d5c5a8d76d30aaa6f72419902c9c8e6eb21e3885e94ef03838561842f120283",
       "backend": "sandbox-exec",
       "stages": [
@@ -2504,14 +2541,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "julia-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "8e15bece-7bc5-4774-ada1-3d293dcb5205",
+      "build_id": "ebfb2f54-a6e7-4d06-8a17-e17063489540",
       "artifact_digest": "sha256:c99d870e401fa8ba8e757e34d87c88d0e8c97a383b6a84851e9b36b4ea32d7e7",
       "backend": "sandbox-exec",
       "stages": [
@@ -2569,14 +2607,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "just-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "402621fd-aa13-4f0c-8081-c7e6b1d142d3",
+      "build_id": "d93673a8-63c9-4d36-abd6-49b68eb95044",
       "artifact_digest": "sha256:c9e6a0f7cef6ea7d304947455ecc362fe945e01277ce5b65813475fa62855fa4",
       "backend": "sandbox-exec",
       "stages": [
@@ -2634,14 +2673,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "kotlin-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "6c1bb161-d42b-471a-b469-8255f512ef56",
+      "build_id": "df7c9beb-577b-4a62-8294-576d5c080757",
       "artifact_digest": "sha256:54fba582e234edfb7af6e294344c45be967cae3d6762fe031c53d668ce79d383",
       "backend": "sandbox-exec",
       "stages": [
@@ -2699,14 +2739,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "lage-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "5f7350ac-cbdb-463d-93bb-c9b5c6215f2d",
+      "build_id": "01e71185-2ec6-4ced-bd09-c2acb7c4eedc",
       "artifact_digest": "sha256:1a5c2c56ee9f713921aad0a7723852b1a9d446c07eff888546e33770da582929",
       "backend": "sandbox-exec",
       "stages": [
@@ -2774,14 +2815,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "lean-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "4c3dcf37-13cd-4a8b-b50d-aca6b12db905",
+      "build_id": "9d8a2902-4fa9-4625-882b-e3a05df26fe2",
       "artifact_digest": "sha256:bacf459532a5d07a87d3635b445ccbf3e9b4a4e5e841c3667c1e4166b6f170ae",
       "backend": "sandbox-exec",
       "stages": [
@@ -2839,14 +2881,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "lerna-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "6d940c9a-14e8-4137-9bd9-b40314e690ff",
+      "build_id": "21347254-50c4-4fba-84db-2d05a4c21b85",
       "artifact_digest": "sha256:893d88ad9614f685281d5769fc44f025a06e1112ebbe80aeab59e4e84562d0b3",
       "backend": "sandbox-exec",
       "stages": [
@@ -2909,14 +2952,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "lua-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "71198174-7696-41d4-90d4-8cbc4e5a42d0",
+      "build_id": "7282b1f1-d36c-4712-a508-c53499323d78",
       "artifact_digest": "sha256:f2a52f3f0849087c0b7d21a02606fcc551eeb837b5befd746e5ca1ca1f12a212",
       "backend": "sandbox-exec",
       "stages": [
@@ -2974,14 +3018,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "lunatic-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "3b8e1b68-7ac6-4b17-9bc9-2637609be385",
+      "build_id": "a6af60a8-c206-4635-b3dd-da142985ab02",
       "artifact_digest": "sha256:beee9ebc4979ebfc5e4db027a919a645af2ffab2d9adea197df3e8a649c04176",
       "backend": "sandbox-exec",
       "stages": [
@@ -3039,14 +3084,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "make-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "eea950be-91a2-4a46-a156-3cf884b1e7d6",
+      "build_id": "4634faa4-1594-4f1b-bd2a-c77a8860b87d",
       "artifact_digest": "sha256:96e31f740a653b911dd80e7365d3aa017f9bc3124c25b04cad363b6cb873231b",
       "backend": "sandbox-exec",
       "stages": [
@@ -3104,15 +3150,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "make-c",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ec45c900-ff6c-47be-8d40-c9e549e3b0ac",
-      "artifact_digest": "sha256:80c0a684a01630bd21bad51641f8dfd37839927074dc0fd2a578162d4c879bd1",
+      "build_id": "fe4ef20f-7d1a-4776-9a0d-5bcd20fb7cc9",
+      "artifact_digest": "sha256:4830cce5451a3d1dc6a1f3f7ad9ecd8c44d011515180efba26539a14018c5977",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -3169,15 +3216,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "meson-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ca879acd-af34-44d9-8d2a-eee1a56b1f74",
-      "artifact_digest": "sha256:16592325497ad4de5043d0af9bc5ee914e9f500dd86c11a55b06ec19702edb0b",
+      "build_id": "48a07825-2a53-43e1-b8bb-8908b43abe63",
+      "artifact_digest": "sha256:b513a8232a5685ef024b20b248adc592e76215b1d40779e633a2d6e371266d04",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -3239,14 +3287,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "move-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "39f3091c-5d05-49eb-a0dd-5e80e1b524f7",
+      "build_id": "76c0e5a6-0f2f-4ef6-aa08-5d92f4eeb6ed",
       "artifact_digest": "sha256:53b1240eb7373c26e1438c8bb499f0c49666c68d46d3b693addb28000c2b499a",
       "backend": "sandbox-exec",
       "stages": [
@@ -3309,14 +3358,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "multi-service",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "58fc5106-b3b3-4117-86a4-50dbb0e99e0b",
+      "build_id": "42a55f38-5d70-4058-b181-cc08178c8a77",
       "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
       "backend": "sandbox-exec",
       "stages": [
@@ -3379,14 +3429,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "nim-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "8cd8dad2-2ba1-4199-a838-6b8aacaf0701",
+      "build_id": "9c9d0e9c-9aaf-4fef-9654-3411783e5e31",
       "artifact_digest": "sha256:b3d1d9e6730087e00ae73d9d00f1d12aa72c31296af03085a29c5fe9764b7865",
       "backend": "sandbox-exec",
       "stages": [
@@ -3444,14 +3495,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "ninja-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "01ff51d5-39ec-4415-a2bd-0adc53ce4ba0",
+      "build_id": "4f3797e2-e497-4145-ae08-c1f403f3a3ad",
       "artifact_digest": "sha256:ac569aa25011f3b80aa0f87baca488b961e2bbf0ac8b963e38b7692792c6548e",
       "backend": "sandbox-exec",
       "stages": [
@@ -3509,14 +3561,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "node-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "f6c95824-864d-4a17-abfe-3b0375b997aa",
+      "build_id": "8e2dc1a0-b860-4c3d-890d-3cd3733f9d92",
       "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef",
       "backend": "sandbox-exec",
       "stages": [
@@ -3574,14 +3627,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "nx-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "b79fb321-79d1-4638-8221-0ce2599134ca",
+      "build_id": "573a5a3a-c4f2-4ed3-a676-57f9f98850b4",
       "artifact_digest": "sha256:cfecbab6c97874ba31ec574eb65f64d00195133adaef5a251573c8481936a471",
       "backend": "sandbox-exec",
       "stages": [
@@ -3644,14 +3698,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "objective-c-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "09dc736a-bb96-4e83-9306-7262bb85cd88",
+      "build_id": "fbf0b7da-6edc-4d66-8ee8-9eadaa43b528",
       "artifact_digest": "sha256:52f8f49e744f03be016ea8e0d785bb3d4e107d6cbc82cc58bfe3ad64d831c42a",
       "backend": "sandbox-exec",
       "stages": [
@@ -3709,14 +3764,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "ocaml-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "99f83f14-2d63-4dd9-8939-f1f69c2ad100",
+      "build_id": "4b8be6e8-0763-4ffa-9534-b3d7e3e95728",
       "artifact_digest": "sha256:ffec3ebb35d415f3630ff7666bf0010c6504a6cbaab6b2f796175e327a7f45c7",
       "backend": "sandbox-exec",
       "stages": [
@@ -3774,14 +3830,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "opencl-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "0cfc7e9e-6714-4fe0-9f5a-89f38f4609b8",
+      "build_id": "5846c378-ec68-4e13-99f3-099b98ca2c8d",
       "artifact_digest": "sha256:3b91eea9db99784994302d867c0dec6c017888f017c83021650048b3285bb6af",
       "backend": "sandbox-exec",
       "stages": [
@@ -3839,14 +3896,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "pants-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "dc95227b-feb9-432b-ade4-cdb1b44926b6",
+      "build_id": "b95d637c-c86b-4018-a386-dc474a24ea42",
       "artifact_digest": "sha256:74e270a9dea177d94be89e96ba2fff0badf18fbdabac19480ffbee3ee6866691",
       "backend": "sandbox-exec",
       "stages": [
@@ -3904,14 +3962,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "pascal-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "27d3b254-27f7-42d5-923e-f0a4207a50d9",
+      "build_id": "283a757c-f113-4bf8-bf76-94886b38395a",
       "artifact_digest": "sha256:f74a0acd203c4caadee5fdce4359536e621c1302a634e6c50dd62f62ead225b0",
       "backend": "sandbox-exec",
       "stages": [
@@ -3969,14 +4028,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "perl-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "92eaf3b7-71bc-44f0-8c20-d04a53f91992",
+      "build_id": "29345221-09fc-4b98-8762-a92e42f3cac2",
       "artifact_digest": "sha256:3398d92f2929957609a1acd8c6cb972b6038c561c58fd85861c19e6510b350e3",
       "backend": "sandbox-exec",
       "stages": [
@@ -4034,14 +4094,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "php-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a32721d5-9ea6-4319-926c-002ee2e7f9ad",
+      "build_id": "c09da498-1b62-4405-a905-4761b2b87714",
       "artifact_digest": "sha256:676484a7854ce281313b6111226a6b70e8c400018c47bf7e6d8bb696042ee7b0",
       "backend": "sandbox-exec",
       "stages": [
@@ -4099,14 +4160,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "please-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "4221f053-1ce4-477d-bd03-125117222faf",
+      "build_id": "cba0abb5-65d8-4321-802c-c640e6c8d51a",
       "artifact_digest": "sha256:e61a5bbe8ef35f85433a8153035cf4b4459b500dcbd27ff2a6e608e642e0b3c6",
       "backend": "sandbox-exec",
       "stages": [
@@ -4164,14 +4226,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "powershell-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "7cc20175-d905-4236-be20-3899c63500d7",
+      "build_id": "d4af154b-ddde-44ae-a377-f2a00ee76bcd",
       "artifact_digest": "sha256:44b4bb29dbabb3fc9900485850492d0c87633b346127b96f1875cc39bd547968",
       "backend": "sandbox-exec",
       "stages": [
@@ -4229,14 +4292,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "prolog-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "f0557045-9e13-4bf3-a1ae-f2db3f05a80f",
+      "build_id": "67ef9037-d04e-4252-9058-b9e766b9be97",
       "artifact_digest": "sha256:928d84669b08484985308b00a75f784421fbd2edccef9d9d8f854c7bffd4804e",
       "backend": "sandbox-exec",
       "stages": [
@@ -4294,14 +4358,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "purescript-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "6994bacc-e27d-44b5-807a-ee2a07d5976c",
+      "build_id": "d3315b6d-d9b5-4bb0-b7da-3120ae595203",
       "artifact_digest": "sha256:80e3dff796c3e5184ff468ce53292ddfa6fdcac8e8a5690175aed6aca01f2a6d",
       "backend": "sandbox-exec",
       "stages": [
@@ -4359,14 +4424,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "python-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "46d6cc68-9c47-41a6-b68b-2bc10594b7aa",
+      "build_id": "a2584162-92c2-4e8f-a018-b15bedba1d80",
       "artifact_digest": "sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed",
       "backend": "sandbox-exec",
       "stages": [
@@ -4424,14 +4490,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "r-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "d83f96c9-cb0b-4839-9438-bab1194bd8cb",
+      "build_id": "073f478b-24bd-4065-8be5-684dd8124866",
       "artifact_digest": "sha256:968b6166e401867f28f8b2733d0238cadd44767d2185b530900d1de89c5a977b",
       "backend": "sandbox-exec",
       "stages": [
@@ -4489,14 +4556,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "racket-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "f23ba754-c8a8-4ba2-8311-698f84dcb3e8",
+      "build_id": "929f8f1d-2745-48e3-9bde-dd847fc755f9",
       "artifact_digest": "sha256:25b6b0eecd9126a189e4dfa5ad3774276c03ba7908885f79f73a178752db1fe7",
       "backend": "sandbox-exec",
       "stages": [
@@ -4554,14 +4622,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "reasonml-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "af9f6ed3-7384-460d-9ee2-57532e480d87",
+      "build_id": "87e0873f-c547-44fa-a8fb-92ef16d2197c",
       "artifact_digest": "sha256:3575f0178118973d04c9e58226134fda2444222cd0d210cae7baa2e2353f56a2",
       "backend": "sandbox-exec",
       "stages": [
@@ -4624,14 +4693,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "rescript-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "21b4a192-1164-4e6b-b237-cfa68e40ec42",
+      "build_id": "4c84289e-4215-44ba-aabb-fc48d65680ee",
       "artifact_digest": "sha256:5346a38172de66044ecca4e3235a3fb02773c04e6a92755df5c26f4e5721e5b3",
       "backend": "sandbox-exec",
       "stages": [
@@ -4689,14 +4759,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "ruby-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "8c1ab3b4-6f57-4428-b109-9682582e3e9b",
+      "build_id": "bd929fb0-ad59-4e5e-bfa7-9a4d91db6362",
       "artifact_digest": "sha256:df4fd51b679fa0c9a0fc8481f5d81c2596037cf65d9064cc0fe752c5aeeb24ea",
       "backend": "sandbox-exec",
       "stages": [
@@ -4754,14 +4825,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "rush-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "f7c3e08c-cc94-41bf-80d7-1faca405b273",
+      "build_id": "a79a5054-f856-4791-939f-a053a233792f",
       "artifact_digest": "sha256:7286af6ab0f82ef7f31201d980f3bb7fbf7a207ce1b8fb3048457edfec60adeb",
       "backend": "sandbox-exec",
       "stages": [
@@ -4824,14 +4896,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "rust-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "4202d4bc-a064-45bf-925e-21ccec0eff99",
+      "build_id": "bd96027a-79e5-4ee9-bdaa-be7aa563e165",
       "artifact_digest": "sha256:cc788941271d45938dd2c452519e7cf265392ca34be0905ea9c25f9cac5cedb5",
       "backend": "sandbox-exec",
       "stages": [
@@ -4889,14 +4962,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "scala-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "a5f74338-6f85-4b61-931e-ae0d662a73c0",
+      "build_id": "5f3888b6-5120-4a48-a445-90196bfab91b",
       "artifact_digest": "sha256:946eea648c23531571c1a587f0972e2be753776b16a1b4438c30d5a6fbb11230",
       "backend": "sandbox-exec",
       "stages": [
@@ -4954,14 +5028,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "scheme-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ca37fcf5-ebb0-4e8c-89ee-4cf2be5c6f48",
+      "build_id": "1ca10f4a-e58b-44b3-ba03-827f1a52b19a",
       "artifact_digest": "sha256:642e55a73973f7c7e2ed79bda0273a5f14fbab7c6d2806b49013dc387299e059",
       "backend": "sandbox-exec",
       "stages": [
@@ -5019,14 +5094,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "scons-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "10d0dd93-6c12-402c-8378-8cd86d38d262",
+      "build_id": "476351b7-26ee-4773-b905-2161c005f4f6",
       "artifact_digest": "sha256:34641688fdfcb58fb0a4dc0e73b57add17ec855faede14fb6e9821f3160ecd53",
       "backend": "sandbox-exec",
       "stages": [
@@ -5084,14 +5160,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "shell-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "584f1050-94fc-48e3-95a7-dade67bee26b",
+      "build_id": "8f74b45f-e7fd-4754-8eef-023e07b549d4",
       "artifact_digest": "sha256:c76714cbc045573e373caa02be46ea03ea5be361b2a532bed984725ef2a9d442",
       "backend": "sandbox-exec",
       "stages": [
@@ -5149,14 +5226,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "shell-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "45682e5f-f48f-481d-adfd-9b3acb19109b",
+      "build_id": "d0d17898-7e1b-4a01-a24d-f4b09e3986c0",
       "artifact_digest": "sha256:62ce83792c62ff0b7fe66622337003e36da02f517573d814145e36b0223746ed",
       "backend": "sandbox-exec",
       "stages": [
@@ -5214,14 +5292,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "smalltalk-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "41ae5284-b6c1-45a7-94a4-77a95f38f101",
+      "build_id": "d7b54302-50d9-4ac3-a883-dc2c5d2b935e",
       "artifact_digest": "sha256:bd2d698e428a015ddff3edfbbfc3bb89188e9e4e900c9ac8d14327c1dc7ea093",
       "backend": "sandbox-exec",
       "stages": [
@@ -5279,14 +5358,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "solidity-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "38e9b7c3-2959-4d8f-88eb-fc5a59dbc528",
+      "build_id": "4c9ffeba-d984-4c2b-9ac3-3643cd655b33",
       "artifact_digest": "sha256:47fa5d4b305fa318ff829d12508f7fa49a21e470dca04bfafbf233538947cdd2",
       "backend": "sandbox-exec",
       "stages": [
@@ -5344,14 +5424,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "static-site",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "816b6616-edbc-47d1-aa48-2dcc81c5cb23",
+      "build_id": "14556720-51f3-4c2e-b7be-67d58ab9d6e8",
       "artifact_digest": "sha256:0d12ecef1334d7bbb520cbcae494a9fd8ee0a0602bd2d5e400bf2e64f6a0abfc",
       "backend": "sandbox-exec",
       "stages": [
@@ -5409,14 +5490,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "staticfile-site",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "2e40ba26-5fb8-4e2b-b0e8-32723cb2e2fb",
+      "build_id": "cd385204-ecc1-4529-9f6b-af67fe63af45",
       "artifact_digest": "sha256:bfd3641162a2f5392bb28ae11119543150fd52625c8181e646aec4c7061251ba",
       "backend": "sandbox-exec",
       "stages": [
@@ -5474,14 +5556,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "swift-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "9807a586-6159-4199-82a6-6e7e4c773e13",
+      "build_id": "6ca893b8-cb9a-4dce-8c3a-55efbe6c378c",
       "artifact_digest": "sha256:c1687a7dfe89a794e3e715d81d7a291067039c759afeed5b0d5a171005160117",
       "backend": "sandbox-exec",
       "stages": [
@@ -5539,15 +5622,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "systemverilog-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "4cc73f1c-5a68-49c6-aa17-1698745590cf",
-      "artifact_digest": "sha256:0ace629e60c5a0d3ff84311d5d733b27147a448de826a9e05fdd22c8914bdd4a",
+      "build_id": "c174c7f3-9079-488c-acc1-369faa045e77",
+      "artifact_digest": "sha256:55b561ae8c8d6c84405ead4e51934b0eb8773b015905d11f2cff931f057fe742",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -5604,14 +5688,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "task-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "2d9a45a7-1278-4d07-a427-1b510e69442b",
+      "build_id": "c5b0ab3a-0104-462b-8f3d-0d62543e4986",
       "artifact_digest": "sha256:005537cb4aa8a007d8436e8ca7532627910afa3e8840a76d012275db685231a6",
       "backend": "sandbox-exec",
       "stages": [
@@ -5669,14 +5754,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "tcl-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "49885774-1738-4ca0-85ee-922099000f04",
+      "build_id": "3862f26c-193d-453b-8f12-676186e7d8ef",
       "artifact_digest": "sha256:a5ae702233f4a854b1f3b3ccbf3ab546400cf66234fe423ca2be7519a492604f",
       "backend": "sandbox-exec",
       "stages": [
@@ -5734,14 +5820,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "turborepo-build-system",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "bdc09eef-5de9-44df-b3d3-047c9fab6fb7",
+      "build_id": "30baaee4-1b5f-4352-9402-6fb4ade5ae58",
       "artifact_digest": "sha256:c3f98ff9df99a3470d44448b535cbce717ba0e16ed4c4681e10bb7c4a6ebfd2d",
       "backend": "sandbox-exec",
       "stages": [
@@ -5799,14 +5886,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "typescript-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "409d31ef-d892-4257-ba25-ebba8b8e80ee",
+      "build_id": "e953e1a8-be80-418f-ab42-7fdf5317e436",
       "artifact_digest": "sha256:747df2386a68f1f9466f58f7379e5dfcca99e5a97819882524f34609426b85ca",
       "backend": "sandbox-exec",
       "stages": [
@@ -5864,15 +5952,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "vbnet-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "53d7264d-13af-46c2-8b42-182802c13e75",
-      "artifact_digest": "sha256:2158b35524cd5c25337394f86fec8071a7084a10c8b406dceb27b772415e3811",
+      "build_id": "cf9dd60a-dec0-453d-9334-c96768cc12ff",
+      "artifact_digest": "sha256:de5fde0fb743ea176dafa5c9a6bec44c34ab154f7a794c75500d0227af17b9ec",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -5929,15 +6018,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "verilog-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "9cacad20-3392-4058-b575-833e8b286364",
-      "artifact_digest": "sha256:efe97d90b294f8995817fb3b8147a0671423dd5a0e01c0ccd3b85a730d2de2fa",
+      "build_id": "90582fb0-50b4-4cb9-8650-87a4d91856f8",
+      "artifact_digest": "sha256:f98995d15a62cdd0050a70ac1989144ff7454ea6984488e6c504cc238337cee2",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -5994,14 +6084,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "vhdl-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "b26c793c-2028-45b5-8bbc-3c6606a3b207",
+      "build_id": "73fd503f-6e70-44e8-95fd-f499556fb702",
       "artifact_digest": "sha256:f07a9c63745fd1a2cc17f0d5d7787ed7e710d674ec7a01b08537ef0be8bff4a2",
       "backend": "sandbox-exec",
       "stages": [
@@ -6059,14 +6150,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "vyper-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "25a26845-21f1-4560-9f29-60230ba433be",
+      "build_id": "cb25a3d9-d5f6-4652-aa85-66d897add9f9",
       "artifact_digest": "sha256:a9f07f65d0b3f1d2a572b5e6c432de187489ee4b97ca554345a590ffe9fadf6a",
       "backend": "sandbox-exec",
       "stages": [
@@ -6124,14 +6216,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "wasm-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "71f72583-c437-4559-bf3a-7e16d066b3d1",
+      "build_id": "230f2275-1b14-4232-81b5-27901613e728",
       "artifact_digest": "sha256:099903b6608d050a6d09fcded34dcbe1aa1f6e81d0e903c781b2ff287960565a",
       "backend": "sandbox-exec",
       "stages": [
@@ -6189,15 +6282,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "zig-cc-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "ec20a08c-d61d-45ce-8e90-d2b689bd232f",
-      "artifact_digest": "sha256:0424586d9f3ff38afeeb0d7c33e4d16fc3fa4a311b03e4b6ecba2d09ccae04f8",
+      "build_id": "cfa64403-a43a-42ed-aee8-678aef0f0b43",
+      "artifact_digest": "sha256:77c31a5349834c7a97fb533666df66f0a3851dab2c3483bbfc5d324bec17c891",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -6254,15 +6348,16 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "zig-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "8667d30e-bd54-45ba-bdd9-ed5b08d3f543",
-      "artifact_digest": "sha256:5e95b44f5c4b8fb00234667e699cdb808f76981bb87057783172e3ca358e21fe",
+      "build_id": "9afd7005-40d7-4a9f-bc81-bb70d7676c8f",
+      "artifact_digest": "sha256:bdfe715aee8a88b377aea67df59c7d3c85e64efd90b42ac8d832cb8e025bcf8b",
       "backend": "sandbox-exec",
       "stages": [
         [
@@ -6319,14 +6414,15 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     },
     {
       "fixture": "zsh-cli",
       "exit_code": 0,
       "build_success": true,
       "command_exit": 0,
-      "build_id": "02d3c43d-8512-4bd0-bb6e-4f96d4ddc4cf",
+      "build_id": "e044eef0-1ae2-4313-b2b3-cfb321d564eb",
       "artifact_digest": "sha256:0ed64ad7540592055d037e076ed846ada7acd83655d9b9e99f1f94df9e742691",
       "backend": "sandbox-exec",
       "stages": [
@@ -6384,7 +6480,8 @@
           "delivery": "ephemeral-fd-or-env",
           "log_redaction": true
         }
-      }
+      },
+      "attempts": 1
     }
   ]
 }

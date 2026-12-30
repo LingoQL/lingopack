@@ -37,7 +37,7 @@ WORKLOADS = [
         "id": "node-deps",
         "path": "tests/deps/node-deps",
         "dependency": "npm ci: picocolors 1.1.1",
-        "docker_image": "node:24-bookworm",
+        "docker_image": "node:26-bookworm",
         "expected": "hello from node deps fixture",
         "artifact_paths": ["node_modules/picocolors/package.json"],
         "host_tools": ["node"],

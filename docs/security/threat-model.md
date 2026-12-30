@@ -22,7 +22,7 @@ adversary may tamper with cache or artifact files at rest.
 |--------|---------|-------------------|
 | Read host files outside workspace | Deny-default Seatbelt profile; read whitelist only system runtime roots, workspace, resolved toolchains, safe read paths; no home/PID/devices/runtime sockets | `hardened_host_file_read_denied` (real CLI), `sandbox_exec_denies_writes_outside_workspace_and_network` |
 | Write outside workspace | Seatbelt write allowlist only workspace + `/dev/null` | `hardened_host_file_write_denied` (real CLI) |
-| Exfiltrate over network | Seatbelt network deny by default; only stages that declare registry access (dependency installs, pnpm/yarn/Corepack) auto-select the networked profile, and only when platform policy permits; explicit hardened/offline/policy denial stays deny | `hardened_network_denied`, `networked_profile_allows_network` (real CLI, loopback server) |
+| Exfiltrate over network | Seatbelt network deny by default; only stages that declare registry access (dependency installs, Node package-manager provisioning for pnpm/yarn) auto-select the networked profile, and only when platform policy permits; explicit hardened/offline/policy denial stays deny | `hardened_network_denied`, `networked_profile_allows_network` (real CLI, loopback server) |
 | Read/alter host processes | Process-exec/fork allowed, signals and pidinfo restricted to self; no host pid namespace access | Sandbox unit tests; adversarial suite (process-boundary subchecks remain a documented gap on Seatbelt; not claimed as malicious process isolation) |
 | Secrets in logs, cache, artifacts | Ephemeral filtered child env; redactor on logs; secret scan before cache put and artifact export; cache/artifact secret exclusion; secret values contribute only a cache-key-derived HMAC digest to cache keys so changed secrets invalidate cached stages/images | `secret_redacted_and_excluded_from_artifact` (real CLI), `secrets_never_enter_cache_even_across_scan_chunks`, redaction and secret-fingerprint unit tests |
 | Path traversal / symlink escape | Safe joins with `O_NOFOLLOW`, canonical containment checks, source snapshot external symlink rejection, archive extractor rejects traversal/absolute/hardlinks/escaping symlinks | `external_source_symlink_rejected`, archive/path unit tests; internal adapter harness checks delegated path traversal |
@@ -70,7 +70,7 @@ adversary may tamper with cache or artifact files at rest.
    access** are outside scope.
 10. **Dependency installs need network access.** The default policy is
     hardened with network denied; when the plan contains stages that declare
-    registry access (package-manager installs, pnpm/yarn through Corepack, or
+    registry access (package-manager installs, Node package-manager provisioning for pnpm/yarn, or
     a custom `install_command`), LingoPack automatically selects the
     networked profile if platform/org/project policy permits it. Explicit
     hardened profiles, repository-pinned hardened config, `--offline`,

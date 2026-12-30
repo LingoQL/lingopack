@@ -3,8 +3,12 @@
 See the residual-risk section in [the threat model](threat-model.md). Summary:
 
 - Seatbelt is a process sandbox sharing the host kernel, not a VM.
-- Firecracker microVM execution, network allowlists, keyless signing, remote
-  cache, BuildKit backend, and orchestration server are not implemented.
+- Firecracker microVM execution, network allowlists, keyless signing,
+  BuildKit-native image assembly, and the orchestration server are not
+  implemented. Shared filesystem and signed HTTP/object-store L2 cache
+  replication, project builder layers, and the tenant-scoped shared package
+  download store are implemented; each still requires trusted operator-managed
+  storage/keys.
 - Bubblewrap was exercised by Linux GitHub Actions CI (workspace tests +
   adversarial harness); it is deny-only, so networked builds (including
   auto-networked registry install stages) fail closed. Rootless Podman OCI

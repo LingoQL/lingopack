@@ -17,8 +17,8 @@ Generated: 2026-12-30T00:15:56.819928+00:00
 - SWIFT_IMAGE: `swift:6.2-bookworm` → `swift:6.4-bookworm`
 - PHP_IMAGE: `php:8.5-cli-bookworm` → `php:8.6-cli-bookworm`
 - UBUNTU_IMAGE: `ubuntu:26.04` → `ubuntu:27.04`
-- NODE_IMAGE: newer candidate(s) 25-bookworm, 26-bookworm held back (Node 26+ official images removed bundled Corepack; keep on newest LTS with Corepack until pnpm/yarn provisioning is Corepack-independent.)
-- NODE_OPTIMIZED_IMAGE: newer candidate(s) 25-bookworm-slim, 26-bookworm-slim held back (Must track NODE_IMAGE major because runtime uses Corepack from the image.)
+- NODE_IMAGE: updated to node:26-bookworm (Corepack-free pnpm/Yarn provisioning implemented; Node 26 builder validated).
+- NODE_OPTIMIZED_IMAGE: updated to node:26-bookworm-slim (tracks NODE_IMAGE; runtime images carry the provisioned manager).
 
 ## Latest upstream resources
 - Node.js latest LTS: v26.15.1 (latest release v27.0.0-alpha.0.5.0); verified downloads resolve dynamically from nodejs.org.

@@ -1070,7 +1070,7 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
     }
 
     // Dependency install and package-manager stages legitimately need registry
-    // access (pip, npm, cargo, go, pnpm/yarn through Corepack, ...). When the plan
+    // access (pip, npm, cargo, go, pnpm/yarn package-manager provisioning, ...). When the plan
     // requires network and the operator did not explicitly pin a profile, apply
     // the networked profile transparently if policy permits it. Explicit
     // --security-profile hardened, repository-pinned hardened, --offline,

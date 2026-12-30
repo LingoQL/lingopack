@@ -18,21 +18,19 @@
     },
     {
       "const": "NODE_IMAGE",
-      "value": "node:24-bookworm",
+      "value": "node:26-bookworm",
       "registry": "dockerhub",
       "repository": "library/node",
       "candidate_regex": "^(\\d+)-bookworm$",
-      "max_major": 24,
-      "note": "Node 26+ official images removed bundled Corepack; keep on newest LTS with Corepack until pnpm/yarn provisioning is Corepack-independent."
+      "note": "Node 26 official builder image; npm is bundled and pnpm/yarn are provisioned directly by the Node provider without Corepack."
     },
     {
       "const": "NODE_OPTIMIZED_IMAGE",
-      "value": "node:24-bookworm-slim",
+      "value": "node:26-bookworm-slim",
       "registry": "dockerhub",
       "repository": "library/node",
       "candidate_regex": "^(\\d+)-bookworm-slim$",
-      "max_major": 24,
-      "note": "Must track NODE_IMAGE major because runtime uses Corepack from the image."
+      "note": "Must track NODE_IMAGE major; runtime images include the provisioned package manager and no longer depend on Corepack."
     },
     {
       "const": "PYTHON_IMAGE",

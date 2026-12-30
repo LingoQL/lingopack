@@ -1528,16 +1528,16 @@ fn copy_runtime_tree(source: &Path, target: &Path) -> Result<()> {
 }
 
 /// Stage a writable HOME for the container runtime user and carry over the
-/// Corepack package-manager cache downloaded during the build. This keeps
-/// non-root container starts offline-safe and avoids writes to `/.cache`.
+/// package manager provisioned during the build (pnpm/Yarn installed from
+/// npm without Corepack). This keeps non-root container starts offline-safe
+/// and lets the generated image keep the selected manager on PATH.
 fn prepare_container_runtime_home(workspace: &Path, staging: &Path) -> Result<()> {
     let home = staging.join(".lingopack-runtime/home");
-    let cache = home.join(".cache/node/corepack");
-    fs::create_dir_all(&cache)?;
+    fs::create_dir_all(&home)?;
     fs::write(home.join(".keep"), b"")?;
-    let source = workspace.join(".lingopack/home/.cache/node/corepack");
+    let source = workspace.join(".lingopack/home/node-pm");
     if source.is_dir() {
-        copy_runtime_tree(&source, &cache)?;
+        copy_runtime_tree(&source, &home.join("node-pm"))?;
     }
     Ok(())
 }
@@ -2033,6 +2033,11 @@ fn export_into_staging(
                     &options.finished_at,
                     &options.build_id,
                 )?;
+                // The runtime HOME is Docker build-context staging only; it must
+                // not remain in the user-visible output tree (which also keeps
+                // verify from rejecting provisioned-manager symlinks outside
+                // the artifact payload).
+                let _ = fs::remove_dir_all(staging.join(".lingopack-runtime"));
                 let image_size_bytes: Option<u64> = std::process::Command::new("docker")
                     .args(["image", "inspect", &image_ref, "--format", "{{.Size}}"])
                     .output()

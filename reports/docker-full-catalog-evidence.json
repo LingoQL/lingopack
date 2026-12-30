@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T03:31:02.737919+00:00",
+  "generated_at": "2026-12-30T06:40:00.561834+00:00",
   "binary": "$REPO/target/release/lingopack",
   "manifest": "$REPO/tests/docker_fixture_manifest.json",
   "total": 97,
@@ -19,7 +19,7 @@
     "override": 62,
     "unsupported": 0
   },
-  "duration_ms": 301480,
+  "duration_ms": 485118,
   "notes": [
     "passed requires build_ok is True AND verify_ok is True AND smoke_ok is True.",
     "Skipped entries (custom/unsupported without --image-override) are not failures and are never counted as passed.",
@@ -62,8 +62,8 @@
         "artifact_digest": "sha256:d29ffe64fc73794d4b624a4984b33abaa515cfc9a4783188ccab3fde067a1fe1",
         "files_checked": 12
       },
-      "wall_ms": 1793,
-      "build_id": "66b49da3-8e00-4995-a05e-e057671c0429",
+      "wall_ms": 4923,
+      "build_id": "47afb4c2-47fa-4e61-912a-464b4aaff809",
       "artifact_digest": "sha256:d29ffe64fc73794d4b624a4984b33abaa515cfc9a4783188ccab3fde067a1fe1"
     },
     {
@@ -165,8 +165,8 @@
         "artifact_digest": "sha256:8d2ca61d3b01adbe9d14a1fca52dc5dfd66f1923dbbfe21917acc1870c4b24ed",
         "files_checked": 14
       },
-      "wall_ms": 4538,
-      "build_id": "0d347d3f-0cfe-4f1c-8e93-dbd2d7e5a0b3",
+      "wall_ms": 6268,
+      "build_id": "a5a07f24-b33e-4c51-a6c0-3743ec4268bb",
       "artifact_digest": "sha256:8d2ca61d3b01adbe9d14a1fca52dc5dfd66f1923dbbfe21917acc1870c4b24ed"
     },
     {
@@ -204,8 +204,8 @@
         "artifact_digest": "sha256:ac91c5a0e46c9adb45fb805158e5f5b80abea83a7c894aae38b832e2c8fa5d8f",
         "files_checked": 10
       },
-      "wall_ms": 986,
-      "build_id": "899bd10d-19f0-41ea-9829-833d6d53763b",
+      "wall_ms": 2020,
+      "build_id": "41285e6b-2e70-442a-9c75-73e643db5d69",
       "artifact_digest": "sha256:ac91c5a0e46c9adb45fb805158e5f5b80abea83a7c894aae38b832e2c8fa5d8f"
     },
     {
@@ -243,8 +243,8 @@
         "artifact_digest": "sha256:104bfee6cb68a0b35b96b79ec2c63b3597e95f06be720ac609bc1c134f988e21",
         "files_checked": 10
       },
-      "wall_ms": 23843,
-      "build_id": "40b7301d-c8e6-409b-95e1-3a51de5d96ae",
+      "wall_ms": 41985,
+      "build_id": "52e5a9c7-e5c7-455e-8ffa-e33701f7bb74",
       "artifact_digest": "sha256:104bfee6cb68a0b35b96b79ec2c63b3597e95f06be720ac609bc1c134f988e21"
     },
     {
@@ -282,8 +282,8 @@
         "artifact_digest": "sha256:a6ee23a9f979b22eca513f7abb02f73dd0546ce479d96c68ad331d581841795d",
         "files_checked": 10
       },
-      "wall_ms": 12727,
-      "build_id": "a8811f51-c1fc-49ef-bf1a-18971a83eecb",
+      "wall_ms": 18885,
+      "build_id": "39773a03-825a-4eda-aee5-58259744e01f",
       "artifact_digest": "sha256:a6ee23a9f979b22eca513f7abb02f73dd0546ce479d96c68ad331d581841795d"
     },
     {
@@ -321,8 +321,8 @@
         "artifact_digest": "sha256:91bfe4c8b7ad56140245dc3dbd71687b5ac5e22a7faaa44d73eb33aa70482bba",
         "files_checked": 19
       },
-      "wall_ms": 2671,
-      "build_id": "14c51509-09c4-4925-bd65-fac43cfec124",
+      "wall_ms": 3761,
+      "build_id": "500df235-8340-4ae1-9f78-042d46c1469a",
       "artifact_digest": "sha256:91bfe4c8b7ad56140245dc3dbd71687b5ac5e22a7faaa44d73eb33aa70482bba"
     },
     {
@@ -360,8 +360,8 @@
         "artifact_digest": "sha256:6c343fa114429af4171dfbe0e4ada6987303cd4216dd31ce597c91ef4c702f38",
         "files_checked": 10
       },
-      "wall_ms": 1045,
-      "build_id": "d2c7e18e-e04e-4b0a-b001-85efd1a61d31",
+      "wall_ms": 1482,
+      "build_id": "a526ff3f-4444-4088-a88b-d5c7d3d69635",
       "artifact_digest": "sha256:6c343fa114429af4171dfbe0e4ada6987303cd4216dd31ce597c91ef4c702f38"
     },
     {
@@ -396,12 +396,12 @@
         "signature_verified": true,
         "checksums_verified": true,
         "provenance_verified": true,
-        "artifact_digest": "sha256:0a0a9176e7f1f58a6846fb50fd54081c15254859c7677469e45c14b7cfc3ca54",
+        "artifact_digest": "sha256:6066bc30ff1d358b72eb27053c50c4771e38f140600e8d5696af3f60b4325775",
         "files_checked": 10
       },
-      "wall_ms": 2124,
-      "build_id": "d60b7622-f2bb-4e00-a1c7-2ddbc5c7512e",
-      "artifact_digest": "sha256:0a0a9176e7f1f58a6846fb50fd54081c15254859c7677469e45c14b7cfc3ca54"
+      "wall_ms": 2783,
+      "build_id": "9840bb0a-9d5d-4507-a803-17cd4ad83e13",
+      "artifact_digest": "sha256:6066bc30ff1d358b72eb27053c50c4771e38f140600e8d5696af3f60b4325775"
     },
     {
       "fixture": "clojure-cli",
@@ -435,12 +435,12 @@
         "signature_verified": true,
         "checksums_verified": true,
         "provenance_verified": true,
-        "artifact_digest": "sha256:06769ed469fa2ea7702be015e780e6c27a16870c2fdbbed8828f50b8cbb834db",
+        "artifact_digest": "sha256:c57a10db95c46825acd3f1369a1735ffa8990ba79a383d516c74191d70d2dd9b",
         "files_checked": 42
       },
-      "wall_ms": 4369,
-      "build_id": "fda07b88-9619-47f1-be2b-71aa3925aafa",
-      "artifact_digest": "sha256:06769ed469fa2ea7702be015e780e6c27a16870c2fdbbed8828f50b8cbb834db"
+      "wall_ms": 74386,
+      "build_id": "2b2dffbe-94cd-4f39-a69d-6ed74f5489ce",
+      "artifact_digest": "sha256:c57a10db95c46825acd3f1369a1735ffa8990ba79a383d516c74191d70d2dd9b"
     },
     {
       "fixture": "cmake-build-system",
@@ -477,8 +477,8 @@
         "artifact_digest": "sha256:059434a2d1d9eb1e2c6f11cb0595f24e21b817aeb43fcd0a49064132f9ed4a58",
         "files_checked": 10
       },
-      "wall_ms": 1818,
-      "build_id": "7ef27e57-24ee-4620-bfaf-8f66296754ce",
+      "wall_ms": 2659,
+      "build_id": "22ec6681-a51b-4fb9-8f4e-97da2b40f6f1",
       "artifact_digest": "sha256:059434a2d1d9eb1e2c6f11cb0595f24e21b817aeb43fcd0a49064132f9ed4a58"
     },
     {
@@ -513,12 +513,12 @@
         "signature_verified": true,
         "checksums_verified": true,
         "provenance_verified": true,
-        "artifact_digest": "sha256:05c9fc6290875b15893e4262a5db6c02d73ce42e98d8e151ace31220b5230b11",
+        "artifact_digest": "sha256:01a873e0e841c28037370c8542298e9fda77ae6c427c04c7afa737aeff4233ef",
         "files_checked": 10
       },
-      "wall_ms": 1190,
-      "build_id": "d4e48411-e42e-4542-baf3-b1586df9d113",
-      "artifact_digest": "sha256:05c9fc6290875b15893e4262a5db6c02d73ce42e98d8e151ace31220b5230b11"
+      "wall_ms": 1714,
+      "build_id": "5abfd81a-3385-4390-922d-dc008f387532",
+      "artifact_digest": "sha256:01a873e0e841c28037370c8542298e9fda77ae6c427c04c7afa737aeff4233ef"
     },
     {
       "fixture": "common-lisp-cli",
@@ -552,12 +552,12 @@
         "signature_verified": true,
         "checksums_verified": true,
         "provenance_verified": true,
-        "artifact_digest": "sha256:d700268948c0a38d2a63b8a7c0e7dde9c0a97649a268a71aa75522115c97672d",
+        "artifact_digest": "sha256:ee8eedc15259cee157f1c1c55a163a9e9c89ed788ae9dab7f65f347a56613fee",
         "files_checked": 10
       },
-      "wall_ms": 1878,
-      "build_id": "ed12196f-ed59-42bb-89c1-9d8ae5b4e6a2",
-      "artifact_digest": "sha256:d700268948c0a38d2a63b8a7c0e7dde9c0a97649a268a71aa75522115c97672d"
+      "wall_ms": 2709,
+      "build_id": "c02a3dad-18c1-43af-b061-27fc2f19b3ac",
+      "artifact_digest": "sha256:ee8eedc15259cee157f1c1c55a163a9e9c89ed788ae9dab7f65f347a56613fee"
     },
     {
       "fixture": "cpp-cli",
@@ -594,8 +594,8 @@
         "artifact_digest": "sha256:1cb93732a76e94579d82235652697dfe77307c27394066a7f36113626bc2bb2b",
         "files_checked": 10
       },
-      "wall_ms": 1435,
-      "build_id": "4879ab2c-a01a-4fc5-b0a2-2e92f4eda5b0",
+      "wall_ms": 1552,
+      "build_id": "c6d1fe71-aa32-4755-ac73-8d4523b02e01",
       "artifact_digest": "sha256:1cb93732a76e94579d82235652697dfe77307c27394066a7f36113626bc2bb2b"
     },
     {
@@ -633,8 +633,8 @@
         "artifact_digest": "sha256:899e48cef218f6cbc90c2999997f7761b2e8905faddf085981704bada4dbada1",
         "files_checked": 10
       },
-      "wall_ms": 10060,
-      "build_id": "b480a224-9ca5-4260-b434-1c8a8613630f",
+      "wall_ms": 12905,
+      "build_id": "7b3d3e5d-62cb-4e61-8a5c-1afa73a32d83",
       "artifact_digest": "sha256:899e48cef218f6cbc90c2999997f7761b2e8905faddf085981704bada4dbada1"
     },
     {
@@ -672,8 +672,8 @@
         "artifact_digest": "sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41",
         "files_checked": 11
       },
-      "wall_ms": 5671,
-      "build_id": "8417f3db-2fb5-4ad9-8f3a-e6dd2e6afe56",
+      "wall_ms": 1293,
+      "build_id": "aa00bf3b-08f9-4236-b6ca-dbec7280c503",
       "artifact_digest": "sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41"
     },
     {
@@ -711,8 +711,8 @@
         "artifact_digest": "sha256:8c7b8280eadefa5d159844a1e134b4fd4514ea6a5bf9d94e658fbffb288a1393",
         "files_checked": 10
       },
-      "wall_ms": 6439,
-      "build_id": "ab13b71d-33c2-4798-a71f-cb39fb2f8bd9",
+      "wall_ms": 6130,
+      "build_id": "df95d516-5381-4727-8ea2-1d848de80092",
       "artifact_digest": "sha256:8c7b8280eadefa5d159844a1e134b4fd4514ea6a5bf9d94e658fbffb288a1393"
     },
     {
@@ -750,8 +750,8 @@
         "artifact_digest": "sha256:0e5c7bb9001baeb34d0f9758cf8624aed46948d1634de8365fc91b71f2da847a",
         "files_checked": 11
       },
-      "wall_ms": 1695,
-      "build_id": "b07e6dc3-8e74-43bc-9d7b-d837b10ff828",
+      "wall_ms": 3555,
+      "build_id": "6ac6089d-8460-4a75-91fe-caa35a30d0f8",
       "artifact_digest": "sha256:0e5c7bb9001baeb34d0f9758cf8624aed46948d1634de8365fc91b71f2da847a"
     },
     {
@@ -789,8 +789,8 @@
         "artifact_digest": "sha256:7239f28224d70ce98115953ef46193c1e70c37cd52a48f9809d74e65e94be005",
         "files_checked": 11
       },
-      "wall_ms": 1943,
-      "build_id": "60b75213-0e25-498e-ab2f-3677b2d97729",
+      "wall_ms": 3631,
+      "build_id": "9eb83c49-4f4e-4be6-9fbb-7643ddc85a8c",
       "artifact_digest": "sha256:7239f28224d70ce98115953ef46193c1e70c37cd52a48f9809d74e65e94be005"
     },
     {
@@ -828,8 +828,8 @@
         "artifact_digest": "sha256:4bee9e0bf639e06502e8592b390bf345a3f79fdde5e444c7ceab9608c47323bd",
         "files_checked": 11
       },
-      "wall_ms": 1546,
-      "build_id": "0a69eb8f-5f14-4549-be55-ceb0e6d45eb9",
+      "wall_ms": 2238,
+      "build_id": "7f07a4d3-8f0f-4ef3-b2cd-118ecbcc1bd2",
       "artifact_digest": "sha256:4bee9e0bf639e06502e8592b390bf345a3f79fdde5e444c7ceab9608c47323bd"
     },
     {
@@ -867,8 +867,8 @@
         "artifact_digest": "sha256:6d0d5d6c310436776ed5a48d1c175456ed8b0083e38610c09e8803a9ef7ea3bb",
         "files_checked": 14
       },
-      "wall_ms": 3474,
-      "build_id": "87381f16-65e3-44f6-b8a9-2ec420daa5cc",
+      "wall_ms": 5010,
+      "build_id": "b2c66894-5c5b-4b19-886b-646e2f3240fe",
       "artifact_digest": "sha256:6d0d5d6c310436776ed5a48d1c175456ed8b0083e38610c09e8803a9ef7ea3bb"
     },
     {
@@ -906,8 +906,8 @@
         "artifact_digest": "sha256:66d2075fb19d0bef33701fa248e8236db1e0c6b477c0c46e4df9734f6df10fe5",
         "files_checked": 10
       },
-      "wall_ms": 1916,
-      "build_id": "4343c217-2924-4cd3-ab6a-95d38fcc7372",
+      "wall_ms": 1952,
+      "build_id": "e2419406-c99a-49fb-a20c-1228bece2f82",
       "artifact_digest": "sha256:66d2075fb19d0bef33701fa248e8236db1e0c6b477c0c46e4df9734f6df10fe5"
     },
     {
@@ -945,8 +945,8 @@
         "artifact_digest": "sha256:a498cb7e9bb170eec46c99e66f0a556ee8f03aa26583d880d1ddfc5dac1f012a",
         "files_checked": 10
       },
-      "wall_ms": 6534,
-      "build_id": "ed181e0a-6b7d-40fd-a340-033f0e6921a8",
+      "wall_ms": 7278,
+      "build_id": "f9ff8637-5301-4ef7-ae0f-cb7914ec1262",
       "artifact_digest": "sha256:a498cb7e9bb170eec46c99e66f0a556ee8f03aa26583d880d1ddfc5dac1f012a"
     },
     {
@@ -984,8 +984,8 @@
         "artifact_digest": "sha256:996acb82273e5deff143b627c0ee1dfc30d2a9ca5b72ea35620025b93a251599",
         "files_checked": 10
       },
-      "wall_ms": 1011,
-      "build_id": "2187e19e-78be-48b8-8ed8-5aa9d647bfcb",
+      "wall_ms": 910,
+      "build_id": "0efd348b-ecbf-4570-a3c5-dc77174428ce",
       "artifact_digest": "sha256:996acb82273e5deff143b627c0ee1dfc30d2a9ca5b72ea35620025b93a251599"
     },
     {
@@ -1055,8 +1055,8 @@
         "artifact_digest": "sha256:7efd95e97ceec68228789716fa1b686f6a15f5bdd09a8ff82a05d201fdb3eb7b",
         "files_checked": 10
       },
-      "wall_ms": 1598,
-      "build_id": "d43e4d98-eabb-40af-98fc-6ed9895543b7",
+      "wall_ms": 1028,
+      "build_id": "cf9121d3-1efd-4186-8995-37d7575a8485",
       "artifact_digest": "sha256:7efd95e97ceec68228789716fa1b686f6a15f5bdd09a8ff82a05d201fdb3eb7b"
     },
     {
@@ -1094,8 +1094,8 @@
         "artifact_digest": "sha256:3dce1ce41c8ace18a381f476b6cc221f228847cf85afa273553e546696a82d5e",
         "files_checked": 28
       },
-      "wall_ms": 4324,
-      "build_id": "127bcda7-a784-4fe8-ae11-59331c9d199a",
+      "wall_ms": 4412,
+      "build_id": "e9ce5e8b-ae40-4f71-afec-56aad605bf40",
       "artifact_digest": "sha256:3dce1ce41c8ace18a381f476b6cc221f228847cf85afa273553e546696a82d5e"
     },
     {
@@ -1121,7 +1121,7 @@
       "verify_ok": true,
       "smoke_ok": true,
       "smoke_method": "docker",
-      "smoke_evidence": "Compiled in 0.04s\n    Running gleam_fixture.main\nhello from gleam fixture",
+      "smoke_evidence": "Compiled in 0.06s\n    Running gleam_fixture.main\nhello from gleam fixture",
       "smoke_skipped_reason": null,
       "passed": true,
       "error": null,
@@ -1130,12 +1130,12 @@
         "signature_verified": true,
         "checksums_verified": true,
         "provenance_verified": true,
-        "artifact_digest": "sha256:02b0f2e5fd5e78f9970ce74ba390ac9c2bcf03ea7f69c910b4ad2461280c806f",
+        "artifact_digest": "sha256:5ca5006401aedc337fe5d5f4b5043150717d85975b7161e4ada1df3e8a6e09e7",
         "files_checked": 155
       },
-      "wall_ms": 4073,
-      "build_id": "9b4336a2-81e4-45ac-ae66-25f66638be3a",
-      "artifact_digest": "sha256:02b0f2e5fd5e78f9970ce74ba390ac9c2bcf03ea7f69c910b4ad2461280c806f"
+      "wall_ms": 3387,
+      "build_id": "d622ecab-71cd-4798-805f-d903a5db900c",
+      "artifact_digest": "sha256:5ca5006401aedc337fe5d5f4b5043150717d85975b7161e4ada1df3e8a6e09e7"
     },
     {
       "fixture": "go-cli",
@@ -1172,8 +1172,8 @@
         "artifact_digest": "sha256:063272540848edccd1af0624bb08f4aa0be6b1f4410e35532c7d2dff5043a034",
         "files_checked": 10
       },
-      "wall_ms": 5734,
-      "build_id": "0998a6bf-59db-484e-8e36-70f0ca6d4482",
+      "wall_ms": 6852,
+      "build_id": "20583b44-4505-429c-b7a6-ae57af12917e",
       "artifact_digest": "sha256:063272540848edccd1af0624bb08f4aa0be6b1f4410e35532c7d2dff5043a034"
     },
     {
@@ -1211,8 +1211,8 @@
         "artifact_digest": "sha256:a8bc04efc1c45f7f522b0a02848f6dc4c7b73f62cd625994862bd9dee03747d8",
         "files_checked": 12
       },
-      "wall_ms": 1777,
-      "build_id": "8affbe4b-727f-4962-91be-5139b1cb1e85",
+      "wall_ms": 2655,
+      "build_id": "87d5f423-c202-41c7-80a8-29dc34ed63d1",
       "artifact_digest": "sha256:a8bc04efc1c45f7f522b0a02848f6dc4c7b73f62cd625994862bd9dee03747d8"
     },
     {
@@ -1250,8 +1250,8 @@
         "artifact_digest": "sha256:a8095a18ecc21185902bb253d773e706f925336634a13b50f75b5fa3919500c7",
         "files_checked": 10
       },
-      "wall_ms": 2330,
-      "build_id": "8c22b800-8505-44a1-9ac5-0bd6dbfeebff",
+      "wall_ms": 4082,
+      "build_id": "5f5d32d9-f11c-44bd-b7c7-ec6fc4b52d56",
       "artifact_digest": "sha256:a8095a18ecc21185902bb253d773e706f925336634a13b50f75b5fa3919500c7"
     },
     {
@@ -1289,8 +1289,8 @@
         "artifact_digest": "sha256:88be5477dc902e9ea3fabbd18fbf23f58beee9d1ff8d342145786992ddd04cae",
         "files_checked": 10
       },
-      "wall_ms": 2552,
-      "build_id": "7a2fd3dd-9fda-4446-9607-afe689bcbab8",
+      "wall_ms": 3776,
+      "build_id": "32ede2dc-613c-4221-8ee4-fbaed4786e4c",
       "artifact_digest": "sha256:88be5477dc902e9ea3fabbd18fbf23f58beee9d1ff8d342145786992ddd04cae"
     },
     {
@@ -1328,8 +1328,8 @@
         "artifact_digest": "sha256:39aa3f671253ec6795e4296bbf5902ee221e16d2638818afc147f3a0b42e25aa",
         "files_checked": 10
       },
-      "wall_ms": 1347,
-      "build_id": "4b5f0b8f-dcdf-44bb-ad48-79437aadde97",
+      "wall_ms": 1393,
+      "build_id": "f4eb9746-9e1b-41d4-8952-9dbd6290d04b",
       "artifact_digest": "sha256:39aa3f671253ec6795e4296bbf5902ee221e16d2638818afc147f3a0b42e25aa"
     },
     {
@@ -1367,8 +1367,8 @@
         "artifact_digest": "sha256:b21d730e7546dfda8f9e57413b2c457d8c7120bba87f0805e25fc940792413f7",
         "files_checked": 14
       },
-      "wall_ms": 1246,
-      "build_id": "6e6de9a9-a286-480c-93dd-ee1a89c31ef6",
+      "wall_ms": 2805,
+      "build_id": "33be8e55-d455-4d98-9276-2867e403e2d8",
       "artifact_digest": "sha256:b21d730e7546dfda8f9e57413b2c457d8c7120bba87f0805e25fc940792413f7"
     },
     {
@@ -1435,12 +1435,12 @@
         "signature_verified": true,
         "checksums_verified": true,
         "provenance_verified": true,
-        "artifact_digest": "sha256:cc7cff7deab15d19281f676b6d61c4b1396c32d3c3c7a49e5b007e326d624dce",
+        "artifact_digest": "sha256:1a41e7ec012e34eda428759a9d5a04a6af8f16dc163a192445691a05d48dea63",
         "files_checked": 10
       },
-      "wall_ms": 2281,
-      "build_id": "cdbb7e1e-eac5-4c6f-9c23-6b2b50020ced",
-      "artifact_digest": "sha256:cc7cff7deab15d19281f676b6d61c4b1396c32d3c3c7a49e5b007e326d624dce"
+      "wall_ms": 3302,
+      "build_id": "b25c8b72-63f6-4ea0-92cb-c7f8903c0697",
+      "artifact_digest": "sha256:1a41e7ec012e34eda428759a9d5a04a6af8f16dc163a192445691a05d48dea63"
     },
     {
       "fixture": "jekyll-site",
@@ -1477,8 +1477,8 @@
         "artifact_digest": "sha256:4d5c5a8d76d30aaa6f72419902c9c8e6eb21e3885e94ef03838561842f120283",
         "files_checked": 10
       },
-      "wall_ms": 1611,
-      "build_id": "f4f1f867-dcac-4aef-80f1-a36458975e21",
+      "wall_ms": 2704,
+      "build_id": "4023d74a-162b-4841-af81-243447395b3f",
       "artifact_digest": "sha256:4d5c5a8d76d30aaa6f72419902c9c8e6eb21e3885e94ef03838561842f120283"
     },
     {
@@ -1516,8 +1516,8 @@
         "artifact_digest": "sha256:c99d870e401fa8ba8e757e34d87c88d0e8c97a383b6a84851e9b36b4ea32d7e7",
         "files_checked": 10
       },
-      "wall_ms": 1097,
-      "build_id": "5a346a23-73cb-463d-91aa-70d90c81c899",
+      "wall_ms": 1767,
+      "build_id": "71be09c0-4ebc-4828-a528-5d15c7dc14a6",
       "artifact_digest": "sha256:c99d870e401fa8ba8e757e34d87c88d0e8c97a383b6a84851e9b36b4ea32d7e7"
     },
     {
@@ -1555,8 +1555,8 @@
         "artifact_digest": "sha256:c9e6a0f7cef6ea7d304947455ecc362fe945e01277ce5b65813475fa62855fa4",
         "files_checked": 10
       },
-      "wall_ms": 1052,
-      "build_id": "27bd6211-b9ef-4166-aa53-122837d272fd",
+      "wall_ms": 3877,
+      "build_id": "271a5406-69d6-46be-ae2c-0e1eea85dc36",
       "artifact_digest": "sha256:c9e6a0f7cef6ea7d304947455ecc362fe945e01277ce5b65813475fa62855fa4"
     },
     {
@@ -1594,8 +1594,8 @@
         "artifact_digest": "sha256:54fba582e234edfb7af6e294344c45be967cae3d6762fe031c53d668ce79d383",
         "files_checked": 10
       },
-      "wall_ms": 5092,
-      "build_id": "7522de2f-9722-4a92-9ebc-21001171838a",
+      "wall_ms": 7711,
+      "build_id": "79dabcae-70a5-4be4-aae8-d4939f4843ff",
       "artifact_digest": "sha256:54fba582e234edfb7af6e294344c45be967cae3d6762fe031c53d668ce79d383"
     },
     {
@@ -1634,8 +1634,8 @@
         "artifact_digest": "sha256:1a5c2c56ee9f713921aad0a7723852b1a9d446c07eff888546e33770da582929",
         "files_checked": 10
       },
-      "wall_ms": 4596,
-      "build_id": "e0126fbf-51f5-4d2b-a824-1f0590218d35",
+      "wall_ms": 10358,
+      "build_id": "33c2e041-caa2-4f2d-b744-4266455037b6",
       "artifact_digest": "sha256:1a5c2c56ee9f713921aad0a7723852b1a9d446c07eff888546e33770da582929"
     },
     {
@@ -1673,8 +1673,8 @@
         "artifact_digest": "sha256:caddbec1b9df162d071b4198900be6c4e9df496737baf67be1b1867db771d847",
         "files_checked": 11
       },
-      "wall_ms": 4295,
-      "build_id": "25fdc467-5fe5-417a-a2a6-e81bd96fb992",
+      "wall_ms": 7530,
+      "build_id": "ef6bfed8-1eb8-40a5-bfaa-4cdaf761cff9",
       "artifact_digest": "sha256:caddbec1b9df162d071b4198900be6c4e9df496737baf67be1b1867db771d847"
     },
     {
@@ -1713,8 +1713,8 @@
         "artifact_digest": "sha256:893d88ad9614f685281d5769fc44f025a06e1112ebbe80aeab59e4e84562d0b3",
         "files_checked": 10
       },
-      "wall_ms": 3721,
-      "build_id": "12f210d2-b9ec-4200-b758-64cd28ffb3c4",
+      "wall_ms": 8921,
+      "build_id": "2bbb01ea-63f0-4fb2-ad55-fe7600cc500a",
       "artifact_digest": "sha256:893d88ad9614f685281d5769fc44f025a06e1112ebbe80aeab59e4e84562d0b3"
     },
     {
@@ -1752,8 +1752,8 @@
         "artifact_digest": "sha256:f2a52f3f0849087c0b7d21a02606fcc551eeb837b5befd746e5ca1ca1f12a212",
         "files_checked": 10
       },
-      "wall_ms": 986,
-      "build_id": "6d471357-6684-4c89-ba12-34fc4a0663ee",
+      "wall_ms": 1677,
+      "build_id": "d104a7d3-23c7-4699-8d6a-76f5dc3e777d",
       "artifact_digest": "sha256:f2a52f3f0849087c0b7d21a02606fcc551eeb837b5befd746e5ca1ca1f12a212"
     },
     {
@@ -1823,8 +1823,8 @@
         "artifact_digest": "sha256:96e31f740a653b911dd80e7365d3aa017f9bc3124c25b04cad363b6cb873231b",
         "files_checked": 10
       },
-      "wall_ms": 1009,
-      "build_id": "64948fec-e0af-43c8-b0de-f0cf508f9901",
+      "wall_ms": 1404,
+      "build_id": "6ae68c8f-3416-4898-a8fb-7f05cb363567",
       "artifact_digest": "sha256:96e31f740a653b911dd80e7365d3aa017f9bc3124c25b04cad363b6cb873231b"
     },
     {
@@ -1862,8 +1862,8 @@
         "artifact_digest": "sha256:1599d0a2a9235a2e6b7e0b3053d4b887019b7acff135f267b84abc42b5232a9b",
         "files_checked": 10
       },
-      "wall_ms": 1008,
-      "build_id": "14c9262d-0546-4d26-a329-187fe68dbd3d",
+      "wall_ms": 1734,
+      "build_id": "65cdb24a-e086-43d8-914f-9a9fac46ede6",
       "artifact_digest": "sha256:1599d0a2a9235a2e6b7e0b3053d4b887019b7acff135f267b84abc42b5232a9b"
     },
     {
@@ -1901,8 +1901,8 @@
         "artifact_digest": "sha256:7269233956877674323326e043d10491286361e2d49370e0fc0853dd91ed5f18",
         "files_checked": 11
       },
-      "wall_ms": 2330,
-      "build_id": "448a0903-e1dd-4b96-b8b7-ff20bfa63015",
+      "wall_ms": 2823,
+      "build_id": "39f65f37-b789-4009-9f84-aa95f4420373",
       "artifact_digest": "sha256:7269233956877674323326e043d10491286361e2d49370e0fc0853dd91ed5f18"
     },
     {
@@ -1973,8 +1973,8 @@
         "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362",
         "files_checked": 11
       },
-      "wall_ms": 1397,
-      "build_id": "3e3b6a1d-0fab-4445-82d5-80ef98dd9065",
+      "wall_ms": 1924,
+      "build_id": "f223c11a-1e07-49b9-95e9-0be84d1488cc",
       "artifact_digest": "sha256:140d8c36f7f286c5e7af1a021d27ab6343a6f7ae751814de484707bb20834362"
     },
     {
@@ -2012,8 +2012,8 @@
         "artifact_digest": "sha256:b28148648bff0564da98c948c73c3d116610b0d1c77dd94b2bc602e67b3ada59",
         "files_checked": 10
       },
-      "wall_ms": 2808,
-      "build_id": "463a82bb-83ac-4c33-80e9-b550242df905",
+      "wall_ms": 2882,
+      "build_id": "8fa7b520-0f24-44af-ad54-d1ebd4d0db4f",
       "artifact_digest": "sha256:b28148648bff0564da98c948c73c3d116610b0d1c77dd94b2bc602e67b3ada59"
     },
     {
@@ -2051,8 +2051,8 @@
         "artifact_digest": "sha256:ac569aa25011f3b80aa0f87baca488b961e2bbf0ac8b963e38b7692792c6548e",
         "files_checked": 10
       },
-      "wall_ms": 978,
-      "build_id": "95c874ed-2ed8-41ef-8459-4b90333bb369",
+      "wall_ms": 1146,
+      "build_id": "36730c45-e1b0-4a80-b2da-10e97ce1dc28",
       "artifact_digest": "sha256:ac569aa25011f3b80aa0f87baca488b961e2bbf0ac8b963e38b7692792c6548e"
     },
     {
@@ -2062,12 +2062,12 @@
         "node"
       ],
       "language": "JavaScript",
-      "default_image": "node:24-bookworm",
-      "image": "node:24-bookworm",
+      "default_image": "node:26-bookworm",
+      "image": "node:26-bookworm",
       "image_source": "default",
       "override_image": null,
       "docker_mode": "default",
-      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "reason": "node:26-bookworm is the supported Node builder (npm built-in, no Corepack); Docker build+runtime smoke validated.",
       "expected_check": "Docker runtime stdout contains 'hello from node fixture'",
       "smoke_mode": "docker",
       "network_required": false,
@@ -2090,8 +2090,8 @@
         "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef",
         "files_checked": 11
       },
-      "wall_ms": 932,
-      "build_id": "7b74c52f-25f7-429c-a0c9-b2cc7da87d64",
+      "wall_ms": 1044,
+      "build_id": "76851512-785a-451c-a909-c49694e24395",
       "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef"
     },
     {
@@ -2129,8 +2129,8 @@
         "artifact_digest": "sha256:cfecbab6c97874ba31ec574eb65f64d00195133adaef5a251573c8481936a471",
         "files_checked": 10
       },
-      "wall_ms": 19778,
-      "build_id": "31b6bc5a-48de-41ed-bf6f-3bc111bb1bb1",
+      "wall_ms": 22110,
+      "build_id": "818ce23a-c4fd-457d-b3d7-efecc969089d",
       "artifact_digest": "sha256:cfecbab6c97874ba31ec574eb65f64d00195133adaef5a251573c8481936a471"
     },
     {
@@ -2168,8 +2168,8 @@
         "artifact_digest": "sha256:ff1accce411d4f342714e99ca3d32671ed9266f4123184f6c6b2b23b2cb33890",
         "files_checked": 10
       },
-      "wall_ms": 1992,
-      "build_id": "41b8e68d-3359-46ee-b4c4-6b4b50848bfa",
+      "wall_ms": 1160,
+      "build_id": "78ef0291-ecb2-49c9-9ad9-563c1ef54309",
       "artifact_digest": "sha256:ff1accce411d4f342714e99ca3d32671ed9266f4123184f6c6b2b23b2cb33890"
     },
     {
@@ -2207,8 +2207,8 @@
         "artifact_digest": "sha256:b155fd7033aeca16326cca9f1898232f78300eaeb21196a23de2bfa2375dacc6",
         "files_checked": 10
       },
-      "wall_ms": 1262,
-      "build_id": "02892f67-62ea-4e0b-8dcf-d351828c5d2f",
+      "wall_ms": 1471,
+      "build_id": "246b28ee-07c9-400d-8bcc-c1dc66a41c77",
       "artifact_digest": "sha256:b155fd7033aeca16326cca9f1898232f78300eaeb21196a23de2bfa2375dacc6"
     },
     {
@@ -2246,8 +2246,8 @@
         "artifact_digest": "sha256:3b91eea9db99784994302d867c0dec6c017888f017c83021650048b3285bb6af",
         "files_checked": 10
       },
-      "wall_ms": 1040,
-      "build_id": "79eb781a-b9a8-4616-af22-d1c7c2cf211e",
+      "wall_ms": 1518,
+      "build_id": "ee4ff658-a48c-4f78-99c9-9f314a2f0ca3",
       "artifact_digest": "sha256:3b91eea9db99784994302d867c0dec6c017888f017c83021650048b3285bb6af"
     },
     {
@@ -2285,8 +2285,8 @@
         "artifact_digest": "sha256:74e270a9dea177d94be89e96ba2fff0badf18fbdabac19480ffbee3ee6866691",
         "files_checked": 10
       },
-      "wall_ms": 23357,
-      "build_id": "3fb29316-5433-429d-9bd4-363463bfb99d",
+      "wall_ms": 31945,
+      "build_id": "133e8c12-d8d1-4aab-8978-543d5bd6e6ea",
       "artifact_digest": "sha256:74e270a9dea177d94be89e96ba2fff0badf18fbdabac19480ffbee3ee6866691"
     },
     {
@@ -2324,8 +2324,8 @@
         "artifact_digest": "sha256:3b0e6890ffd48f5bb2476e621f723e29311e7fb96385a1940fd231df2488e66b",
         "files_checked": 11
       },
-      "wall_ms": 7173,
-      "build_id": "06894c48-f871-4eec-a398-927a8b9e5afd",
+      "wall_ms": 1766,
+      "build_id": "f77aded5-6ce1-4acc-914d-fa7b2011e13d",
       "artifact_digest": "sha256:3b0e6890ffd48f5bb2476e621f723e29311e7fb96385a1940fd231df2488e66b"
     },
     {
@@ -2363,8 +2363,8 @@
         "artifact_digest": "sha256:3398d92f2929957609a1acd8c6cb972b6038c561c58fd85861c19e6510b350e3",
         "files_checked": 10
       },
-      "wall_ms": 1533,
-      "build_id": "766ef9c2-e9f2-40cf-b331-9415d2907d16",
+      "wall_ms": 1539,
+      "build_id": "0c20e4c8-629b-48ef-886b-e92bbb1ee4be",
       "artifact_digest": "sha256:3398d92f2929957609a1acd8c6cb972b6038c561c58fd85861c19e6510b350e3"
     },
     {
@@ -2402,8 +2402,8 @@
         "artifact_digest": "sha256:676484a7854ce281313b6111226a6b70e8c400018c47bf7e6d8bb696042ee7b0",
         "files_checked": 10
       },
-      "wall_ms": 1575,
-      "build_id": "da3225f2-cbea-4d46-9f0c-ad7e0f967c69",
+      "wall_ms": 1724,
+      "build_id": "36b56184-a6a8-4cc4-bb10-d3dcc56c873e",
       "artifact_digest": "sha256:676484a7854ce281313b6111226a6b70e8c400018c47bf7e6d8bb696042ee7b0"
     },
     {
@@ -2441,8 +2441,8 @@
         "artifact_digest": "sha256:e61a5bbe8ef35f85433a8153035cf4b4459b500dcbd27ff2a6e608e642e0b3c6",
         "files_checked": 10
       },
-      "wall_ms": 1186,
-      "build_id": "3454ac2f-c9c4-4969-bc1e-e9ae607ff013",
+      "wall_ms": 1630,
+      "build_id": "b3222c93-35b6-40a8-bb85-a109f6274cb7",
       "artifact_digest": "sha256:e61a5bbe8ef35f85433a8153035cf4b4459b500dcbd27ff2a6e608e642e0b3c6"
     },
     {
@@ -2480,8 +2480,8 @@
         "artifact_digest": "sha256:44b4bb29dbabb3fc9900485850492d0c87633b346127b96f1875cc39bd547968",
         "files_checked": 10
       },
-      "wall_ms": 1345,
-      "build_id": "f5dfa02d-8e02-44bb-9615-7c0ab91bc99a",
+      "wall_ms": 1915,
+      "build_id": "d38a8965-da5b-457f-81b5-cd1ee31a0431",
       "artifact_digest": "sha256:44b4bb29dbabb3fc9900485850492d0c87633b346127b96f1875cc39bd547968"
     },
     {
@@ -2519,8 +2519,8 @@
         "artifact_digest": "sha256:928d84669b08484985308b00a75f784421fbd2edccef9d9d8f854c7bffd4804e",
         "files_checked": 10
       },
-      "wall_ms": 963,
-      "build_id": "f50aebb3-e20e-4c5e-83bf-25f702ba6795",
+      "wall_ms": 1037,
+      "build_id": "170846f5-7968-4f77-861a-d6bc2d0df74c",
       "artifact_digest": "sha256:928d84669b08484985308b00a75f784421fbd2edccef9d9d8f854c7bffd4804e"
     },
     {
@@ -2530,7 +2530,7 @@
         "static"
       ],
       "language": "JavaScript",
-      "default_image": "node:24-bookworm",
+      "default_image": "node:26-bookworm",
       "image": "lingopack/e2e-node:latest",
       "image_source": "manifest-override",
       "override_image": "lingopack/e2e-node:latest",
@@ -2558,8 +2558,8 @@
         "artifact_digest": "sha256:80e3dff796c3e5184ff468ce53292ddfa6fdcac8e8a5690175aed6aca01f2a6d",
         "files_checked": 12
       },
-      "wall_ms": 1051,
-      "build_id": "393e4a75-708b-48d6-a687-bec9964addfe",
+      "wall_ms": 1171,
+      "build_id": "f35dd5fb-6c67-42e5-a840-395468f39fc8",
       "artifact_digest": "sha256:80e3dff796c3e5184ff468ce53292ddfa6fdcac8e8a5690175aed6aca01f2a6d"
     },
     {
@@ -2597,8 +2597,8 @@
         "artifact_digest": "sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed",
         "files_checked": 10
       },
-      "wall_ms": 1235,
-      "build_id": "3052dc1d-2b23-4e5b-8a1f-a8f4150e77db",
+      "wall_ms": 1270,
+      "build_id": "fcbdc215-3bf3-4ce5-9281-c7d55ccdb649",
       "artifact_digest": "sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed"
     },
     {
@@ -2636,8 +2636,8 @@
         "artifact_digest": "sha256:968b6166e401867f28f8b2733d0238cadd44767d2185b530900d1de89c5a977b",
         "files_checked": 10
       },
-      "wall_ms": 1096,
-      "build_id": "6de39dea-04cb-4999-a339-8d0250b84417",
+      "wall_ms": 1454,
+      "build_id": "128d1b8d-42cd-4d18-9ece-6be4b7711cb2",
       "artifact_digest": "sha256:968b6166e401867f28f8b2733d0238cadd44767d2185b530900d1de89c5a977b"
     },
     {
@@ -2675,8 +2675,8 @@
         "artifact_digest": "sha256:7e3c9e131dccb0f5984135100c405ed3fdb3d89875adb6fcf58a87a091ad8a8f",
         "files_checked": 12
       },
-      "wall_ms": 1739,
-      "build_id": "e25e7439-eb42-403e-9971-232e76191e02",
+      "wall_ms": 2628,
+      "build_id": "93e4e1f9-44f4-41b0-971d-2c45debc9825",
       "artifact_digest": "sha256:7e3c9e131dccb0f5984135100c405ed3fdb3d89875adb6fcf58a87a091ad8a8f"
     },
     {
@@ -2714,8 +2714,8 @@
         "artifact_digest": "sha256:1364d285138f4b6d79c1374e012e434a71a0a6ee29aae44df8305b00e7beff9d",
         "files_checked": 10
       },
-      "wall_ms": 2113,
-      "build_id": "f6505bd6-b8f4-4e30-acab-2b02cb7af591",
+      "wall_ms": 2615,
+      "build_id": "04485262-55b6-409f-808e-52d8da5007b2",
       "artifact_digest": "sha256:1364d285138f4b6d79c1374e012e434a71a0a6ee29aae44df8305b00e7beff9d"
     },
     {
@@ -2753,8 +2753,8 @@
         "artifact_digest": "sha256:5346a38172de66044ecca4e3235a3fb02773c04e6a92755df5c26f4e5721e5b3",
         "files_checked": 10
       },
-      "wall_ms": 1126,
-      "build_id": "f2e1d58e-5f4f-4d96-a1c0-96b004f9fb31",
+      "wall_ms": 1178,
+      "build_id": "2f46a6fd-d94e-498e-9125-baf3636cac26",
       "artifact_digest": "sha256:5346a38172de66044ecca4e3235a3fb02773c04e6a92755df5c26f4e5721e5b3"
     },
     {
@@ -2792,8 +2792,8 @@
         "artifact_digest": "sha256:df4fd51b679fa0c9a0fc8481f5d81c2596037cf65d9064cc0fe752c5aeeb24ea",
         "files_checked": 10
       },
-      "wall_ms": 975,
-      "build_id": "98f2ce76-fc19-4eb7-b26a-90306aad69f7",
+      "wall_ms": 1073,
+      "build_id": "abfd218d-14f9-4b44-9d39-58e0188f89f2",
       "artifact_digest": "sha256:df4fd51b679fa0c9a0fc8481f5d81c2596037cf65d9064cc0fe752c5aeeb24ea"
     },
     {
@@ -2832,8 +2832,8 @@
         "artifact_digest": "sha256:7286af6ab0f82ef7f31201d980f3bb7fbf7a207ce1b8fb3048457edfec60adeb",
         "files_checked": 10
       },
-      "wall_ms": 2082,
-      "build_id": "d45ecfd7-42f1-4142-842c-044cd8592698",
+      "wall_ms": 8906,
+      "build_id": "26a5bb8b-4f64-490f-9b6f-1ad854c19c17",
       "artifact_digest": "sha256:7286af6ab0f82ef7f31201d980f3bb7fbf7a207ce1b8fb3048457edfec60adeb"
     },
     {
@@ -2871,8 +2871,8 @@
         "artifact_digest": "sha256:2e3acd6baf40bc3a9ed94b6a7a9b8b93019a5343a30cc9f68e89227526acf3bf",
         "files_checked": 10
       },
-      "wall_ms": 1304,
-      "build_id": "9ab34462-edeb-45e1-93cd-bf58c588cb51",
+      "wall_ms": 2661,
+      "build_id": "885bcd10-db0a-463c-ab1a-fb9bbc4ed38f",
       "artifact_digest": "sha256:2e3acd6baf40bc3a9ed94b6a7a9b8b93019a5343a30cc9f68e89227526acf3bf"
     },
     {
@@ -2910,8 +2910,8 @@
         "artifact_digest": "sha256:946eea648c23531571c1a587f0972e2be753776b16a1b4438c30d5a6fbb11230",
         "files_checked": 12
       },
-      "wall_ms": 2546,
-      "build_id": "88934f25-39f7-4794-a106-2b862ed7acc1",
+      "wall_ms": 4448,
+      "build_id": "295832ff-2811-4cdf-a1c4-8c97138fc190",
       "artifact_digest": "sha256:946eea648c23531571c1a587f0972e2be753776b16a1b4438c30d5a6fbb11230"
     },
     {
@@ -2937,7 +2937,7 @@
       "verify_ok": true,
       "smoke_ok": true,
       "smoke_method": "docker",
-      "smoke_evidence": "hello from scheme fixture\n;;; note: auto-compilation is enabled, set GUILE_AUTO_COMPILE=0\n;;;       or pass the --no-auto-compile argument to disable.\n;;; compiling /app/main.scm\n;;; compiled /tmp/.cache/guile/ccache/3.0-LE-8-4.6/app/main.scm.go",
+      "smoke_evidence": ";;; note: auto-compilation is enabled, set GUILE_AUTO_COMPILE=0\n;;;       or pass the --no-auto-compile argument to disable.\n;;; compiling /app/main.scm\n;;; compiled /tmp/.cache/guile/ccache/3.0-LE-8-4.6/app/main.scm.go\nhello from scheme fixture",
       "smoke_skipped_reason": null,
       "passed": true,
       "error": null,
@@ -2949,8 +2949,8 @@
         "artifact_digest": "sha256:642e55a73973f7c7e2ed79bda0273a5f14fbab7c6d2806b49013dc387299e059",
         "files_checked": 10
       },
-      "wall_ms": 1014,
-      "build_id": "b683f819-47de-4a6e-b308-3fa0cb2622aa",
+      "wall_ms": 1264,
+      "build_id": "e9eb095e-8137-475b-8906-27d98cde29ab",
       "artifact_digest": "sha256:642e55a73973f7c7e2ed79bda0273a5f14fbab7c6d2806b49013dc387299e059"
     },
     {
@@ -2988,8 +2988,8 @@
         "artifact_digest": "sha256:34641688fdfcb58fb0a4dc0e73b57add17ec855faede14fb6e9821f3160ecd53",
         "files_checked": 10
       },
-      "wall_ms": 1113,
-      "build_id": "8ccd8d7e-d8f7-41b3-8543-40e02f6536de",
+      "wall_ms": 1287,
+      "build_id": "a7ba6539-a7db-4f96-8e70-56e06c2ae8dc",
       "artifact_digest": "sha256:34641688fdfcb58fb0a4dc0e73b57add17ec855faede14fb6e9821f3160ecd53"
     },
     {
@@ -3027,8 +3027,8 @@
         "artifact_digest": "sha256:c76714cbc045573e373caa02be46ea03ea5be361b2a532bed984725ef2a9d442",
         "files_checked": 10
       },
-      "wall_ms": 970,
-      "build_id": "9abd8b73-e268-4331-a3dd-fd504cf9ee55",
+      "wall_ms": 1057,
+      "build_id": "1f577806-2046-4b97-960f-e5fd2de22013",
       "artifact_digest": "sha256:c76714cbc045573e373caa02be46ea03ea5be361b2a532bed984725ef2a9d442"
     },
     {
@@ -3066,8 +3066,8 @@
         "artifact_digest": "sha256:62ce83792c62ff0b7fe66622337003e36da02f517573d814145e36b0223746ed",
         "files_checked": 10
       },
-      "wall_ms": 918,
-      "build_id": "08fe1949-b78c-4fd6-9d96-c416f42fb2ab",
+      "wall_ms": 971,
+      "build_id": "cd47d8c5-163d-47de-9a01-c390a02d2435",
       "artifact_digest": "sha256:62ce83792c62ff0b7fe66622337003e36da02f517573d814145e36b0223746ed"
     },
     {
@@ -3137,8 +3137,8 @@
         "artifact_digest": "sha256:00407f155fbcb2e536592200655871ed68d6a875480247b8ea8b149d79a906d6",
         "files_checked": 13
       },
-      "wall_ms": 2288,
-      "build_id": "c69780bc-9249-406c-b0e8-1d57ecd1a8ef",
+      "wall_ms": 2694,
+      "build_id": "d68d25cc-b8e6-4cca-9212-480da5660166",
       "artifact_digest": "sha256:00407f155fbcb2e536592200655871ed68d6a875480247b8ea8b149d79a906d6"
     },
     {
@@ -3176,8 +3176,8 @@
         "artifact_digest": "sha256:0d12ecef1334d7bbb520cbcae494a9fd8ee0a0602bd2d5e400bf2e64f6a0abfc",
         "files_checked": 12
       },
-      "wall_ms": 988,
-      "build_id": "2f64807e-78da-4954-95c4-5070c208b34d",
+      "wall_ms": 1152,
+      "build_id": "fd13e935-ae58-40f3-90f7-c90bb56f10b8",
       "artifact_digest": "sha256:0d12ecef1334d7bbb520cbcae494a9fd8ee0a0602bd2d5e400bf2e64f6a0abfc"
     },
     {
@@ -3215,8 +3215,8 @@
         "artifact_digest": "sha256:bfd3641162a2f5392bb28ae11119543150fd52625c8181e646aec4c7061251ba",
         "files_checked": 11
       },
-      "wall_ms": 995,
-      "build_id": "d2d813a1-8933-4cb3-9677-56a4983146d7",
+      "wall_ms": 1060,
+      "build_id": "ef3693ae-4a41-4472-b43b-d189840a57c2",
       "artifact_digest": "sha256:bfd3641162a2f5392bb28ae11119543150fd52625c8181e646aec4c7061251ba"
     },
     {
@@ -3251,12 +3251,12 @@
         "signature_verified": true,
         "checksums_verified": true,
         "provenance_verified": true,
-        "artifact_digest": "sha256:ef1332cd084157139886df8597bb3e2df47095eabe2cb01663a2469473c5170c",
+        "artifact_digest": "sha256:5dd19255d5a6d3ef365c23dd2a6db0de450bbfa81316a4b4a51b75a1facb8204",
         "files_checked": 10
       },
-      "wall_ms": 1132,
-      "build_id": "952905f8-10fc-46ea-926f-880adb94cfbe",
-      "artifact_digest": "sha256:ef1332cd084157139886df8597bb3e2df47095eabe2cb01663a2469473c5170c"
+      "wall_ms": 2099,
+      "build_id": "ea3503e2-08e7-4182-abbc-7f48a96a5406",
+      "artifact_digest": "sha256:5dd19255d5a6d3ef365c23dd2a6db0de450bbfa81316a4b4a51b75a1facb8204"
     },
     {
       "fixture": "systemverilog-cli",
@@ -3290,12 +3290,12 @@
         "signature_verified": true,
         "checksums_verified": true,
         "provenance_verified": true,
-        "artifact_digest": "sha256:097d298b4e33b5616daf50a7943940bf0985ea994e2c4de1e6f7e619a1ec5c42",
+        "artifact_digest": "sha256:8f4b3a1d2c68936c51127fc7878a39dad44dcf852884b25f835a991cafcf6558",
         "files_checked": 10
       },
-      "wall_ms": 984,
-      "build_id": "db50a364-3f9f-46ec-88b1-f295412ccee8",
-      "artifact_digest": "sha256:097d298b4e33b5616daf50a7943940bf0985ea994e2c4de1e6f7e619a1ec5c42"
+      "wall_ms": 1317,
+      "build_id": "57574b90-2521-4540-aa57-dde7f4ea2768",
+      "artifact_digest": "sha256:8f4b3a1d2c68936c51127fc7878a39dad44dcf852884b25f835a991cafcf6558"
     },
     {
       "fixture": "task-build-system",
@@ -3332,8 +3332,8 @@
         "artifact_digest": "sha256:005537cb4aa8a007d8436e8ca7532627910afa3e8840a76d012275db685231a6",
         "files_checked": 10
       },
-      "wall_ms": 1043,
-      "build_id": "5050aeab-75aa-4d19-a8ce-f93f437db3a0",
+      "wall_ms": 1336,
+      "build_id": "f2255e1c-f728-4dd8-b3b3-e18a857c65ce",
       "artifact_digest": "sha256:005537cb4aa8a007d8436e8ca7532627910afa3e8840a76d012275db685231a6"
     },
     {
@@ -3371,8 +3371,8 @@
         "artifact_digest": "sha256:a5ae702233f4a854b1f3b3ccbf3ab546400cf66234fe423ca2be7519a492604f",
         "files_checked": 10
       },
-      "wall_ms": 987,
-      "build_id": "62b207ef-da9d-466e-a361-8c9ec2475536",
+      "wall_ms": 1094,
+      "build_id": "c974a90e-bdfa-40f6-aa61-7c6fc493379e",
       "artifact_digest": "sha256:a5ae702233f4a854b1f3b3ccbf3ab546400cf66234fe423ca2be7519a492604f"
     },
     {
@@ -3410,8 +3410,8 @@
         "artifact_digest": "sha256:c3f98ff9df99a3470d44448b535cbce717ba0e16ed4c4681e10bb7c4a6ebfd2d",
         "files_checked": 10
       },
-      "wall_ms": 2148,
-      "build_id": "f22c28cd-0731-4dfe-b934-bd7b2b1d7e82",
+      "wall_ms": 3084,
+      "build_id": "fc3baa47-c468-402e-864b-3c1e75aef107",
       "artifact_digest": "sha256:c3f98ff9df99a3470d44448b535cbce717ba0e16ed4c4681e10bb7c4a6ebfd2d"
     },
     {
@@ -3421,12 +3421,12 @@
         "node"
       ],
       "language": "TypeScript",
-      "default_image": "node:24-bookworm",
-      "image": "node:24-bookworm",
+      "default_image": "node:26-bookworm",
+      "image": "node:26-bookworm",
       "image_source": "default",
       "override_image": null,
       "docker_mode": "default",
-      "reason": "node:24-bookworm supplies Node 24 with built-in TypeScript type stripping; Docker build+runtime smoke validated.",
+      "reason": "node:26-bookworm supplies Node 26 with built-in TypeScript type stripping; Docker build+runtime smoke validated.",
       "expected_check": "Docker runtime stdout contains 'hello from typescript fixture'",
       "smoke_mode": "docker",
       "network_required": false,
@@ -3449,8 +3449,8 @@
         "artifact_digest": "sha256:747df2386a68f1f9466f58f7379e5dfcca99e5a97819882524f34609426b85ca",
         "files_checked": 11
       },
-      "wall_ms": 1213,
-      "build_id": "f97c5536-9c0d-488c-b6a6-7fe541cac28c",
+      "wall_ms": 1376,
+      "build_id": "3bf25084-a725-4af2-aea6-c31e692da34b",
       "artifact_digest": "sha256:747df2386a68f1f9466f58f7379e5dfcca99e5a97819882524f34609426b85ca"
     },
     {
@@ -3488,8 +3488,8 @@
         "artifact_digest": "sha256:62da75543f47d8c58b4e1eaa4479a4cb8f435c5368a0ff61cb6f55b0a10c37bc",
         "files_checked": 14
       },
-      "wall_ms": 3115,
-      "build_id": "34921e79-c985-467b-97e6-921ce894f7b0",
+      "wall_ms": 4611,
+      "build_id": "5234e10c-9e48-46e1-9ab3-8c16fcd91a7e",
       "artifact_digest": "sha256:62da75543f47d8c58b4e1eaa4479a4cb8f435c5368a0ff61cb6f55b0a10c37bc"
     },
     {
@@ -3524,12 +3524,12 @@
         "signature_verified": true,
         "checksums_verified": true,
         "provenance_verified": true,
-        "artifact_digest": "sha256:17c1a822fd1cd85b2b2a0b431ffb9749c5288c455a26fdd62ca32218ffce1706",
+        "artifact_digest": "sha256:cefa06f2f47759a4cd5647b08c7c810225278fbd78c0627552423b3b5efc41e1",
         "files_checked": 10
       },
-      "wall_ms": 994,
-      "build_id": "a2ad1788-582c-465f-b81f-43a74ea2283d",
-      "artifact_digest": "sha256:17c1a822fd1cd85b2b2a0b431ffb9749c5288c455a26fdd62ca32218ffce1706"
+      "wall_ms": 2517,
+      "build_id": "108f43aa-99cb-4fc7-ac4b-42b4bce728c4",
+      "artifact_digest": "sha256:cefa06f2f47759a4cd5647b08c7c810225278fbd78c0627552423b3b5efc41e1"
     },
     {
       "fixture": "vhdl-cli",
@@ -3566,8 +3566,8 @@
         "artifact_digest": "sha256:785f1ee328e85fa0ad8e4ea375e0fd2cefe7643acc5eaa121f6a1fe72da37912",
         "files_checked": 11
       },
-      "wall_ms": 1566,
-      "build_id": "78c01537-fe01-4110-b921-d136481b1ede",
+      "wall_ms": 1954,
+      "build_id": "814e8f97-d7a9-4d5c-b7c7-66e0df0fe2dc",
       "artifact_digest": "sha256:785f1ee328e85fa0ad8e4ea375e0fd2cefe7643acc5eaa121f6a1fe72da37912"
     },
     {
@@ -3605,8 +3605,8 @@
         "artifact_digest": "sha256:a9f07f65d0b3f1d2a572b5e6c432de187489ee4b97ca554345a590ffe9fadf6a",
         "files_checked": 11
       },
-      "wall_ms": 1273,
-      "build_id": "d5ea9808-2545-49aa-89e1-1952b477a805",
+      "wall_ms": 1662,
+      "build_id": "2101a27a-5e8f-4bd1-ac8c-e64ecc3eb89a",
       "artifact_digest": "sha256:a9f07f65d0b3f1d2a572b5e6c432de187489ee4b97ca554345a590ffe9fadf6a"
     },
     {
@@ -3644,8 +3644,8 @@
         "artifact_digest": "sha256:47ef76c67ce90643c4a44650f7f220d5cfe90e364fe4b5d5282b4502a2f36b38",
         "files_checked": 10
       },
-      "wall_ms": 1074,
-      "build_id": "2416ac2d-2a99-4a28-818f-ff983dc604c4",
+      "wall_ms": 1362,
+      "build_id": "a3a4660a-06c4-4590-ad39-96bda5401407",
       "artifact_digest": "sha256:47ef76c67ce90643c4a44650f7f220d5cfe90e364fe4b5d5282b4502a2f36b38"
     },
     {
@@ -3683,8 +3683,8 @@
         "artifact_digest": "sha256:5a2e90b4a65f5b1ee6761933fc01852f4929677fc7da1be6eb0c0746d5d115c1",
         "files_checked": 10
       },
-      "wall_ms": 4282,
-      "build_id": "4d41b172-dc07-407c-9b02-f38b0618128f",
+      "wall_ms": 5226,
+      "build_id": "c4fa1cfa-a272-44b4-bffe-afb1f58b36a2",
       "artifact_digest": "sha256:5a2e90b4a65f5b1ee6761933fc01852f4929677fc7da1be6eb0c0746d5d115c1"
     },
     {
@@ -3722,8 +3722,8 @@
         "artifact_digest": "sha256:f46a007cc11219a650b562ba65390f58369df848587d37c71a794dae9535e3d7",
         "files_checked": 10
       },
-      "wall_ms": 11257,
-      "build_id": "e60a8961-6e03-4b0d-ace8-914e9deb1ea7",
+      "wall_ms": 10485,
+      "build_id": "2a854413-ca86-4a01-ad15-a34455c80730",
       "artifact_digest": "sha256:f46a007cc11219a650b562ba65390f58369df848587d37c71a794dae9535e3d7"
     },
     {
@@ -3761,8 +3761,8 @@
         "artifact_digest": "sha256:0ed64ad7540592055d037e076ed846ada7acd83655d9b9e99f1f94df9e742691",
         "files_checked": 10
       },
-      "wall_ms": 1943,
-      "build_id": "edca6cfb-5390-4a64-ae26-18a982a73298",
+      "wall_ms": 2302,
+      "build_id": "9194f4ae-4379-44f0-9f20-65a593e1bc40",
       "artifact_digest": "sha256:0ed64ad7540592055d037e076ed846ada7acd83655d9b9e99f1f94df9e742691"
     }
   ]
