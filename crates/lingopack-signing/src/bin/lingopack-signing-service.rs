@@ -6,7 +6,10 @@ fn main() {
     match run_cli(cli) {
         Ok(code) => std::process::exit(code),
         Err(error) => {
-            eprintln!("error: {error}");
+            {
+                use std::io::Write;
+                let _ = writeln!(std::io::stderr(), "error: {error}");
+            }
             std::process::exit(error.exit_code());
         }
     }

@@ -1,6 +1,6 @@
 mod common;
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -316,9 +316,9 @@ fn cli_serve_serves_the_http_api_on_an_ephemeral_loopback_port() {
         .spawn()
         .unwrap();
     let stderr = child.stderr.take().unwrap();
-    let reader = BufReader::new(stderr);
+    let mut reader = BufReader::new(stderr);
     let mut base = None;
-    for line in reader.lines() {
+    for line in reader.by_ref().lines() {
         let line = line.unwrap();
         if let Some(index) = line.find("http://") {
             let url = line[index..].split_whitespace().next().unwrap();
@@ -377,9 +377,9 @@ fn cli_serve_serves_https_with_builtin_tls_and_a_custom_ca_client() {
         .spawn()
         .unwrap();
     let stderr = child.stderr.take().unwrap();
-    let reader = BufReader::new(stderr);
+    let mut reader = BufReader::new(stderr);
     let mut base = None;
-    for line in reader.lines() {
+    for line in reader.by_ref().lines() {
         let line = line.unwrap();
         if let Some(index) = line.find("https://") {
             let url = line[index..].split_whitespace().next().unwrap();
