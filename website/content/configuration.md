@@ -145,7 +145,7 @@ arguments = ["--release"]
 | Key | Type | Notes |
 |-----|------|-------|
 | `profile` | string | `hardened` (default), `networked`, or `trusted-bare-metal`. Auto-networked dependency stages are selected only when policy permits. |
-| `network` | string or table | `deny`, `allow`, or `{ allowlist = [...] }`. Allowlist entries are exact domains, `*.` wildcards, IP literals, or IP/CIDR networks. See [Network allowlist gateway](#network-allowlist-gateway). CLI `--network` and `--offline` can tighten further. |
+| `network` | string or table | `deny`, `allow`, or `{ allowlist = [...] }`. Allowlist entries are exact domains, `*.` wildcards, IP literals, IP/CIDR networks, plus an optional `:port` restriction on host/wildcard/IP entries. See [Network allowlist gateway](#network-allowlist-gateway). CLI `--network` and `--offline` can tighten further. |
 | `execution_backend` | string | Optional backend: `auto`, `docker`, `sandbox-exec`, `bubblewrap`, `oci`, `microvm`, or `bare-metal`. |
 | `allow_bare_metal` | boolean | Parsed only so validation can reject repository attempts to self-authorize bare metal. |
 
@@ -159,7 +159,7 @@ profile = "networked"
 network = { allowlist = ["registry.npmjs.org", "*.githubusercontent.com", "203.0.113.10", "203.0.113.0/24"] }
 ```
 
-Use the networked profile explicitly (`lingopack build . --security-profile networked`) when a custom or non-install stage needs egress; repository `[security] profile` cannot weaken the default hardened platform policy on its own. Auto-networked dependency-install stages also use the allowlist when configured. Wildcards match subdomains only for `*.example.com` entries; ports are not part of allowlist entries. HTTPS is tunnelled with `CONNECT` to the allowlisted hostname; the gateway validates hostname and DNS-resolved destination, while TLS content/SNI is end-to-end encrypted and not inspected. The OCI, Seatbelt, Bubblewrap and microVM backends fail closed for allowlist policies. Audit decisions are appended as JSONL under `$LINGOPACK_STATE_DIR/egress-audit/egress-audit.jsonl` (or the XDG/HOME state default).
+Use the networked profile explicitly (`lingopack build . --security-profile networked`) when a custom or non-install stage needs egress; repository `[security] profile` cannot weaken the default hardened platform policy on its own. Auto-networked dependency-install stages also use the allowlist when configured. Wildcards match subdomains only for `*.example.com` entries. Entries accept an optional port restriction (`registry.npmjs.org:443`, `*.githubusercontent.com:443`, `203.0.113.10:443`, `[2001:db8::1]:443`); an entry without a port allows any port, while a port-restricted entry denies other ports. CIDR entries cannot carry ports. HTTPS is tunnelled with `CONNECT` to the allowlisted hostname; the gateway validates hostname and DNS-resolved destination, strips/derives plain-HTTP `Host` headers from the validated authority, and bounds request headers and per-connection bytes. TLS content/SNI is end-to-end encrypted and not inspected. The OCI, Seatbelt, Bubblewrap and microVM backends fail closed for allowlist policies. Audit decisions are appended as JSONL under `$LINGOPACK_STATE_DIR/egress-audit/egress-audit.jsonl` (or the XDG/HOME state default). Set `LINGOPACK_EGRESS_MAX_BYTES` for a per-connection byte budget and `LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1` to return 503 for new requests once the audit log becomes unwritable.
 
 ### `[cache]`
 

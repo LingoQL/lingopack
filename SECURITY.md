@@ -43,10 +43,12 @@ which backends were exercised on which hosts.
   agent, and must not be treated as a validated production boundary yet.
 - Network allowlists are enforced for the Docker backend by a host-controlled
   gateway on an internal container network (hostname/wildcard/IP/CIDR policy,
-  private and metadata range blocking, validated resolved-IP connections and
-  JSONL audit logs). OCI, Seatbelt, Bubblewrap and microVM fail closed for
-  allowlist policies. TLS SNI/payload is not inspected and the boundary is
-  still under adversarial test.
+  optional per-entry port restrictions, bounded request headers, private and
+  metadata range blocking, validated resolved-IP connections and JSONL audit
+  logs with optional fail-closed mode and per-connection byte budgets). OCI,
+  Seatbelt, Bubblewrap and microVM fail closed for allowlist policies. TLS
+  SNI/payload is not inspected, DNS exfiltration protection relies on Docker
+  internal-network topology, and no OS host firewall is shipped.
 - Optional cosign integration invokes the operator-supplied `cosign sign-blob`
   command with ambient OIDC credentials; the local stub-binary flow is tested,
   but a live Fulcio/Rekor OIDC signing flow is not validated in repository
@@ -54,9 +56,11 @@ which backends were exercised on which hosts.
   must distribute and pin themselves. There is no managed KMS/HSM, revocation
   or transparency-log service in this release.
 - The distributed coordinator requires signed bearer credentials and supports
-  Postgres-backed state, lease-generation fencing and TLS in hardened mode,
-  but remains pre-1.0 infrastructure to validate on your network; see the
-  coordinator documentation for deployment assumptions and known limits.
+  symmetric HMAC or asymmetric Ed25519 tokens, Postgres-backed state with a
+  fail-closed NoTls guardrail, lease-generation fencing, a background reaper
+  and TLS in hardened mode, but remains pre-1.0 infrastructure to validate on
+  your network; see the coordinator documentation for deployment assumptions
+  and known limits.
 - Cross-platform/VM/container backends have different coverage; see the
   feature matrix and reports for exact test evidence.
 - `trusted-bare-metal` is not a security boundary: it provides resource limits

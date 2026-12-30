@@ -21,10 +21,10 @@ The [changelog](CHANGELOG.md) and [feature matrix](FEATURE_MATRIX.md) record det
 
 ## Next — production hardening and validation
 
-- Coordinator: add PostgreSQL link TLS, shared/distributed rate limiting and token key rotation overlap, a background lease reaper, and an artifact-transfer/publish workflow for multi-host deployments.
+- Coordinator: add PostgreSQL link TLS (today NoTls is fail-closed guarded for non-local hosts/sslmode URLs), shared/distributed rate limiting and token key rotation/denylist, multi-host chaos/failure testing, and an artifact-transfer/publish workflow for multi-host deployments. Issuer/verifier separation is already available through asymmetric `lp2` Ed25519 tokens, and a default background lease reaper bounds dead-worker recovery.
 - Firecracker: run and harden the KVM integration suite on dedicated KVM runners, enforce per-process/I/O limits inside the guest, ship/provision reproducible signed kernel/rootfs images, validate crash recovery for orphaned VMs/disks, and expand hostile-guest/escape testing. Keep the backend unavailable for hosted untrusted workloads until that evidence exists.
-- Network: TLS SNI-aware policy or CONNECT handling for shared-CDN/virtual-host co-tenancy, per-stage allowlist overrides, IPv6 transport validation on hosts with IPv6 routing, and optional host-firewall provisioning guides beyond Docker internal-network enforcement.
-- Signing: built-in TLS or a documented TLS terminator, distributed/durable key-ring/rate-limit backends, a shipped cloud-KMS bridge example, live OIDC/Sigstore integration testing where credentials are available, and transparency/revocation distribution.
+- Network: TLS SNI-aware policy or CONNECT handling for shared-CDN/virtual-host co-tenancy, per-stage allowlist overrides, IPv6 transport validation on hosts with IPv6 routing, and optional host-firewall provisioning guides beyond Docker internal-network enforcement. Per-entry port restrictions, bounded headers/byte budgets and fail-closed audit are already opt-in controls.
+- Signing: built-in TLS/mTLS or a documented TLS terminator, distributed/durable key-ring/rate-limit/audit backends, a shipped cloud-KMS bridge example, live OIDC/Sigstore integration testing where credentials are available, and transparency/revocation distribution. Local JSONL audit with fail-closed mode is implemented.
 - Observability: OpenTelemetry collector/HTTP export in addition to file export, actual CPU/RSS sampling to complement quota-based billing approximations, and long-term metric storage.
 - Real-world corpus: execute the 21 pinned apps on provisioned runners/services, publish per-app evidence, then expand cases and cross-machine runs.
 

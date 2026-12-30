@@ -12,6 +12,7 @@
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
+use ed25519_dalek::Signer;
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
@@ -20,6 +21,8 @@ use crate::{CoordinatorError, Result};
 
 /// Prefix of the signed token envelope.
 pub const TOKEN_VERSION: &str = "lp1";
+/// Prefix of the asymmetric Ed25519 token envelope.
+pub const TOKEN_VERSION_ED25519: &str = "lp2";
 /// Default token lifetime in seconds.
 pub const DEFAULT_TOKEN_TTL_SECONDS: u64 = 3600;
 /// Maximum accepted token lifetime in seconds (tokens are meant to be short-lived).
@@ -173,6 +176,76 @@ pub fn verify_token(secret: &[u8], token: &str, now_unix_secs: u64) -> Result<To
     mac.update(signing_input.as_bytes());
     // Constant-time verification of the full HMAC tag.
     mac.verify_slice(&signature)
+        .map_err(|_| unauthorized("invalid bearer token signature"))?;
+    let payload = URL_SAFE_NO_PAD
+        .decode(payload_b64)
+        .map_err(|_| unauthorized("malformed bearer token payload"))?;
+    let claims: TokenClaims = serde_json::from_slice(&payload)
+        .map_err(|_| unauthorized("malformed bearer token payload"))?;
+    if let Some(message) = claim_shape_error(&claims) {
+        return Err(unauthorized(format!(
+            "invalid bearer token claims: {message}"
+        )));
+    }
+    if claims.exp <= now_unix_secs {
+        return Err(unauthorized("bearer token has expired"));
+    }
+    if claims.iat > now_unix_secs.saturating_add(CLOCK_SKEW_SECONDS) {
+        return Err(unauthorized("bearer token is not yet valid"));
+    }
+    Ok(claims)
+}
+
+/// Sign claims into an asymmetric `lp2` bearer token using an Ed25519 private
+/// signing key. The issuer keeps the private key; coordinators verify with
+/// only the corresponding public key, so a compromised verifier cannot mint
+/// credentials.
+pub fn sign_token_ed25519(
+    signing_key: &ed25519_dalek::SigningKey,
+    claims: &TokenClaims,
+) -> Result<String> {
+    if let Some(message) = claim_shape_error(claims) {
+        return Err(invalid_claims(message));
+    }
+    let payload = serde_json::to_vec(claims)
+        .map_err(|error| invalid_claims(format!("cannot serialize token claims: {error}")))?;
+    let payload_b64 = URL_SAFE_NO_PAD.encode(payload);
+    let signing_input = format!("{TOKEN_VERSION_ED25519}.{payload_b64}");
+    let signature = signing_key.sign(signing_input.as_bytes());
+    Ok(format!(
+        "{signing_input}.{}",
+        URL_SAFE_NO_PAD.encode(signature.to_bytes())
+    ))
+}
+
+/// Verify an `lp2` bearer token with the issuer's pinned public key.
+pub fn verify_token_ed25519(
+    public_key: &ed25519_dalek::VerifyingKey,
+    token: &str,
+    now_unix_secs: u64,
+) -> Result<TokenClaims> {
+    if token.len() > MAX_TOKEN_BYTES {
+        return Err(unauthorized("bearer token is too large"));
+    }
+    let mut parts = token.split('.');
+    let version = parts.next().unwrap_or("");
+    let payload_b64 = parts.next().unwrap_or("");
+    let signature_b64 = parts.next().unwrap_or("");
+    if parts.next().is_some()
+        || version != TOKEN_VERSION_ED25519
+        || payload_b64.is_empty()
+        || signature_b64.is_empty()
+    {
+        return Err(unauthorized("malformed bearer token"));
+    }
+    let signature_bytes = URL_SAFE_NO_PAD
+        .decode(signature_b64)
+        .map_err(|_| unauthorized("malformed bearer token signature"))?;
+    let signature = ed25519_dalek::Signature::from_slice(&signature_bytes)
+        .map_err(|_| unauthorized("malformed bearer token signature"))?;
+    let signing_input = format!("{version}.{payload_b64}");
+    public_key
+        .verify_strict(signing_input.as_bytes(), &signature)
         .map_err(|_| unauthorized("invalid bearer token signature"))?;
     let payload = URL_SAFE_NO_PAD
         .decode(payload_b64)
@@ -349,6 +422,42 @@ mod tests {
                 Err(CoordinatorError::Unauthorized(_))
             ));
         }
+    }
+
+    #[test]
+    fn ed25519_tokens_round_trip_separate_issuer_from_verifier() {
+        let seed = [7u8; 32];
+        let signing_key = ed25519_dalek::SigningKey::from_bytes(&seed);
+        let public_key = signing_key.verifying_key();
+        let claims = sample_worker_claims();
+        let token = sign_token_ed25519(&signing_key, &claims).unwrap();
+        assert!(token.starts_with("lp2."));
+        assert_eq!(
+            verify_token_ed25519(&public_key, &token, 1_000).unwrap(),
+            claims
+        );
+        // The verifier never needs the private key.
+        assert_eq!(
+            verify_token_ed25519(&public_key, &token, 1_000)
+                .unwrap()
+                .worker_id,
+            Some("w1".to_string())
+        );
+        let parts: Vec<String> = token.split('.').map(str::to_string).collect();
+        let mut payload = parts[1].clone().into_bytes();
+        payload[0] = if payload[0] == b'A' { b'B' } else { b'A' };
+        let tampered = format!(
+            "{}.{}.{}",
+            parts[0],
+            String::from_utf8(payload).unwrap(),
+            parts[2]
+        );
+        assert!(matches!(
+            verify_token_ed25519(&public_key, &tampered, 1_000),
+            Err(CoordinatorError::Unauthorized(_))
+        ));
+        let other_public = ed25519_dalek::SigningKey::from_bytes(&[9u8; 32]).verifying_key();
+        assert!(verify_token_ed25519(&other_public, &token, 1_000).is_err());
     }
 
     #[test]

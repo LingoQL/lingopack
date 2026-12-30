@@ -16,7 +16,7 @@ use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::auth::{verify_token, TokenClaims, TokenRole};
+use crate::auth::{verify_token, verify_token_ed25519, TokenClaims, TokenRole};
 use crate::quota::{RateLimitConfig, RateLimiter};
 use crate::{
     now_ms, Coordinator, CoordinatorError, JobRecord, JobRequest, JobResult, WorkerCapabilities,
@@ -27,27 +27,61 @@ const MAX_HEADER_BYTES: usize = 64 * 1024;
 /// Maximum accepted request body size.
 pub const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 
-/// Shared HMAC secret used to verify bearer tokens. Redacted from Debug output.
+/// Bearer-token verifier: either the shared HMAC secret or a pinned Ed25519
+/// public key. The Ed25519 mode separates the issuer (who holds the private
+/// key and mints tokens) from the verifier (who only holds the public key).
 #[derive(Clone)]
 pub struct AuthConfig {
-    secret: Vec<u8>,
+    verifier: TokenVerifier,
+}
+
+#[derive(Clone)]
+enum TokenVerifier {
+    Hmac(Vec<u8>),
+    Ed25519(ed25519_dalek::VerifyingKey),
 }
 
 impl AuthConfig {
     pub fn new(secret: impl AsRef<[u8]>) -> Self {
         Self {
-            secret: secret.as_ref().to_vec(),
+            verifier: TokenVerifier::Hmac(secret.as_ref().to_vec()),
         }
     }
 
-    pub fn secret(&self) -> &[u8] {
-        &self.secret
+    pub fn from_ed25519_public_hex(hex_key: &str) -> Result<Self, String> {
+        let bytes = hex::decode(hex_key.trim())
+            .map_err(|_| "Ed25519 auth public key is not hex".to_string())?;
+        let bytes: [u8; 32] = bytes.try_into().map_err(|_| {
+            "Ed25519 auth public key must be 32 bytes (64 hex characters)".to_string()
+        })?;
+        let key = ed25519_dalek::VerifyingKey::from_bytes(&bytes)
+            .map_err(|_| "Ed25519 auth public key is invalid".to_string())?;
+        Ok(Self {
+            verifier: TokenVerifier::Ed25519(key),
+        })
+    }
+
+    pub fn is_ed25519(&self) -> bool {
+        matches!(self.verifier, TokenVerifier::Ed25519(_))
+    }
+
+    pub fn verify(&self, token: &str, now_unix_secs: u64) -> crate::Result<TokenClaims> {
+        match &self.verifier {
+            TokenVerifier::Hmac(secret) => verify_token(secret, token, now_unix_secs),
+            TokenVerifier::Ed25519(public_key) => {
+                verify_token_ed25519(public_key, token, now_unix_secs)
+            }
+        }
     }
 }
 
 impl std::fmt::Debug for AuthConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("AuthConfig { secret: <redacted> }")
+        formatter.write_str(if self.is_ed25519() {
+            "AuthConfig { verifier: <ed25519 public key> }"
+        } else {
+            "AuthConfig { verifier: <hmac secret redacted> }"
+        })
     }
 }
 
@@ -400,7 +434,7 @@ fn authenticate(
                 CoordinatorError::Unauthorized("missing or malformed bearer token".into())
             })?;
             let now_unix_secs = now_ms() / 1000;
-            let claims = verify_token(config.secret(), &token, now_unix_secs)?;
+            let claims = config.verify(&token, now_unix_secs)?;
             Ok(Principal { claims })
         }
     }

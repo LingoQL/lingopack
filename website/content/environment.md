@@ -242,12 +242,16 @@ These variables are primarily for release builds, CI, and development and are no
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `LINGOPACK_COORDINATOR_AUTH_SECRET` | unset (required unless `--insecure-dev`) | Shared HMAC-SHA256 secret (minimum 16 bytes) for coordinator bearer tokens. |
+| `LINGOPACK_COORDINATOR_AUTH_PUBLIC_KEY` | unset | Asymmetric `lp2` Ed25519 mode: verify tokens with only the issuer's public key (64 hex chars). Mutually exclusive with the HMAC secret. |
+| `LINGOPACK_COORDINATOR_AUTH_SIGNING_KEY` | unset | Ed25519 private signing key (64 hex chars) used only by the token issuer (`lingopack coordinator token --signing-key-hex`); never needed on coordinators/workers. |
 | `LINGOPACK_COORDINATOR_LISTEN` | `127.0.0.1:8787` | Coordinator listen address. Non-loopback requires TLS certificates unless `--insecure-dev`. |
 | `LINGOPACK_COORDINATOR_URL` | `http://127.0.0.1:8787` | Coordinator base URL used by `lingopack coordinator worker`. |
 | `LINGOPACK_COORDINATOR_TOKEN` | unset | Short-lived bearer token for worker, health and distributed reproducibility commands (or pass `--token`). |
 | `LINGOPACK_COORDINATOR_CA_CERT` | system webpki roots | PEM CA certificate trusted for an HTTPS coordinator (or `--ca-cert`); certificate verification is never disabled. |
 | `LINGOPACK_COORDINATOR_TLS_CERT`, `LINGOPACK_COORDINATOR_TLS_KEY` | unset | PEM certificate chain and private key for HTTPS coordinator serving. |
 | `LINGOPACK_COORDINATOR_DATABASE_URL` | unset (in-memory) | PostgreSQL URL for persistent, multi-coordinator state. Database transport TLS is not built into this release; use a trusted link/tunnel. |
+| `LINGOPACK_COORDINATOR_ALLOW_INSECURE_DATABASE` | unset | Deliberate opt-out allowing plaintext NoTls to a non-local PostgreSQL host. Remote hosts and `sslmode=` URLs otherwise refuse startup (fail closed). |
+| `LINGOPACK_COORDINATOR_REAPER_INTERVAL_MS` | `5000` | Lease-expiry reaper interval (100-60000 ms; `0` disables the background reaper). |
 | `LINGOPACK_COORDINATOR_QUOTA_CONFIG` | in-built defaults | JSON file of per-tenant queue/concurrency/CPU/memory/disk/execution-time quotas and rate limits. |
 | `LINGOPACK_COORDINATOR_RATE_LIMIT_MAX`, `LINGOPACK_COORDINATOR_RATE_LIMIT_WINDOW_SECONDS` | `600`, `60` | Per-token/tenant or worker request rate limit overrides; `0` disables. |
 | `LINGOPACK_SIGNING_KEYRING_DIR` | XDG config `lingopack/signing-keyring` | Signing service key ring directory (public metadata; private key files 0600). |
@@ -255,6 +259,10 @@ These variables are primarily for release builds, CI, and development and are no
 | `LINGOPACK_SIGNING_TOKEN_SECRET`, `LINGOPACK_SIGNING_TOKEN_SECRET_FILE` | unset | HMAC secret for signing service bearer tokens (minimum 32 bytes). |
 | `LINGOPACK_SIGNING_BIND`, `LINGOPACK_SIGNING_TENANT` | `127.0.0.1:8787`, unset | Signing service listen address and default/request tenant. |
 | `LINGOPACK_SIGNING_SERVICE_URL`, `LINGOPACK_SIGNING_TOKEN` | unset | Enable remote artifact signing at export when both are set; partial configuration is an error, both unset keeps local Ed25519 signing. |
+| `LINGOPACK_SIGNING_AUDIT_FILE` | unset | JSONL audit trail for sign/rotate/revoke/retire decisions. |
+| `LINGOPACK_SIGNING_AUDIT_FAIL_CLOSED` | unset | Set to `1` to fail mutating signing requests closed with 503 after an audit write failure. |
+| `LINGOPACK_EGRESS_MAX_BYTES` | unset | Optional per-connection byte budget in each direction for the Docker allowlist gateway. |
+| `LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED` | unset | Set to `1` so the gateway returns 503 for new requests after its egress audit log becomes unwritable. |
 | `LINGOPACK_OTEL_TRACES_FILE`, `LINGOPACK_OTEL_METRICS_FILE` | unset | Optional OTLP JSON-compatible trace/metric file exporters; disabled by default and best-effort. |
 
 ## See also

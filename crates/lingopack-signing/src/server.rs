@@ -11,6 +11,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -46,6 +48,11 @@ pub struct ServiceConfig {
     pub rate_limit_window_secs: u64,
     pub max_body_bytes: usize,
     pub access_log: bool,
+    /// Optional JSONL audit file for sign/rotate/revoke/retire decisions.
+    pub audit_file: Option<PathBuf>,
+    /// When true, a failed audit write trips the service and mutating
+    /// signing/administration requests start failing closed with 503.
+    pub audit_fail_closed: bool,
 }
 
 impl Default for ServiceConfig {
@@ -58,6 +65,8 @@ impl Default for ServiceConfig {
             rate_limit_window_secs: 60,
             max_body_bytes: 8 * 1024 * 1024,
             access_log: true,
+            audit_file: None,
+            audit_fail_closed: false,
         }
     }
 }
@@ -238,6 +247,7 @@ pub struct SigningService {
     verifier: TokenVerifier,
     config: ServiceConfig,
     rate_limiter: RateLimiter,
+    audit_failed: AtomicBool,
 }
 
 impl SigningService {
@@ -259,6 +269,7 @@ impl SigningService {
                 config.rate_limit_requests,
                 config.rate_limit_window_secs,
             ),
+            audit_failed: AtomicBool::new(false),
             config,
         })
     }
@@ -271,11 +282,67 @@ impl SigningService {
         &self.config
     }
 
+    /// Append one JSONL audit record. Returns false when the write failed.
+    fn audit_event(&self, record: Value) -> bool {
+        let Some(path) = self.config.audit_file.clone() else {
+            return true;
+        };
+        let mut line = serde_json::to_string(&record).unwrap_or_else(|_| "{}".into());
+        line.push('\n');
+        match std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                use std::io::Write;
+                if file.write_all(line.as_bytes()).is_err() {
+                    return false;
+                }
+                file.sync_data().is_ok()
+            }
+            Err(_) => false,
+        }
+    }
+
+    fn audit_mutation(&self, request: &HttpRequest, claims: &TokenClaims, response: &HttpResponse) {
+        let path = request.path.as_str();
+        let revoke_or_retire = request.method == "POST"
+            && path.starts_with("/v1/keys/")
+            && (path.ends_with("/revoke") || path.ends_with("/retire"));
+        let mutating = response.status < 300
+            && request.method == "POST"
+            && (path == "/v1/sign" || path == "/v1/keys/rotate" || revoke_or_retire);
+        if !mutating {
+            return;
+        }
+        let record = json!({
+            "timestamp": Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            "service": SERVICE_NAME,
+            "subject": claims.sub,
+            "tenant": claims.tenants.first(),
+            "method": request.method,
+            "path": request.path,
+            "status": response.status,
+        });
+        if !self.audit_event(record) && self.config.audit_fail_closed {
+            self.audit_failed.store(true, Ordering::SeqCst);
+        }
+    }
+
     /// Route one request. Pure with respect to the network, so tests can call
     /// it directly without a socket.
     pub fn handle(&self, request: &HttpRequest) -> HttpResponse {
         if request.method == "GET" && request.path == "/v1/health" {
             return self.handle_health();
+        }
+        if self.audit_failed.load(Ordering::SeqCst) && request.method != "GET" {
+            return HttpError::new(
+                503,
+                "audit_unavailable",
+                "signing audit log is not writable; mutating requests are failing closed",
+            )
+            .into_response();
         }
         if request.body.len() > self.config.max_body_bytes {
             return HttpError::new(
@@ -301,7 +368,10 @@ impl SigningService {
             return rate_limited_response(retry_after);
         }
         match self.route(request, &claims) {
-            Ok(response) => response,
+            Ok(response) => {
+                self.audit_mutation(request, &claims, &response);
+                response
+            }
             Err(error) => error.into_response(),
         }
     }

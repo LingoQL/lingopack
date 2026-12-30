@@ -58,6 +58,10 @@ struct ServeArgs {
         hide_env_values = true
     )]
     auth_secret: Option<String>,
+    /// Ed25519 public key (64 hex characters) used to verify asymmetric lp2
+    /// bearer tokens; when set, this coordinator cannot mint tokens itself
+    #[arg(long, env = "LINGOPACK_COORDINATOR_AUTH_PUBLIC_KEY")]
+    auth_public_key: Option<String>,
     /// Local development only: disable bearer authentication and allow plain HTTP
     #[arg(long)]
     insecure_dev: bool,
@@ -74,6 +78,18 @@ struct ServeArgs {
         hide_env_values = true
     )]
     database_url: Option<String>,
+    /// Allow plaintext NoTls connections to a non-local PostgreSQL host.
+    /// Remote databases should use a trusted private link, local socket, or
+    /// TLS tunnel; this flag is a deliberate local/operator escape hatch.
+    #[arg(long, env = "LINGOPACK_COORDINATOR_ALLOW_INSECURE_DATABASE")]
+    allow_insecure_database: bool,
+    /// Lease-expiry reaper interval in milliseconds (100..60000; 0 disables)
+    #[arg(
+        long,
+        env = "LINGOPACK_COORDINATOR_REAPER_INTERVAL_MS",
+        default_value_t = 5000
+    )]
+    reaper_interval_ms: u64,
     /// JSON quota configuration file (default: LINGOPACK_COORDINATOR_QUOTA_CONFIG)
     #[arg(long, env = "LINGOPACK_COORDINATOR_QUOTA_CONFIG")]
     quota_config: Option<PathBuf>,
@@ -172,6 +188,15 @@ struct TokenArgs {
         hide_env_values = true
     )]
     secret: Option<String>,
+    /// Ed25519 private signing key (64 hex characters) for asymmetric lp2
+    /// tokens; keep this only with the issuer, never on coordinator/workers
+    #[arg(
+        long,
+        global = true,
+        env = "LINGOPACK_COORDINATOR_AUTH_SIGNING_KEY",
+        hide_env_values = true
+    )]
+    signing_key_hex: Option<String>,
     /// Token lifetime in seconds (default 3600, maximum 86400)
     #[arg(long, global = true, default_value_t = auth::DEFAULT_TOKEN_TTL_SECONDS)]
     ttl_seconds: u64,
@@ -234,12 +259,24 @@ fn listen_is_loopback(listen: &str) -> bool {
 
 fn build_serve_runtime(args: &ServeArgs) -> Result<ServeRuntime, String> {
     let auth = if args.insecure_dev {
-        if args.auth_secret.is_some() {
+        if args.auth_secret.is_some() || args.auth_public_key.is_some() {
             eprintln!(
-                "warning: --insecure-dev set; ignoring --auth-secret and disabling bearer authentication"
+                "warning: --insecure-dev set; ignoring auth keys/secrets and disabling bearer authentication"
             );
         }
         AuthMode::InsecureDev
+    } else if args.auth_public_key.is_some() {
+        if args.auth_secret.is_some() {
+            return Err(
+                "configure either --auth-secret (HMAC) or --auth-public-key (Ed25519), not both"
+                    .into(),
+            );
+        }
+        let public_key = args.auth_public_key.clone().unwrap_or_default();
+        AuthMode::Required(Arc::new(
+            AuthConfig::from_ed25519_public_hex(&public_key)
+                .map_err(|error| format!("invalid --auth-public-key: {error}"))?,
+        ))
     } else {
         let secret = args.auth_secret.clone().unwrap_or_default();
         if secret.is_empty() {
@@ -298,6 +335,13 @@ fn build_serve_runtime(args: &ServeArgs) -> Result<ServeRuntime, String> {
     }
 
     let database_url = args.database_url.clone();
+    if let Some(url) = database_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+    {
+        database_url_guardrail(url, args.allow_insecure_database)?;
+    }
     let persistent = database_url
         .as_deref()
         .is_some_and(|url| !url.trim().is_empty());
@@ -332,13 +376,69 @@ fn run_serve(args: ServeArgs) -> Result<(), String> {
     };
     let auth = match &runtime.options.auth {
         AuthMode::InsecureDev => "disabled (insecure-dev)",
-        AuthMode::Required(_) => "bearer-hmac-sha256",
+        AuthMode::Required(config) => {
+            if config.is_ed25519() {
+                "bearer-ed25519"
+            } else {
+                "bearer-hmac-sha256"
+            }
+        }
     };
     eprintln!(
         "lingopack coordinator listening on {} ({scheme}, auth={auth}, state={state})",
         runtime.listen
     );
+    let reaper_interval = args.reaper_interval_ms.clamp(100, 60_000);
+    if reaper_interval > 0 {
+        let coordinator = Arc::clone(&runtime.coordinator);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_millis(reaper_interval));
+            if let Err(error) = coordinator.expire_leases(None) {
+                eprintln!("lingopack coordinator lease reaper error: {error}");
+            }
+        });
+    }
     serve(listener, runtime.coordinator, runtime.options).map_err(|error| error.to_string())
+}
+
+/// Extract the host portion of a PostgreSQL URL for the NoTls guardrail.
+fn database_host(url: &str) -> String {
+    let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
+    let authority = rest.split(['/', '?']).next().unwrap_or("");
+    let host_port = authority.split('@').next_back().unwrap_or("");
+    if let Some(bracket) = host_port.strip_prefix('[') {
+        return bracket.split(']').next().unwrap_or("").to_string();
+    }
+    host_port.split(':').next().unwrap_or("").to_string()
+}
+
+/// Fail closed on PostgreSQL URLs the NoTls client cannot secure. Local
+/// loopback and Unix-socket URLs are allowed by default; remote hosts require
+/// the explicit insecure opt-in until database-link TLS is implemented.
+fn database_url_guardrail(url: &str, allow_insecure: bool) -> Result<(), String> {
+    if url.to_ascii_lowercase().contains("sslmode=") {
+        return Err(
+            "sslmode is not yet supported by the coordinator PostgreSQL client (NoTls); use a trusted local/private link, local socket, or a TLS tunnel instead"
+                .into(),
+        );
+    }
+    let host = database_host(url);
+    let local = host.eq_ignore_ascii_case("localhost")
+        || host == "127.0.0.1"
+        || host == "::1"
+        || host.is_empty()
+        || host.starts_with('/');
+    if !local && !allow_insecure {
+        return Err(format!(
+            "refusing plaintext NoTls connection to non-local PostgreSQL host '{host}': use a local/private transport or pass --allow-insecure-database / LINGOPACK_COORDINATOR_ALLOW_INSECURE_DATABASE=1 deliberately"
+        ));
+    }
+    if !local {
+        eprintln!(
+            "warning: --allow-insecure-database: plaintext PostgreSQL connection to '{host}'"
+        );
+    }
+    Ok(())
 }
 
 fn resolve_worker_identity(
@@ -674,22 +774,37 @@ fn build_token_claims(args: &TokenArgs) -> Result<TokenClaims, String> {
 }
 
 fn run_token(args: TokenArgs) -> Result<(), String> {
-    let secret = args
-        .secret
-        .clone()
-        .or_else(|| std::env::var("LINGOPACK_COORDINATOR_AUTH_SECRET").ok())
-        .unwrap_or_default();
-    if secret.is_empty() {
-        return Err(
-            "refusing to mint a token without a secret: pass --secret or set LINGOPACK_COORDINATOR_AUTH_SECRET"
-                .into(),
-        );
-    }
-    if secret.len() < 16 {
-        return Err("auth secret is too short: use at least 16 bytes of shared secret".into());
-    }
     let claims = build_token_claims(&args)?;
-    let token = auth::sign_token(secret.as_bytes(), &claims).map_err(|error| error.to_string())?;
+    let token = if let Some(signing_hex) = args.signing_key_hex.clone() {
+        if args.secret.is_some() {
+            return Err(
+                "configure either --secret (HMAC) or --signing-key-hex (Ed25519), not both".into(),
+            );
+        }
+        let bytes = hex::decode(signing_hex.trim())
+            .map_err(|_| "--signing-key-hex must be hex".to_string())?;
+        let bytes: [u8; 32] = bytes
+            .try_into()
+            .map_err(|_| "--signing-key-hex must be 32 bytes (64 hex characters)".to_string())?;
+        let signing_key = ed25519_dalek::SigningKey::from_bytes(&bytes);
+        auth::sign_token_ed25519(&signing_key, &claims).map_err(|error| error.to_string())?
+    } else {
+        let secret = args
+            .secret
+            .clone()
+            .or_else(|| std::env::var("LINGOPACK_COORDINATOR_AUTH_SECRET").ok())
+            .unwrap_or_default();
+        if secret.is_empty() {
+            return Err(
+                "refusing to mint a token without credentials: pass --secret or --signing-key-hex, or set LINGOPACK_COORDINATOR_AUTH_SECRET / LINGOPACK_COORDINATOR_AUTH_SIGNING_KEY"
+                    .into(),
+            );
+        }
+        if secret.len() < 16 {
+            return Err("auth secret is too short: use at least 16 bytes of shared secret".into());
+        }
+        auth::sign_token(secret.as_bytes(), &claims).map_err(|error| error.to_string())?
+    };
     if args.json {
         println!(
             "{}",
@@ -1009,5 +1124,81 @@ mod tests {
         assert!(!listen_is_loopback("0.0.0.0:8787"));
         assert!(!listen_is_loopback("example.com:8787"));
         assert!(!listen_is_loopback(":8787"));
+    }
+
+    #[test]
+    fn database_host_parsing_is_exact() {
+        assert_eq!(
+            database_host("postgres://user:pass@db.internal:5432/lingopack"),
+            "db.internal"
+        );
+        assert_eq!(
+            database_host("postgres://127.0.0.1:5432/lingopack"),
+            "127.0.0.1"
+        );
+        assert_eq!(database_host("postgres://[::1]:5432/lingopack"), "::1");
+        assert_eq!(
+            database_host("postgres://user@[2001:db8::1]/lingopack"),
+            "2001:db8::1"
+        );
+        assert_eq!(database_host("/var/run/postgresql"), "");
+    }
+
+    #[test]
+    fn insecure_database_guardrails_fail_closed() {
+        let error =
+            database_url_guardrail("postgres://user:pass@db.internal:5432/lingopack", false)
+                .unwrap_err();
+        assert!(
+            error.contains("NoTls") && error.contains("db.internal"),
+            "{error}"
+        );
+        let error = database_url_guardrail(
+            "postgres://db.internal:5432/lingopack?sslmode=require",
+            false,
+        )
+        .unwrap_err();
+        assert!(error.contains("sslmode"), "{error}");
+        // Local loopback and Unix-socket URLs remain allowed without the flag.
+        database_url_guardrail("postgres://127.0.0.1:5432/lingopack", false).unwrap();
+        database_url_guardrail("/var/run/postgresql", false).unwrap();
+        // Explicit opt-out is accepted for remote hosts.
+        database_url_guardrail("postgres://db.internal:5432/lingopack", true).unwrap();
+    }
+
+    #[test]
+    fn ed25519_tokens_mint_and_verify_without_a_shared_secret() {
+        let seed = [5u8; 32];
+        let signing_key = ed25519_dalek::SigningKey::from_bytes(&seed);
+        let claims = worker_claims(
+            "w-ed",
+            vec!["acme".into()],
+            1_000,
+            60,
+            "jti-ed".into(),
+            false,
+        );
+        let token = auth::sign_token_ed25519(&signing_key, &claims).unwrap();
+        let public_hex = hex::encode(signing_key.verifying_key().to_bytes());
+        let config = AuthConfig::from_ed25519_public_hex(&public_hex).unwrap();
+        assert!(config.is_ed25519());
+        assert_eq!(config.verify(&token, 1_000).unwrap(), claims);
+        let runtime = build_serve_runtime(&serve_args(&[
+            "serve",
+            "--auth-public-key",
+            &public_hex,
+            "--listen",
+            "127.0.0.1:8787",
+        ]))
+        .unwrap();
+        assert!(matches!(&runtime.options.auth, AuthMode::Required(config) if config.is_ed25519()));
+        let error = serve_err(&[
+            "serve",
+            "--auth-secret",
+            SECRET,
+            "--auth-public-key",
+            &public_hex,
+        ]);
+        assert!(error.contains("not both"), "{error}");
     }
 }

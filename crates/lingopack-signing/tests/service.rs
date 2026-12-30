@@ -575,3 +575,62 @@ fn verify_endpoint_rejects_unknown_key_and_wrong_tenant() {
 }
 
 fn _unused(_: Value) {}
+
+#[test]
+fn audit_file_records_mutations_and_fails_closed_when_unwritable() {
+    let dir = tempfile::tempdir().unwrap();
+    let keyring = dir.path().join("keyring");
+    let provider: Arc<dyn KeyProvider> = Arc::new(FileKeyProvider::open(&keyring).unwrap());
+    provider.rotate(&RotateOptions::new("acme")).unwrap();
+    let secret = b"audit-test-token-secret-0123456789abcdef-64-bytes-long".to_vec();
+    let audit_file = dir.path().join("signing-audit.jsonl");
+    let config = ServiceConfig {
+        rate_limit_requests: 1000,
+        access_log: false,
+        audit_file: Some(audit_file.clone()),
+        audit_fail_closed: true,
+        ..ServiceConfig::default()
+    };
+    let service = Arc::new(SigningService::new(provider, &secret, config).unwrap());
+    let base = start_server(service.clone());
+    let sign_token = issue_token(
+        &secret,
+        "worker:audit-test",
+        &["acme".to_string()],
+        &[Action::Sign],
+        600,
+        unix_now(),
+    )
+    .unwrap()
+    .0;
+    let client = SigningClient::new(&base, &sign_token).unwrap();
+    let input = service_sign_input();
+    let request = build_sign_request(
+        Some("acme".into()),
+        input.claims.clone(),
+        &input.checksums,
+        &input.provenance,
+    )
+    .unwrap();
+    let response = client.sign_artifact(&request).unwrap();
+    assert_eq!(response.key_id, response.attestation.key_id);
+    let audit = std::fs::read_to_string(&audit_file).unwrap();
+    assert!(audit.contains("/v1/sign"), "{audit}");
+    assert!(audit.contains("worker:audit-test"), "{audit}");
+
+    // Make the audit target unwritable (replace with a directory) so the
+    // next write fails; fail-closed must turn subsequent mutations into 503.
+    std::fs::remove_file(&audit_file).unwrap();
+    std::fs::create_dir(&audit_file).unwrap();
+    // The first mutation after the audit file becomes unwritable may already
+    // be served (the trip happens after the response is produced), but the
+    // next mutation must fail closed with 503.
+    let _second = client.sign_artifact(&request);
+    let third = client.sign_artifact(&request);
+    let message = format!("{third:?}");
+    assert!(third.is_err(), "{message}");
+    assert!(
+        message.contains("503") || message.contains("audit"),
+        "{message}"
+    );
+}

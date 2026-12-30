@@ -172,6 +172,57 @@ pub fn validate_network_allowlist_entry(entry: &str) -> Result<()> {
             "invalid allowlist host '{entry}'"
         )));
     }
+    let (host_without_port, has_port) = if value.starts_with('[') {
+        let Some(end) = value.find(']') else {
+            return Err(LingoPackError::InvalidInput(format!(
+                "invalid allowlist host '{entry}'"
+            )));
+        };
+        let host = &value[1..end];
+        let rest = &value[end + 1..];
+        if rest.is_empty() {
+            (host.to_string(), false)
+        } else if let Some(raw_port) = rest.strip_prefix(':') {
+            let port: u16 = raw_port.parse().map_err(|_| {
+                LingoPackError::InvalidInput(format!("invalid allowlist port '{entry}'"))
+            })?;
+            if port == 0 {
+                return Err(LingoPackError::InvalidInput(format!(
+                    "invalid allowlist port '{entry}'"
+                )));
+            }
+            (host.to_string(), true)
+        } else {
+            return Err(LingoPackError::InvalidInput(format!(
+                "invalid allowlist host '{entry}'"
+            )));
+        }
+    } else if !value.contains('/') && value.matches(':').count() == 1 {
+        match value.rsplit_once(':') {
+            Some((host, raw_port))
+                if !raw_port.is_empty() && raw_port.chars().all(|c| c.is_ascii_digit()) =>
+            {
+                let port: u16 = raw_port.parse().map_err(|_| {
+                    LingoPackError::InvalidInput(format!("invalid allowlist port '{entry}'"))
+                })?;
+                if port == 0 {
+                    return Err(LingoPackError::InvalidInput(format!(
+                        "invalid allowlist port '{entry}'"
+                    )));
+                }
+                (host.to_string(), true)
+            }
+            _ => (value.to_string(), false),
+        }
+    } else {
+        (value.to_string(), false)
+    };
+    let value = host_without_port.as_str();
+    if has_port && value.contains('/') {
+        return Err(LingoPackError::InvalidInput(format!(
+            "invalid allowlist network '{entry}'"
+        )));
+    }
     if value.contains('/') {
         let mut parts = value.split('/');
         let (Some(addr), Some(prefix), None) = (parts.next(), parts.next(), parts.next()) else {
@@ -1333,7 +1384,7 @@ mod tests {
     #[test]
     fn network_allowlist_validates_entries_and_rejects_bad_input() {
         let parsed: NetworkPolicy = serde_json::from_str(
-            r#"{"allowlist":["registry.npmjs.org","*.githubusercontent.com","203.0.113.10","203.0.113.0/24","2001:db8::/32"]}"#,
+            r#"{"allowlist":["registry.npmjs.org","registry.npmjs.org:443","*.githubusercontent.com","*.githubusercontent.com:443","203.0.113.10","203.0.113.10:443","[2001:db8::1]:443","203.0.113.0/24","2001:db8::/32"]}"#,
         )
         .unwrap();
         assert_eq!(parsed.as_str(), "allowlist");
@@ -1350,7 +1401,9 @@ mod tests {
             r#"{"allowlist":["*.com."]}"#,
             r#"{"allowlist":["203.0.113.0/33"]}"#,
             r#"{"allowlist":["not-an-ip/24"]}"#,
-            r#"{"allowlist":["example.com:443"]}"#,
+            r#"{"allowlist":["example.com:0"]}"#,
+            r#"{"allowlist":["example.com:65536"]}"#,
+            r#"{"allowlist":["example.com:443:8443"]}"#,
         ] {
             assert!(
                 serde_json::from_str::<NetworkPolicy>(bad).is_err(),

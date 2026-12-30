@@ -30,6 +30,7 @@ const GATEWAY_SCRIPT: &str = r#"#!/usr/bin/env python3
 import argparse, asyncio, datetime, ipaddress, json, socket, sys
 
 MAX_HEADER = 65536
+CONNECTION_TIMEOUT = 15
 METADATA_BLOCK = [ipaddress.ip_network(x) for x in (
     '169.254.0.0/16', 'fd00:ec2::254/128', '100.100.100.200/32', '100.64.0.0/10',
     '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
@@ -61,16 +62,32 @@ class Policy:
             value = raw.strip().lower().rstrip('.')
             if not value:
                 continue
+            host_part = value
+            ports = None
+            if value.startswith('['):
+                end = value.find(']')
+                if end >= 0:
+                    host_part = value[1:end]
+                    rest = value[end + 1:]
+                    if rest.startswith(':') and rest[1:].isdigit():
+                        ports = {int(rest[1:])}
+            elif value.count(':') == 1:
+                left, right = value.rsplit(':', 1)
+                if right.isdigit():
+                    host_part = left
+                    ports = {int(right)}
             try:
-                self.networks.append(ipaddress.ip_network(value, strict=False))
+                self.networks.append((ipaddress.ip_network(host_part, strict=False), ports))
                 continue
             except ValueError:
                 pass
-            if value.startswith('*.'):
-                self.wildcards.append(value[2:])
+            if host_part.startswith('*.'):
+                self.wildcards.append((host_part[2:], ports))
             else:
-                self.domains.append(value)
-    def allowed_host(self, host):
+                self.domains.append((host_part, ports))
+    def port_ok(self, ports, port):
+        return ports is None or port in ports
+    def allowed_host(self, host, port):
         host = host.strip().lower().rstrip('.')
         if host.startswith('[') and host.endswith(']'):
             host = host[1:-1]
@@ -78,18 +95,26 @@ class Policy:
             ip = ipaddress.ip_address(host)
             if not is_public_ip(str(ip)):
                 return 'destination is non-public'
-            if not any(ip in net for net in self.networks):
+            match = [entry_ports for net, entry_ports in self.networks if ip in net]
+            if not match:
                 return 'destination IP/CIDR is not allowlisted'
+            if any(not self.port_ok(entry_ports, port) for entry_ports in match):
+                return 'destination port is not allowlisted'
             return None
         except ValueError:
             pass
         if (not host or len(host) > 253 or host.startswith('.') or host.endswith('.')
                 or '..' in host or any(c.isspace() for c in host)):
             return 'invalid host'
-        if host in self.domains:
-            return None
-        for suffix in self.wildcards:
+        for domain, entry_ports in self.domains:
+            if host == domain:
+                if not self.port_ok(entry_ports, port):
+                    return 'destination port is not allowlisted'
+                return None
+        for suffix, entry_ports in self.wildcards:
             if host.endswith('.' + suffix) and host != suffix:
+                if not self.port_ok(entry_ports, port):
+                    return 'destination port is not allowlisted'
                 return None
         return 'host is not in allowlist'
 
@@ -143,10 +168,26 @@ def canonical_authority(host, port):
         authority += ':%d' % port
     return authority
 
+async def read_headers_bounded(reader, limit):
+    data = bytearray()
+    while True:
+        chunk = await asyncio.wait_for(reader.read(4096), timeout=CONNECTION_TIMEOUT)
+        if not chunk:
+            return bytes(data), -1
+        data.extend(chunk)
+        position = data.find(b'\r\n\r\n')
+        if position >= 0:
+            return bytes(data), position + 4
+        if len(data) > limit:
+            return bytes(data), -1
+
 class Proxy:
-    def __init__(self, policy, audit_path):
+    def __init__(self, policy, audit_path, max_bytes=0, audit_fail_closed=False):
         self.policy = policy
         self.audit_path = audit_path
+        self.max_bytes = max_bytes
+        self.audit_fail_closed = audit_fail_closed
+        self.audit_failed = False
     def audit(self, record):
         record['timestamp'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         line = json.dumps(record, sort_keys=True) + '\n'
@@ -155,18 +196,25 @@ class Proxy:
                 with open(self.audit_path, 'a', encoding='utf-8') as f:
                     f.write(line)
             except OSError:
-                pass
+                if self.audit_fail_closed:
+                    self.audit_failed = True
         print(line, end='', flush=True)
     async def handle(self, reader, writer):
         host = ''
         port = 0
+        if self.audit_fail_closed and self.audit_failed:
+            writer.write(b'HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n')
+            await writer.drain()
+            writer.close()
+            return
         try:
-            head = await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'), timeout=15)
+            head, header_end = await read_headers_bounded(reader, MAX_HEADER)
         except Exception:
             writer.close()
             return
-        if len(head) > MAX_HEADER:
+        if header_end < 0:
             writer.write(b'HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n')
+            await writer.drain()
             writer.close()
             return
         lines = head.split(b'\r\n')
@@ -179,7 +227,7 @@ class Proxy:
         try:
             if method.upper() == 'CONNECT':
                 host, port = parse_authority(target, 443)
-                denial = self.policy.allowed_host(host)
+                denial = self.policy.allowed_host(host, port)
                 if denial:
                     self.audit({'action':'deny','host':host,'port':port,'reason':denial})
                     writer.write(b'HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
@@ -190,7 +238,7 @@ class Proxy:
                 self.audit({'action':'allow','host':host,'port':port,'resolved_ip':ip,'method':'CONNECT'})
                 writer.write(b'HTTP/1.1 200 Connection Established\r\n\r\n')
                 await writer.drain()
-                await self.relay(reader, writer, remote)
+                await self.relay(reader, writer, remote, self.max_bytes)
                 return
             # Plain HTTP proxy request with absolute-form URI.
             from urllib.parse import urlsplit
@@ -199,7 +247,7 @@ class Proxy:
                 raise ValueError('proxy requests must use absolute http:// or CONNECT')
             host = parsed.hostname.rstrip('.')
             port = parsed.port or 80
-            denial = self.policy.allowed_host(host)
+            denial = self.policy.allowed_host(host, port)
             if denial:
                 self.audit({'action':'deny','host':host,'port':port,'reason':denial})
                 writer.write(b'HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
@@ -226,7 +274,7 @@ class Proxy:
             request = [('%s %s %s' % (method, path, 'HTTP/1.1')).encode('latin1')] + headers
             remote.sendall(b'\r\n'.join(request) + b'\r\n\r\n')
             self.audit({'action':'allow','host':host,'port':port,'resolved_ip':ip,'method':method})
-            await self.relay(reader, writer, remote)
+            await self.relay(reader, writer, remote, self.max_bytes)
         except Exception as exc:
             self.audit({'action':'deny','host':host,'port':port,'reason':str(exc)})
             try:
@@ -236,21 +284,29 @@ class Proxy:
                 pass
             try: writer.close()
             except Exception: pass
-    async def relay(self, reader, writer, remote):
+    async def relay(self, reader, writer, remote, max_bytes=0):
         async def from_socket(remote_sock):
+            total = 0
             try:
                 while True:
                     data = await asyncio.to_thread(remote_sock.recv, 65536)
                     if not data: break
+                    total += len(data)
+                    if max_bytes and total > max_bytes:
+                        break
                     writer.write(data)
                     await writer.drain()
             except Exception:
                 pass
         async def to_socket(remote_sock):
+            total = 0
             try:
                 while True:
                     data = await reader.read(65536)
                     if not data: break
+                    total += len(data)
+                    if max_bytes and total > max_bytes:
+                        break
                     await asyncio.to_thread(remote_sock.sendall, data)
             except Exception:
                 pass
@@ -273,9 +329,11 @@ async def main():
     parser.add_argument('--port', type=int, default=8080)
     parser.add_argument('--audit', default='')
     parser.add_argument('--allow', action='append', default=[])
+    parser.add_argument('--max-bytes', type=int, default=0)
+    parser.add_argument('--audit-fail-closed', action='store_true')
     args = parser.parse_args()
     policy = Policy(args.allow)
-    proxy = Proxy(policy, args.audit)
+    proxy = Proxy(policy, args.audit, args.max_bytes, args.audit_fail_closed)
     server = await asyncio.start_server(proxy.handle, '0.0.0.0', args.port)
     async with server:
         await server.serve_forever()
@@ -466,6 +524,19 @@ pub fn start_gateway(
         "--audit".into(),
         "/audit/egress-audit.jsonl".into(),
     ]);
+    if std::env::var("LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED")
+        .map(|value| matches!(value.as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false)
+    {
+        run_args.push("--audit-fail-closed".into());
+    }
+    if let Some(max_bytes) = std::env::var("LINGOPACK_EGRESS_MAX_BYTES")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+    {
+        run_args.push("--max-bytes".into());
+        run_args.push(max_bytes.to_string());
+    }
     for entry in allowlist {
         run_args.push("--allow".into());
         run_args.push(entry.clone());
@@ -515,6 +586,8 @@ pub fn start_gateway(
 
 /// Validate a single allowlist entry in host configuration. Domain wildcards
 /// are limited to a leading `*.`; IP/CIDR entries must parse as IP networks.
+/// A single optional `:port` suffix (1-65535) restricts the destination port
+/// for hostname, wildcard and IP entries; CIDR entries cannot carry ports.
 pub fn validate_allowlist_entry(entry: &str) -> std::result::Result<(), String> {
     let value = entry.trim();
     if value.is_empty()
@@ -524,6 +597,49 @@ pub fn validate_allowlist_entry(entry: &str) -> std::result::Result<(), String> 
         || value.contains('@')
     {
         return Err(format!("invalid allowlist host '{entry}'"));
+    }
+    let (host_without_port, port) = if value.starts_with('[') {
+        let Some(end) = value.find(']') else {
+            return Err(format!("invalid allowlist host '{entry}'"));
+        };
+        let host = &value[1..end];
+        let rest = &value[end + 1..];
+        if rest.is_empty() {
+            (host.to_string(), None)
+        } else if let Some(raw_port) = rest.strip_prefix(':') {
+            let port: u16 = raw_port
+                .parse()
+                .map_err(|_| format!("invalid allowlist port '{entry}'"))?;
+            if port == 0 {
+                return Err(format!("invalid allowlist port '{entry}'"));
+            }
+            (host.to_string(), Some(port))
+        } else {
+            return Err(format!("invalid allowlist host '{entry}'"));
+        }
+    } else if value.contains('/') {
+        (value.to_string(), None)
+    } else if value.matches(':').count() == 1 {
+        match value.rsplit_once(':') {
+            Some((host, raw_port))
+                if !raw_port.is_empty() && raw_port.chars().all(|c| c.is_ascii_digit()) =>
+            {
+                let port: u16 = raw_port
+                    .parse()
+                    .map_err(|_| format!("invalid allowlist port '{entry}'"))?;
+                if port == 0 {
+                    return Err(format!("invalid allowlist port '{entry}'"));
+                }
+                (host.to_string(), Some(port))
+            }
+            _ => (value.to_string(), None),
+        }
+    } else {
+        (value.to_string(), None)
+    };
+    let value = host_without_port.as_str();
+    if port.is_some() && value.contains('/') {
+        return Err(format!("invalid allowlist network '{entry}'"));
     }
     if value.contains('/') {
         let mut parts = value.split('/');
@@ -575,6 +691,10 @@ mod tests {
             "203.0.113.0/24",
             "2606:4700:4700::1111",
             "2001:db8::/32",
+            "registry.npmjs.org:443",
+            "*.githubusercontent.com:443",
+            "203.0.113.10:443",
+            "[2001:db8::1]:443",
             " example.com ",
         ] {
             assert!(validate_allowlist_entry(entry).is_ok(), "{entry}");
@@ -593,7 +713,9 @@ mod tests {
             "example.com.",
             "203.0.113.0/33",
             "not-an-ip/24",
-            "example.com:443",
+            "example.com:0",
+            "example.com:65536",
+            "example.com:443:8443",
             "*.",
             "..example.com",
             "exa mple.com",
