@@ -1,9 +1,9 @@
-{"timestamp":"2026-12-28T22:44:11.869Z","level":"info","event":"source_snapshotted","build_id":"0fc7c8cb-ce69-40c7-a6f1-44a527ebad40","message":"verified source snapshot 688ec54050b1c94c (2 files)"}
-{"timestamp":"2026-12-28T22:44:12.051Z","level":"info","event":"backend_selected","build_id":"0fc7c8cb-ce69-40c7-a6f1-44a527ebad40","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
-{"timestamp":"2026-12-28T22:44:12.052Z","level":"debug","event":"cache_opened","build_id":"0fc7c8cb-ce69-40c7-a6f1-44a527ebad40","message":"tenant cache namespace ns-baf1e57276393b423c269e8bb473ef204a52cb46d47f1a58a5a29610cde0762a"}
-{"timestamp":"2026-12-28T22:44:12.275Z","level":"info","event":"stage_finished","build_id":"0fc7c8cb-ce69-40c7-a6f1-44a527ebad40","stage_id":"build","message":"stage 'build' succeeded in 223 ms (cache: miss)"}
-{"timestamp":"2026-12-28T22:44:12.275Z","level":"info","event":"artifact_export","build_id":"0fc7c8cb-ce69-40c7-a6f1-44a527ebad40","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
-{"timestamp":"2026-12-28T22:44:12.293Z","level":"info","event":"build_succeeded","build_id":"0fc7c8cb-ce69-40c7-a6f1-44a527ebad40","message":"build 0fc7c8cb-ce69-40c7-a6f1-44a527ebad40 completed in 425 ms; artifact digest sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41"}
+{"timestamp":"2026-12-30T00:37:29.529Z","level":"info","event":"source_snapshotted","build_id":"c164fee1-8f9d-4690-b0d6-1d36e24aebe6","message":"verified source snapshot 688ec54050b1c94c (2 files)"}
+{"timestamp":"2026-12-30T00:37:29.691Z","level":"info","event":"backend_selected","build_id":"c164fee1-8f9d-4690-b0d6-1d36e24aebe6","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-30T00:37:29.692Z","level":"debug","event":"cache_opened","build_id":"c164fee1-8f9d-4690-b0d6-1d36e24aebe6","message":"tenant cache namespace ns-e72803500d408bd0ef30f2ccd973fa66816adb450194199b74d31746b41a6853"}
+{"timestamp":"2026-12-30T00:37:29.898Z","level":"info","event":"stage_finished","build_id":"c164fee1-8f9d-4690-b0d6-1d36e24aebe6","stage_id":"build","message":"stage 'build' succeeded in 206 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:37:29.898Z","level":"info","event":"artifact_export","build_id":"c164fee1-8f9d-4690-b0d6-1d36e24aebe6","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:37:29.910Z","level":"info","event":"build_succeeded","build_id":"c164fee1-8f9d-4690-b0d6-1d36e24aebe6","message":"build c164fee1-8f9d-4690-b0d6-1d36e24aebe6 completed in 382 ms; artifact digest sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41"}
 {
   "application": {
     "framework": null,
@@ -13,7 +13,7 @@
   },
   "artifact_digest": "sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41",
   "backend": "sandbox-exec",
-  "build_id": "0fc7c8cb-ce69-40c7-a6f1-44a527ebad40",
+  "build_id": "c164fee1-8f9d-4690-b0d6-1d36e24aebe6",
   "cache": {
     "bytes_restored": 0,
     "bytes_stored": 58,
@@ -21,7 +21,8 @@
     "misses": 1,
     "skipped_secret": 0
   },
-  "duration_ms": 425,
+  "cosign": null,
+  "duration_ms": 382,
   "export": {
     "artifact_digest": "sha256:7b9fe4af2255c32fc3c3207ec680c75a972061ecd1803b0138da62d856b0fc41",
     "artifact_dir": "<scratch>/output-cold-1/artifact",
@@ -42,15 +43,15 @@
       "-c",
       "out/run"
     ],
-    "signature_key_id": "0484b18fd48ca838"
+    "signature_key_id": "00b21255c63384b2"
   },
   "output_dir": "<scratch>/output-cold-1",
-  "plan_digest": "sha256:f7567cb5607e62a9747c41add9d602cff120b731f368fc2eb5d4b3846aefc5ad",
+  "plan_digest": "sha256:4727eadfe8b8987ba1e8f41d05502fa9881304e10a412dfea346ca56878a1deb",
   "security": {
     "actual_backend": "sandbox-exec",
     "artifact_verified": true,
     "network": "deny",
-    "policy_version": "sha256:77a102a1a757ccda3a2f9eb1331c01ab81f325cdf9a0d3309043ba4d8b3f96fa",
+    "policy_version": "sha256:8d32dde44f4c9fb410dc9f7204fb39cf84d4fe38224f587d85c4565453ed45c8",
     "profile": "hardened",
     "reproducible": false,
     "requested_backend": "sandbox-exec"
@@ -60,8 +61,8 @@
     {
       "backend": "sandbox-exec",
       "cache": "miss",
-      "cache_key": "sha256:6391a7accd6cbeb5ed08a98730568ca2524da964fdadd43626b895e43750650e",
-      "duration_ms": 223,
+      "cache_key": "sha256:a413187c71e23a8ea8dfcb4485403827a873df893a008faeb89f77de881ca312",
+      "duration_ms": 206,
       "exit_code": 0,
       "id": "build",
       "status": "succeeded"

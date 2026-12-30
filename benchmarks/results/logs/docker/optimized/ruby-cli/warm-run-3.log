@@ -1,0 +1,80 @@
+$ $HOME/Documents/LingoQL/LingoPack/target/release/lingopack build <scratch>/project --backend docker --format docker-daemon --docker-tag lingopack-bench-ruby-cli-optimized:latest --no-sign --json --progress none --timeout 900 --optimized
+--- stderr ---
+{"timestamp":"2026-12-30T00:42:32.302Z","level":"info","event":"source_snapshotted","build_id":"92c153c7-d7df-4b7c-a5ed-6c639c51f495","message":"verified source snapshot df4fd51b679fa0c9 (1 files)"}
+{"timestamp":"2026-12-30T00:42:32.527Z","level":"info","event":"backend_selected","build_id":"92c153c7-d7df-4b7c-a5ed-6c639c51f495","message":"execution backend: docker (requested docker) image ruby:4-bookworm"}
+{"timestamp":"2026-12-30T00:42:32.527Z","level":"debug","event":"cache_opened","build_id":"92c153c7-d7df-4b7c-a5ed-6c639c51f495","message":"tenant cache namespace ns-ab7ff3b466c789ca0c32a82def1a0844584fa8d64e3e31c703bc5bf860eb3465"}
+{"timestamp":"2026-12-30T00:42:32.607Z","level":"info","event":"image_cache_fast_path","build_id":"92c153c7-d7df-4b7c-a5ed-6c639c51f495","message":"all 1 stage cache entries are valid and the cached container image matches; reused image without restoring stage caches or rerunning stages"}
+{"timestamp":"2026-12-30T00:42:32.607Z","level":"info","event":"build_succeeded","build_id":"92c153c7-d7df-4b7c-a5ed-6c639c51f495","message":"build 92c153c7-d7df-4b7c-a5ed-6c639c51f495 completed in 306 ms; container image lingopack-bench-ruby-cli-optimized:latest (sha256:c8dd1f9bb07b42eaca09a968b5e2763759f9493b22d5c04527538883fd44418a)"}
+
+--- stdout ---
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "project",
+    "plan_application": "project"
+  },
+  "backend": "docker",
+  "build_id": "92c153c7-d7df-4b7c-a5ed-6c639c51f495",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 0,
+    "hits": 1,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 306,
+  "export": {
+    "dependency_count": 0,
+    "image": {
+      "base_image": "ruby:4-slim-bookworm",
+      "base_image_id": "sha256:0f7dc6122f54b98a6e68ffb464742dcad665f1e4009a82635e4c6aa867d55cae",
+      "format": "docker-daemon",
+      "image_id": "sha256:c8dd1f9bb07b42eaca09a968b5e2763759f9493b22d5c04527538883fd44418a",
+      "image_ref": "lingopack-bench-ruby-cli-optimized:latest",
+      "optimized": true,
+      "run_command": "docker run --rm lingopack-bench-ruby-cli-optimized:latest",
+      "size_bytes": 314573311
+    },
+    "oci_manifest_digest": null,
+    "primary_artifact": {
+      "executable": true,
+      "path": "app.rb",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:e1f98c8c63f957d8db05d8d96760cf53928fdf256515a727e7b754b89dbbd0db",
+      "size": 51,
+      "working_directory_relative": "app.rb"
+    },
+    "resolved_runtime_command": [
+      "ruby",
+      "app.rb"
+    ],
+    "signature_key_id": ""
+  },
+  "plan_digest": "sha256:2f61092865e50475b831cab326db89316e08fec1a466dab3c94b89924da4e48e",
+  "security": {
+    "actual_backend": "docker",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:e99edb9e6d8612a47543ccb7568057584440a4524327ab91a3702e28cd57c5be",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "docker"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "docker",
+      "cache": "hit",
+      "cache_key": "sha256:02a928e407346e9713873a1cad701274bf5e6f75822174dec799c0c9cb3aa0f6",
+      "duration_ms": 0,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}
+

@@ -1,0 +1,81 @@
+$ $HOME/Documents/LingoQL/LingoPack/target/release/lingopack build <scratch>/project --backend docker --format docker-daemon --docker-tag lingopack-bench-java-cli-standard:latest --no-sign --json --progress none --timeout 900
+--- stderr ---
+{"timestamp":"2026-12-30T00:41:43.314Z","level":"info","event":"source_snapshotted","build_id":"fbc4dcc5-55b3-476a-aec0-2ff61fc79395","message":"verified source snapshot 2144fcc096566fe9 (1 files)"}
+{"timestamp":"2026-12-30T00:41:43.568Z","level":"info","event":"backend_selected","build_id":"fbc4dcc5-55b3-476a-aec0-2ff61fc79395","message":"execution backend: docker (requested docker) image eclipse-temurin:27-jdk"}
+{"timestamp":"2026-12-30T00:41:43.569Z","level":"debug","event":"cache_opened","build_id":"fbc4dcc5-55b3-476a-aec0-2ff61fc79395","message":"tenant cache namespace ns-965b4fa919d8c908a14840c9af860acee8c137b3a7a719491ad2c9e9b5a0e683"}
+{"timestamp":"2026-12-30T00:41:43.647Z","level":"info","event":"image_cache_fast_path","build_id":"fbc4dcc5-55b3-476a-aec0-2ff61fc79395","message":"all 1 stage cache entries are valid and the cached container image matches; reused image without restoring stage caches or rerunning stages"}
+{"timestamp":"2026-12-30T00:41:43.647Z","level":"info","event":"build_succeeded","build_id":"fbc4dcc5-55b3-476a-aec0-2ff61fc79395","message":"build fbc4dcc5-55b3-476a-aec0-2ff61fc79395 completed in 334 ms; container image lingopack-bench-java-cli-standard:latest (sha256:0b2bb46b14783205904636dd87cced09187719555ab4cf5b6f304f722b69f7bd)"}
+
+--- stdout ---
+{
+  "application": {
+    "framework": null,
+    "kind": "cli",
+    "name": "project",
+    "plan_application": "project"
+  },
+  "backend": "docker",
+  "build_id": "fbc4dcc5-55b3-476a-aec0-2ff61fc79395",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 0,
+    "hits": 1,
+    "misses": 0,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 334,
+  "export": {
+    "dependency_count": 0,
+    "image": {
+      "base_image": "eclipse-temurin:27-jdk",
+      "base_image_id": "sha256:aa7488aba88894cbf34bd8f278353741e7382aaa8e53599a21b74dde45bf5351",
+      "format": "docker-daemon",
+      "image_id": "sha256:0b2bb46b14783205904636dd87cced09187719555ab4cf5b6f304f722b69f7bd",
+      "image_ref": "lingopack-bench-java-cli-standard:latest",
+      "optimized": false,
+      "run_command": "docker run --rm lingopack-bench-java-cli-standard:latest",
+      "size_bytes": 611642164
+    },
+    "oci_manifest_digest": null,
+    "primary_artifact": {
+      "executable": false,
+      "path": ".lingopack/out/app.jar",
+      "selected_by": "literal-runtime-path",
+      "sha256": "sha256:7724402ef6dac2ea45be82924161d96617930b67e6c3a53cbc31bb80e82d1c6e",
+      "size": 745,
+      "working_directory_relative": ".lingopack/out/app.jar"
+    },
+    "resolved_runtime_command": [
+      "java",
+      "-jar",
+      ".lingopack/out/app.jar"
+    ],
+    "signature_key_id": ""
+  },
+  "plan_digest": "sha256:327fa316134b096621dc69bf72298c68abdfc99488ed890f081811dbd8f89f48",
+  "security": {
+    "actual_backend": "docker",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:e99edb9e6d8612a47543ccb7568057584440a4524327ab91a3702e28cd57c5be",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "docker"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "docker",
+      "cache": "hit",
+      "cache_key": "sha256:af37a59a1d49e2a2d952ce7c02b027e42a04ec3f1991c3c79e8b411459e9c1ac",
+      "duration_ms": 0,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}
+

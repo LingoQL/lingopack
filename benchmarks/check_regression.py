@@ -7,7 +7,7 @@ parser.add_argument("report")
 parser.add_argument("--max-median-ms", type=float, default=15000.0)
 args = parser.parse_args()
 data = json.load(open(args.report))
-results = data.get("results") or data.get("cases") or []
+results = data.get("summaries") or data.get("results") or data.get("cases") or []
 worst = 0.0
 for item in results:
     for key in ("median_ms", "median_wall_ms", "median"):

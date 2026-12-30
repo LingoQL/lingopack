@@ -29,16 +29,16 @@ Executing 2 stage(s):
 
 INFO  verified source snapshot 99a8acabe91fa9dc (7 files)
 INFO  execution backend: docker (requested docker) image node:24-bookworm
-INFO  shared L2 cache <scratch>/shared-l2 (tenant namespace ns-0f987676dcbfe311ab7f5a7e4d543bf66ace170d3d20076d482b8a2086724023)
+INFO  shared L2 cache /private<scratch>/shared-l2 (tenant namespace ns-176688d8ba3e9fd2f8a279748badcbfaa90bc70e4be50465a0a336ccfc33c315)
 INFO  [install] cache hit (l2) restored 2 cached path(s) (402842082 archive bytes) {"layer":"l2"}
-INFO  [install] stage 'install' succeeded in 4795 ms (cache: hit)
-INFO  [build] restored incremental cache paths [".next/cache"] (l2, 18321970 archive bytes); full stage key missed, so the build will still run {"layer":"l2"}
+INFO  [install] stage 'install' succeeded in 4763 ms (cache: hit)
+INFO  [build] restored incremental cache paths [".next/cache"] (l2, 18309199 archive bytes); full stage key missed, so the build will still run {"layer":"l2"}
 $ next build
 ▲ Next.js 16.4.6 (Turbopack)
-✓ Running next.config.ts took 73ms
+✓ Running next.config.ts took 94ms
 
   Creating an optimized production build ...
-✓ Compiled successfully in 1485ms
+✓ Compiled successfully in 1661ms
   Running TypeScript ...
 
   We detected TypeScript in your project and reconfigured your tsconfig.json file for you.
@@ -51,13 +51,13 @@ $ next build
 
   	- jsx was set to react-jsx (next.js uses the React automatic runtime)
 
-  Finished TypeScript in 1815ms ...
+  Finished TypeScript in 1924ms ...
   Collecting page data using 3 workers ...
   Generating static pages using 3 workers (0/4) ...
   Generating static pages using 3 workers (1/4) 
   Generating static pages using 3 workers (2/4) 
   Generating static pages using 3 workers (3/4) 
-✓ Generating static pages using 3 workers (4/4) in 98ms
+✓ Generating static pages using 3 workers (4/4) in 102ms
   Finalizing page optimization ...
 
 Route (app)
@@ -68,26 +68,26 @@ Route (app)
 
 ○  (Static)  prerendered as static content
 
-INFO  [build] stage 'build' succeeded in 7500 ms (cache: miss)
+INFO  [build] stage 'build' succeeded in 8335 ms (cache: miss)
 WARN  build modified 1 source input(s) outside declared outputs: tsconfig.json
 INFO  assembling artifacts, SBOMs, provenance, signatures, and deployment contract
-INFO  build a71746b0-7ec8-4e02-826e-1af87ebf43ea completed in 15013 ms; artifact digest sha256:f05d41f80de6e107c4ce71cfb1d2b481cf2fce83192a4e6c03d98a0014ff5f6e
+INFO  build 0d3ed53b-27aa-4e86-a084-47bccac3d6c4 completed in 16109 ms; artifact digest sha256:7701683633883959ccb4d7440b9500ed58cb82db745427a0d7b40b6a5b2c02a5
 Build succeeded
-  Build ID:        a71746b0-7ec8-4e02-826e-1af87ebf43ea
-  Artifact digest: sha256:f05d41f80de6e107c4ce71cfb1d2b481cf2fce83192a4e6c03d98a0014ff5f6e
+  Build ID:        0d3ed53b-27aa-4e86-a084-47bccac3d6c4
+  Artifact digest: sha256:7701683633883959ccb4d7440b9500ed58cb82db745427a0d7b40b6a5b2c02a5
   Output:          <scratch>/out-l2
   Artifact root:   <scratch>/out-l2/artifact
   Primary artifact: .next/BUILD_ID (21 bytes, selected by fallback)
   Runtime command: corepack pnpm run start
   Backend:         docker
   Security:        profile networked, network allow
-  Duration:        15013 ms
+  Duration:        16109 ms
   Stages:          2 completed
-  Cache:           1 hit(s), 1 miss(es), 402842082 byte(s) restored, 24025103 byte(s) stored
+  Cache:           1 hit(s), 1 miss(es), 402842082 byte(s) restored, 24000378 byte(s) stored
   Warning: source files modified during build: tsconfig.json
 
 Stage statistics:
-  install              succeeded    4795 ms  cache=hit  exit=0
-  build                succeeded    7500 ms  cache=miss  exit=0
+  install              succeeded    4763 ms  cache=hit  exit=0
+  build                succeeded    8335 ms  cache=miss  exit=0
 
 Next: lingopack verify <scratch>/out-l2

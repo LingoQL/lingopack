@@ -1,0 +1,74 @@
+$ $HOME/Documents/LingoQL/LingoPack/target/release/lingopack build <scratch>/project --backend docker --format docker-daemon --docker-tag lingopack-bench-static-site-optimized:latest --no-sign --json --progress none --timeout 900 --optimized
+--- stderr ---
+{"timestamp":"2026-12-30T00:41:20.001Z","level":"info","event":"source_snapshotted","build_id":"48e252c0-897f-4085-ae34-a8c784d5c55c","message":"verified source snapshot 0d12ecef1334d7bb (3 files)"}
+{"timestamp":"2026-12-30T00:41:20.364Z","level":"info","event":"backend_selected","build_id":"48e252c0-897f-4085-ae34-a8c784d5c55c","message":"execution backend: docker (requested docker) image nginx:stable-alpine"}
+{"timestamp":"2026-12-30T00:41:20.364Z","level":"debug","event":"cache_opened","build_id":"48e252c0-897f-4085-ae34-a8c784d5c55c","message":"tenant cache namespace ns-39ffa9c4db7a8f84ac4c51a2e8f42b05e4a56f96e704f85594321e7aef042148"}
+{"timestamp":"2026-12-30T00:41:21.039Z","level":"info","event":"stage_finished","build_id":"48e252c0-897f-4085-ae34-a8c784d5c55c","stage_id":"build","message":"stage 'build' succeeded in 674 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:41:21.039Z","level":"info","event":"artifact_export","build_id":"48e252c0-897f-4085-ae34-a8c784d5c55c","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:41:21.733Z","level":"info","event":"build_succeeded","build_id":"48e252c0-897f-4085-ae34-a8c784d5c55c","message":"build 48e252c0-897f-4085-ae34-a8c784d5c55c completed in 1734 ms; artifact digest sha256:0d12ecef1334d7bbb520cbcae494a9fd8ee0a0602bd2d5e400bf2e64f6a0abfc"}
+
+--- stdout ---
+{
+  "application": {
+    "framework": null,
+    "kind": "static-site",
+    "name": "lingopack-output",
+    "plan_application": "project"
+  },
+  "artifact_digest": "sha256:0d12ecef1334d7bbb520cbcae494a9fd8ee0a0602bd2d5e400bf2e64f6a0abfc",
+  "backend": "docker",
+  "build_id": "48e252c0-897f-4085-ae34-a8c784d5c55c",
+  "cache": {
+    "bytes_restored": 0,
+    "bytes_stored": 0,
+    "hits": 0,
+    "misses": 1,
+    "skipped_secret": 0
+  },
+  "cosign": null,
+  "duration_ms": 1734,
+  "export": {
+    "artifact_digest": "sha256:0d12ecef1334d7bbb520cbcae494a9fd8ee0a0602bd2d5e400bf2e64f6a0abfc",
+    "artifact_dir": "/private<scratch>/lingopack-output/artifact",
+    "dependency_count": 0,
+    "metadata_dir": "/private<scratch>/lingopack-output/metadata",
+    "oci_manifest_digest": null,
+    "output_dir": "/private<scratch>/lingopack-output",
+    "primary_artifact": {
+      "executable": false,
+      "path": "index.html",
+      "selected_by": "fallback",
+      "sha256": "sha256:6c273b17c7e2e9a77f1b03934436166e2620e9b3d6233a440aa3328ed20847b2",
+      "size": 224,
+      "working_directory_relative": "index.html"
+    },
+    "resolved_runtime_command": [],
+    "signature_key_id": "06de5d39335d45ac"
+  },
+  "output_dir": "/private<scratch>/lingopack-output",
+  "plan_digest": "sha256:43e5a0ee8797821e747f05549c0b961fdbe26502cded86362eb246a8781c8b0c",
+  "security": {
+    "actual_backend": "docker",
+    "artifact_verified": true,
+    "network": "deny",
+    "policy_version": "sha256:e99edb9e6d8612a47543ccb7568057584440a4524327ab91a3702e28cd57c5be",
+    "profile": "hardened",
+    "reproducible": false,
+    "requested_backend": "docker"
+  },
+  "source_modified": [],
+  "stage_results": [
+    {
+      "backend": "docker",
+      "cache": "miss",
+      "cache_key": "sha256:c2ac700f63576aa1c4e6beec25eef9c46f1efc30bdf9b0a184184759143c3f5a",
+      "duration_ms": 674,
+      "exit_code": 0,
+      "id": "build",
+      "status": "succeeded"
+    }
+  ],
+  "success": true,
+  "workspace_path": null
+}
+

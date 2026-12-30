@@ -1,10 +1,9 @@
-{"timestamp":"2026-12-28T22:45:53.396Z","level":"info","event":"source_snapshotted","build_id":"c099a8db-cdab-465a-90ae-f4b3c1a3c666","message":"verified source snapshot 136df4cf599c33ce (1 files)"}
-{"timestamp":"2026-12-28T22:45:53.664Z","level":"info","event":"backend_selected","build_id":"c099a8db-cdab-465a-90ae-f4b3c1a3c666","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
-{"timestamp":"2026-12-28T22:45:53.665Z","level":"debug","event":"cache_opened","build_id":"c099a8db-cdab-465a-90ae-f4b3c1a3c666","message":"tenant cache namespace ns-73f2a5a3946f7d3edfc6b9fcfc8b14a9684abe0c0d440d5a5f20dd5ec76b51b0"}
-{"timestamp":"2026-12-28T22:45:56.043Z","level":"info","event":"stage_output","build_id":"c099a8db-cdab-465a-90ae-f4b3c1a3c666","stage_id":"build","message":"2026-12-28 22:45:54.436 xcodebuild[9333:56391360]  DVTFilePathFSEvents: Failed to start fs event stream.\n2026-12-28 22:45:54.572 xcodebuild[9333:56391359] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 \"Input/output error\". Using NSCachesDirectory instead.\n"}
-{"timestamp":"2026-12-28T22:45:56.057Z","level":"info","event":"stage_finished","build_id":"c099a8db-cdab-465a-90ae-f4b3c1a3c666","stage_id":"build","message":"stage 'build' succeeded in 2391 ms (cache: miss)"}
-{"timestamp":"2026-12-28T22:45:56.057Z","level":"info","event":"artifact_export","build_id":"c099a8db-cdab-465a-90ae-f4b3c1a3c666","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
-{"timestamp":"2026-12-28T22:45:56.080Z","level":"info","event":"build_succeeded","build_id":"c099a8db-cdab-465a-90ae-f4b3c1a3c666","message":"build c099a8db-cdab-465a-90ae-f4b3c1a3c666 completed in 2685 ms; artifact digest sha256:a9dcb1a388159fbf09b0707f21437ca262ba0625ee74074e09f0afb807ecd4eb"}
+{"timestamp":"2026-12-30T00:38:49.875Z","level":"info","event":"source_snapshotted","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","message":"verified source snapshot 136df4cf599c33ce (1 files)"}
+{"timestamp":"2026-12-30T00:38:50.167Z","level":"info","event":"backend_selected","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","message":"execution backend: sandbox-exec (requested sandbox-exec)"}
+{"timestamp":"2026-12-30T00:38:50.168Z","level":"debug","event":"cache_opened","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","message":"tenant cache namespace ns-ddd88d900f91f804e566db4640f28ea0cd42719b18702a554bb32f9fb795a2a6"}
+{"timestamp":"2026-12-30T00:38:50.403Z","level":"info","event":"stage_finished","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","stage_id":"build","message":"stage 'build' succeeded in 235 ms (cache: miss)"}
+{"timestamp":"2026-12-30T00:38:50.403Z","level":"info","event":"artifact_export","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","message":"assembling artifacts, SBOMs, provenance, signatures, and deployment contract"}
+{"timestamp":"2026-12-30T00:38:50.408Z","level":"info","event":"build_succeeded","build_id":"ce2540f1-a611-4309-937b-c875534cdc44","message":"build ce2540f1-a611-4309-937b-c875534cdc44 completed in 539 ms; artifact digest sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed"}
 {
   "application": {
     "framework": null,
@@ -12,9 +11,9 @@
     "name": "output-cold-3",
     "plan_application": "project"
   },
-  "artifact_digest": "sha256:a9dcb1a388159fbf09b0707f21437ca262ba0625ee74074e09f0afb807ecd4eb",
+  "artifact_digest": "sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed",
   "backend": "sandbox-exec",
-  "build_id": "c099a8db-cdab-465a-90ae-f4b3c1a3c666",
+  "build_id": "ce2540f1-a611-4309-937b-c875534cdc44",
   "cache": {
     "bytes_restored": 0,
     "bytes_stored": 0,
@@ -22,9 +21,10 @@
     "misses": 1,
     "skipped_secret": 0
   },
-  "duration_ms": 2685,
+  "cosign": null,
+  "duration_ms": 539,
   "export": {
-    "artifact_digest": "sha256:a9dcb1a388159fbf09b0707f21437ca262ba0625ee74074e09f0afb807ecd4eb",
+    "artifact_digest": "sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed",
     "artifact_dir": "<scratch>/output-cold-3/artifact",
     "dependency_count": 0,
     "metadata_dir": "<scratch>/output-cold-3/metadata",
@@ -42,15 +42,15 @@
       "python3",
       "main.py"
     ],
-    "signature_key_id": "cdccaeec55157074"
+    "signature_key_id": "58464222f40f7c7c"
   },
   "output_dir": "<scratch>/output-cold-3",
-  "plan_digest": "sha256:91fb71ca0c734750b012f666a399aa4453dc52fac33f7584a669c4690d3a80f9",
+  "plan_digest": "sha256:cd4a73f28c8dfd622d7b006028574d0102448efb264e57e4e70be59e3dd0f40e",
   "security": {
     "actual_backend": "sandbox-exec",
     "artifact_verified": true,
     "network": "deny",
-    "policy_version": "sha256:77a102a1a757ccda3a2f9eb1331c01ab81f325cdf9a0d3309043ba4d8b3f96fa",
+    "policy_version": "sha256:8d32dde44f4c9fb410dc9f7204fb39cf84d4fe38224f587d85c4565453ed45c8",
     "profile": "hardened",
     "reproducible": false,
     "requested_backend": "sandbox-exec"
@@ -60,8 +60,8 @@
     {
       "backend": "sandbox-exec",
       "cache": "miss",
-      "cache_key": "sha256:17f20f4e5dc32646504fa8ff644311716d394add7d0fb04bb03e439dd42646bb",
-      "duration_ms": 2391,
+      "cache_key": "sha256:85f96b554881599f16c4443dd358f9b5415aa17422417d514b7872cf6a65624c",
+      "duration_ms": 235,
       "exit_code": 0,
       "id": "build",
       "status": "succeeded"

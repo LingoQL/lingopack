@@ -60,8 +60,11 @@ or published product surface).
   Docker live probe passed (workspace write allowed, outside sentinel read
   denied); 0 failures, 4 warnings for optional unavailable backends
   (Bubblewrap/OCI/microVM/bare-metal on macOS).
-- Benchmark harness: 120/120 native runs succeeded across 20 fixtures (3
-  runs cold/warm each); Docker Node daemon-image benchmark 6/6 succeeded; Railpack/Nixpacks runs described in `benchmark-report.md`.
+- Benchmark harness refreshed 2026-12-30: 120/120 native runs across 20
+  fixtures (3 cold + 3 warm each); Docker image-only matrix **112/112 samples
+  succeeded** across 10 fixtures × standard/optimized × cold/warm (40
+  summaries, including Next.js 16.4.6); Railpack/Nixpacks comparison runs are
+  described in `benchmark-report.md`.
 - `lingopack plan ./` on the LingoPack workspace exits 0 and prints the
   network note for the `install` stage.
 
@@ -92,10 +95,28 @@ or published product surface).
 
 ## Cold/warm benchmark verification
 
-- 120/120 native runs across 20 fixtures (3 runs cold/warm); warm median lower
-  than cold on 19/20; cacheless `make-c` equal within noise. Docker Node daemon
-  image: cold 1711 ms, warm 794 ms. ASCII banners verified on `--version`,
-  `version`, and build start.
+- 2026-12-30 refresh: 120/120 native runs across 20 fixtures (3 runs
+  cold/warm); warm median lower than cold on all 20 (e.g. node-cli 524 →
+  309 ms, python-cli 474 → 223 ms). Docker image-only matrix: 112/112 samples
+  across 10 fixtures; standard/optimized Node cold ~1.6–2.1 s, warm ~0.33–
+  0.58 s; Next.js 16.4.6 cold 70.4 s → warm 0.98 s; all non-static warm runs
+  used the fast path. ASCII banners verified on `--version`, `version`, and
+  build start.
+
+## Docker benchmark matrix (2026-12-30)
+
+- Harness: `benchmarks/run_docker.py`; raw report:
+  `benchmarks/results/lingopack-docker-matrix.json`; charts:
+  `assets/benchmarks/docker-cold-ms.png`, `docker-warm-ms.png`,
+  `docker-image-size-mb.png`; CSV regenerated.
+- Fixtures: c-cli, go-cli, java-cli, next-mini, node-cli, php-cli,
+  python-cli, ruby-cli, rust-cli, static-site; default images from
+  `tools/upgrade-config.json` (latest stable tags).
+- Image size examples: C 1,892 → 134 MB, Go 1,183 → 136 MB, Rust 1,965 →
+  134 MB, Node 1,546 → 333 MB, Python 1,422 → 203 MB, Ruby 1,437 → 300 MB,
+  Next.js 2,051 → 838 MB; PHP/static unchanged.
+- Warm fast path medians: 321–579 ms for CLI fixtures and 982 ms for the
+  realistic 2 GB Next.js image; static-site warm 872 ms (artifact tree kept).
 
 ## Container image-only and runtime verification
 
@@ -146,9 +167,10 @@ or published product surface).
   build succeeded and promoted L2 entries into L1. Tamper/namespace/signature
   validation uses the existing cache tests.
 - Benchmark harness (`benchmarks/run_incremental.py`, single sample per
-  scenario, release binary, Docker backend): cold 67,678 ms; warm 7,057 ms
-  (install hit, build hit); source-edit L1 21,748 ms (install hit, build miss,
-  incremental layer L1); source-edit fresh-L1 shared-L2 15,637 ms (install L2
+  scenario, release binary, Docker backend, refreshed 2026-12-30): cold
+  53,189 ms; warm 5,875 ms (install hit, build hit); source-edit L1 12,351 ms
+  (install hit, build miss, incremental layer L1); source-edit fresh-L1
+  shared-L2 16,789 ms (install L2
   hit, build miss, incremental layer L2). Raw: `benchmarks/results/next-mini-incremental.json` and
   `benchmarks/results/logs/next-mini/`.
 - Base image policy: default Node build selected `node:24-bookworm`; Docker
