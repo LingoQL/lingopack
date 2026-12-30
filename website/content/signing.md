@@ -38,10 +38,12 @@ Revoked, unknown or expired keys, unknown builders, missing source/policy claims
 - File-backed keys live under the key ring directory with restrictive permissions and atomic locked writes. This is suitable for evaluation only if the host is trusted.
 - For real custody, set `LINGOPACK_SIGNING_KMS_COMMAND` to an external command bridge implementing `generate-key` and `sign` as JSON stdin/stdout; the service keeps only public metadata and verifies returned signatures against the stored public key. No cloud-KMS-specific bridge is shipped, and revoke/retire must also be applied in the external KMS.
 - The service uses short-lived HMAC bearer tokens with actions/tenant binding, per-subject rate limiting and a loopback-by-default bind. Non-loopback binds require explicit `--allow-non-loopback`.
+- Sign/rotate/revoke/retire decisions append a JSONL audit record when `LINGOPACK_SIGNING_AUDIT_FILE` is set; with `LINGOPACK_SIGNING_AUDIT_FAIL_CLOSED=1`, a failed audit write trips the service and subsequent mutating requests return 503.
 
 ## Current limitations
 
 - Built-in TLS is not implemented for the signing service; place it behind a TLS reverse proxy, SSH tunnel or private overlay, and do not expose it on untrusted networks.
 - File-backed keys are not an HSM/KMS; the KMS bridge is the operator integration point.
 - Token revocation is by short TTL or rotating the shared HMAC secret; there is no token denylist or distributed rate limiter.
+- The audit trail is a local append-only JSONL file; use a monitored volume and the fail-closed switch for durable audit posture.
 - Optional `--cosign` remains an external CLI integration (`cosign sign-blob` with ambient OIDC). The live Fulcio/Rekor OIDC flow is not validated in this repository, and `lingopack verify` does not validate Sigstore bundles. This service is not a transparency-log replacement or certified SLSA attestation.

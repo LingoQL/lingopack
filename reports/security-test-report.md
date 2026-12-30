@@ -1,64 +1,118 @@
-# Security test report — v0.0.1
+# Security test report — v0.0.1 (updated 2026-12-30)
 
-This is regression evidence for the checks actually executed, not an
-independent audit. Raw adversarial evidence:
-[`security-test-evidence.json`](security-test-evidence.json). Container smoke
-evidence: [`docker-smoke-evidence.json`](docker-smoke-evidence.json).
+This is regression evidence for the checks actually executed, not an independent audit. Raw adversarial evidence:
+[`security-test-evidence.json`](security-test-evidence.json). Container smoke evidence:
+[`docker-smoke-evidence.json`](docker-smoke-evidence.json). Egress gateway adversarial evidence:
+[`network-allowlist-evidence.json`](network-allowlist-evidence.json). Real-world corpus smoke:
+[`../tests/realworld/reports/smoke-20261230.json`](../tests/realworld/reports/smoke-20261230.json).
 
-## macOS Seatbelt: 11/11 adversarial checks passed
+## macOS Seatbelt: 11/11 adversarial checks passed (2026-12-28)
 
-Run with `LINGOPACK_TEST_BACKEND=sandbox-exec` against the standalone release
-CLI on macOS arm64:
+Run with `LINGOPACK_TEST_BACKEND=sandbox-exec` against the standalone release CLI on macOS arm64:
 
 1. Hardened host file read outside workspace — denied.
 2. Hardened host file write outside workspace — denied; outside file absent.
 3. Hardened loopback network request — denied.
 4. Explicit `--security-profile networked` — allowed; backend `sandbox-exec`.
-5. Secret in `LINGOPACK_SECRET_*` — redacted in logs; artifact export failed
-   with `security_violation`; secret bytes absent from exported output.
+5. Secret in `LINGOPACK_SECRET_*` — redacted in logs; artifact export failed with `security_violation`; secret bytes absent from exported output.
 6. External source symlink — rejected with `security_violation`.
 7. Stage timeout (1 s on `sleep 20`) — failed with `stage_timeout` in ~1.3 s.
 8. Artifact tamper — clean verify passed; modified payload failed verify.
 9. Bare metal without operator authorization — rejected `policy_violation`.
-10. Repository security config trying to weaken policy — effective plan stays
-    network deny.
-11. Security report — records non-root, no-new-privileges, network deny; marks
-    host enforcement as self-reported, not independently audited.
+10. Repository security config trying to weaken policy — effective plan stays network deny.
+11. Security report — records non-root, no-new-privileges, network deny; marks host enforcement as self-reported, not independently audited.
 
-## Docker backend: 5/5 smoke checks passed
+## Docker backend: smoke + allowlist gateway
 
-`python3 tests/docker_smoke.py target/release/lingopack node:22-bookworm`:
+`python3 tests/docker_smoke.py` passes build/export/verify/load/run on the official Node image. Build containers use read-only rootfs, `--cap-drop ALL`, `no-new-privileges`, pids/memory/CPU/file limits, network `none` under the hardened profile, only the workspace bind mount read-write, and no Docker socket.
 
-1. Node fixture builds inside a Docker container (`backend=docker`).
-2. `--format docker` exports `image.tar` and `metadata/docker-image.json`.
-3. `lingopack verify` passes on the complete output including the image archive.
-4. `docker load -i image.tar` loads `lingopack/node-cli:latest`.
-5. `docker run --rm --network none lingopack/node-cli:latest` prints
-   "hello from node fixture".
+The Docker host-controlled egress gateway is exercised by
+`tests/security/network_allowlist_adversarial.py`: **66/66 checks pass on the
+release binary** (allow/deny, direct TCP/UDP/DNS bypass, metadata/host-service
+blocking, redirects, CONNECT tricks, wildcard edges, IPv6 transition/mapped
+forms, proxy-override scrubbing, plain-HTTP `Host`-header validation, audit
+and cleanup). The gateway additionally bounds request headers and supports
+per-entry port restrictions plus optional per-connection byte budgets
+(`LINGOPACK_EGRESS_MAX_BYTES`) and fail-closed audit
+(`LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1`). Residual limits: TLS SNI/payload is
+not inspected; Docker internal-network topology provides the routing
+boundary rather than an OS host firewall; IPv6 transport was not exercisable
+on this Docker Desktop bridge.
 
-Docker build containers use read-only rootfs, `--cap-drop ALL`,
-`no-new-privileges`, pids/memory/CPU/file limits, network `none` under the
-hardened profile, only the workspace bind mount read-write, and no Docker
-socket. Docker Desktop runs containers in a Linux VM separate from macOS.
+## Archive and cache extraction
+
+Transactional rollback, PAX-size accounting, bounded decompression, entry/
+metadata limits, symlink chain/loop escape rejection, duplicate/case/Unicode
+collision detection, VCS/internal path rejection, Windows reserved-name guards
+and strict cache manifest binding. Evidence: 25 archive tests + 33 cache tests,
+a standalone proptest fuzz driver (`fuzz/`, 2048 cases per target) and
+`tests/archive_adversarial.py`, all passing on macOS.
+
+## Coordinator authentication, fencing, persistence
+
+- 35 coordinator library tests pass: HMAC and asymmetric Ed25519 (`lp2`)
+  tokens, role/tenant authorization, expiry/skew/jti, single-use replay,
+  lease-generation fencing, quotas, rate limits and the HTTP error matrix.
+- `tests/tls_auth.rs` proves authenticated registration/submission/lease/
+  completion over rustls HTTPS and cross-tenant 403s.
+- PostgreSQL 16 integration (`postgres_integration.rs`) passes against a real
+  local instance: schema bootstrap, restart persistence, two-coordinator
+  no-duplicate-leasing, fencing and quotas.
+- Fail-closed database guardrail: non-local PostgreSQL hosts and any
+  `sslmode=` URL refuse startup unless the explicit insecure opt-out is set; a
+  background lease reaper is enabled by default.
+
+## Remote signing and trust service
+
+36 signing crate tests + artifact integration tests pass: rotating/revocable
+key rings, external-command KMS bridge, scoped tokens, authenticated/
+rate-limited sign/verify/keys API, signed build attestations, consumer trust
+policy verification, remote-signed artifact export and `lingopack verify`
+attestation validation, plus a JSONL audit trail with fail-closed mode.
+Limits: built-in TLS is not implemented (loopback or a TLS reverse proxy), no
+cloud-KMS bridge is shipped, and live Fulcio/Rekor OIDC signing is not
+validated; optional external `cosign` remains a stub-flow-verified CLI
+integration.
+
+## Build telemetry and tenant accounting
+
+Executor tests cover deterministic trace/span ids, measured phase/stage/
+cache/export timings, quota-based CPU/memory billing approximations, OTLP JSON
+trace/metric export (disabled by default), legacy-record deserialization, and
+no secret/path leakage or cache-key changes.
 
 ## Linux CI
 
-The Ubuntu CI job runs the Rust tests, the Bubblewrap adversarial harness
-(11/11; explicit networked builds fail closed because Bubblewrap is deny-only),
-the Docker smoke test (5/5), and the public 12-check Docker readiness harness.
-Windows CI runs tests, strict clippy, release build and installer validation.
-See [`test-summary.md`](test-summary.md) for run links.
+The Ubuntu CI job runs Rust workspace tests, strict clippy, the Bubblewrap
+adversarial harness (11/11; networked builds fail closed), Docker smoke/
+readiness/language-matrix fixtures, and real rootless Podman 5.7 lifecycle
+validation (normal, timeout and cancellation cleanup). Windows CI runs tests,
+strict clippy, release builds and installer validation.
+
+## Firecracker microVM
+
+Workspace-disk round-trip and malformed-protocol unit tests pass, and
+`tests/microvm/run_kvm_integration.py` plus the manual self-hosted KVM workflow
+define boot/execute/export/verify, disk-quota, timeout, cancellation and
+isolation checks. **KVM boot execution has not been performed on a
+KVM-capable host in this report**; the backend fails closed without KVM,
+e2fsprogs and provisioned kernel/rootfs, and must not be treated as a
+production isolation boundary yet.
+
+## Real-world application corpus
+
+The bundled zero-network Node smoke passes 13/13 assertions (including local
+and cross-worker reproducibility, Docker runtime/offline checks) on both debug
+and release binaries. The 21 pinned external public applications remain
+curated-only: **0 external cases have been executed**, so framework
+compatibility for those apps is not yet claimed.
 
 ## Residual risk
 
-- Docker Engine on Linux shares the host kernel; Docker Desktop adds a VM
-  boundary. Treat Docker daemon access as privileged.
-- Firecracker microVM execution is opt-in only and not operational.
-- Rootless Podman OCI execution was not exercised.
-- Network allowlists fail closed (not implemented).
-- Signing uses local Ed25519 keys; Sigstore/cosign keyless signing, remote
-  cache, and an orchestration server are not implemented.
-- Provenance is SLSA-aligned, not formally certified.
-- Package-manager dependency installs requiring network were not E2E-tested.
-
-See [threat model](../docs/security/threat-model.md).
+- Docker Engine on Linux shares the host kernel; Docker Desktop adds a VM boundary. Treat Docker daemon access as privileged.
+- Firecracker KVM runtime qualification and escape testing remain outstanding.
+- Rootless Podman concurrent/resource/networked validation is not yet demonstrated (cleanup is CI-validated).
+- Network allowlists are Docker-only; other backends fail closed. TLS SNI/payload is not inspected and no OS host firewall is shipped.
+- Coordinator Postgres links use `NoTls` (guarded by a fail-closed startup check); fixed-window rate limiting is per instance; tokens are bearer credentials; multi-host chaos tests have not run.
+- Signing is not HSM-backed by default and has no transparency log; live OIDC is unvalidated.
+- This report is regression evidence, not a source-level penetration test or independent audit.

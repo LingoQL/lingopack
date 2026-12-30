@@ -29,7 +29,7 @@ lingopack coordinator worker \
   --max-concurrency 1 --cache-project my-app --lingopack /usr/local/bin/lingopack
 ```
 
-Tokens are `lp1.<base64url-claims>.<base64url-HMAC-SHA256>` and bind role (`worker`, `client`, `admin`), subject, worker id or tenant, allowed tenants, allowed actions, issue/expiry time and jti. The server rejects missing, malformed, expired, tampered, cross-tenant and under-privileged requests with `401`/`403`. Token TTL is 1–86400 seconds (default 3600); the shared secret must be at least 16 bytes. Use `--single-use` for one-shot tokens whose jti replay is rejected through the shared backend. Tokens are bearer credentials; keep TTLs short and rotate the secret to invalidate outstanding tokens.
+Tokens are either `lp1.<base64url-claims>.<base64url-HMAC-SHA256>` (shared symmetric secret) or asymmetric `lp2.<base64url-claims>.<base64url-Ed25519-signature>`. The `lp2` mode separates the issuer from verifiers: mint with `lingopack coordinator token ... --signing-key-hex <64-hex>` (or `LINGOPACK_COORDINATOR_AUTH_SIGNING_KEY`), and start coordinators with only `--auth-public-key` / `LINGOPACK_COORDINATOR_AUTH_PUBLIC_KEY`, so a compromised verifier cannot mint credentials. Both formats bind role (`worker`, `client`, `admin`), subject, worker id or tenant, allowed tenants, allowed actions, issue/expiry time and jti. The server rejects missing, malformed, expired, tampered, cross-tenant and under-privileged requests with `401`/`403`. Token TTL is 1–86400 seconds (default 3600). Use `--single-use` for one-shot tokens whose jti replay is rejected through the shared backend. Tokens are bearer credentials; keep TTLs short and rotate the HMAC secret (or the Ed25519 issuer key) to invalidate outstanding tokens.
 
 `--insecure-dev` disables authentication and permits plain HTTP for local tests only. Without it, the coordinator refuses to start without a secret, and refuses plain HTTP on non-loopback addresses. TLS uses rustls with the ring provider; clients verify the server against webpki roots or `--ca-cert` / `LINGOPACK_COORDINATOR_CA_CERT` (never disabled). TLS is server-side only (no mTLS client certificates).
 
@@ -46,9 +46,9 @@ Tokens are `lp1.<base64url-claims>.<base64url-HMAC-SHA256>` and bind role (`work
 
 Set `--database-url` or `LINGOPACK_COORDINATOR_DATABASE_URL` to select PostgreSQL; the default in-memory backend is for development and tests. On startup the coordinator bootstrap-creates `lingopack_workers`, `lingopack_jobs`, `lingopack_used_jtis`, `lingopack_schema_migrations` under a session advisory lock.
 
-Submit, lease acquisition, expiry requeue, completion and idempotency claims run in transactions with row locks and per-tenant advisory locks, so several coordinator processes can share one database without duplicate active leases. Coordinator restarts retain workers, jobs, attempts, lease generations and immutable results. Lease expiry is evaluated lazily on API calls (there is no background reaper).
+Submit, lease acquisition, expiry requeue, completion and idempotency claims run in transactions with row locks and per-tenant advisory locks, so several coordinator processes can share one database without duplicate active leases. Coordinator restarts retain workers, jobs, attempts, lease generations and immutable results. A background reaper expires leases every `--reaper-interval-ms` / `LINGOPACK_COORDINATOR_REAPER_INTERVAL_MS` (default 5000 ms; `0` disables), bounding dead-worker recovery in addition to lazy expiry on API calls.
 
-**Limitation:** the PostgreSQL client currently uses `NoTls` (no database link TLS). Run PostgreSQL on a trusted private link, local socket, or TLS tunnel/VPN until database transport TLS is added.
+**Database transport guardrail:** the PostgreSQL client currently uses `NoTls`, so startup fails closed for non-local hosts and for any URL containing `sslmode=`. Local loopback/Unix-socket URLs work by default; a remote host requires the deliberate `--allow-insecure-database` / `LINGOPACK_COORDINATOR_ALLOW_INSECURE_DATABASE=1` opt-out (with a loud warning), or use a TLS tunnel/private link.
 
 ## Tenant quotas, abuse controls and rate limits
 
@@ -93,6 +93,6 @@ Both jobs must succeed and publish matching artifact digests and plan digests; a
 
 - Coordinator state in memory is single-process; use PostgreSQL for HA and restart recovery.
 - Postgres lease selection evaluates non-terminal jobs/workers in memory per decision after locking; adequate for small/medium queues, not a high-throughput scheduler yet.
-- Rate limiting and worker heartbeat expiry are per coordinator instance; token HMAC uses one symmetric secret without key IDs/rotation overlap.
+- Fixed-window rate limiting is per coordinator instance (not shared across HA replicas); use the `lp2` Ed25519 mode to separate minting from verification, and a shared revocation/tunnel policy until a cluster-wide limiter ships.
 - No artifact transfer service: workers must share access to artifacts or publish them to your store; the coordinator stores result metadata/digests.
 - The coordinator schedules builds; it is not a sandbox itself. Workers must still run LingoPack with an appropriate hardened backend.

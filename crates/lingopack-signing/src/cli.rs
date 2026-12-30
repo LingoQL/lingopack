@@ -83,6 +83,12 @@ pub struct ServeArgs {
     /// Suppress access log lines on stderr
     #[arg(long)]
     pub quiet: bool,
+    /// JSONL audit file for sign/rotate/revoke/retire decisions
+    #[arg(long, env = "LINGOPACK_SIGNING_AUDIT_FILE")]
+    pub audit_file: Option<PathBuf>,
+    /// Fail mutating requests closed when audit writes fail
+    #[arg(long, env = "LINGOPACK_SIGNING_AUDIT_FAIL_CLOSED")]
+    pub audit_fail_closed: bool,
     /// Reserved: built-in TLS is not implemented in this build
     #[arg(long)]
     pub tls_cert: Option<PathBuf>,
@@ -264,6 +270,8 @@ fn run_serve(globals: &Globals, args: ServeArgs) -> Result<()> {
         rate_limit_window_secs: args.rate_limit_window_secs,
         max_body_bytes: args.max_body_bytes,
         access_log: !args.quiet,
+        audit_file: args.audit_file.clone(),
+        audit_fail_closed: args.audit_fail_closed,
     };
     let service = Arc::new(SigningService::new(provider.into(), secret, config)?);
     let listener = bind_listener(&args.bind, args.allow_non_loopback)?;
