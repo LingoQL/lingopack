@@ -267,7 +267,7 @@ impl Provider for StaticProvider {
                 .with_network(lingopack_core::model::StageNetwork::Registries)
                 .outputs(&[bundle_dir.as_str()])
                 .cache_paths(&[bundle_dir.as_str()])
-                .env("BUNDLE_PATH", ".lingopack/bundle")
+                .env("BUNDLE_PATH", &format!("${{WORKSPACE}}/{bundle_dir}"))
                 .env("BUNDLE_FROZEN", "true");
                 install.inputs = manifest_inputs(
                     ctx,
@@ -294,7 +294,10 @@ impl Provider for StaticProvider {
                     .cache_paths(&[out.as_str()])
                     .incremental_cache_paths(&[ctx.global(root, ".jekyll-cache").as_str()]);
             if has_gemfile {
-                build = build.env("BUNDLE_PATH", ".lingopack/bundle");
+                build = build.env(
+                    "BUNDLE_PATH",
+                    &format!("${{WORKSPACE}}/{}", ctx.global(root, ".lingopack/bundle")),
+                );
             }
             build.inputs = vec![global_root.clone()];
             build.depends_on = deps;

@@ -180,7 +180,7 @@ impl Provider for RubyProvider {
             .with_network(StageNetwork::Registries)
             .outputs(&[bundle_dir.as_str()])
             .cache_paths(&[bundle_dir.as_str()])
-            .env("BUNDLE_PATH", ".lingopack/bundle")
+            .env("BUNDLE_PATH", &format!("${{WORKSPACE}}/{bundle_dir}"))
             .env("BUNDLE_JOBS", "2");
             install.inputs = manifest_inputs(
                 ctx,
@@ -205,7 +205,10 @@ impl Provider for RubyProvider {
         )
         .with_desc("Validate Ruby syntax")
         .in_dir(root)
-        .env("BUNDLE_PATH", ".lingopack/bundle");
+        .env(
+            "BUNDLE_PATH",
+            &format!("${{WORKSPACE}}/{}", ctx.global(root, ".lingopack/bundle")),
+        );
         build.inputs = vec![global_root.clone()];
         build.depends_on = deps;
         plan.stages.push(build);
@@ -470,7 +473,7 @@ impl Provider for PhpProvider {
             .with_network(StageNetwork::Registries)
             .outputs(&[vendor.as_str()])
             .cache_paths(&[vendor.as_str(), cache.as_str()])
-            .env("COMPOSER_CACHE_DIR", ".lingopack/composer-cache");
+            .env("COMPOSER_CACHE_DIR", &format!("${{WORKSPACE}}/{cache}"));
             install.inputs = manifest_inputs(
                 ctx,
                 root,

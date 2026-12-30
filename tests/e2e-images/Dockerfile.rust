@@ -1,5 +1,5 @@
 FROM rust:1-bookworm
 ENV DEBIAN_FRONTEND=noninteractive
 RUN rustup target add wasm32-wasip1
-RUN apt-get update && apt-get install -y --no-install-recommends curl xz-utils ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN sed -i 's#http://deb.debian.org#https://deb.debian.org#g; s#http://security.debian.org#https://security.debian.org#g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true; sed -i 's#http://archive.ubuntu.com#https://archive.ubuntu.com#g; s#http://security.ubuntu.com#https://security.ubuntu.com#g' /etc/apt/sources.list 2>/dev/null || true; apt-get update && apt-get install -y --no-install-recommends curl xz-utils ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSL https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-aarch64-linux.tar.xz -o /tmp/w.tar.xz && tar -xJf /tmp/w.tar.xz -C /opt && ln -s /opt/wasmtime-v52.0.1-aarch64-linux/wasmtime /usr/local/bin/wasmtime && rm /tmp/w.tar.xz

@@ -54,6 +54,47 @@ fn image_default_path(program: &Path, image: &str) -> String {
         .unwrap_or_else(|| "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into())
 }
 
+/// Writable workspace cache defaults for tools whose official images bake
+/// read-only cache roots into their environment (for example
+/// `CARGO_HOME=/usr/local/cargo` in rust, `GOPATH=/go` in golang or
+/// `GEM_HOME=/usr/local/bundle` in ruby). Plan/stage values always win; this
+/// is a defense-in-depth fallback so custom builds, build-system adapters and
+/// provider edge cases cannot fail with "Read-only file system".
+const WORKSPACE_CACHE_DEFAULTS: &[(&str, &str)] = &[
+    ("CARGO_HOME", "/workspace/.lingopack/home/cargo"),
+    ("GOPATH", "/workspace/.lingopack/home/go"),
+    ("GOMODCACHE", "/workspace/.lingopack/home/go/pkg/mod"),
+    ("GOCACHE", "/workspace/.lingopack/home/go-build"),
+    ("PIP_CACHE_DIR", "/workspace/.lingopack/home/.cache/pip"),
+    ("UV_CACHE_DIR", "/workspace/.lingopack/home/.cache/uv"),
+    ("BUNDLE_PATH", "/workspace/.lingopack/home/bundle"),
+    ("BUNDLE_USER_HOME", "/workspace/.lingopack/home/.bundle"),
+    ("BUNDLE_APP_CONFIG", "/workspace/.lingopack/home/.bundle"),
+    (
+        "COMPOSER_CACHE_DIR",
+        "/workspace/.lingopack/home/.cache/composer",
+    ),
+    ("COMPOSER_HOME", "/workspace/.lingopack/home/.composer"),
+    ("GRADLE_USER_HOME", "/workspace/.lingopack/home/.gradle"),
+    ("MIX_HOME", "/workspace/.lingopack/home/.mix"),
+    ("HEX_HOME", "/workspace/.lingopack/home/.hex"),
+    ("PUB_CACHE", "/workspace/.lingopack/home/.pub-cache"),
+    ("DENO_DIR", "/workspace/.lingopack/home/.cache/deno"),
+    ("GLEAM_CACHE", "/workspace/.lingopack/home/.cache/gleam"),
+    ("HUGO_CACHEDIR", "/workspace/.lingopack/home/.cache/hugo"),
+    ("XDG_CACHE_HOME", "/workspace/.lingopack/home/.cache"),
+    ("npm_config_cache", "/workspace/.lingopack/home/.npm"),
+    (
+        "YARN_CACHE_FOLDER",
+        "/workspace/.lingopack/home/.cache/yarn",
+    ),
+    (
+        "NUGET_PACKAGES",
+        "/workspace/.lingopack/home/.nuget/packages",
+    ),
+    ("DOTNET_CLI_HOME", "/workspace/.lingopack/home"),
+];
+
 /// Build the environment passed into a stage container from the planner/executor
 /// spec environment and the base image's own PATH. Plan/stage variables
 /// (CARGO_HOME, RUSTUP_HOME, GOPATH, GOCACHE, NUGET_PACKAGES, BUNDLE_PATH,
@@ -79,6 +120,11 @@ fn docker_container_env(
             continue;
         }
         container_env.push((key.clone(), translated));
+    }
+    for (key, value) in WORKSPACE_CACHE_DEFAULTS {
+        if !container_env.iter().any(|(existing, _)| existing == key) {
+            container_env.push(((*key).to_string(), (*value).to_string()));
+        }
     }
     let effective_path = match explicit_path.filter(|path| !path.trim().is_empty()) {
         Some(path) => format!("{path}:{image_path}"),
@@ -518,5 +564,62 @@ mod tests {
             Some("/workspace/.lingopack/home")
         );
         assert_eq!(env.get("LANG").map(String::as_str), Some("C.UTF-8"));
+    }
+
+    #[test]
+    fn container_env_adds_writable_workspace_cache_defaults() {
+        let env: BTreeMap<String, String> =
+            docker_container_env(&BTreeMap::new(), "/usr/local/bin:/usr/bin:/bin")
+                .into_iter()
+                .collect();
+        for (key, expected) in [
+            ("CARGO_HOME", "/workspace/.lingopack/home/cargo"),
+            ("GOPATH", "/workspace/.lingopack/home/go"),
+            ("GOMODCACHE", "/workspace/.lingopack/home/go/pkg/mod"),
+            ("GOCACHE", "/workspace/.lingopack/home/go-build"),
+            ("PIP_CACHE_DIR", "/workspace/.lingopack/home/.cache/pip"),
+            ("UV_CACHE_DIR", "/workspace/.lingopack/home/.cache/uv"),
+            ("BUNDLE_PATH", "/workspace/.lingopack/home/bundle"),
+            ("BUNDLE_APP_CONFIG", "/workspace/.lingopack/home/.bundle"),
+            (
+                "COMPOSER_CACHE_DIR",
+                "/workspace/.lingopack/home/.cache/composer",
+            ),
+            ("GRADLE_USER_HOME", "/workspace/.lingopack/home/.gradle"),
+            ("npm_config_cache", "/workspace/.lingopack/home/.npm"),
+            (
+                "NUGET_PACKAGES",
+                "/workspace/.lingopack/home/.nuget/packages",
+            ),
+            ("XDG_CACHE_HOME", "/workspace/.lingopack/home/.cache"),
+        ] {
+            assert_eq!(env.get(key).map(String::as_str), Some(expected), "{key}");
+        }
+        // Explicit plan/stage values override the backend defaults.
+        let spec = BTreeMap::from([
+            (
+                "CARGO_HOME".into(),
+                "${WORKSPACE}/.lingopack/cargo-home".into(),
+            ),
+            (
+                "npm_config_cache".into(),
+                "${WORKSPACE}/.lingopack/home/.npm".into(),
+            ),
+        ]);
+        let custom: BTreeMap<String, String> = docker_container_env(&spec, "/usr/bin:/bin")
+            .into_iter()
+            .collect();
+        assert_eq!(
+            custom.get("CARGO_HOME").map(String::as_str),
+            Some("/workspace/.lingopack/cargo-home")
+        );
+        assert_eq!(
+            custom.get("npm_config_cache").map(String::as_str),
+            Some("/workspace/.lingopack/home/.npm")
+        );
+        assert_eq!(
+            custom.get("GOPATH").map(String::as_str),
+            Some("/workspace/.lingopack/home/go")
+        );
     }
 }
