@@ -307,7 +307,10 @@ fn cli_serve_serves_the_http_api_on_an_ephemeral_loopback_port() {
     }
     let base = base.expect("serve did not print its listen URL");
 
-    let deadline = Instant::now() + Duration::from_secs(5);
+    // Windows ARM runners can take substantially longer to start a freshly
+    // built test executable; keep the readiness wait generous while still
+    // bounded.
+    let deadline = Instant::now() + Duration::from_secs(45);
     let mut healthy = false;
     while Instant::now() < deadline {
         if let Ok(response) = ureq::get(&format!("{base}/v1/health")).call() {
