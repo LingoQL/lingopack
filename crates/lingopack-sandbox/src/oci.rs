@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
@@ -246,21 +247,45 @@ impl ExecutionBackend for OciBackend {
                 format!("{}:{}:ro", source.display(), target),
             ]);
         }
-        // Environment values travel through the podman client environment, not argv.
-        let mut container_env: Vec<(String, String)> = Vec::new();
+        // Environment values travel through the podman client environment, not argv,
+        // except keys that the podman client itself also needs from the host. Those
+        // are passed explicitly so rootless podman keeps its host HOME/XDG runtime
+        // directory while the container receives the intended sandbox values.
+        const HOST_CLIENT_KEYS: [&str; 15] = [
+            "PATH",
+            "HOME",
+            "XDG_RUNTIME_DIR",
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "XDG_CACHE_HOME",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "USER",
+            "LOGNAME",
+            "TMPDIR",
+            "TMP",
+            "TEMP",
+            "CONTAINERS_CONF",
+            "CONTAINERS_STORAGE_CONF",
+            "REGISTRY_AUTH_FILE",
+        ];
+        let mut container_env: BTreeMap<String, String> = BTreeMap::new();
         for (key, value) in &spec.environment {
             let rewritten = value.replace("${WORKSPACE}", "/workspace");
-            container_env.push((key.clone(), rewritten));
+            container_env.insert(key.clone(), rewritten);
         }
-        container_env.push(("HOME".into(), "/workspace/.lingopack/home".into()));
-        container_env.push(("TMPDIR".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("TMP".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("TEMP".into(), "/workspace/.lingopack/tmp".into()));
-        container_env.push(("LANG".into(), "C.UTF-8".into()));
-        container_env.push(("LC_ALL".into(), "C.UTF-8".into()));
-        container_env.push(("TZ".into(), "UTC".into()));
-        for (key, _) in &container_env {
-            args.extend(["-e".into(), key.clone()]);
+        container_env.insert("HOME".into(), "/workspace/.lingopack/home".into());
+        container_env.insert("TMPDIR".into(), "/workspace/.lingopack/tmp".into());
+        container_env.insert("TMP".into(), "/workspace/.lingopack/tmp".into());
+        container_env.insert("TEMP".into(), "/workspace/.lingopack/tmp".into());
+        container_env.insert("LANG".into(), "C.UTF-8".into());
+        container_env.insert("LC_ALL".into(), "C.UTF-8".into());
+        container_env.insert("TZ".into(), "UTC".into());
+        for (key, value) in &container_env {
+            if HOST_CLIENT_KEYS.contains(&key.as_str()) {
+                args.extend(["-e".into(), format!("{key}={value}")]);
+            } else {
+                args.extend(["-e".into(), key.clone()]);
+            }
         }
         args.push(image);
         args.extend(spec.command.clone());
@@ -270,6 +295,11 @@ impl ExecutionBackend for OciBackend {
         command.env_clear();
         for (key, value) in &container_env {
             command.env(key, value);
+        }
+        for key in HOST_CLIENT_KEYS {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
         }
         let output = run_command(
             command,
@@ -385,7 +415,12 @@ mod tests {
             ))
             .await
             .unwrap();
-        assert_eq!(normal.exit_code, Some(0));
+        assert_eq!(
+            normal.exit_code,
+            Some(0),
+            "oci stdout/stderr: {}",
+            normal.stdio
+        );
         assert!(normal.stdio.contains("oci-ok"));
 
         let timed_out = OciBackend
