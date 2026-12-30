@@ -13,6 +13,38 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Cross-language incremental cache coverage: every provider now declares
+  language-appropriate compiler/build caches (Node/web including Next.js,
+  Rust Cargo, Go GOCACHE, Python bytecode, JVM Maven/Gradle/SBT, .NET, CMake/
+  Meson/Ninja/SCons/Please/Buck2/Pants, Swift, Zig, Dart, Elixir, Gleam,
+  Haskell, Hugo/Jekyll), with narrowed manifest/lockfile install inputs,
+  corrected artifact write-set attribution, and stricter DAG read/write
+  conflict checks for undeclared-write stages. Bazel stages explicitly opt out
+  of stage caching because Bazel execroots contain absolute symlinks rejected
+  by cache safety.
+- HTTP/object-store shared L2 cache via `LINGOPACK_REMOTE_CACHE_URL`,
+  optional Bearer token, writer signing key file and trusted Ed25519 reader
+  public keys; archive streaming, signed tenant/stage manifests, digest/size
+  verification, L1 promotion, and `--offline` opt-out.
+- Project-specific prebuilt builder layers: `lingopack prewarm PATH --layers`
+  builds local Docker images containing verified cache entries for every cacheable stage
+  with signed manifests bound to namespace, stage key, base image and image
+  IDs; cold-L1 builds restore them as a verified `builder` cache layer with
+  fail-open fallback.
+- Cross-project shared package-manager download store via
+  `LINGOPACK_SHARED_PACKAGE_STORE_DIR`: tenant/trust/toolchain-scoped
+  host-side store seeded into workspace caches before cache-missed stages and
+  mirrored back after success with create-only atomic writes, secret scanning,
+  symlink rejection, and size/count limits; provider declarations cover Node,
+  Bun, Deno, Cargo, Go, Python, JVM, .NET, Composer, Hex, pub and Gleam where
+  lockfiles/manifests permit.
+- Stable cross-worker cache identity (`LINGOPACK_CACHE_PROJECT_ID`) and
+  operator-provided secret fingerprint key (`LINGOPACK_SECRET_FINGERPRINT_KEY_FILE`
+  / `_HEX`) for remote-only multi-worker L2.
+- `lingopack prewarm --all` now derives its image set from all built-in image
+  constants (including Perl and Ubuntu); builder/runtime image selection is
+  separated for static-site and multi-provider projects.
+- Full Docker fixture catalog harness (`tests/docker_full_catalog.py`, manifest, reproducible arm64 toolchain Dockerfiles in `tests/e2e-images/`) and expanded native+Docker dependency workload harness (`tests/deps/run_dependency_workloads.py`, 7 ecosystems); evidence reports updated from native 97/97, Docker 90/90 attempted with 7 explicit skips, and 26/26 dependency checks with 1 expected skip.
 - Shared/remote-mounted L2 build cache via `LINGOPACK_SHARED_CACHE_DIR`. L1 is
   the local cache root; an L1 miss verifies the shared entry with the same
   tenant namespace, Ed25519 manifest signature, archive digest, trust domain,

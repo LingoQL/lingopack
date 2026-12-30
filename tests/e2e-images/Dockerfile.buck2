@@ -1,0 +1,5 @@
+FROM lingopack/e2e-toolbox:latest
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends zstd && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL -o /tmp/buck2.zst https://github.com/facebook/buck2/releases/download/latest/buck2-aarch64-unknown-linux-gnu.zst && zstd -d -q /tmp/buck2.zst -o /usr/local/bin/buck2 && chmod +x /usr/local/bin/buck2 && rm /tmp/buck2.zst
+RUN buck2 --version

@@ -10,7 +10,7 @@ use std::time::Duration;
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 use lingopack_benchmark::{execute_case, load_report, report_from_samples, save_report, RunSpec};
-use lingopack_core::model::{default_container_image, BuildRequest, RuntimeKind, SecurityProfile};
+use lingopack_core::model::{BuildRequest, RuntimeKind, SecurityProfile};
 use lingopack_core::{LingoPackError, Result, VERSION};
 #[cfg(feature = "internal-adapters")]
 use lingopack_executor::execute_build_logged;
@@ -103,6 +103,10 @@ struct PrewarmArgs {
     /// Pull every built-in language/default builder image instead of selecting from PATH
     #[arg(long)]
     all: bool,
+    /// Build and sign project-specific Docker builder layers for every cacheable
+    /// stage (runs a Docker build and captures its verified stage cache entries locally)
+    #[arg(long, conflicts_with = "all")]
+    layers: bool,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -797,36 +801,87 @@ async fn cmd_prewarm(args: PrewarmArgs) -> Result<i32> {
                 .unwrap_or_else(|| "Docker backend unavailable".into()),
         ));
     }
-    let images: Vec<String> = if args.all {
-        let mut images = Vec::new();
-        for (language, provider) in [
-            ("JavaScript", "node"),
-            ("TypeScript", "node"),
-            ("Python", "python"),
-            ("Rust", "rust"),
-            ("Go", "go"),
-            ("Java", "jvm"),
-            ("Kotlin", "jvm"),
-            ("Scala", "jvm"),
-            ("Groovy", "jvm"),
-            (".NET", "dotnet"),
-            ("C#", "dotnet"),
-            ("F#", "dotnet"),
-            ("Swift", "swift"),
-            ("Ruby", "ruby"),
-            ("PHP", "php"),
-            ("Elixir", "elixir"),
-            ("Haskell", "haskell"),
-            ("C", "c"),
-            ("C++", "c"),
-            ("Objective-C", "c"),
-            ("Assembly", "c"),
-            ("Bun", "bun"),
-            ("Deno", "deno"),
-        ] {
-            images.push(default_container_image(language, provider));
+    if args.layers {
+        let mut request = request_from_flags(&args.flags)?;
+        request.backend = lingopack_core::model::BackendKind::Docker;
+        let planned = plan_build(&request)?;
+        let image = lingopack_executor::selected_container_image(&planned.plan, &request);
+        if !args.flags.json {
+            println!("Pulling builder base image {image} ...");
         }
-        images.push(lingopack_core::images::STATIC_IMAGE.into());
+        lingopack_sandbox::docker::ensure_image(
+            &image,
+            lingopack_sandbox::docker::ImagePullPolicy::Always,
+        )?;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let output_dir = std::env::temp_dir().join(format!(
+            "lingopack-prewarm-layers-{}-{nanos}",
+            std::process::id()
+        ));
+        let mut options = lingopack_executor::ExecuteOptions::new(&output_dir);
+        options.prewarm_builder_layers = true;
+        let result = lingopack_executor::execute_build(&planned.plan, &request, &options).await;
+        let _ = std::fs::remove_dir_all(&output_dir);
+        let execution = result?;
+        let layers: Vec<String> = execution
+            .events
+            .iter()
+            .filter(|event| event.event == "builder_layer_created")
+            .map(|event| event.message.clone())
+            .collect();
+        if args.flags.json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&json!({
+                    "image": image,
+                    "pulled": true,
+                    "built": true,
+                    "builder_layers": layers,
+                }))?
+            );
+        } else {
+            println!(
+                "Prewarmed builder image {image} and {} project-specific builder layer(s).",
+                layers.len()
+            );
+            for layer in &layers {
+                println!("  {layer}");
+            }
+        }
+        return Ok(0);
+    }
+    let images: Vec<String> = if args.all {
+        use lingopack_core::images::{
+            BUN_IMAGE, DENO_IMAGE, DOTNET_IMAGE, ELIXIR_IMAGE, GCC_IMAGE, GO_IMAGE, GROOVY_IMAGE,
+            HASKELL_IMAGE, JVM_IMAGE, NODE_IMAGE, PERL_IMAGE, PHP_IMAGE, PYTHON_IMAGE, RUBY_IMAGE,
+            RUST_IMAGE, STATIC_IMAGE, SWIFT_IMAGE, UBUNTU_IMAGE,
+        };
+        let mut images: Vec<String> = [
+            BUN_IMAGE,
+            DENO_IMAGE,
+            DOTNET_IMAGE,
+            ELIXIR_IMAGE,
+            GCC_IMAGE,
+            GO_IMAGE,
+            GROOVY_IMAGE,
+            HASKELL_IMAGE,
+            JVM_IMAGE,
+            NODE_IMAGE,
+            PERL_IMAGE,
+            PHP_IMAGE,
+            PYTHON_IMAGE,
+            RUBY_IMAGE,
+            RUST_IMAGE,
+            STATIC_IMAGE,
+            SWIFT_IMAGE,
+            UBUNTU_IMAGE,
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
         images.sort();
         images.dedup();
         images

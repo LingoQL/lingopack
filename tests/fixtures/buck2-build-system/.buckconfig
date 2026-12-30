@@ -29,4 +29,4 @@
   # the hash crawler only reads the project tree and needs no host services.
   file_watcher = fs_hash_crawler
   # Do not leave a four-day daemon behind after the one-shot build exits.
-  daemon_idle_timeout_s = 5
+  daemon_idle_timeout_s = 60

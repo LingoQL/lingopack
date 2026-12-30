@@ -458,6 +458,7 @@ fn to_ir_stage(
             enabled: stage.cache.enabled,
             paths: stage.cache.paths.clone(),
             incremental_paths: stage.cache.incremental_paths.clone(),
+            package_store: stage.cache.package_store.clone(),
         },
         network: stage.network,
         timeout_secs: stage
@@ -593,7 +594,7 @@ fn upsert_port_env(required: &mut Vec<EnvRequirement>, port: u16) {
     }
 }
 
-fn ensure_artifact_outputs(plan: &mut BuildPlan) {
+fn ensure_artifact_outputs(plan: &mut BuildPlan, source_files: &[String]) {
     let mut needed: Vec<String> = cacheable_artifact_paths(&ArtifactDraft {
         include: plan.artifact.include.clone(),
         exclude: plan.artifact.exclude.clone(),
@@ -601,6 +602,14 @@ fn ensure_artifact_outputs(plan: &mut BuildPlan) {
     })
     .into_iter()
     .filter(|path| path != ".")
+    // Paths already present in the source snapshot are inputs baked into the
+    // artifact, not outputs produced by a stage. Declaring them as outputs
+    // would corrupt write-set concurrency and hide source modifications.
+    .filter(|path| {
+        !source_files
+            .iter()
+            .any(|file| file == path || file.starts_with(&format!("{path}/")))
+    })
     .collect();
     needed.retain(|path| {
         !plan.stages.iter().any(|stage| {
@@ -614,13 +623,42 @@ fn ensure_artifact_outputs(plan: &mut BuildPlan) {
     if needed.is_empty() {
         return;
     }
-    if let Some(stage) = plan
-        .stages
-        .iter_mut()
-        .rev()
-        .find(|s| matches!(s.kind, StageKind::Build | StageKind::Finalize))
-    {
-        add_stage_outputs(stage, &needed);
+    // Attribute each generated artifact path to the build/finalize stage whose
+    // working directory owns it (deepest matching root), instead of dumping
+    // every multi-service path onto the last stage.
+    for path in needed {
+        let best_index = plan
+            .stages
+            .iter()
+            .enumerate()
+            .filter(|(_, stage)| matches!(stage.kind, StageKind::Build | StageKind::Finalize))
+            .filter(|(_, stage)| {
+                let wd = stage
+                    .working_directory
+                    .trim_start_matches("./")
+                    .trim_end_matches('/');
+                wd == "."
+                    || path == wd
+                    || path.starts_with(&format!("{wd}/"))
+                    || wd.starts_with(&format!("{path}/"))
+            })
+            .max_by_key(|(index, stage)| {
+                let depth = if stage.working_directory == "." {
+                    0
+                } else {
+                    stage.working_directory.matches('/').count() + 1
+                };
+                (depth, *index)
+            })
+            .map(|(index, _)| index)
+            .or_else(|| {
+                plan.stages
+                    .iter()
+                    .rposition(|stage| matches!(stage.kind, StageKind::Build | StageKind::Finalize))
+            });
+        if let Some(index) = best_index {
+            add_stage_outputs(&mut plan.stages[index], &[path]);
+        }
     }
 }
 
@@ -1530,7 +1568,7 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
         },
         generator: GeneratorInfo::default(),
     };
-    ensure_artifact_outputs(&mut plan);
+    ensure_artifact_outputs(&mut plan, &inspection.files);
     // Validate before canonicalization so the error points at the offending stage.
     plan.validate()?;
     plan.canonicalize()?;

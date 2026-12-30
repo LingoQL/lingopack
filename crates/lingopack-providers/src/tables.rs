@@ -266,7 +266,15 @@ impl Provider for TableProvider {
                 .with_network(StageNetwork::Registries)
                 .outputs(&out_refs)
                 .cache_paths(&out_refs);
-                stage.inputs = vec![global_root.clone()];
+                stage.inputs = if spec.id == "julia" {
+                    manifest_inputs(
+                        ctx,
+                        root,
+                        &["Project.toml", "JuliaProject.toml", "Manifest.toml"],
+                    )
+                } else {
+                    vec![global_root.clone()]
+                };
                 plan.cache_paths.extend(outputs);
                 plan.stages.push(stage);
                 deps.push("install".into());
@@ -405,7 +413,7 @@ static TABLES: &[TableSpec] = &[
     TableSpec { id: "smalltalk", language: "Smalltalk", ecosystem: "specialized", extensions: &["st"], manifests: EMPTY, entry_names: &["main.st", "app.st"], toolchain_id: "gst", executables: &["gst"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: EMPTY, build_network: false, runtime_argv: &["gst", "{entry}"], runtime_kind: RuntimeKind::Cli, artifact: ArtifactMode::Root, package_manager: None, build_system: "gst" },
     TableSpec { id: "solidity", language: "Solidity", ecosystem: "smart-contracts", extensions: &["sol"], manifests: &["foundry.toml", "hardhat.config.js", "truffle-config.js"], entry_names: &["contracts/Main.sol", "src/Main.sol"], toolchain_id: "solc", executables: &["solc"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: &["solc", "--optimize", "--bin", "--abi", "-o", ".lingopack/out", "{entry}"], build_network: false, runtime_argv: EMPTY, runtime_kind: RuntimeKind::Library, artifact: ArtifactMode::Out, package_manager: Some("solc"), build_system: "solc" },
     TableSpec { id: "cuda", language: "CUDA", ecosystem: "accelerated", extensions: &["cu"], manifests: EMPTY, entry_names: &["main.cu", "src/main.cu"], toolchain_id: "nvcc", executables: &["nvcc"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: &["nvcc", "-O3", "-o", "{out}", "{srcs}"], build_network: false, runtime_argv: &["./.lingopack/out/app"], runtime_kind: RuntimeKind::Cli, artifact: ArtifactMode::Out, package_manager: None, build_system: "nvcc" },
-    TableSpec { id: "verilog", language: "Verilog", ecosystem: "hardware", extensions: &["v", "sv"], manifests: EMPTY, entry_names: &["top.v", "main.v", "src/top.v", "top.sv", "main.sv"], toolchain_id: "iverilog", executables: &["iverilog"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: &["iverilog", "-g2012", "-o", ".lingopack/out/app.vvp", "{srcs}"], build_network: false, runtime_argv: EMPTY, runtime_kind: RuntimeKind::Library, artifact: ArtifactMode::Out, package_manager: None, build_system: "iverilog" },
+    TableSpec { id: "verilog", language: "Verilog", ecosystem: "hardware", extensions: &["v", "sv"], manifests: EMPTY, entry_names: &["top.v", "main.v", "src/top.v", "top.sv", "main.sv"], toolchain_id: "iverilog", executables: &["iverilog"], extra_toolchains: EMPTY_TC, install_argv: None, install_trigger: EMPTY, install_always: false, install_outputs: EMPTY, build_argv: &["iverilog", "-g2012", "-o", ".lingopack/out/app.vvp", "{srcs}"], build_network: false, runtime_argv: &["vvp", ".lingopack/out/app.vvp"], runtime_kind: RuntimeKind::Cli, artifact: ArtifactMode::Out, package_manager: None, build_system: "iverilog" },
 ];
 
 pub fn table_providers() -> Vec<Box<dyn Provider>> {
@@ -762,7 +770,12 @@ impl Provider for ElixirProvider {
                 .env("MIX_HOME", &env)
                 .env("HEX_HOME", &env)
                 .env("MIX_ENV", "prod");
-                install.inputs = vec![global_root.clone()];
+                install.inputs = manifest_inputs(
+                    ctx,
+                    root,
+                    &["mix.exs", "mix.lock", "**/mix.exs", "**/mix.lock"],
+                );
+                install = install.package_store_paths("hex", &[hex.as_str()]);
                 plan.stages.push(install);
                 plan.cache_paths.push(ctx.global(root, "deps"));
                 plan.cache_paths.push(hex);
@@ -779,7 +792,8 @@ impl Provider for ElixirProvider {
             .env("MIX_HOME", &env)
             .env("HEX_HOME", &env)
             .outputs(&[build_dir.as_str()])
-            .cache_paths(&[build_dir.as_str()]);
+            .cache_paths(&[build_dir.as_str()])
+            .incremental_cache_paths(&[build_dir.as_str()]);
             build.inputs = vec![global_root.clone()];
             build.depends_on = deps;
             plan.stages.push(build);
@@ -809,7 +823,8 @@ impl Provider for ElixirProvider {
                 .env("MIX_HOME", &env)
                 .env("HEX_HOME", &env)
                 .outputs(&[ctx.global(root, "_build/prod/rel").as_str()])
-                .cache_paths(&[ctx.global(root, "_build/prod/rel").as_str()]);
+                .cache_paths(&[ctx.global(root, "_build/prod/rel").as_str()])
+                .incremental_cache_paths(&[ctx.global(root, "_build/prod/rel").as_str()]);
                 plan.stages.push(release);
                 let rel_dir = ctx.global(root, &format!("_build/prod/rel/{app}"));
                 plan.artifact = ArtifactDraft {
@@ -965,7 +980,8 @@ impl Provider for GleamProvider {
             .outputs(&[cache.as_str()])
             .cache_paths(&[cache.as_str()])
             .env("GLEAM_CACHE", &format!("${{WORKSPACE}}/{cache}"));
-            install.inputs = vec![global_root.clone()];
+            install.inputs = manifest_inputs(ctx, root, &["gleam.toml", "manifest.toml"]);
+            install = install.package_store_paths("gleam", &[cache.as_str()]);
             plan.stages.push(install);
             plan.cache_paths.push(cache);
             deps.push("install".into());
@@ -979,7 +995,8 @@ impl Provider for GleamProvider {
         .with_desc("Compile the Gleam project")
         .in_dir(root)
         .outputs(&[build_dir.as_str()])
-        .cache_paths(&[build_dir.as_str()]);
+        .cache_paths(&[build_dir.as_str()])
+        .incremental_cache_paths(&[build_dir.as_str()]);
         build.inputs = vec![global_root.clone()];
         build.depends_on = deps;
         plan.stages.push(build);
@@ -1119,6 +1136,11 @@ impl Provider for HaskellProvider {
         } else {
             vec!["cabal", "build", "all"]
         };
+        let build_dir = if stack {
+            ctx.global(root, ".stack-work")
+        } else {
+            ctx.global(root, "dist-newstyle")
+        };
         let mut build = StageDraft::new(
             "build",
             StageKind::Build,
@@ -1127,8 +1149,11 @@ impl Provider for HaskellProvider {
         .with_desc("Build the Haskell project")
         .in_dir(root)
         .with_network(StageNetwork::Registries)
-        .no_cache();
+        .outputs(&[build_dir.as_str()])
+        .cache_paths(&[build_dir.as_str()])
+        .incremental_cache_paths(&[build_dir.as_str()]);
         build.inputs = vec![global_root.clone()];
+        plan.cache_paths.push(build_dir);
         plan.stages.push(build);
         plan.artifact = ArtifactDraft {
             include: vec![global_root.clone()],

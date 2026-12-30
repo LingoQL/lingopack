@@ -228,6 +228,7 @@ impl Provider for StaticProvider {
             .in_dir(root)
             .outputs(&[out.as_str()])
             .cache_paths(&[out.as_str(), cache.as_str()])
+            .incremental_cache_paths(&[cache.as_str()])
             .env("HUGO_CACHEDIR", &format!("${{WORKSPACE}}/{cache}"));
             let hugo_config = ctx.read_at(root, "hugo.toml").unwrap_or_default()
                 + &ctx.read_at(root, "config.toml").unwrap_or_default();
@@ -268,7 +269,11 @@ impl Provider for StaticProvider {
                 .cache_paths(&[bundle_dir.as_str()])
                 .env("BUNDLE_PATH", ".lingopack/bundle")
                 .env("BUNDLE_FROZEN", "true");
-                install.inputs = vec![global_root.clone()];
+                install.inputs = manifest_inputs(
+                    ctx,
+                    root,
+                    &["Gemfile", "Gemfile.lock", "_config.yml", "_config.yaml"],
+                );
                 plan.stages.push(install);
                 plan.cache_paths.push(bundle_dir);
                 deps.push("install".into());
@@ -286,7 +291,8 @@ impl Provider for StaticProvider {
                     .with_desc("Generate the static Jekyll site")
                     .in_dir(root)
                     .outputs(&[out.as_str()])
-                    .cache_paths(&[out.as_str()]);
+                    .cache_paths(&[out.as_str()])
+                    .incremental_cache_paths(&[ctx.global(root, ".jekyll-cache").as_str()]);
             if has_gemfile {
                 build = build.env("BUNDLE_PATH", ".lingopack/bundle");
             }

@@ -206,6 +206,7 @@ mod tests {
                 enabled: true,
                 paths: Vec::new(),
                 incremental_paths: Vec::new(),
+                package_store: Default::default(),
             },
             network: StageNetwork::None,
             timeout_secs: 60,

@@ -1,0 +1,2258 @@
+{
+  "schema_version": 1,
+  "description": "Docker full-catalog fixture manifest for tests/docker_full_catalog.py covering all 97 tests/fixtures. Default images come from lingopack plan --backend docker; override images are validated arm64 toolchains (official or tests/e2e-images); custom entries are not provisioned; unsupported entries are Docker-infeasible. Expected checks mirror tests/run_e2e.py smoke()/deployment contract runtime.",
+  "legend": {
+    "docker_mode": "default: expected to work on default_image; override: needs override_image (official or tests/e2e-images custom toolchain); custom: needs a custom toolchain image not provisioned; unsupported: Docker-infeasible fixture (currently macOS Mach-O assembly).",
+    "default_image": "Image selected by default_container_image() / the static-site nginx short-circuit.",
+    "override_image": "Image used when docker_mode is override (also accepted via --image-override).",
+    "smoke_mode": "docker = run deployment-contract runtime command inside the selected image (read-only, offline, tmpfs /tmp exec); artifact = run run_e2e.smoke() on the artifact tree; smoke_writable=true mounts the artifact read-write for toolchains needing workspace metadata.",
+    "network_required": "Plan has a registries/network stage (whole plan auto-selects networked profile).",
+    "docker_image_export": "false = no runtime command exists, so Docker image export is rejected (oci.rs); directory build/verify/artifact smoke is still attempted. Verilog/SystemVerilog now declare vvp runtime so export is eligible.",
+    "expected_stdout": "Substring required by Docker runtime smoke; null for artifact smoke.",
+    "expected_check": "Human-readable pass criterion mirroring run_e2e.smoke()."
+  },
+  "fixtures": [
+    {
+      "fixture": "ada-cli",
+      "path": "tests/fixtures/ada-cli",
+      "provider": "ada",
+      "providers": [
+        "ada"
+      ],
+      "language": "Ada",
+      "languages": [
+        "Ada"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from ada fixture'",
+      "expected_stdout": "hello from ada fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "agda-cli",
+      "path": "tests/fixtures/agda-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": null,
+      "docker_mode": "custom",
+      "reason": "Debian bookworm arm64 has no installable Agda/GHC packages; custom Agda image not provisioned (native macOS uses host Agda 2.9.0).",
+      "expected_check": "Docker runtime stdout contains 'hello from agda fixture'",
+      "expected_stdout": "hello from agda fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "assembly-cli",
+      "path": "tests/fixtures/assembly-cli",
+      "provider": "c",
+      "providers": [
+        "c"
+      ],
+      "language": "Assembly",
+      "languages": [
+        "Assembly"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "gcc:15-bookworm",
+      "override_image": null,
+      "docker_mode": "unsupported",
+      "reason": "Fixture is macOS arm64 Mach-O assembly using Darwin syscalls; Linux Docker containers cannot assemble or execute it. Native sandbox-exec coverage remains.",
+      "expected_check": "Docker runtime stdout contains 'hello from assembly fixture'",
+      "expected_stdout": "hello from assembly fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "autotools-build-system",
+      "path": "tests/fixtures/autotools-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Autotools",
+      "languages": [
+        "Autotools"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "gcc:15-bookworm",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "sh out/run prints 'hello from autotools build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "bash-cli",
+      "path": "tests/fixtures/bash-cli",
+      "provider": "shell",
+      "providers": [
+        "shell"
+      ],
+      "language": "Bash",
+      "languages": [
+        "Bash"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "ubuntu:27.04 supplies sh/bash/coreutils; Docker build+runtime smoke validated.",
+      "expected_check": "Docker runtime stdout contains 'hello from bash fixture'",
+      "expected_stdout": "hello from bash fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "bazel-build-system",
+      "path": "tests/fixtures/bazel-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Bazel",
+      "languages": [
+        "Bazel"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "sh on discovered run* prints 'hello from bazel build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "Bazel repository/toolchain bootstrap",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "buck2-build-system",
+      "path": "tests/fixtures/buck2-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Buck2",
+      "languages": [
+        "Buck2"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-buck2:latest",
+      "docker_mode": "override",
+      "reason": "Custom E2E Buck2 image provides the arm64 Linux buck2 binary with bundled prelude; validated build+artifact smoke.",
+      "expected_check": "sh on discovered run* prints 'hello from buck2 build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "Buck2 prelude/toolchain bootstrap",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "bun-cli",
+      "path": "tests/fixtures/bun-cli",
+      "provider": "bun",
+      "providers": [
+        "bun"
+      ],
+      "language": "JavaScript",
+      "languages": [
+        "JavaScript"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "oven/bun:1-debian",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from bun fixture'",
+      "expected_stdout": "hello from bun fixture",
+      "smoke_mode": "docker",
+      "network_required": true,
+      "dependencies": "picocolors 1.1.1 (bun.lock)",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "c-cli",
+      "path": "tests/fixtures/c-cli",
+      "provider": "c",
+      "providers": [
+        "c"
+      ],
+      "language": "C",
+      "languages": [
+        "C"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "gcc:15-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from c fixture'",
+      "expected_stdout": "hello from c fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "cairo-cli",
+      "path": "tests/fixtures/cairo-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "artifact/out/app.sierra.json contains 'type_declarations' and is >100 bytes",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "clojure-cli",
+      "path": "tests/fixtures/clojure-cli",
+      "provider": "clojure",
+      "providers": [
+        "clojure"
+      ],
+      "language": "Clojure",
+      "languages": [
+        "Clojure"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-clojure:latest",
+      "docker_mode": "override",
+      "reason": "Custom E2E image installs official Clojure CLI 1.12.8.1691 and pins Java user.home relative to the workspace so Maven downloads are packaged in the artifact; runtime smoke mounts artifact read-write for Clojure cache locks.",
+      "expected_check": "Docker runtime stdout contains 'hello from clojure fixture'",
+      "expected_stdout": "hello from clojure fixture",
+      "smoke_mode": "docker",
+      "network_required": true,
+      "dependencies": "org.clojure/clojure 1.11.1 (deps.edn)",
+      "docker_image_export": true,
+      "smoke_writable": true
+    },
+    {
+      "fixture": "cmake-build-system",
+      "path": "tests/fixtures/cmake-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "CMake",
+      "languages": [
+        "CMake"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "sh out/run prints 'hello from cmake build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "cobol-cli",
+      "path": "tests/fixtures/cobol-cli",
+      "provider": "cobol",
+      "providers": [
+        "cobol"
+      ],
+      "language": "COBOL",
+      "languages": [
+        "COBOL"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from cobol fixture'",
+      "expected_stdout": "hello from cobol fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "common-lisp-cli",
+      "path": "tests/fixtures/common-lisp-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from common-lisp fixture'",
+      "expected_stdout": "hello from common-lisp fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "cpp-cli",
+      "path": "tests/fixtures/cpp-cli",
+      "provider": "c",
+      "providers": [
+        "c"
+      ],
+      "language": "C++",
+      "languages": [
+        "C++"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "gcc:15-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from cpp fixture'",
+      "expected_stdout": "hello from cpp fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "crystal-cli",
+      "path": "tests/fixtures/crystal-cli",
+      "provider": "crystal",
+      "providers": [
+        "crystal"
+      ],
+      "language": "Crystal",
+      "languages": [
+        "Crystal"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "crystallang/crystal:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the official Crystal image providing crystal and shards.",
+      "expected_check": "Docker runtime stdout contains 'hello from crystal fixture'",
+      "expected_stdout": "hello from crystal fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "custom-build",
+      "path": "tests/fixtures/custom-build",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Default ubuntu:27.04 satisfies sh/coreutils; runtime working_directory fixed to out/ and Docker directory build+smoke validated.",
+      "expected_check": "Docker runtime stdout contains 'hello from custom build fixture'",
+      "expected_stdout": "hello from custom build fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "dart-cli",
+      "path": "tests/fixtures/dart-cli",
+      "provider": "dart",
+      "providers": [
+        "dart"
+      ],
+      "language": "Dart",
+      "languages": [
+        "Dart"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "dart:stable",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from dart fixture'",
+      "expected_stdout": "hello from dart fixture",
+      "smoke_mode": "docker",
+      "network_required": true,
+      "dependencies": "path ^1.9.0 (pubspec.lock)",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "delphi-cli",
+      "path": "tests/fixtures/delphi-cli",
+      "provider": "pascal",
+      "providers": [
+        "pascal"
+      ],
+      "language": "Pascal",
+      "languages": [
+        "Pascal"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from delphi fixture'",
+      "expected_stdout": "hello from delphi fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "deno-cli",
+      "path": "tests/fixtures/deno-cli",
+      "provider": "deno",
+      "providers": [
+        "deno"
+      ],
+      "language": "TypeScript",
+      "languages": [
+        "TypeScript"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "denoland/deno:debian",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from deno fixture'",
+      "expected_stdout": "hello from deno fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "dlang-cli",
+      "path": "tests/fixtures/dlang-cli",
+      "provider": "dlang",
+      "providers": [
+        "dlang"
+      ],
+      "language": "D",
+      "languages": [
+        "D"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from d fixture'",
+      "expected_stdout": "hello from d fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "dotnet-cli",
+      "path": "tests/fixtures/dotnet-cli",
+      "provider": "dotnet",
+      "providers": [
+        "dotnet"
+      ],
+      "language": "C#",
+      "languages": [
+        "C#"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "mcr.microsoft.com/dotnet/sdk:11.0",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from dotnet fixture'",
+      "expected_stdout": "hello from dotnet fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "elixir-cli",
+      "path": "tests/fixtures/elixir-cli",
+      "provider": "elixir",
+      "providers": [
+        "elixir"
+      ],
+      "language": "Elixir",
+      "languages": [
+        "Elixir"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "elixir:1.20",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from elixir fixture'",
+      "expected_stdout": "hello from elixir fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "elm-cli",
+      "path": "tests/fixtures/elm-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-node:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "artifact/out/elm.js exists (>1000 bytes) and node out/elm.js exits 0",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "elm/core 1.0.5, elm/json 1.1.3 (elm.json)",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "fish-cli",
+      "path": "tests/fixtures/fish-cli",
+      "provider": "shell",
+      "providers": [
+        "shell"
+      ],
+      "language": "Fish",
+      "languages": [
+        "Fish"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-extras:latest",
+      "docker_mode": "override",
+      "reason": "GNU fish provided by the custom E2E extras image; validated build+runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from fish fixture'",
+      "expected_stdout": "hello from fish fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "flutter-site",
+      "path": "tests/fixtures/flutter-site",
+      "provider": "dart",
+      "providers": [
+        "dart"
+      ],
+      "language": "Flutter",
+      "languages": [
+        "Flutter"
+      ],
+      "runtime_kind": "static-site",
+      "default_image": "nginx:stable-alpine",
+      "override_image": null,
+      "docker_mode": "custom",
+      "reason": "Needs a multi-GB Flutter SDK image for the static-site build; not provisioned in this catalog run (native macOS Flutter coverage passes).",
+      "expected_check": "artifact/build/web/index.html and build/web/main.dart.js exist; main.dart.js contains 'hello from flutter fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "Flutter SDK + pub packages (pubspec.lock)",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "fortran-cli",
+      "path": "tests/fixtures/fortran-cli",
+      "provider": "fortran",
+      "providers": [
+        "fortran"
+      ],
+      "language": "Fortran",
+      "languages": [
+        "Fortran"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "gcc:15-bookworm",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from fortran fixture'",
+      "expected_stdout": "hello from fortran fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "fsharp-cli",
+      "path": "tests/fixtures/fsharp-cli",
+      "provider": "dotnet",
+      "providers": [
+        "dotnet"
+      ],
+      "language": "F#",
+      "languages": [
+        "F#"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "mcr.microsoft.com/dotnet/sdk:11.0",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from fsharp fixture'",
+      "expected_stdout": "hello from fsharp fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "gleam-cli",
+      "path": "tests/fixtures/gleam-cli",
+      "provider": "gleam",
+      "providers": [
+        "gleam"
+      ],
+      "language": "Gleam",
+      "languages": [
+        "Gleam"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Gleam runtime writes a lock file under the artifact directory; Docker runtime smoke mounts the artifact read-write so the image-provided toolchain can execute it.",
+      "expected_check": "Docker runtime stdout contains 'hello from gleam fixture'",
+      "expected_stdout": "hello from gleam fixture",
+      "smoke_mode": "docker",
+      "network_required": true,
+      "dependencies": "gleam_stdlib 1.3.2 (manifest.toml)",
+      "docker_image_export": true,
+      "smoke_writable": true
+    },
+    {
+      "fixture": "go-cli",
+      "path": "tests/fixtures/go-cli",
+      "provider": "go",
+      "providers": [
+        "go"
+      ],
+      "language": "Go",
+      "languages": [
+        "Go"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "golang:1-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from go fixture'",
+      "expected_stdout": "hello from go fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "godot-cli",
+      "path": "tests/fixtures/godot-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "artifact/out/marker.txt contains 'hello from gdscript fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "groovy-cli",
+      "path": "tests/fixtures/groovy-cli",
+      "provider": "jvm",
+      "providers": [
+        "jvm"
+      ],
+      "language": "Groovy",
+      "languages": [
+        "Groovy"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "groovy:6.0",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from groovy fixture'",
+      "expected_stdout": "hello from groovy fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "haskell-cli",
+      "path": "tests/fixtures/haskell-cli",
+      "provider": "haskell",
+      "providers": [
+        "haskell"
+      ],
+      "language": "Haskell",
+      "languages": [
+        "Haskell"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "haskell:9.14-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from haskell fixture'",
+      "expected_stdout": "hello from haskell fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "haxe-cli",
+      "path": "tests/fixtures/haxe-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-node:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from haxe fixture'",
+      "expected_stdout": "hello from haxe fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "hugo-site",
+      "path": "tests/fixtures/hugo-site",
+      "provider": "static",
+      "providers": [
+        "static"
+      ],
+      "language": "Hugo",
+      "languages": [
+        "Hugo"
+      ],
+      "runtime_kind": "static-site",
+      "default_image": "nginx:stable-alpine",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "artifact/.lingopack/out/index.html contains 'hello from hugo fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "idris2-cli",
+      "path": "tests/fixtures/idris2-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": null,
+      "docker_mode": "custom",
+      "reason": "Debian bookworm arm64 has no Idris2 package and upstream provides no Linux arm64 binary release; custom image not provisioned (native macOS coverage passes).",
+      "expected_check": "Docker runtime stdout contains 'hello from idris2 fixture'",
+      "expected_stdout": "hello from idris2 fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "java-cli",
+      "path": "tests/fixtures/java-cli",
+      "provider": "jvm",
+      "providers": [
+        "jvm"
+      ],
+      "language": "Java",
+      "languages": [
+        "Java"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "eclipse-temurin:27-jdk",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from java fixture'",
+      "expected_stdout": "hello from java fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "jekyll-site",
+      "path": "tests/fixtures/jekyll-site",
+      "provider": "static",
+      "providers": [
+        "static"
+      ],
+      "language": "Jekyll",
+      "languages": [
+        "Jekyll"
+      ],
+      "runtime_kind": "static-site",
+      "default_image": "nginx:stable-alpine",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "artifact/.lingopack/out/index.html contains 'hello from jekyll fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "julia-cli",
+      "path": "tests/fixtures/julia-cli",
+      "provider": "julia",
+      "providers": [
+        "julia"
+      ],
+      "language": "Julia",
+      "languages": [
+        "Julia"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from julia fixture'",
+      "expected_stdout": "hello from julia fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "just-build-system",
+      "path": "tests/fixtures/just-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Just",
+      "languages": [
+        "Just"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "sh out/run prints 'hello from just build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "kotlin-cli",
+      "path": "tests/fixtures/kotlin-cli",
+      "provider": "jvm",
+      "providers": [
+        "jvm"
+      ],
+      "language": "Kotlin",
+      "languages": [
+        "Kotlin"
+      ],
+      "runtime_kind": "library",
+      "default_image": "eclipse-temurin:27-jdk",
+      "override_image": "lingopack/e2e-jvm:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from kotlin fixture'",
+      "expected_stdout": "hello from kotlin fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "lage-build-system",
+      "path": "tests/fixtures/lage-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system",
+        "node"
+      ],
+      "language": "Lage",
+      "languages": [
+        "JavaScript",
+        "Lage"
+      ],
+      "runtime_kind": "multi-service",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-node-orchestrators:latest",
+      "docker_mode": "override",
+      "reason": "Node orchestration toolchain (glob-hasher, lage, lerna, nx, turbo, rush) provided by the custom E2E node-orchestrators image; validated build+runtime smoke.",
+      "expected_check": "sh out/run prints 'hello from lage build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "lage via npx (network)",
+      "docker_image_export": false
+    },
+    {
+      "fixture": "lean-cli",
+      "path": "tests/fixtures/lean-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-lean:latest",
+      "docker_mode": "override",
+      "reason": "Custom E2E Lean image provides the official Lean 4.37.1 aarch64 Linux toolchain (lean + lake); validated build+runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from lean fixture'",
+      "expected_stdout": "hello from lean fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "lerna-build-system",
+      "path": "tests/fixtures/lerna-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system",
+        "node"
+      ],
+      "language": "Lerna",
+      "languages": [
+        "JavaScript",
+        "Lerna"
+      ],
+      "runtime_kind": "multi-service",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-node-orchestrators:latest",
+      "docker_mode": "override",
+      "reason": "Node orchestration toolchain (glob-hasher, lage, lerna, nx, turbo, rush) provided by the custom E2E node-orchestrators image; validated build+runtime smoke.",
+      "expected_check": "sh out/run prints 'hello from lerna build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "lerna via npx (network)",
+      "docker_image_export": false
+    },
+    {
+      "fixture": "lua-cli",
+      "path": "tests/fixtures/lua-cli",
+      "provider": "lua",
+      "providers": [
+        "lua"
+      ],
+      "language": "Lua",
+      "languages": [
+        "Lua"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from lua fixture'",
+      "expected_stdout": "hello from lua fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "lunatic-cli",
+      "path": "tests/fixtures/lunatic-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": null,
+      "docker_mode": "custom",
+      "reason": "Upstream Lunatic release has no Linux arm64 binary; custom image not provisioned (native macOS coverage passes).",
+      "expected_check": "Docker runtime stdout contains 'hello from lunatic fixture'",
+      "expected_stdout": "hello from lunatic fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "make-build-system",
+      "path": "tests/fixtures/make-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Make",
+      "languages": [
+        "Make"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "gcc:15-bookworm",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "sh out/run prints 'hello from make build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "make-c",
+      "path": "tests/fixtures/make-c",
+      "provider": "c",
+      "providers": [
+        "c"
+      ],
+      "language": "C",
+      "languages": [
+        "C"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "gcc:15-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "gcc:15-bookworm provides cc+make; --format directory --output avoids the image-only auto-discovery blocker; Docker build+runtime smoke validated.",
+      "expected_check": "Docker runtime stdout contains 'hello from make fixture'",
+      "expected_stdout": "hello from make fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "meson-build-system",
+      "path": "tests/fixtures/meson-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Meson",
+      "languages": [
+        "Meson"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "sh out/run prints 'hello from meson build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "move-cli",
+      "path": "tests/fixtures/move-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": null,
+      "docker_mode": "custom",
+      "reason": "Requires the multi-GB Sui CLI arm64 release (sui-mainnet-v1.86.1); custom image not provisioned in this catalog run (native macOS coverage passes).",
+      "expected_check": "artifact/out/test.log contains 'Test result: OK' and out/hello.mv is >8 bytes",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "Sui Move framework/bytecode; no explicit Move.toml deps",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "multi-service",
+      "path": "tests/fixtures/multi-service",
+      "provider": "python",
+      "providers": [
+        "python",
+        "static"
+      ],
+      "language": "Python",
+      "languages": [
+        "HTML",
+        "Python"
+      ],
+      "runtime_kind": "multi-service",
+      "default_image": "python:3.15-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Default python:3.15-bookworm runs both build stages; runtime is multi-service with no single Docker command (image export unsupported); directory build + host artifact smoke is the harness path.",
+      "expected_check": "python3 artifact/services/api/main.py prints 'hello from multi-service api'; services/web/index.html contains 'multi-service web'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": false
+    },
+    {
+      "fixture": "nim-cli",
+      "path": "tests/fixtures/nim-cli",
+      "provider": "nim",
+      "providers": [
+        "nim"
+      ],
+      "language": "Nim",
+      "languages": [
+        "Nim"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from nim fixture'",
+      "expected_stdout": "hello from nim fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "ninja-build-system",
+      "path": "tests/fixtures/ninja-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Ninja",
+      "languages": [
+        "Ninja"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "sh out/run prints 'hello from ninja build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "node-cli",
+      "path": "tests/fixtures/node-cli",
+      "provider": "node",
+      "providers": [
+        "node"
+      ],
+      "language": "JavaScript",
+      "languages": [
+        "JavaScript"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "node:24-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from node fixture'",
+      "expected_stdout": "hello from node fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "nx-build-system",
+      "path": "tests/fixtures/nx-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Nx",
+      "languages": [
+        "Nx"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-node-orchestrators:latest",
+      "docker_mode": "override",
+      "reason": "Node orchestration toolchain (glob-hasher, lage, lerna, nx, turbo, rush) provided by the custom E2E node-orchestrators image; validated build+runtime smoke.",
+      "expected_check": "sh out/run prints 'hello from nx build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "nx via npm install (network)",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "objective-c-cli",
+      "path": "tests/fixtures/objective-c-cli",
+      "provider": "c",
+      "providers": [
+        "c"
+      ],
+      "language": "Objective-C",
+      "languages": [
+        "Objective-C"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "gcc:15-bookworm",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from objective-c fixture'",
+      "expected_stdout": "hello from objective-c fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "ocaml-cli",
+      "path": "tests/fixtures/ocaml-cli",
+      "provider": "ocaml",
+      "providers": [
+        "ocaml"
+      ],
+      "language": "OCaml",
+      "languages": [
+        "OCaml"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from ocaml fixture'",
+      "expected_stdout": "hello from ocaml fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "opencl-cli",
+      "path": "tests/fixtures/opencl-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "swift:6.4-bookworm",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "artifact/out/verified.txt contains 'hello from opencl fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "pants-build-system",
+      "path": "tests/fixtures/pants-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Pants",
+      "languages": [
+        "Pants"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-extras:latest",
+      "docker_mode": "override",
+      "reason": "Pants 2.33.0 provided by the custom E2E extras image; validated build+artifact smoke.",
+      "expected_check": "sh on discovered run* prints 'hello from pants build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "Pants bootstrap",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "pascal-cli",
+      "path": "tests/fixtures/pascal-cli",
+      "provider": "pascal",
+      "providers": [
+        "pascal"
+      ],
+      "language": "Pascal",
+      "languages": [
+        "Pascal"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from pascal fixture'",
+      "expected_stdout": "hello from pascal fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "perl-cli",
+      "path": "tests/fixtures/perl-cli",
+      "provider": "perl",
+      "providers": [
+        "perl"
+      ],
+      "language": "Perl",
+      "languages": [
+        "Perl"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "perl:5-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from perl fixture'",
+      "expected_stdout": "hello from perl fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "php-cli",
+      "path": "tests/fixtures/php-cli",
+      "provider": "php",
+      "providers": [
+        "php"
+      ],
+      "language": "PHP",
+      "languages": [
+        "PHP"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "php:8.6-cli-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from php fixture'",
+      "expected_stdout": "hello from php fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "please-build-system",
+      "path": "tests/fixtures/please-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Please",
+      "languages": [
+        "Please"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-extras:latest",
+      "docker_mode": "override",
+      "reason": "Please (plz) provided by the custom E2E extras image; validated build+artifact smoke.",
+      "expected_check": "sh on discovered run* prints 'hello from please build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "Please toolchain bootstrap",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "powershell-cli",
+      "path": "tests/fixtures/powershell-cli",
+      "provider": "powershell",
+      "providers": [
+        "powershell"
+      ],
+      "language": "PowerShell",
+      "languages": [
+        "PowerShell"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from powershell fixture'",
+      "expected_stdout": "hello from powershell fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "prolog-cli",
+      "path": "tests/fixtures/prolog-cli",
+      "provider": "prolog",
+      "providers": [
+        "prolog"
+      ],
+      "language": "Prolog",
+      "languages": [
+        "Prolog"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from prolog fixture'",
+      "expected_stdout": "hello from prolog fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "purescript-cli",
+      "path": "tests/fixtures/purescript-cli",
+      "provider": "static",
+      "providers": [
+        "static"
+      ],
+      "language": "JavaScript",
+      "languages": [
+        "JavaScript"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "node:24-bookworm",
+      "override_image": "lingopack/e2e-node:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from purescript fixture'",
+      "expected_stdout": "hello from purescript fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "python-cli",
+      "path": "tests/fixtures/python-cli",
+      "provider": "python",
+      "providers": [
+        "python"
+      ],
+      "language": "Python",
+      "languages": [
+        "Python"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "python:3.15-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from python fixture'",
+      "expected_stdout": "hello from python fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "r-cli",
+      "path": "tests/fixtures/r-cli",
+      "provider": "r",
+      "providers": [
+        "r"
+      ],
+      "language": "R",
+      "languages": [
+        "R"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from r fixture'",
+      "expected_stdout": "hello from r fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "racket-cli",
+      "path": "tests/fixtures/racket-cli",
+      "provider": "racket",
+      "providers": [
+        "racket"
+      ],
+      "language": "Racket",
+      "languages": [
+        "Racket"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from racket fixture'",
+      "expected_stdout": "hello from racket fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "reasonml-cli",
+      "path": "tests/fixtures/reasonml-cli",
+      "provider": "ocaml",
+      "providers": [
+        "ocaml"
+      ],
+      "language": "OCaml",
+      "languages": [
+        "OCaml"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from reasonml fixture'",
+      "expected_stdout": "hello from reasonml fixture",
+      "smoke_mode": "docker",
+      "network_required": true,
+      "dependencies": "dune build; no external packages declared",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "rescript-cli",
+      "path": "tests/fixtures/rescript-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-node:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from rescript fixture'",
+      "expected_stdout": "hello from rescript fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "ruby-cli",
+      "path": "tests/fixtures/ruby-cli",
+      "provider": "ruby",
+      "providers": [
+        "ruby"
+      ],
+      "language": "Ruby",
+      "languages": [
+        "Ruby"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ruby:4-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from ruby fixture'",
+      "expected_stdout": "hello from ruby fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "rush-build-system",
+      "path": "tests/fixtures/rush-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system",
+        "node"
+      ],
+      "language": "Rush",
+      "languages": [
+        "JavaScript",
+        "Rush"
+      ],
+      "runtime_kind": "multi-service",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-node-orchestrators:latest",
+      "docker_mode": "override",
+      "reason": "Node orchestration toolchain (glob-hasher, lage, lerna, nx, turbo, rush) provided by the custom E2E node-orchestrators image; validated build+runtime smoke.",
+      "expected_check": "sh on discovered run* prints 'hello from rush build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "vendored common/temp; rush lingobuild",
+      "docker_image_export": false
+    },
+    {
+      "fixture": "rust-cli",
+      "path": "tests/fixtures/rust-cli",
+      "provider": "rust",
+      "providers": [
+        "rust"
+      ],
+      "language": "Rust",
+      "languages": [
+        "Rust"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "rust:1-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from rust fixture'",
+      "expected_stdout": "hello from rust fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "scala-cli",
+      "path": "tests/fixtures/scala-cli",
+      "provider": "jvm",
+      "providers": [
+        "jvm"
+      ],
+      "language": "Scala",
+      "languages": [
+        "Scala"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "eclipse-temurin:27-jdk",
+      "override_image": "lingopack/e2e-jvm:latest",
+      "docker_mode": "override",
+      "reason": "Scala 3.10.1 runner needs a writable workspace for .scala-build metadata; Docker runtime smoke mounts the artifact read-write.",
+      "expected_check": "Docker runtime stdout contains 'hello from scala fixture'",
+      "expected_stdout": "hello from scala fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true,
+      "smoke_writable": true
+    },
+    {
+      "fixture": "scheme-cli",
+      "path": "tests/fixtures/scheme-cli",
+      "provider": "scheme",
+      "providers": [
+        "scheme"
+      ],
+      "language": "Scheme",
+      "languages": [
+        "Scheme"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from scheme fixture'",
+      "expected_stdout": "hello from scheme fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "scons-build-system",
+      "path": "tests/fixtures/scons-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "SCons",
+      "languages": [
+        "SCons"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "sh out/run prints 'hello from scons build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "shell-build-system",
+      "path": "tests/fixtures/shell-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Custom shell build",
+      "languages": [
+        "Custom shell build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "ubuntu:27.04 supplies sh/bash/coreutils; Docker build+runtime smoke validated.",
+      "expected_check": "sh out/run prints 'hello from shell build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "shell-cli",
+      "path": "tests/fixtures/shell-cli",
+      "provider": "shell",
+      "providers": [
+        "shell"
+      ],
+      "language": "Shell",
+      "languages": [
+        "Shell"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "ubuntu:27.04 supplies sh/bash/coreutils; Docker build+runtime smoke validated.",
+      "expected_check": "Docker runtime stdout contains 'hello from shell fixture'",
+      "expected_stdout": "hello from shell fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "smalltalk-cli",
+      "path": "tests/fixtures/smalltalk-cli",
+      "provider": "smalltalk",
+      "providers": [
+        "smalltalk"
+      ],
+      "language": "Smalltalk",
+      "languages": [
+        "Smalltalk"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": null,
+      "docker_mode": "custom",
+      "reason": "Debian bookworm arm64 has no GNU Smalltalk package; a source build would be required (native macOS uses host GNU Smalltalk 3.2.5).",
+      "expected_check": "Docker runtime stdout contains 'hello from smalltalk fixture'",
+      "expected_stdout": "hello from smalltalk fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "solidity-cli",
+      "path": "tests/fixtures/solidity-cli",
+      "provider": "solidity",
+      "providers": [
+        "solidity"
+      ],
+      "language": "Solidity",
+      "languages": [
+        "Solidity"
+      ],
+      "runtime_kind": "library",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "artifact/.lingopack/out/Main.bin is non-empty and Main.abi contains 'greet'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": false
+    },
+    {
+      "fixture": "static-site",
+      "path": "tests/fixtures/static-site",
+      "provider": "static",
+      "providers": [
+        "static"
+      ],
+      "language": "HTML",
+      "languages": [
+        "HTML"
+      ],
+      "runtime_kind": "static-site",
+      "default_image": "nginx:stable-alpine",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "artifact/index.html contains 'hello from lingopack' (case-insensitive)",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "staticfile-site",
+      "path": "tests/fixtures/staticfile-site",
+      "provider": "static",
+      "providers": [
+        "static"
+      ],
+      "language": "Staticfile",
+      "languages": [
+        "Staticfile"
+      ],
+      "runtime_kind": "static-site",
+      "default_image": "nginx:stable-alpine",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Staticfile is served by nginx:stable-alpine (default); build validated; artifact smoke reads index.html.",
+      "expected_check": "artifact/index.html contains 'hello from staticfile fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "swift-cli",
+      "path": "tests/fixtures/swift-cli",
+      "provider": "swift",
+      "providers": [
+        "swift"
+      ],
+      "language": "Swift",
+      "languages": [
+        "Swift"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "swift:6.4-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from swift fixture'",
+      "expected_stdout": "hello from swift fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "systemverilog-cli",
+      "path": "tests/fixtures/systemverilog-cli",
+      "provider": "verilog",
+      "providers": [
+        "verilog"
+      ],
+      "language": "Verilog",
+      "languages": [
+        "Verilog"
+      ],
+      "runtime_kind": "library",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Verilog provider now declares vvp runtime (RuntimeKind::Cli); Docker runtime smoke runs vvp from the override image.",
+      "expected_check": "Docker runtime stdout contains 'hello from systemverilog fixture'",
+      "expected_stdout": "hello from systemverilog fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "task-build-system",
+      "path": "tests/fixtures/task-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Task",
+      "languages": [
+        "Task"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "sh out/run prints 'hello from task build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "Taskfile; provider marks registry access",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "tcl-cli",
+      "path": "tests/fixtures/tcl-cli",
+      "provider": "tcl",
+      "providers": [
+        "tcl"
+      ],
+      "language": "Tcl",
+      "languages": [
+        "Tcl"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from tcl fixture'",
+      "expected_stdout": "hello from tcl fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "turborepo-build-system",
+      "path": "tests/fixtures/turborepo-build-system",
+      "provider": "build-system",
+      "providers": [
+        "build-system"
+      ],
+      "language": "Turborepo",
+      "languages": [
+        "Turborepo"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-node-orchestrators:latest",
+      "docker_mode": "override",
+      "reason": "Node orchestration toolchain (glob-hasher, lage, lerna, nx, turbo, rush) provided by the custom E2E node-orchestrators image; validated build+runtime smoke.",
+      "expected_check": "sh out/run prints 'hello from turborepo build-system fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": true,
+      "dependencies": "turbo via npx (network)",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "typescript-cli",
+      "path": "tests/fixtures/typescript-cli",
+      "provider": "node",
+      "providers": [
+        "node"
+      ],
+      "language": "TypeScript",
+      "languages": [
+        "TypeScript"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "node:24-bookworm",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "node:24-bookworm supplies Node 24 with built-in TypeScript type stripping; Docker build+runtime smoke validated.",
+      "expected_check": "Docker runtime stdout contains 'hello from typescript fixture'",
+      "expected_stdout": "hello from typescript fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "vbnet-cli",
+      "path": "tests/fixtures/vbnet-cli",
+      "provider": "dotnet",
+      "providers": [
+        "dotnet"
+      ],
+      "language": "Visual Basic .NET",
+      "languages": [
+        "Visual Basic .NET"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "mcr.microsoft.com/dotnet/sdk:11.0",
+      "override_image": null,
+      "docker_mode": "default",
+      "reason": "Existing Docker language matrix check (docker_language_matrix.py) passes with this default image; validated with directory build + runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from vb fixture'",
+      "expected_stdout": "hello from vb fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "verilog-cli",
+      "path": "tests/fixtures/verilog-cli",
+      "provider": "verilog",
+      "providers": [
+        "verilog"
+      ],
+      "language": "Verilog",
+      "languages": [
+        "Verilog"
+      ],
+      "runtime_kind": "library",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Verilog provider now declares vvp runtime (RuntimeKind::Cli); Docker runtime smoke runs vvp from the override image.",
+      "expected_check": "Docker runtime stdout contains 'hello from verilog fixture'",
+      "expected_stdout": "hello from verilog fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "vhdl-cli",
+      "path": "tests/fixtures/vhdl-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "artifact/out/sim.log contains 'hello from vhdl fixture'",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "vyper-cli",
+      "path": "tests/fixtures/vyper-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "artifact/out/hello.hex starts with 0x (len>20) and out/hello.json ABI has a 'hello' entry",
+      "expected_stdout": null,
+      "smoke_mode": "artifact",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "wasm-cli",
+      "path": "tests/fixtures/wasm-cli",
+      "provider": "custom-build",
+      "providers": [
+        "custom-build"
+      ],
+      "language": "Custom build",
+      "languages": [
+        "Custom build"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-rust:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from wasm fixture'",
+      "expected_stdout": "hello from wasm fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "zig-cc-cli",
+      "path": "tests/fixtures/zig-cc-cli",
+      "provider": "custom-toolchain",
+      "providers": [
+        "custom-toolchain"
+      ],
+      "language": "Custom toolchain",
+      "languages": [
+        "Custom toolchain"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from zig-cc fixture'",
+      "expected_stdout": "hello from zig-cc fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "zig-cli",
+      "path": "tests/fixtures/zig-cli",
+      "provider": "zig",
+      "providers": [
+        "zig"
+      ],
+      "language": "Zig",
+      "languages": [
+        "Zig"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-toolbox:latest",
+      "docker_mode": "override",
+      "reason": "Validated in Docker with the listed override image (custom E2E toolchain image or official image providing the detected language toolchain).",
+      "expected_check": "Docker runtime stdout contains 'hello from zig fixture'",
+      "expected_stdout": "hello from zig fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    },
+    {
+      "fixture": "zsh-cli",
+      "path": "tests/fixtures/zsh-cli",
+      "provider": "shell",
+      "providers": [
+        "shell"
+      ],
+      "language": "Zsh",
+      "languages": [
+        "Zsh"
+      ],
+      "runtime_kind": "cli",
+      "default_image": "ubuntu:27.04",
+      "override_image": "lingopack/e2e-extras:latest",
+      "docker_mode": "override",
+      "reason": "zsh provided by the custom E2E extras image; validated build+runtime smoke.",
+      "expected_check": "Docker runtime stdout contains 'hello from zsh fixture'",
+      "expected_stdout": "hello from zsh fixture",
+      "smoke_mode": "docker",
+      "network_required": false,
+      "dependencies": "none",
+      "docker_image_export": true
+    }
+  ]
+}

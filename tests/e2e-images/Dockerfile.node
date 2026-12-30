@@ -1,0 +1,5 @@
+FROM node:24-bookworm
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends haxe neko ca-certificates curl unzip && rm -rf /var/lib/apt/lists/*
+RUN npm install -g elm purescript rescript && npm cache clean --force
+RUN ln -sf /etc/ssl/certs/ca-certificates.crt /etc/ssl/cert.pem

@@ -396,6 +396,101 @@ pub fn toolchain(id: &str, executables: &[&str], version: Option<&str>) -> Toolc
     requirement
 }
 
+/// Minimal wildcard matcher for manifest candidate lists: `*` matches any
+/// sequence (including `/`) and `?` matches one character.
+fn candidate_matches(path: &str, pattern: &str) -> bool {
+    fn rec(pattern: &[char], value: &[char]) -> bool {
+        match (pattern.first(), value.first()) {
+            (None, None) => true,
+            (Some('*'), _) => {
+                rec(&pattern[1..], value) || (!value.is_empty() && rec(pattern, &value[1..]))
+            }
+            (Some('?'), Some(_)) => rec(&pattern[1..], &value[1..]),
+            (Some(p), Some(v)) if p == v => rec(&pattern[1..], &value[1..]),
+            _ => false,
+        }
+    }
+    let pattern: Vec<char> = pattern.chars().collect();
+    let value: Vec<char> = path.chars().collect();
+    rec(&pattern, &value)
+}
+
+/// True when any of the candidate manifest/lock paths exists under the
+/// detection root. Supports simple `*`/`?` wildcards against snapshot files.
+pub fn has_any_manifest(ctx: &RepoContext, root: &str, candidates: &[&str]) -> bool {
+    let rel_files = ctx.rel_files(root);
+    candidates.iter().any(|candidate| {
+        let candidate = candidate.trim_start_matches("./");
+        if candidate.contains('*') || candidate.contains('?') {
+            rel_files
+                .iter()
+                .any(|rel| candidate_matches(rel, candidate))
+        } else {
+            ctx.has(root, candidate)
+        }
+    })
+}
+
+/// Build a conservative dependency-install input list from manifest, lockfile
+/// and package-manager config files. When at least one candidate exists only
+/// those files are included (so source edits do not invalidate dependency
+/// caches); otherwise falls back to the whole detection root.
+pub fn manifest_inputs(ctx: &RepoContext, root: &str, candidates: &[&str]) -> Vec<String> {
+    let rel_files = ctx.rel_files(root);
+    let mut inputs: Vec<String> = Vec::new();
+    for candidate in candidates {
+        let candidate = candidate.trim_start_matches("./");
+        if candidate.is_empty() {
+            continue;
+        }
+        if candidate.contains('*') || candidate.contains('?') {
+            for rel in &rel_files {
+                if candidate_matches(rel, candidate) {
+                    inputs.push(ctx.global(root, rel));
+                }
+            }
+        } else if ctx.has(root, candidate) {
+            inputs.push(ctx.global(root, candidate));
+        }
+    }
+    inputs.sort();
+    inputs.dedup();
+    if inputs.is_empty() {
+        inputs.push(ctx.global(root, "."));
+    }
+    inputs
+}
+
+/// Collect the sorted workspace-relative file list a `RepoContext` expects.
+/// Test-only helper shared by provider unit tests.
+#[cfg(test)]
+pub(crate) fn collect_test_files(root: &Path) -> Vec<String> {
+    fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(relative) = path.strip_prefix(root) else {
+                continue;
+            };
+            let Some(relative) = relative.to_str() else {
+                continue;
+            };
+            let relative = relative.replace('\\', "/");
+            if path.is_dir() {
+                walk(&path, root, out);
+            } else {
+                out.push(relative);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, root, &mut out);
+    out.sort();
+    out
+}
+
 /// True when the root carries an existing build-system definition that should
 /// be orchestrated by the build-system adapter instead of a generic compiler table.
 pub fn has_build_system_manifest(ctx: &RepoContext, root: &str) -> bool {
@@ -464,5 +559,47 @@ mod tests {
             split_command("npm run build -- --mode 'production mode'"),
             vec!["npm", "run", "build", "--", "--mode", "production mode"]
         );
+    }
+
+    #[test]
+    fn manifest_inputs_narrow_to_present_manifests_and_fall_back_to_root() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("package.json"), "{}").unwrap();
+        fs::write(dir.path().join("package-lock.json"), "{}").unwrap();
+        fs::write(dir.path().join("src.ts"), "export {};").unwrap();
+        let files = vec![
+            "package-lock.json".to_string(),
+            "package.json".to_string(),
+            "src.ts".to_string(),
+        ];
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let inputs = manifest_inputs(
+            &ctx,
+            ".",
+            &["package.json", "package-lock.json", "yarn.lock"],
+        );
+        assert_eq!(inputs, vec!["package-lock.json", "package.json"]);
+        let fallback = manifest_inputs(&ctx, ".", &["Cargo.toml", "Cargo.lock"]);
+        assert_eq!(fallback, vec!["."]);
+        assert!(has_any_manifest(&ctx, ".", &["package*.json"]));
+        assert!(!has_any_manifest(&ctx, ".", &["Cargo.toml"]));
+    }
+
+    #[test]
+    fn manifest_inputs_match_workspace_manifests() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("crates/a")).unwrap();
+        fs::write(dir.path().join("Cargo.toml"), "[workspace]").unwrap();
+        fs::write(dir.path().join("crates/a/Cargo.toml"), "[package]").unwrap();
+        let files = vec!["Cargo.toml".to_string(), "crates/a/Cargo.toml".to_string()];
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let inputs = manifest_inputs(&ctx, ".", &["Cargo.toml", "**/Cargo.toml"]);
+        assert_eq!(inputs, vec!["Cargo.toml", "crates/a/Cargo.toml"]);
     }
 }

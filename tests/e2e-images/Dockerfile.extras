@@ -1,0 +1,8 @@
+# Extras image: fish/zsh, Pants 2.33.0, and Please 17.37.1 for shell/build-system fixtures.
+FROM lingopack/e2e-toolbox:latest
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends fish zsh && rm -rf /var/lib/apt/lists/*
+RUN set -eux; \
+    curl -fsSL https://github.com/pantsbuild/pants/releases/download/release_2.33.0/pants.2.33.0-cp314-linux_aarch64 -o /usr/local/bin/pants && chmod +x /usr/local/bin/pants; \
+    mkdir -p /opt/please && curl -fsSL https://github.com/thought-machine/please/releases/download/v17.37.1/please_17.37.1_linux_arm64.tar.gz | tar -xz -C /opt/please && PLZ=$(find /opt/please -type f -name please | head -1) && ln -s "$PLZ" /usr/local/bin/plz && ln -s "$PLZ" /usr/local/bin/please; \
+    command -v pants plz fish zsh

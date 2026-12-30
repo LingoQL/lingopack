@@ -327,11 +327,6 @@ impl Provider for CProvider {
                 return Ok(plan);
             }
             let mut argv: Vec<String> = vec![compiler.into(), "-O2".into()];
-            if compiler == "cc" && language == "Assembly" {
-                // Use the clang integrated assembler so plain .s files build
-                // inside sandboxes without invoking the Xcode toolchain driver.
-                argv.push("-integrated-as".into());
-            }
             if compiler == "cc" && language != "Assembly" {
                 argv.push("-std=c11".into());
             }
@@ -418,7 +413,8 @@ impl Provider for CProvider {
                 .in_dir(root)
                 .after("configure")
                 .outputs(&[build_dir.as_str()])
-                .cache_paths(&[build_dir.as_str()]);
+                .cache_paths(&[build_dir.as_str()])
+                .incremental_cache_paths(&[build_dir.as_str()]);
                 stages.push(configure);
                 stages.push(attach_inputs(compile, ctx, root));
                 plan.toolchains.push(toolchain("cmake", &["cmake"], None));
@@ -454,20 +450,24 @@ impl Provider for CProvider {
                 .in_dir(root)
                 .after("configure")
                 .outputs(&[build_dir.as_str()])
-                .cache_paths(&[build_dir.as_str()]);
+                .cache_paths(&[build_dir.as_str()])
+                .incremental_cache_paths(&[build_dir.as_str()]);
                 stages.push(setup);
                 stages.push(attach_inputs(compile, ctx, root));
                 plan.toolchains.push(toolchain("meson", &["meson"], None));
                 plan.cache_paths.push(build_dir);
             }
             "ninja" => {
+                let ninja_log = ctx.global(root, ".ninja_log");
+                let ninja_deps = ctx.global(root, ".ninja_deps");
                 let build = StageDraft::new(
                     "build",
                     StageKind::Build,
                     vec![CommandDraft::argv(["ninja"])],
                 )
                 .with_desc("Build with Ninja")
-                .in_dir(root);
+                .in_dir(root)
+                .incremental_cache_paths(&[ninja_log.as_str(), ninja_deps.as_str()]);
                 stages.push(attach_inputs(build, ctx, root));
                 plan.toolchains.push(toolchain("ninja", &["ninja"], None));
             }
@@ -649,7 +649,8 @@ impl Provider for SwiftProvider {
             .with_desc("Build the Swift package in release mode")
             .in_dir(root)
             .outputs(&[ctx.global(root, ".build").as_str()])
-            .cache_paths(&[ctx.global(root, ".build").as_str()]);
+            .cache_paths(&[ctx.global(root, ".build").as_str()])
+            .incremental_cache_paths(&[ctx.global(root, ".build").as_str()]);
             if detection.metadata.contains_key("has_dependencies") {
                 build = build.with_network(StageNetwork::Registries);
             }
@@ -784,7 +785,8 @@ impl Provider for ZigProvider {
             .with_desc("Build with Zig in ReleaseSafe mode")
             .in_dir(root)
             .outputs(&[ctx.global(root, "zig-out").as_str()])
-            .cache_paths(&[ctx.global(root, "zig-out").as_str()]);
+            .cache_paths(&[ctx.global(root, "zig-out").as_str()])
+            .incremental_cache_paths(&[ctx.global(root, ".zig-cache").as_str()]);
             plan.stages.push(attach_inputs(build, ctx, root));
             plan.artifact = ArtifactDraft {
                 include: Vec::new(),
@@ -809,7 +811,8 @@ impl Provider for ZigProvider {
                 .with_desc("Compile the Zig program")
                 .in_dir(root)
                 .outputs(&[ctx.global(root, ".lingopack/out/app").as_str()])
-                .cache_paths(&[ctx.global(root, ".lingopack/out/app").as_str()]);
+                .cache_paths(&[ctx.global(root, ".lingopack/out/app").as_str()])
+                .incremental_cache_paths(&[ctx.global(root, ".zig-cache").as_str()]);
             plan.stages.push(attach_inputs(build, ctx, root));
             plan.artifact = ArtifactDraft {
                 include: vec![ctx.global(root, ".lingopack/out/app")],
@@ -962,7 +965,19 @@ impl Provider for DartProvider {
                 .cache_paths(&[pub_cache.as_str(), ctx.global(root, ".dart_tool").as_str()])
                 .env("PUB_CACHE", &format!("${{WORKSPACE}}/{pub_cache}"))
                 .env("FLUTTER_SUPPRESS_ANALYTICS", "true");
-            stage.inputs = vec![global_root.clone()];
+            stage.inputs = manifest_inputs(
+                ctx,
+                root,
+                &[
+                    "pubspec.yaml",
+                    "pubspec.lock",
+                    "analysis_options.yaml",
+                    "**/pubspec.yaml",
+                ],
+            );
+            if ctx.has(root, "pubspec.lock") {
+                stage = stage.package_store_paths("pub", &[pub_cache.as_str()]);
+            }
             plan.stages.push(stage);
             deps.push("install".into());
             plan.cache_paths.push(pub_cache);
@@ -980,6 +995,7 @@ impl Provider for DartProvider {
             .in_dir(root)
             .outputs(&[ctx.global(root, "build/web").as_str()])
             .cache_paths(&[ctx.global(root, "build/web").as_str()])
+            .incremental_cache_paths(&[ctx.global(root, ".dart_tool").as_str()])
             // Flutter may fetch the matching web SDK artifacts on first use,
             // so the build stage declares registry access (auto-networked when
             // policy permits) and shares the tenant-isolated pub cache.
@@ -1035,7 +1051,8 @@ impl Provider for DartProvider {
                     .with_desc("Compile the Dart executable")
                     .in_dir(root)
                     .outputs(&[ctx.global(root, ".lingopack/out/app").as_str()])
-                    .cache_paths(&[ctx.global(root, ".lingopack/out/app").as_str()]);
+                    .cache_paths(&[ctx.global(root, ".lingopack/out/app").as_str()])
+                    .incremental_cache_paths(&[ctx.global(root, ".dart_tool").as_str()]);
             build = attach_inputs(build, ctx, root);
             build.depends_on = deps;
             plan.stages.push(build);
@@ -1147,7 +1164,8 @@ impl Provider for CrystalProvider {
                 .with_network(StageNetwork::Registries)
                 .outputs(&[lib_dir.as_str()])
                 .cache_paths(&[lib_dir.as_str()]);
-                let stage = attach_inputs(stage, ctx, root);
+                let mut stage = attach_inputs(stage, ctx, root);
+                stage.inputs = manifest_inputs(ctx, root, &["shard.yml", "shard.lock"]);
                 plan.stages.push(stage);
                 plan.cache_paths.push(lib_dir);
                 deps.push("install".into());

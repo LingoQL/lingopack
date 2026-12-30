@@ -304,10 +304,10 @@ impl Provider for PythonProvider {
         let mut deps: Vec<String> = Vec::new();
         if has_deps && !ctx.exists_on_disk(root, ".lingopack/deps") {
             let script = match pm {
-                "uv" => "set -eu; uv export --frozen --no-dev --no-hashes --output-file .lingopack/requirements.lock && uv pip install --no-cache --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
-                "poetry" => "set -eu; poetry export --without-hashes --without dev -f requirements.txt -o .lingopack/requirements.lock && python3 -m pip install --no-cache-dir --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
-                "pipenv" => "set -eu; pipenv requirements > .lingopack/requirements.lock && python3 -m pip install --no-cache-dir --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
-                _ => if has_requirements(ctx, root) { "set -eu; python3 -m pip install --no-cache-dir --disable-pip-version-check --target .lingopack/deps -r requirements.txt".to_string() } else { "set -eu; python3 -m pip install --no-cache-dir --disable-pip-version-check --target .lingopack/deps .".to_string() },
+                "uv" => "set -eu; uv export --frozen --no-dev --no-hashes --output-file .lingopack/requirements.lock && uv pip install --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
+                "poetry" => "set -eu; poetry export --without-hashes --without dev -f requirements.txt -o .lingopack/requirements.lock && python3 -m pip install --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
+                "pipenv" => "set -eu; pipenv requirements > .lingopack/requirements.lock && python3 -m pip install --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
+                _ => if has_requirements(ctx, root) { "set -eu; python3 -m pip install --disable-pip-version-check --target .lingopack/deps -r requirements.txt".to_string() } else { "set -eu; python3 -m pip install --disable-pip-version-check --target .lingopack/deps .".to_string() },
             };
             let mut stage = StageDraft::new(
                 "install",
@@ -324,9 +324,48 @@ impl Provider for PythonProvider {
             stage
                 .environment
                 .insert("PIP_DISABLE_PIP_VERSION_CHECK".into(), "1".into());
-            stage
-                .environment
-                .insert("PIP_CACHE_DIR".into(), ".lingopack/cache/pip".into());
+            let pip_cache = ctx.global(root, ".lingopack/cache/pip");
+            let uv_cache = ctx.global(root, ".lingopack/cache/uv");
+            stage.environment.insert(
+                "PIP_CACHE_DIR".into(),
+                format!("${{WORKSPACE}}/{pip_cache}"),
+            );
+            if pm == "uv" {
+                stage
+                    .environment
+                    .insert("UV_CACHE_DIR".into(), format!("${{WORKSPACE}}/{uv_cache}"));
+            }
+            stage.inputs = manifest_inputs(
+                ctx,
+                root,
+                &[
+                    "pyproject.toml",
+                    "requirements.txt",
+                    "requirements-prod.txt",
+                    "requirements/main.txt",
+                    "requirements*.txt",
+                    "constraints.txt",
+                    "poetry.lock",
+                    "uv.lock",
+                    "Pipfile",
+                    "Pipfile.lock",
+                    "setup.py",
+                    "setup.cfg",
+                ],
+            );
+            // Only share package download caches when a lock/requirements file
+            // pins the dependency graph.
+            let has_lock = has_requirements(ctx, root)
+                || ctx.has(root, "poetry.lock")
+                || ctx.has(root, "uv.lock")
+                || ctx.has(root, "Pipfile.lock");
+            if has_lock {
+                let mut stores: Vec<&str> = vec![pip_cache.as_str()];
+                if pm == "uv" {
+                    stores.push(uv_cache.as_str());
+                }
+                stage = stage.package_store_paths("python", &stores);
+            }
             plan.stages.push(stage);
             plan.cache_paths.push(deps_dir.clone());
             deps.push("install".into());
@@ -358,6 +397,14 @@ impl Provider for PythonProvider {
         .in_dir(root);
         build_stage.inputs = vec![global_root.clone()];
         build_stage.depends_on = deps;
+        // Keep compiled bytecode outside the source tree so it can be
+        // restored as an incremental cache on source edits.
+        let pycache = ctx.global(root, ".lingopack/pycache");
+        build_stage.environment.insert(
+            "PYTHONPYCACHEPREFIX".into(),
+            format!("${{WORKSPACE}}/{pycache}"),
+        );
+        build_stage.cache.incremental_paths = vec![pycache.clone()];
         plan.stages.push(build_stage);
 
         let entry = detection
@@ -418,6 +465,7 @@ impl Provider for PythonProvider {
             root_glob(root, "**/*.pyc"),
             root_glob(root, "**/*.pyo"),
             ctx.global(root, ".lingopack/cache"),
+            ctx.global(root, ".lingopack/pycache"),
             ctx.global(root, ".lingopack/toolchains"),
             ctx.global(root, ".lingopack-build-check"),
             ctx.global(root, ".venv"),
@@ -455,5 +503,55 @@ fn detect_root_name(root: &str) -> String {
         "app".into()
     } else {
         root.rsplit('/').next().unwrap_or("app").to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::util::collect_test_files;
+    use std::fs;
+
+    fn write(root: &std::path::Path, rel: &str, content: &str) {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, content).unwrap();
+    }
+
+    #[test]
+    fn python_plan_declares_pycache_and_pip_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "main.py", "print('hi')\n");
+        write(dir.path(), "requirements.txt", "six==1.17.0\n");
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = PythonProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = PythonProvider.plan(&ctx, &detection).unwrap();
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert_eq!(install.inputs, vec!["requirements.txt"]);
+        assert!(install
+            .cache
+            .package_store
+            .get("python")
+            .unwrap()
+            .contains(&".lingopack/cache/pip".to_string()));
+        assert!(install.environment.contains_key("PIP_CACHE_DIR"));
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert!(build
+            .cache
+            .incremental_paths
+            .contains(&".lingopack/pycache".to_string()));
+        assert_eq!(
+            build
+                .environment
+                .get("PYTHONPYCACHEPREFIX")
+                .map(String::as_str),
+            Some("${WORKSPACE}/.lingopack/pycache")
+        );
     }
 }
