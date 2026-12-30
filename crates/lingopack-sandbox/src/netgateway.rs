@@ -1347,7 +1347,8 @@ mod tests {
             eprintln!("python3 not found; skipping gateway script test");
             return;
         }
-        let cases: &[(&str, &str, u16, Option<&str>, Option<&str>)] = &[
+        type SniCase<'a> = (&'a str, &'a str, u16, Option<&'a str>, Option<&'a str>);
+        let cases: &[SniCase] = &[
             (
                 r#"["1.1.1.1", "cloudflare-dns.com"]"#,
                 "1.1.1.1",
