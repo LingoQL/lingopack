@@ -924,6 +924,7 @@ dependencies = [
  "sha2",
  "tar",
  "tempfile",
+ "ureq",
  "walkdir",
  "zeroize",
 ]

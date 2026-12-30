@@ -247,6 +247,30 @@ impl BuildPlan {
                     )));
                 }
             }
+            for (scope, paths) in &stage.cache.package_store {
+                if scope.is_empty()
+                    || scope.len() > 64
+                    || scope == "."
+                    || scope == ".."
+                    || !scope
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                {
+                    return Err(LingoPackError::InvalidPlan(format!(
+                        "stage '{}' has an invalid package-store scope '{scope}'",
+                        stage.id
+                    )));
+                }
+                for path in paths {
+                    validate_relative_path(path, false)?;
+                    if path == ".git" || path.starts_with(".git/") {
+                        return Err(LingoPackError::InvalidPlan(format!(
+                            "stage '{}' may not share VCS metadata in the package store",
+                            stage.id
+                        )));
+                    }
+                }
+            }
             if stage.timeout_secs == 0 || stage.timeout_secs > self.resources.timeout_secs {
                 return Err(LingoPackError::InvalidPlan(format!(
                     "stage '{}' timeout {}s is outside the build timeout budget of {}s",
@@ -601,6 +625,7 @@ mod tests {
                 enabled: true,
                 paths: vec!["dist".into()],
                 incremental_paths: vec![],
+                package_store: Default::default(),
             },
             network: Default::default(),
             timeout_secs: 300,

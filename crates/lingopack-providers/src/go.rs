@@ -217,6 +217,7 @@ impl Provider for GoProvider {
         let modcache = ctx.global(root, ".lingopack/gomodcache");
         let gocache = ctx.global(root, ".lingopack/gocache");
         let gopath = ctx.global(root, ".lingopack/gopath");
+        let go_locked = ctx.has(root, "go.sum") || ctx.has(root, "go.work.sum");
         if has_deps && !vendor && !modcache_present {
             let mut stage = StageDraft::new(
                 "install",
@@ -232,7 +233,20 @@ impl Provider for GoProvider {
             .env("GOCACHE", &format!("{env_prefix}/{gocache}"))
             .env("GOPATH", &format!("{env_prefix}/{gopath}"))
             .env("GOTOOLCHAIN", "local");
-            stage.inputs = vec![global_root.clone()];
+            stage.inputs = manifest_inputs(
+                ctx,
+                root,
+                &[
+                    "go.mod",
+                    "go.sum",
+                    "go.work",
+                    "go.work.sum",
+                    "vendor/modules.txt",
+                ],
+            );
+            if go_locked {
+                stage = stage.package_store_paths("go", &[modcache.as_str()]);
+            }
             plan.stages.push(stage);
             plan.cache_paths.push(modcache.clone());
             deps.push("install".into());
@@ -288,6 +302,10 @@ impl Provider for GoProvider {
         }
         build_stage.inputs = vec![global_root.clone()];
         build_stage.depends_on = deps;
+        build_stage.cache.incremental_paths = vec![gocache.clone()];
+        if go_locked {
+            build_stage = build_stage.package_store_paths("go", &[modcache.as_str()]);
+        }
         plan.stages.push(build_stage);
         plan.cache_paths.push(out_dir.clone());
         let kind = detection.kind;
@@ -351,5 +369,58 @@ impl Provider for GoProvider {
         plan.cache_paths.sort();
         plan.cache_paths.dedup();
         Ok(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::util::collect_test_files;
+    use std::fs;
+
+    fn write(root: &std::path::Path, rel: &str, content: &str) {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, content).unwrap();
+    }
+
+    #[test]
+    fn go_plan_declares_gocache_incremental_and_gomodcache_store() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "go.mod",
+            "module example.com/cachetest\n\ngo 1.22\n\nrequire example.com/dep v1.0.0\n",
+        );
+        write(dir.path(), "go.sum", "example.com/dep v1.0.0 h1:abc=\n");
+        write(dir.path(), "main.go", "package main\n\nfunc main() {}\n");
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = GoProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = GoProvider.plan(&ctx, &detection).unwrap();
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert_eq!(install.inputs, vec!["go.mod", "go.sum"]);
+        assert!(install
+            .cache
+            .package_store
+            .get("go")
+            .unwrap()
+            .contains(&".lingopack/gomodcache".to_string()));
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert!(build
+            .cache
+            .incremental_paths
+            .contains(&".lingopack/gocache".to_string()));
+        assert!(build
+            .cache
+            .package_store
+            .get("go")
+            .unwrap()
+            .contains(&".lingopack/gomodcache".to_string()));
     }
 }

@@ -9,5 +9,6 @@ command = "mkdir -p out && cp src/message.txt out/message.txt && printf '#!/bin/
 directory = "out"
 
 [start]
-command = "out/run"
+command = "./run"
+working_directory = "out"
 kind = "cli"

@@ -201,6 +201,11 @@ pub struct StageCacheSpec {
     /// outputs or as a full stage cache hit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub incremental_paths: Vec<String>,
+    /// Workspace-relative package-manager download caches keyed by ecosystem
+    /// scope. They are mirrored to a tenant-scoped shared package store when
+    /// one is configured; they are never exported as artifacts.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub package_store: BTreeMap<String, Vec<String>>,
 }
 
 pub(crate) fn default_true() -> bool {
@@ -213,6 +218,7 @@ impl Default for StageCacheSpec {
             enabled: true,
             paths: Vec::new(),
             incremental_paths: Vec::new(),
+            package_store: BTreeMap::new(),
         }
     }
 }
@@ -449,6 +455,10 @@ impl BuildPlan {
             stage.cache.paths.dedup();
             stage.cache.incremental_paths.sort();
             stage.cache.incremental_paths.dedup();
+            for paths in stage.cache.package_store.values_mut() {
+                paths.sort();
+                paths.dedup();
+            }
         }
         self.artifact.include.sort();
         self.artifact.include.dedup();

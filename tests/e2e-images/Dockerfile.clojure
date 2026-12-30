@@ -1,0 +1,6 @@
+FROM lingopack/e2e-toolbox:latest
+ENV DEBIAN_FRONTEND=noninteractive
+# UID 501 has no passwd entry in the build container, so Java's user.home falls back to '?'. Pin it
+# relative to the stage/artifact working directory so Maven downloads land inside the artifact.
+ENV JAVA_TOOL_OPTIONS=-Duser.home=.
+RUN curl -fsSL -o /tmp/linux-install.sh https://download.clojure.org/install/linux-install-1.12.8.1691.sh && chmod +x /tmp/linux-install.sh && /tmp/linux-install.sh && rm /tmp/linux-install.sh && clojure --version

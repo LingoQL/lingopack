@@ -614,6 +614,15 @@ impl Provider for JvmProvider {
             }
             _ => {}
         }
+        // Dependency/compiler caches survive source edits: restore the
+        // declared build output dirs and package-manager caches on a full
+        // stage miss, then reuse them for an incremental rebuild.
+        build_stage.cache.incremental_paths =
+            cache_refs.iter().map(|path| (*path).to_string()).collect();
+        if !cache_extra.is_empty() {
+            let store_refs: Vec<&str> = cache_extra.iter().map(String::as_str).collect();
+            build_stage = build_stage.package_store_paths("jvm", &store_refs);
+        }
         plan.stages.push(build_stage);
         plan.cache_paths.extend(outputs);
         plan.cache_paths.extend(cache_extra);

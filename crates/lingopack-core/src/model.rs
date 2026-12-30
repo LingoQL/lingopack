@@ -447,6 +447,11 @@ pub struct StageCacheDraft {
     pub paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub incremental_paths: Vec<String>,
+    /// Workspace-relative package-manager download cache directories grouped
+    /// by ecosystem scope. The executor mirrors these paths to a separately
+    /// configured, tenant-scoped shared package store when enabled.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub package_store: BTreeMap<String, Vec<String>>,
 }
 fn default_true() -> bool {
     true
@@ -458,6 +463,7 @@ impl Default for StageCacheDraft {
             enabled: true,
             paths: Vec::new(),
             incremental_paths: Vec::new(),
+            package_store: BTreeMap::new(),
         }
     }
 }
@@ -573,6 +579,13 @@ impl StageDraft {
     }
     pub fn incremental_cache_paths(mut self, paths: &[&str]) -> Self {
         self.cache.incremental_paths = paths.iter().map(|s| s.to_string()).collect();
+        self
+    }
+    pub fn package_store_paths(mut self, scope: &str, paths: &[&str]) -> Self {
+        self.cache.package_store.insert(
+            scope.to_string(),
+            paths.iter().map(|s| s.to_string()).collect(),
+        );
         self
     }
     pub fn no_cache(mut self) -> Self {

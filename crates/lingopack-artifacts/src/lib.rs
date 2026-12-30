@@ -2551,6 +2551,7 @@ mod tests {
                 enabled: false,
                 paths: vec![],
                 incremental_paths: vec![],
+                package_store: Default::default(),
             },
             network: StageNetwork::None,
             timeout_secs: 300,

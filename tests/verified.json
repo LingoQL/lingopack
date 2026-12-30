@@ -3,7 +3,7 @@
     "fixtures": [
       "ada-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -14,7 +14,7 @@
     "fixtures": [
       "agda-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -25,7 +25,7 @@
     "fixtures": [
       "assembly-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -36,7 +36,7 @@
     "fixtures": [
       "bash-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -47,7 +47,7 @@
     "fixtures": [
       "bun-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -59,7 +59,7 @@
       "c-cli",
       "make-c"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -70,7 +70,7 @@
     "fixtures": [
       "cairo-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -81,7 +81,7 @@
     "fixtures": [
       "clojure-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -92,7 +92,7 @@
     "fixtures": [
       "cobol-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -103,7 +103,7 @@
     "fixtures": [
       "common-lisp-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -114,7 +114,7 @@
     "fixtures": [
       "cpp-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -125,7 +125,7 @@
     "fixtures": [
       "crystal-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -136,7 +136,7 @@
     "fixtures": [
       "dotnet-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -147,7 +147,7 @@
     "fixtures": [
       "static-site"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -158,7 +158,7 @@
     "fixtures": [
       "dart-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -169,7 +169,7 @@
     "fixtures": [
       "delphi-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -180,7 +180,7 @@
     "fixtures": [
       "deno-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -191,7 +191,7 @@
     "fixtures": [
       "dlang-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -202,7 +202,7 @@
     "fixtures": [
       "dotnet-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -213,7 +213,7 @@
     "fixtures": [
       "elixir-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -224,7 +224,7 @@
     "fixtures": [
       "elm-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -235,7 +235,7 @@
     "fixtures": [
       "fish-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -246,7 +246,7 @@
     "fixtures": [
       "flutter-site"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -257,7 +257,7 @@
     "fixtures": [
       "fortran-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -268,7 +268,7 @@
     "fixtures": [
       "fsharp-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -279,7 +279,7 @@
     "fixtures": [
       "godot-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -290,7 +290,7 @@
     "fixtures": [
       "gleam-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -301,7 +301,7 @@
     "fixtures": [
       "go-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -312,7 +312,7 @@
     "fixtures": [
       "groovy-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -323,7 +323,7 @@
     "fixtures": [
       "haskell-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -334,7 +334,7 @@
     "fixtures": [
       "haxe-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -345,7 +345,7 @@
     "fixtures": [
       "static-site"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -356,7 +356,7 @@
     "fixtures": [
       "hugo-site"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -367,7 +367,7 @@
     "fixtures": [
       "idris2-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -378,7 +378,7 @@
     "fixtures": [
       "java-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -389,7 +389,7 @@
     "fixtures": [
       "node-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -400,7 +400,7 @@
     "fixtures": [
       "jekyll-site"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -411,7 +411,7 @@
     "fixtures": [
       "julia-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -422,7 +422,7 @@
     "fixtures": [
       "kotlin-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -433,7 +433,7 @@
     "fixtures": [
       "lean-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -444,7 +444,7 @@
     "fixtures": [
       "lua-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -455,7 +455,7 @@
     "fixtures": [
       "lunatic-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -466,7 +466,7 @@
     "fixtures": [
       "move-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -477,7 +477,7 @@
     "fixtures": [
       "nim-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -488,7 +488,7 @@
     "fixtures": [
       "node-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -499,7 +499,7 @@
     "fixtures": [
       "objective-c-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -510,7 +510,7 @@
     "fixtures": [
       "ocaml-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -521,7 +521,7 @@
     "fixtures": [
       "opencl-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -532,7 +532,7 @@
     "fixtures": [
       "pascal-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -543,7 +543,7 @@
     "fixtures": [
       "perl-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -554,7 +554,7 @@
     "fixtures": [
       "php-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -565,7 +565,7 @@
     "fixtures": [
       "powershell-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -576,7 +576,7 @@
     "fixtures": [
       "prolog-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -587,7 +587,7 @@
     "fixtures": [
       "purescript-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -598,7 +598,7 @@
     "fixtures": [
       "python-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -609,7 +609,7 @@
     "fixtures": [
       "r-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -620,7 +620,7 @@
     "fixtures": [
       "racket-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -631,7 +631,7 @@
     "fixtures": [
       "reasonml-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -642,7 +642,7 @@
     "fixtures": [
       "rescript-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -653,7 +653,7 @@
     "fixtures": [
       "ruby-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -664,7 +664,7 @@
     "fixtures": [
       "rust-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -675,7 +675,7 @@
     "fixtures": [
       "scala-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -686,7 +686,7 @@
     "fixtures": [
       "scheme-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -697,7 +697,7 @@
     "fixtures": [
       "shell-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -708,7 +708,7 @@
     "fixtures": [
       "smalltalk-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -719,7 +719,7 @@
     "fixtures": [
       "solidity-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -730,7 +730,7 @@
     "fixtures": [
       "staticfile-site"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -741,7 +741,7 @@
     "fixtures": [
       "swift-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -752,7 +752,7 @@
     "fixtures": [
       "systemverilog-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -763,7 +763,7 @@
     "fixtures": [
       "tcl-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -774,7 +774,7 @@
     "fixtures": [
       "typescript-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -785,7 +785,7 @@
     "fixtures": [
       "vbnet-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -796,7 +796,7 @@
     "fixtures": [
       "verilog-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -807,7 +807,7 @@
     "fixtures": [
       "vhdl-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -818,7 +818,7 @@
     "fixtures": [
       "vyper-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -829,7 +829,7 @@
     "fixtures": [
       "wasm-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -840,7 +840,7 @@
     "fixtures": [
       "wasm-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -851,7 +851,7 @@
     "fixtures": [
       "zig-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -862,7 +862,7 @@
     "fixtures": [
       "zig-cc-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [
@@ -873,7 +873,7 @@
     "fixtures": [
       "zsh-cli"
     ],
-    "last_verified": "2026-12-29",
+    "last_verified": "2026-12-30",
     "maturity": "integration-tested",
     "test_result": "passed",
     "tested_platforms": [

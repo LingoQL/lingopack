@@ -191,7 +191,7 @@ a stage runs.
 | `lingopack providers info <id>` | Show provider details and the language compatibility record. |
 | `lingopack benchmark run [OPTIONS]` | Run the local benchmark harness against fixture directories (`--backend`, `--image`, `--format`, `--runs`, `--modes`). |
 | `lingopack benchmark compare <A> <B>` | Compare median wall times between two benchmark reports. |
-| `lingopack prewarm [PATH] [--all] [--image <ref>]` | Pull and verify builder base images ahead of time (`--all` pulls every built-in default image). |
+| `lingopack prewarm [PATH] [--all] [--layers] [--image <ref>]` | Pull and verify builder base images ahead of time (`--all` pulls every built-in default image); `--layers` runs a Docker build and captures signed project-specific builder layers for cacheable stages. |
 | `lingopack doctor [OPTIONS]` | Diagnose Docker, sandboxes, toolchains, cache and security; `--security` runs a live sandbox probe; `--fix` applies safe fixes (cache dir/repair, toolchain directory). |
 | `lingopack info [OPTIONS]` | Show system, security, providers, backends, cache, toolchains, features (`--features`), all as `--json` if needed. |
 | `lingopack version [--json]` | Show detailed version, build, Rust and schema information. |
@@ -295,13 +295,19 @@ gzip blocks for very large outputs, support pnpm symlink targets longer than
 100 bytes, and artifact assembly reuses snapshot hashes instead of re-reading
 large trees; SBOM collection reads lockfiles only.
 
-Next.js build stages declare `.next/cache` as an incremental cache path. On a
+Incremental compiler/build caches are declared per provider and are not
+Next.js-specific: Node/Next.js/Bun/Deno web caches, Rust Cargo incremental
+targets, Go `GOCACHE`, Python bytecode cache, JVM Maven/Gradle/SBT caches,
+.NET `obj`/NuGet, CMake/Meson/Ninja/SCons/Please/Buck2/Pants outputs,
+Swift `.build`, Zig `.zig-cache`, Dart `.dart_tool`, Elixir/Gleam/Haskell
+builds, Hugo/Jekyll caches and more flow through the same L1/L2 mechanism. On a
 full stage-cache miss (for example after editing application source) LingoPack
-restores only `.next/cache` before running `next build`, then refreshes the
-snapshot after success. The compiled `.next` output itself is never reused on
-a miss. In a small Next.js 16.4.6 fixture an edit-build restored `.next/cache`
-and reduced compile time from 4.1 s to 1.6 s (build stage 19.6 s to 13.7 s);
-this is a cache reuse optimization, not a full shared build.
+restores only the stage's declared incremental paths, runs the build, and
+refreshes the snapshot after success; compiled outputs are still rebuilt and
+incremental paths are excluded from exported artifacts. In a small Next.js
+16.4.6 fixture an edit-build restored `.next/cache` and reduced compile time
+from 4.1 s to 1.6 s (build stage 19.6 s to 13.7 s); this is a cache reuse
+optimization, not a full shared build.
 
 For Node builds, LingoPack derives the V8 heap ceiling automatically from the
 effective memory budget (`--memory`, `[resources] memory`, or the 8 GiB default):
@@ -433,6 +439,7 @@ Build failures print suggested next commands (for example `--verbose --keep-work
   docker pull node:24-bookworm
   lingopack build . --image node:24-bookworm
   lingopack prewarm --image node:24-bookworm
+  lingopack prewarm . --layers   # also build/sign project builder layers for cacheable stages
   ```
 
   Without `--image`, LingoPack picks an official image for the detected
@@ -787,26 +794,45 @@ fixture has 1 cold + 1 warm run per variant due to its ~70 s cold build.
 
 ![Docker runtime image sizes](assets/benchmarks/docker-image-size-mb.png)
 
-### Real dependency workloads (3 runs each)
+### Real dependency workloads (native + Docker)
 
 These fixtures install real third-party dependencies over the network. The
 provider marks the install stage as network-requiring, so LingoPack selects
 the networked profile automatically when policy permits (no extra flag); the
-build itself still runs in the sandbox. Each artifact was run after building
-to prove the dependency is actually usable.
+build itself still runs in the sandbox. Each artifact is verified and run
+after building to prove the dependency is actually usable.
 
-| Fixture | Dependency | Cold median | Warm median | Runtime check |
-|---------|------------|------------:|------------:|---------------|
-| node-deps | `npm ci`: `picocolors@1.1.1` | 2,184 ms | 518 ms | `node artifact/index.js` prints green greeting |
-| python-deps | `pip install`: `six@1.17.0` | 4,312 ms | 2,100 ms | `python3 artifact/main.py` imports `six` |
+`tests/deps/run_dependency_workloads.py` drives these workloads through the
+same fixture contract in native and Docker backends in cold and warm modes
+and writes structured evidence:
 
-Raw evidence: [`reports/dependency-workload-evidence.json`](reports/dependency-workload-evidence.json).
-LingoPack's Node provider now explicitly includes `node_modules` in the
-artifact for runnable apps (previous generic heavy-directory pruning dropped
-it, which broke `require()` of installed dependencies). Python dependencies
-land in `.lingopack/deps` inside the artifact and `PYTHONPATH` is wired to it.
-Only LingoPack was measured for these dependency workloads; competitor
-head-to-head remains the zero-dependency Node fixture above.
+```bash
+python3 tests/deps/run_dependency_workloads.py --backend both --runs 1
+```
+
+Latest evidence ([`reports/dependency-workload-evidence.json`](reports/dependency-workload-evidence.json)):
+**26/26 attempted checks passed, 0 failed, 1 expected skip** (native
+`dotnet-deps` is skipped because NuGet restore fails under the macOS
+`sandbox-exec` TLS sandbox; the Docker path is checked). Covered fixtures and
+dependencies:
+
+| Fixture | Dependency | Backends |
+|---------|------------|----------|
+| node-deps | `npm ci`: `picocolors@1.1.1` | native, Docker |
+| python-deps | `pip install`: `six@1.17.0` | native, Docker |
+| rust-deps | `cargo fetch`: `itoa` (Cargo.lock) | native, Docker |
+| go-deps | `go mod download`: `github.com/google/uuid v1.6.0` | native, Docker |
+| bun-deps | `bun install`: `picocolors@1.1.1` | native, Docker |
+| ruby-deps | `bundle install`: `colorize@1.1.0` | native, Docker |
+| dotnet-deps | NuGet restore: `Newtonsoft.Json 13.0.3` | Docker (native skipped) |
+
+Dependency-install inputs are narrowed to manifest/lockfile files so source
+edits do not invalidate install stages; install outputs are still packaged
+in artifacts where needed (for example `node_modules` for Node runnable apps,
+`.lingopack/deps` + `PYTHONPATH` for Python). Timings are recorded per
+backend/mode in the evidence file and are dominated by network and sandbox
+startup, so only LingoPack is measured here; competitor head-to-head remains
+the zero-dependency Node fixture above.
 
 ### LingoPack native fixture results (3 runs each)
 
@@ -961,12 +987,16 @@ entries remain isolated per local user/project and signed.
   to that cache trust root. Ambient host variables that are not explicitly
   declared are not inherited by stages.
 - **Incremental compiler caches.** A stage may declare
-  `cache.incremental_paths` (the Node/Next.js provider sets `.next/cache`). On
-  a full stage-cache miss LingoPack verifies and restores only those paths,
+  `cache.incremental_paths`. All providers declare language-appropriate
+  incremental paths (Node/web caches including `.next/cache`, Cargo targets,
+  `GOCACHE`, Python bytecode cache, JVM/.NET/Swift/Zig/Dart/Elixir/Gleam/
+  Haskell/build-system caches). On a full stage-cache miss LingoPack verifies
+  and restores only those paths,
   logs `incremental_cache_hit`, runs the stage, then refreshes the incremental
   snapshot after success. This never turns a miss into a stage hit: compiled
   outputs such as `.next` are still rebuilt, and the incremental path is
-  excluded from exported artifacts.
+  excluded from exported artifacts. Incremental entries use the same L1,
+  filesystem L2, and signed HTTP/object-store L2 tiers as full stage entries.
 - **Shared L2 cache.** Set `LINGOPACK_SHARED_CACHE_DIR` to a mounted shared
   directory (NFS/SMB/EFS, or another trusted shared volume). L1 remains the
   local `LINGOPACK_CACHE_DIR`; on an L1 miss LingoPack verifies the shared
@@ -975,19 +1005,69 @@ entries remain isolated per local user/project and signed.
   builds write both tiers. A shared entry from another tenant, trust domain,
   toolchain, or policy version is rejected. The shared root stores its own
   signing key; treat the shared store as trusted infrastructure and limit
-  write access. Object-store HTTP replication is not implemented.
+  write access.
+- **HTTP/object-store L2.** Set `LINGOPACK_REMOTE_CACHE_URL` to an HTTPS
+  object-store HTTP gateway/base URL (loopback HTTP is allowed for local
+  gateways; non-loopback HTTP requires
+  `LINGOPACK_REMOTE_CACHE_ALLOW_INSECURE_HTTP=1`). Optional
+  `LINGOPACK_REMOTE_CACHE_TOKEN` is sent as a Bearer token. Objects are stored
+  at `v1/<tenant-namespace>/<stage-key>/{entry.tar.gz,manifest.sig,manifest.json}`.
+  Writers sign manifests with `LINGOPACK_REMOTE_CACHE_SIGNING_KEY_FILE` (64-hex
+  32-byte Ed25519 seed; read-only if omitted); readers verify against
+  `LINGOPACK_REMOTE_CACHE_TRUSTED_PUBLIC_KEYS` (comma-separated hex public
+  keys, optional `ed25519:` prefix) or the writer's derived public key.
+  Archive upload is streamed, manifest upload comes last, and fetched entries
+  are verified for trusted signature, tenant namespace, trust domain, policy,
+  toolchain, archive size and SHA-256 before safe extraction; hits are promoted
+  to L1. `--offline` disables HTTP L2 entirely. Supported remote authentication
+  is Bearer-token HTTP; direct SigV4 or other provider-specific signing can be
+  fronted by a gateway.
+- **Stable cross-worker identity.** Standalone cache project identity normally
+  includes the canonical project path. Set `LINGOPACK_CACHE_PROJECT_ID` to an
+  operator-chosen stable project identifier and ensure `LINGOPACK_TENANT_ID`
+  matches on every worker so filesystem or HTTP L2 namespaces can hit across
+  machines. For remote-only deployments with explicit `LINGOPACK_SECRET_*`
+  values, set `LINGOPACK_SECRET_FINGERPRINT_KEY_FILE` (or
+  `LINGOPACK_SECRET_FINGERPRINT_KEY_HEX`) to the same 32-byte key on workers
+  so secret-dependent stage keys match without sharing local cache signing
+  keys.
 - **Prewarmed base images.** `lingopack prewarm` plans the selected project and
   pulls its builder base image; `lingopack prewarm --all` pulls every built-in
-  default image. Use `--image <ref>` to override. Pulls refresh mutable tags;
-  build stages themselves never pull. This pre-pulls official base images only;
-  it does not build project-specific builder layers, and a cross-project shared
-  package-manager download store is not implemented (L2 shares verified stage
-  entries within the tenant/project namespace).
+  default builder image, including Perl and Ubuntu. Use `--image <ref>` to
+  override. Pulls refresh mutable tags; build stages themselves never pull.
+- **Project-specific prebuilt builder layers.** `lingopack prewarm PATH
+  --layers` performs a Docker build and captures each completed cacheable
+  stage as a local Docker image containing its signed cache entry. A signed
+  manifest binds the layer to the tenant
+  namespace, exact stage key, base image, full base-image ID, and builder image
+  ID. On a later cold L1 build, the executor verifies those bindings, verifies
+  and safely extracts the embedded cache entry, and treats the stage as a
+  `builder` cache hit; any missing, stale, or tampered layer falls back to
+  normal L2/build execution. Builder images are local-only and never pulled
+  during builds.
+- **Cross-project shared package-manager download store.** Set
+  `LINGOPACK_SHARED_PACKAGE_STORE_DIR` to an operator-managed host directory
+  to reuse package downloads across projects in the same tenant, trust domain,
+  platform/architecture, toolchain and policy scope (project/application
+  identity is intentionally excluded). Builds never mount this directory:
+  LingoPack seeds declared workspace package caches before a cache-missed
+  stage and mirrors only new regular files back after success. Sync is
+  create-only and atomic (existing shared files are never overwritten), skips
+  symlinks and special files, caps files at 2 GiB and writes at 16 GiB per
+  operation, and scans every synced file with the active secret redactor.
+  Ecosystem scopes are isolated; declarations are present for npm/pnpm/yarn/
+  Corepack, Cargo registry/git, Go module cache, pip/uv, Maven/Gradle/SBT,
+  NuGet, Composer, Hex, pub and Gleam where manifests/lockfiles make reuse
+  meaningful. The store is an untrusted cache hint and package managers still
+  verify lockfile integrity.
 - **Concurrency.** Independent stages in the same DAG layer run concurrently
-  when both declare non-empty write sets (`outputs`, `cache.paths`,
-  `cache.incremental_paths`) that do not overlap each other or any explicit
-  read path of the other stage. Stages with undeclared writes or broad root
-  writes remain on the conservative disjoint-working-directory rule.
+  when their write scopes do not overlap each other or any explicit read path
+  of the other stage. Declared write sets (`outputs`, `cache.paths`,
+  `cache.incremental_paths`) are exact; stages with undeclared writes are
+  conservatively treated as writing anywhere under their working directory.
+  Artifact includes that already exist in the source snapshot are not
+  misclassified as stage outputs, and generated artifact paths are attributed
+  to the owning stage.
 - **Image-only warm fast path (all languages).** For `--format docker` or
   `--format docker-daemon` without `--output`, if every stage key has a valid
   signed cache manifest and the previously built image plus its base image are
@@ -1019,6 +1099,9 @@ Each user and project gets its own cache namespace:
 - The local tenant id includes the OS user ID (Unix UID or Windows username +
   user profile hash).
 - The project id is a hash of the application name and canonical source path.
+  Set `LINGOPACK_CACHE_PROJECT_ID` to an operator-chosen stable identifier to
+  opt into cross-worker sharing of the same project (combine with
+  `LINGOPACK_TENANT_ID` and a shared filesystem or HTTP L2).
 - The namespace also includes platform, architecture, toolchain/image
   fingerprint, policy version and service scope. Trusted integration adapters
   can supply authenticated tenant claims; untrusted client cache keys are never
@@ -1080,7 +1163,7 @@ and should be validated by you before relying on them.
 | `solidity` | Solidity | solidity-cli |
 | `cuda` | CUDA | not yet run E2E |
 | `verilog` | Verilog, SystemVerilog | verilog-cli, systemverilog-cli |
-| `build-system` | CMake, Meson, Autotools, Ninja, Make, Bazel, Please, SCons, Task, Just, Turborepo, Nx, Lerna, Lage, Custom shell build; Buck2/Pants/Nix/Rush/Earthly not yet run E2E | cmake-build-system, meson-build-system, autotools-build-system, ninja-build-system, make-build-system, bazel-build-system, please-build-system, scons-build-system, task-build-system, just-build-system, turborepo-build-system, nx-build-system, lerna-build-system, lage-build-system, shell-build-system |
+| `build-system` | CMake, Meson, Autotools, Ninja, Make, Bazel, Please, SCons, Task, Just, Turborepo, Nx, Lerna, Lage, Buck2, Pants, Rush, Custom shell build; Nix/Earthly not yet run E2E | cmake-build-system, meson-build-system, autotools-build-system, ninja-build-system, make-build-system, bazel-build-system, please-build-system, scons-build-system, task-build-system, just-build-system, turborepo-build-system, nx-build-system, lerna-build-system, lage-build-system, shell-build-system |
 
 Run `lingopack providers list` for the live list and
 `lingopack providers info <language-or-id>` for details.
@@ -1170,6 +1253,28 @@ Earthly is rejected at plan time by design because it requires a
 container-runtime socket, which LingoPack deliberately does not expose to
 untrusted builds. Run `python3 tests/adapter_blockers.py` to reproduce the
 fail-closed Earthly rejection and the Nix host-blocker facts.
+
+### Full Docker fixture catalog (linux/arm64)
+
+`tests/docker_full_catalog.py` runs the manifest-driven 97-fixture catalog in
+Docker with directory export (`artifact/`), `lingopack verify`, and offline
+runtime/artifact smoke. `tests/docker_fixture_manifest.json` records each
+fixture's default/override/custom/unsupported status and reason; the
+reproducible toolchain images are under [`tests/e2e-images/`](tests/e2e-images/).
+
+```bash
+python3 tests/docker_full_catalog.py \
+  --binary target/release/lingopack \
+  --output reports/docker-full-catalog-evidence.json
+```
+
+Latest evidence
+([`reports/docker-full-catalog-evidence.json`](reports/docker-full-catalog-evidence.json)):
+90 attempted, all 90 passed build + verify + smoke; 7 manifest skips (6 custom
+arm64 toolchain images not provisioned: Agda, Flutter, Idris2, Lunatic,
+Move/Sui, GNU Smalltalk; and 1 unsupported: macOS Mach-O assembly). Skips are
+reported explicitly and never counted as passes. Native macOS coverage
+remains 97/97.
 
 ## Configuration example
 

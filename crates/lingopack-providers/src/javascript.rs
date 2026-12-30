@@ -567,6 +567,44 @@ impl Provider for NodeProvider {
                 stage = stage.cache_paths(&[node_modules.as_str(), corepack_cache]);
                 plan.cache_paths.push(corepack_cache.into());
             }
+            // Shared package-manager download caches. Only declare them when
+            // the corresponding lockfile pins the dependency graph so a cache
+            // from an unrelated resolution cannot be seeded into this build.
+            let npm_lockfile =
+                ctx.has(root, "package-lock.json") || ctx.has(root, "npm-shrinkwrap.json");
+            let pnpm_lockfile = ctx.has(root, "pnpm-lock.yaml");
+            let yarn_lockfile = ctx.has(root, "yarn.lock");
+            let mut package_store_paths: Vec<&str> = Vec::new();
+            if npm_lockfile {
+                stage.environment.insert(
+                    "npm_config_cache".into(),
+                    "${WORKSPACE}/.lingopack/home/.npm".into(),
+                );
+                package_store_paths.push(".lingopack/home/.npm");
+            }
+            if pnpm_lockfile {
+                let pnpm_store = "${WORKSPACE}/.lingopack/home/.cache/pnpm/store";
+                stage
+                    .environment
+                    .insert("npm_config_store_dir".into(), pnpm_store.into());
+                stage
+                    .environment
+                    .insert("pnpm_config_store_dir".into(), pnpm_store.into());
+                package_store_paths.push(".lingopack/home/.cache/pnpm/store");
+            }
+            if yarn_lockfile {
+                stage.environment.insert(
+                    "YARN_CACHE_FOLDER".into(),
+                    "${WORKSPACE}/.lingopack/home/.cache/yarn".into(),
+                );
+                package_store_paths.push(".lingopack/home/.cache/yarn");
+            }
+            if matches!(pm, "pnpm" | "yarn") && (npm_lockfile || pnpm_lockfile || yarn_lockfile) {
+                package_store_paths.push(".lingopack/home/.cache/node/corepack");
+            }
+            if !package_store_paths.is_empty() {
+                stage = stage.package_store_paths("node", &package_store_paths);
+            }
             apply_node_network_defaults(&mut stage, pm);
             plan.stages.push(stage);
             plan.cache_paths.push(node_modules);
@@ -592,6 +630,12 @@ impl Provider for NodeProvider {
             ctx.global(root, ".lingopack"),
             ctx.global(root, "lingopack-output"),
             ctx.global(root, "node_modules/.cache"),
+            ctx.global(root, "node_modules/.vite"),
+            ctx.global(root, ".turbo"),
+            ctx.global(root, ".parcel-cache"),
+            ctx.global(root, ".astro"),
+            ctx.global(root, ".svelte-kit"),
+            ctx.global(root, ".nuxt"),
         ];
 
         let has_install_output = install_needed || ctx.exists_on_disk(root, "node_modules");
@@ -907,7 +951,16 @@ impl Provider for NodeProvider {
                         || build_outputs.contains(p)
                         || framework_includes.contains(p)
                 });
-                artifact.exclude = vec![ctx.global(root, ".next/cache")];
+                artifact.exclude = vec![
+                    ctx.global(root, ".next/cache"),
+                    ctx.global(root, "node_modules/.cache"),
+                    ctx.global(root, "node_modules/.vite"),
+                    ctx.global(root, ".turbo"),
+                    ctx.global(root, ".parcel-cache"),
+                    ctx.global(root, ".astro"),
+                    ctx.global(root, ".svelte-kit"),
+                    ctx.global(root, ".nuxt"),
+                ];
             } else {
                 artifact.include = vec![global_root.clone()];
                 // Dependency directories are pruned from generic payloads as
@@ -981,12 +1034,28 @@ impl Provider for NodeProvider {
             build_stage_draft.outputs = build_outputs.clone();
             build_stage_draft.cache.paths = build_outputs.clone();
             build_stage_draft.cache.enabled = true;
+            // Framework/build-tool caches that survive source edits. Next's
+            // filesystem build cache lives in `.next/cache`; the other
+            // conventional JS tool cache directories are declared for every
+            // framework build (missing paths are simply skipped).
+            let mut incremental = vec![
+                ctx.global(root, "node_modules/.cache"),
+                ctx.global(root, "node_modules/.vite"),
+                ctx.global(root, ".turbo"),
+                ctx.global(root, ".parcel-cache"),
+                ctx.global(root, ".astro"),
+                ctx.global(root, ".svelte-kit"),
+                ctx.global(root, ".nuxt"),
+            ];
             if framework == Some("Next.js") {
-                // Next's filesystem build cache lives in `.next/cache`.
-                // Preserve only that cache across source edits; the compiled
-                // `.next` output itself remains owned by the full stage cache.
-                build_stage_draft.cache.incremental_paths = vec![ctx.global(root, ".next/cache")];
+                // The compiled `.next` output itself remains owned by the
+                // full stage cache; only the filesystem build cache is
+                // preserved across source edits.
+                incremental.push(ctx.global(root, ".next/cache"));
             }
+            incremental.sort();
+            incremental.dedup();
+            build_stage_draft.cache.incremental_paths = incremental;
             plan.cache_paths.extend(build_outputs.clone());
         } else if no_op_build {
             // Plain JS/TS needs no compilation; cache the successful no-op
@@ -1108,11 +1177,29 @@ impl Provider for BunProvider {
             let argv = bun_install_argv(ctx, root);
             let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
             let node_modules = ctx.global(root, "node_modules");
-            plan.stages.push(
-                install_stage("install", "Install dependencies with Bun", &refs, root)
-                    .outputs(&[node_modules.as_str()])
-                    .cache_paths(&[node_modules.as_str()]),
+            let mut stage = install_stage("install", "Install dependencies with Bun", &refs, root)
+                .outputs(&[node_modules.as_str()])
+                .cache_paths(&[node_modules.as_str()]);
+            stage.inputs = manifest_inputs(
+                ctx,
+                root,
+                &[
+                    "package.json",
+                    "bun.lock",
+                    "bun.lockb",
+                    "bunfig.toml",
+                    "package-lock.json",
+                    "**/package.json",
+                ],
             );
+            if ctx.has(root, "bun.lock") || ctx.has(root, "bun.lockb") {
+                stage.environment.insert(
+                    "BUN_INSTALL_CACHE_DIR".into(),
+                    "${WORKSPACE}/.lingopack/home/.bun/install/cache".into(),
+                );
+                stage = stage.package_store_paths("bun", &[".lingopack/home/.bun/install/cache"]);
+            }
+            plan.stages.push(stage);
             deps.push("install".into());
             plan.cache_paths.push(node_modules);
         }
@@ -1124,6 +1211,12 @@ impl Provider for BunProvider {
                 ctx.global(root, ".lingopack"),
                 ctx.global(root, "lingopack-output"),
                 ctx.global(root, "node_modules/.cache"),
+                ctx.global(root, "node_modules/.vite"),
+                ctx.global(root, ".turbo"),
+                ctx.global(root, ".parcel-cache"),
+                ctx.global(root, ".astro"),
+                ctx.global(root, ".svelte-kit"),
+                ctx.global(root, ".nuxt"),
             ],
             auto_discover: false,
         };
@@ -1174,6 +1267,15 @@ impl Provider for BunProvider {
             build_stage.outputs = build_outputs.clone();
             build_stage.cache.paths = build_outputs.clone();
             build_stage.cache.enabled = true;
+            build_stage.cache.incremental_paths = vec![
+                ctx.global(root, "node_modules/.cache"),
+                ctx.global(root, "node_modules/.vite"),
+                ctx.global(root, ".turbo"),
+                ctx.global(root, ".parcel-cache"),
+                ctx.global(root, ".astro"),
+                ctx.global(root, ".svelte-kit"),
+                ctx.global(root, ".nuxt"),
+            ];
             plan.cache_paths.extend(build_outputs);
         } else {
             build_stage.cache.enabled = false;
@@ -1325,18 +1427,35 @@ impl Provider for DenoProvider {
         plan.build_system = Some("deno".into());
         let global_root = ctx.global(root, ".");
         let mut deps = Vec::new();
+        let deno_cache = ".lingopack/home/.cache/deno";
         if ctx.has(root, "deno.lock") {
-            plan.stages.push(
-                install_stage(
-                    "install",
-                    "Install locked Deno dependencies",
-                    &["deno", "install", "--frozen"],
-                    root,
-                )
-                .outputs(&[ctx.global(root, "node_modules").as_str()])
-                .cache_paths(&[ctx.global(root, "node_modules").as_str()]),
+            let node_modules = ctx.global(root, "node_modules");
+            let mut stage = install_stage(
+                "install",
+                "Install locked Deno dependencies",
+                &["deno", "install", "--frozen"],
+                root,
+            )
+            .outputs(&[node_modules.as_str()])
+            .cache_paths(&[node_modules.as_str()]);
+            stage.inputs = manifest_inputs(
+                ctx,
+                root,
+                &[
+                    "deno.json",
+                    "deno.jsonc",
+                    "deno.lock",
+                    "package.json",
+                    "**/deno.json",
+                    "**/deno.jsonc",
+                ],
             );
-            plan.cache_paths.push(ctx.global(root, "node_modules"));
+            stage
+                .environment
+                .insert("DENO_DIR".into(), format!("${{WORKSPACE}}/{deno_cache}"));
+            stage = stage.package_store_paths("deno", &[deno_cache]);
+            plan.stages.push(stage);
+            plan.cache_paths.push(node_modules);
             deps.push("install".into());
         }
         let build_argv: Vec<String> = if tasks.contains_key("build") {
@@ -1354,6 +1473,12 @@ impl Provider for DenoProvider {
         build_stage.inputs = vec![global_root.clone()];
         build_stage.depends_on = deps;
         build_stage.cache.enabled = false;
+        build_stage
+            .environment
+            .insert("DENO_DIR".into(), format!("${{WORKSPACE}}/{deno_cache}"));
+        if ctx.has(root, "deno.lock") {
+            build_stage = build_stage.package_store_paths("deno", &[deno_cache]);
+        }
         plan.stages.push(build_stage);
         let kind = detection.kind;
         let runtime_command: Vec<String> = if kind == RuntimeKind::StaticSite {
@@ -1393,5 +1518,99 @@ impl Provider for DenoProvider {
         plan.cache_paths.sort();
         plan.cache_paths.dedup();
         Ok(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::util::collect_test_files;
+    use std::fs;
+
+    fn write(root: &std::path::Path, rel: &str, content: &str) {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, content).unwrap();
+    }
+
+    #[test]
+    fn next_plan_declares_incremental_caches_and_package_store() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            "{\"name\":\"next-cache-test\",\"dependencies\":{\"next\":\"16.4.6\"},\"scripts\":{\"build\":\"next build\"}}\n",
+        );
+        write(dir.path(), "next.config.ts", "export default {};\n");
+        write(dir.path(), "pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+        write(
+            dir.path(),
+            "app/page.tsx",
+            "export default function Page() { return null; }\n",
+        );
+        write(dir.path(), "tsconfig.json", "{}");
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider
+            .detect(&ctx, ".")
+            .into_iter()
+            .next()
+            .expect("node detection");
+        assert_eq!(detection.framework.as_deref(), Some("Next.js"));
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(install.inputs.contains(&"package.json".to_string()));
+        assert!(install.inputs.contains(&"pnpm-lock.yaml".to_string()));
+        assert!(!install.inputs.iter().any(|p| p == "app/page.tsx"));
+        let store = install.cache.package_store.get("node").unwrap();
+        assert!(store.contains(&".lingopack/home/.cache/pnpm/store".to_string()));
+        assert!(store.contains(&".lingopack/home/.cache/node/corepack".to_string()));
+        assert!(install.environment.contains_key("pnpm_config_store_dir"));
+
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        let incremental = &build.cache.incremental_paths;
+        assert!(incremental.iter().any(|p| p == ".next/cache"));
+        assert!(incremental.iter().any(|p| p == "node_modules/.cache"));
+        assert!(plan.artifact.exclude.iter().any(|p| p == ".next/cache"));
+    }
+
+    #[test]
+    fn npm_lock_plan_declares_npm_cache_and_narrow_inputs() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            "{\"name\":\"npm-cache-test\",\"dependencies\":{\"left-pad\":\"1.3.0\"},\"scripts\":{\"build\":\"true\"}}\n",
+        );
+        write(dir.path(), "package-lock.json", "{\"lockfileVersion\":3}\n");
+        write(dir.path(), "index.js", "console.log('hi');\n");
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert_eq!(install.inputs, vec!["package-lock.json", "package.json"]);
+        assert_eq!(
+            install
+                .environment
+                .get("npm_config_cache")
+                .map(String::as_str),
+            Some("${WORKSPACE}/.lingopack/home/.npm")
+        );
+        assert!(install
+            .cache
+            .package_store
+            .get("node")
+            .unwrap()
+            .contains(&".lingopack/home/.npm".to_string()));
     }
 }

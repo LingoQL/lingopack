@@ -182,7 +182,17 @@ impl Provider for RubyProvider {
             .cache_paths(&[bundle_dir.as_str()])
             .env("BUNDLE_PATH", ".lingopack/bundle")
             .env("BUNDLE_JOBS", "2");
-            install.inputs = vec![global_root.clone()];
+            install.inputs = manifest_inputs(
+                ctx,
+                root,
+                &[
+                    "Gemfile",
+                    "Gemfile.lock",
+                    ".bundle/config",
+                    "*.gemspec",
+                    "**/*.gemspec",
+                ],
+            );
             plan.stages.push(install);
             plan.cache_paths.push(bundle_dir);
             deps.push("install".into());
@@ -461,7 +471,12 @@ impl Provider for PhpProvider {
             .outputs(&[vendor.as_str()])
             .cache_paths(&[vendor.as_str(), cache.as_str()])
             .env("COMPOSER_CACHE_DIR", ".lingopack/composer-cache");
-            install.inputs = vec![global_root.clone()];
+            install.inputs = manifest_inputs(
+                ctx,
+                root,
+                &["composer.json", "composer.lock", "composer.phar"],
+            );
+            install = install.package_store_paths("composer", &[cache.as_str()]);
             plan.stages.push(install);
             plan.cache_paths.push(vendor);
             plan.cache_paths.push(cache);

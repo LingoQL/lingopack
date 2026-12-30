@@ -134,6 +134,47 @@ fn attach_inputs(mut stage: StageDraft, ctx: &RepoContext, root: &str) -> StageD
     stage
 }
 
+/// Node-based orchestrator stages invoke npx/node package managers. When a
+/// lockfile pins the workspace dependency graph, declare the conventional
+/// npm/pnpm/yarn download caches so the shared package store can seed them.
+fn with_node_download_cache(mut stage: StageDraft, ctx: &RepoContext, root: &str) -> StageDraft {
+    let npm_lock = ctx.has(root, "package-lock.json") || ctx.has(root, "npm-shrinkwrap.json");
+    let pnpm_lock = ctx.has(root, "pnpm-lock.yaml");
+    let yarn_lock = ctx.has(root, "yarn.lock");
+    let mut stores: Vec<&str> = Vec::new();
+    if npm_lock {
+        stage.environment.insert(
+            "npm_config_cache".into(),
+            "${WORKSPACE}/.lingopack/home/.npm".into(),
+        );
+        stores.push(".lingopack/home/.npm");
+    }
+    if pnpm_lock {
+        let pnpm_store = "${WORKSPACE}/.lingopack/home/.cache/pnpm/store";
+        stage
+            .environment
+            .insert("npm_config_store_dir".into(), pnpm_store.into());
+        stage
+            .environment
+            .insert("pnpm_config_store_dir".into(), pnpm_store.into());
+        stores.push(".lingopack/home/.cache/pnpm/store");
+    }
+    if yarn_lock {
+        stage.environment.insert(
+            "YARN_CACHE_FOLDER".into(),
+            "${WORKSPACE}/.lingopack/home/.cache/yarn".into(),
+        );
+        stores.push(".lingopack/home/.cache/yarn");
+    }
+    if pnpm_lock || yarn_lock {
+        stores.push(".lingopack/home/.cache/node/corepack");
+    }
+    if !stores.is_empty() {
+        stage = stage.package_store_paths("node", &stores);
+    }
+    stage
+}
+
 impl Provider for BuildSystemProvider {
     fn id(&self) -> &'static str {
         "build-system"
@@ -214,7 +255,7 @@ impl Provider for BuildSystemProvider {
                 cache_paths.push(dir.clone());
                 vec![
                     attach_inputs(StageDraft::new("configure", StageKind::Prepare, vec![CommandDraft::argv(["cmake", "-S", ".", "-B", ".lingopack/cmake-build", "-DCMAKE_BUILD_TYPE=Release"])]).with_desc("Configure CMake").outputs(&[dir.as_str()]).cache_paths(&[dir.as_str()]), ctx, root),
-                    attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["cmake", "--build", ".lingopack/cmake-build", "--parallel"])]).with_desc("Build with CMake").after("configure").outputs(&[dir.as_str()]).cache_paths(&[dir.as_str()]), ctx, root),
+                    attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["cmake", "--build", ".lingopack/cmake-build", "--parallel"])]).with_desc("Build with CMake").after("configure").outputs(&[dir.as_str()]).cache_paths(&[dir.as_str()]).incremental_cache_paths(&[dir.as_str()]), ctx, root),
                 ]
             }
             "meson" => {
@@ -223,10 +264,21 @@ impl Provider for BuildSystemProvider {
                 cache_paths.push(dir.clone());
                 vec![
                     attach_inputs(StageDraft::new("configure", StageKind::Prepare, vec![CommandDraft::argv(["meson", "setup", ".lingopack/meson-build", "--buildtype=release"])]).with_desc("Configure Meson").outputs(&[dir.as_str()]).cache_paths(&[dir.as_str()]), ctx, root),
-                    attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["meson", "compile", "-C", ".lingopack/meson-build"])]).with_desc("Compile with Meson").after("configure").outputs(&[dir.as_str()]).cache_paths(&[dir.as_str()]), ctx, root),
+                    attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["meson", "compile", "-C", ".lingopack/meson-build"])]).with_desc("Compile with Meson").after("configure").outputs(&[dir.as_str()]).cache_paths(&[dir.as_str()]).incremental_cache_paths(&[dir.as_str()]), ctx, root),
                 ]
             }
-            "ninja" => { plan.toolchains = vec![toolchain("ninja", &["ninja"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["ninja"])]).with_desc("Build with Ninja"), ctx, root)] }
+            "ninja" => {
+                plan.toolchains = vec![toolchain("ninja", &["ninja"], None)];
+                let ninja_log = ctx.global(root, ".ninja_log");
+                let ninja_deps = ctx.global(root, ".ninja_deps");
+                vec![attach_inputs(
+                    StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["ninja"])])
+                        .with_desc("Build with Ninja")
+                        .incremental_cache_paths(&[ninja_log.as_str(), ninja_deps.as_str()]),
+                    ctx,
+                    root,
+                )]
+            }
             "autotools" => {
                 plan.toolchains = vec![toolchain("autotools", &["make", "autoreconf"], None)];
                 let script = if ctx.has(root, "configure") {
@@ -239,13 +291,44 @@ impl Provider for BuildSystemProvider {
             "make" => { plan.toolchains = vec![toolchain("make", &["make"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["make"])]).with_desc("Build with Make"), ctx, root)] }
             "bazel" => {
                 plan.toolchains = vec![toolchain("bazel", &["bazel"], None)];
-                let dir = ctx.global(root, ".lingopack/bazel"); cache_paths.push(dir);
-                vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["bazel", "--batch", "--output_user_root=.lingopack/bazel", "build", "--repo_contents_cache=", "//..."])]).with_desc("Build all Bazel targets").with_network(StageNetwork::Registries), ctx, root)]
+                // Bazel's output_user_root contains absolute symlinks in its
+                // execroot sandbox. Caching that tree would violate the cache
+                // symlink safety invariant, so run Bazel uncached and let its
+                // own content-addressed action cache accelerate rebuilds.
+                let build = StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["bazel", "--batch", "--output_user_root=.lingopack/bazel", "build", "--repo_contents_cache=", "//..."])])
+                    .with_desc("Build all Bazel targets")
+                    .with_network(StageNetwork::Registries)
+                    // Bazel requires a non-empty user name even in containers
+                    // where the operator did not pass USER through.
+                    .env("USER", "lingopack")
+                    .env("LOGNAME", "lingopack")
+                    .no_cache();
+                vec![attach_inputs(build, ctx, root)]
             }
-            "buck2" => { plan.toolchains = vec![toolchain("buck2", &["buck2"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["buck2", "build", "//..."])]).with_desc("Build all Buck2 targets").with_network(StageNetwork::Registries), ctx, root)] }
-            "pants" => { plan.toolchains = vec![toolchain("pants", &["pants"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["pants", "package", "::"])]).with_desc("Package Pants targets").with_network(StageNetwork::Registries), ctx, root)] }
-            "please" => { plan.toolchains = vec![toolchain("please", &["plz"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["plz", "build", "//..."])]).with_desc("Build Please targets").with_network(StageNetwork::Registries), ctx, root)] }
-            "scons" => { plan.toolchains = vec![toolchain("scons", &["scons"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["scons"])]).with_desc("Build with SCons"), ctx, root)] }
+            "buck2" => {
+                plan.toolchains = vec![toolchain("buck2", &["buck2"], None)];
+                let out = ctx.global(root, "buck-out");
+                let stage = StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["buck2", "build", "//..."])])
+                    .with_desc("Build all Buck2 targets")
+                    .with_network(StageNetwork::Registries)
+                    .outputs(&[out.as_str()])
+                    .cache_paths(&[out.as_str()])
+                    .incremental_cache_paths(&[out.as_str()]);
+                vec![attach_inputs(stage, ctx, root)]
+            }
+            "pants" => {
+                plan.toolchains = vec![toolchain("pants", &["pants"], None)];
+                let out = ctx.global(root, "dist");
+                let stage = StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["pants", "package", "::"])])
+                    .with_desc("Package Pants targets")
+                    .with_network(StageNetwork::Registries)
+                    .outputs(&[out.as_str()])
+                    .cache_paths(&[out.as_str()])
+                    .incremental_cache_paths(&[out.as_str()]);
+                vec![attach_inputs(stage, ctx, root)]
+            }
+            "please" => { plan.toolchains = vec![toolchain("please", &["plz"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["plz", "build", "//..."])]).with_desc("Build Please targets").with_network(StageNetwork::Registries).incremental_cache_paths(&[ctx.global(root, "plz-out").as_str()]), ctx, root)] }
+            "scons" => { plan.toolchains = vec![toolchain("scons", &["scons"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["scons"])]).with_desc("Build with SCons").incremental_cache_paths(&[ctx.global(root, ".sconsign.dblite").as_str()]), ctx, root)] }
             "nix" => {
                 plan.toolchains = vec![toolchain("nix", &["nix"], None)];
                 vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["nix", "build", "-o", ".lingopack/out", "."])]).with_desc("Build with Nix").with_network(StageNetwork::Registries), ctx, root)]
@@ -253,9 +336,9 @@ impl Provider for BuildSystemProvider {
             "earthly" => return Err(LingoPackError::Unsupported("Earthly requires access to a container runtime socket, which LingoPack deliberately does not expose to untrusted builds; migrate the targets to a native provider or a direct build command".into())),
             "task" => { plan.toolchains = vec![toolchain("task", &["task"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["task"])]).with_desc("Run the default Task target").with_network(StageNetwork::Registries), ctx, root)] }
             "just" => { plan.toolchains = vec![toolchain("just", &["just"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["just"])]).with_desc("Run the default just recipe"), ctx, root)] }
-            "turborepo" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "turbo", "run", "build"])]).with_desc("Build with Turborepo").with_network(StageNetwork::Registries), ctx, root)] }
-            "nx" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "nx", "run-many", "-t", "build"])]).with_desc("Build with Nx").with_network(StageNetwork::Registries), ctx, root)] }
-            "lerna" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "lerna", "run", "build"])]).with_desc("Build with Lerna").with_network(StageNetwork::Registries), ctx, root)] }
+            "turborepo" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; let stage = StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "turbo", "run", "build"])]).with_desc("Build with Turborepo").with_network(StageNetwork::Registries).incremental_cache_paths(&[ctx.global(root, ".turbo").as_str()]); vec![with_node_download_cache(attach_inputs(stage, ctx, root), ctx, root)] }
+            "nx" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; let stage = StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "nx", "run-many", "-t", "build"])]).with_desc("Build with Nx").with_network(StageNetwork::Registries).incremental_cache_paths(&[ctx.global(root, ".nx/cache").as_str(), ctx.global(root, "node_modules/.cache").as_str()]); vec![with_node_download_cache(attach_inputs(stage, ctx, root), ctx, root)] }
+            "lerna" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; let stage = StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "lerna", "run", "build"])]).with_desc("Build with Lerna").with_network(StageNetwork::Registries).incremental_cache_paths(&[ctx.global(root, ".nx/cache").as_str(), ctx.global(root, "node_modules/.cache").as_str()]); vec![with_node_download_cache(attach_inputs(stage, ctx, root), ctx, root)] }
             "rush" => {
                 // `rush build` (and every BaseRushAction) takes a repository lock whose
                 // owner check runs `ps -p <pid> -o lstart`. macOS `/bin/ps` is setuid root
@@ -272,9 +355,16 @@ impl Provider for BuildSystemProvider {
                 } else {
                     "Build with Rush"
                 };
-                vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(argv)]).with_desc(description).with_network(StageNetwork::Registries), ctx, root)]
+                let stage = StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(argv)])
+                    .with_desc(description)
+                    .with_network(StageNetwork::Registries)
+                    .incremental_cache_paths(&[
+                        ctx.global(root, "common/temp/pnpm-store").as_str(),
+                        ctx.global(root, "common/temp/node_modules/.cache").as_str(),
+                    ]);
+                vec![with_node_download_cache(attach_inputs(stage, ctx, root), ctx, root)]
             }
-            "lage" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "lage", "build"])]).with_desc("Build with Lage").with_network(StageNetwork::Registries), ctx, root)] }
+            "lage" => { plan.toolchains = vec![toolchain("node", &["npx"], None)]; let stage = StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["npx", "--yes", "lage", "build"])]).with_desc("Build with Lage").with_network(StageNetwork::Registries); vec![with_node_download_cache(attach_inputs(stage, ctx, root), ctx, root)] }
             "shell-build" => { vec![attach_inputs(StageDraft::new("build", StageKind::Build, vec![CommandDraft::argv(["sh", "build.sh"])]).with_desc("Run custom build.sh"), ctx, root)] }
             other => return Err(LingoPackError::Unsupported(format!("unknown build-system adapter '{other}'"))),
         };
@@ -322,5 +412,32 @@ mod tests {
         )
         .unwrap();
         assert!(rush_has_lock_free_build_command(&ctx, "."));
+    }
+
+    #[test]
+    fn bazel_plan_avoids_caching_absolute_symlink_execroot() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("WORKSPACE"), "").unwrap();
+        std::fs::write(dir.path().join("BUILD.bazel"), "").unwrap();
+        let files = crate::util::collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = BuildSystemProvider
+            .detect(&ctx, ".")
+            .into_iter()
+            .next()
+            .expect("bazel detection");
+        assert_eq!(
+            detection.metadata.get("adapter").map(String::as_str),
+            Some("bazel")
+        );
+        let plan = BuildSystemProvider.plan(&ctx, &detection).unwrap();
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert!(!build.cache.enabled);
+        assert!(build.cache.paths.is_empty());
+        assert!(build.cache.incremental_paths.is_empty());
+        assert!(!plan.cache_paths.iter().any(|p| p == ".lingopack/bazel"));
     }
 }

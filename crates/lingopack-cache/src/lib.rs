@@ -24,6 +24,15 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest as Sha2Digest, Sha256};
 use walkdir::WalkDir;
 
+mod remote;
+pub use remote::{RemoteCache, RemoteCacheOptions};
+mod package_store;
+pub use package_store::{PackageStoreSyncReport, SharedPackageStore};
+mod builder_layer;
+pub use builder_layer::{
+    BuilderLayerEntryFiles, BuilderLayerManifest, BUILDER_LAYER_FORMAT_VERSION,
+};
+
 /// Authenticated (or explicitly configured standalone) build identity. All
 /// fields participate in the namespace derivation; caller-provided strings are
 /// never used as filesystem paths directly.
@@ -520,6 +529,32 @@ pub fn ephemeral_secret_environment_digest(secrets: &BTreeMap<String, String>) -
     Ok(digest)
 }
 
+/// Compute the keyed secret-environment digest using an operator-provided
+/// 32-byte hex key. This lets remote-only deployments share secret-dependent
+/// stage keys across workers without sharing each worker's local cache signing
+/// key. The supplied key is domain-separated before HMAC use.
+pub fn secret_environment_digest_from_key_hex(
+    key_hex: &str,
+    secrets: &BTreeMap<String, String>,
+) -> Result<Digest> {
+    let trimmed = key_hex.trim();
+    let decoded = trimmed.strip_prefix("sha256:").unwrap_or(trimmed);
+    let bytes = hex::decode(decoded)
+        .map_err(|_| LingoPackError::InvalidInput("secret fingerprint key is not hex".into()))?;
+    if bytes.len() != 32 {
+        return Err(LingoPackError::InvalidInput(
+            "secret fingerprint key must be 32 bytes (64 hex characters)".into(),
+        ));
+    }
+    let mut raw = [0u8; 32];
+    raw.copy_from_slice(&bytes);
+    let mut key = derive_secret_environment_key(&raw);
+    zeroize::Zeroize::zeroize(&mut raw);
+    let digest = hmac_sha256_secret_environment(&key, secrets);
+    zeroize::Zeroize::zeroize(&mut key);
+    Ok(digest)
+}
+
 fn sign_manifest(key: &SigningKey, manifest: &CacheEntryManifest) -> Result<String> {
     let bytes = serde_json::to_vec(manifest)?;
     Ok(hex::encode(key.sign(&bytes).to_bytes()))
@@ -530,15 +565,36 @@ fn verify_manifest(
     manifest: &CacheEntryManifest,
     signature_hex: &str,
 ) -> Result<()> {
-    let verifying: VerifyingKey = key.verifying_key();
+    verify_manifest_with_keys(&[key.verifying_key()], manifest, signature_hex)
+}
+
+fn verify_manifest_with_keys(
+    verifying_keys: &[VerifyingKey],
+    manifest: &CacheEntryManifest,
+    signature_hex: &str,
+) -> Result<()> {
+    let bytes = serde_json::to_vec(manifest)?;
+    verify_manifest_bytes_with_keys(verifying_keys, &bytes, signature_hex)
+}
+
+fn verify_manifest_bytes_with_keys(
+    verifying_keys: &[VerifyingKey],
+    bytes: &[u8],
+    signature_hex: &str,
+) -> Result<()> {
     let sig_bytes = hex::decode(signature_hex.trim())
         .map_err(|_| security("cache manifest signature is not valid hex"))?;
     let signature = Signature::from_slice(&sig_bytes)
         .map_err(|_| security("cache manifest signature has invalid length"))?;
-    let bytes = serde_json::to_vec(manifest)?;
-    verifying
-        .verify(&bytes, &signature)
-        .map_err(|_| security("cache manifest signature verification failed"))
+    if verifying_keys.is_empty() {
+        return Err(security("no trusted cache signing key is configured"));
+    }
+    for verifying in verifying_keys {
+        if verifying.verify(bytes, &signature).is_ok() {
+            return Ok(());
+        }
+    }
+    Err(security("cache manifest signature verification failed"))
 }
 
 fn validate_cache_path(path: &str) -> Result<()> {
@@ -726,6 +782,94 @@ impl CacheStore {
 
     /// Verify and restore an entry. Any integrity, signature, namespace, trust
     /// domain, or policy mismatch is rejected without touching the workspace.
+    fn manifest_rejection(&self, key: &Digest, manifest: &CacheEntryManifest) -> Option<String> {
+        if manifest.format_version != CACHE_FORMAT_VERSION {
+            return Some(format!(
+                "unsupported cache format version {}",
+                manifest.format_version
+            ));
+        }
+        if manifest.namespace != self.namespace {
+            return Some("cache entry belongs to a different tenant namespace".into());
+        }
+        if manifest.key != *key {
+            return Some("cache entry key mismatch".into());
+        }
+        if manifest.trust_domain != self.identity.trust_domain {
+            return Some("cache entry trust domain mismatch".into());
+        }
+        if manifest.policy_version != self.identity.policy_version {
+            return Some("cache entry policy version mismatch".into());
+        }
+        if manifest.toolchain_fingerprint != self.identity.toolchain_identity {
+            return Some("cache entry toolchain identity mismatch".into());
+        }
+        if !manifest.secrets_checked {
+            return Some("cache entry lacks a secrets-check assertion".into());
+        }
+        for path in &manifest.paths {
+            if let Err(e) = validate_cache_path(path) {
+                return Some(format!("cache manifest contains an unsafe path: {e}"));
+            }
+        }
+        None
+    }
+
+    fn restore_manifest_archive(
+        &self,
+        manifest: &CacheEntryManifest,
+        archive_path: &Path,
+        workspace: &Path,
+    ) -> Result<CacheGetResult> {
+        // Do not modify the workspace until all entry checks have succeeded in memory.
+        let workspace_root = lingopack_security::canonical_root(workspace)?;
+        for path in &manifest.paths {
+            if let Err(e) = remove_existing_path(&workspace_root, path) {
+                return Ok(CacheGetResult::Rejected {
+                    reason: format!("cannot prepare workspace for restore: {e}"),
+                });
+            }
+        }
+        let limits = ExtractionLimits {
+            max_entries: 1_000_000,
+            max_total_bytes: 16 * 1024 * 1024 * 1024,
+            max_file_bytes: 8 * 1024 * 1024 * 1024,
+            max_path_length: 1024,
+            max_symlink_target_bytes: 4096,
+        };
+        match extract_tar_gz(archive_path, &workspace_root, &limits) {
+            Ok(_) => Ok(CacheGetResult::Hit {
+                paths: manifest.paths.clone(),
+                bytes: manifest.archive_size,
+            }),
+            Err(e) => Ok(CacheGetResult::Rejected {
+                reason: format!("cache archive failed safe extraction: {e}"),
+            }),
+        }
+    }
+
+    /// Return the verified local entry's manifest and archive path for remote
+    /// replication. The caller re-signs the manifest with the remote writer key.
+    fn entry_for_remote_upload(
+        &self,
+        key: &Digest,
+    ) -> Result<Option<(CacheEntryManifest, PathBuf)>> {
+        let entry = self.entry_dir(key);
+        if !entry.is_dir() {
+            return Ok(None);
+        }
+        let _pin = self.pin_entry(key)?;
+        if self.verify_entry_dir(key, &entry).is_err() {
+            return Ok(None);
+        }
+        let manifest: CacheEntryManifest =
+            serde_json::from_slice(&fs::read(entry.join("manifest.json"))?)?;
+        if let Some(reason) = self.manifest_rejection(key, &manifest) {
+            return Err(security(reason));
+        }
+        Ok(Some((manifest, entry.join("entry.tar.gz"))))
+    }
+
     pub fn get(&self, key: &Digest, workspace: &Path) -> Result<CacheGetResult> {
         let entry = self.entry_dir(key);
         if !entry.is_dir() {
@@ -762,50 +906,8 @@ impl CacheStore {
                 reason: e.to_string(),
             });
         }
-        if manifest.format_version != CACHE_FORMAT_VERSION {
-            return Ok(CacheGetResult::Rejected {
-                reason: format!(
-                    "unsupported cache format version {}",
-                    manifest.format_version
-                ),
-            });
-        }
-        if manifest.namespace != self.namespace {
-            return Ok(CacheGetResult::Rejected {
-                reason: "cache entry belongs to a different tenant namespace".into(),
-            });
-        }
-        if manifest.key != *key {
-            return Ok(CacheGetResult::Rejected {
-                reason: "cache entry key mismatch".into(),
-            });
-        }
-        if manifest.trust_domain != self.identity.trust_domain {
-            return Ok(CacheGetResult::Rejected {
-                reason: "cache entry trust domain mismatch".into(),
-            });
-        }
-        if manifest.policy_version != self.identity.policy_version {
-            return Ok(CacheGetResult::Rejected {
-                reason: "cache entry policy version mismatch".into(),
-            });
-        }
-        if manifest.toolchain_fingerprint != self.identity.toolchain_identity {
-            return Ok(CacheGetResult::Rejected {
-                reason: "cache entry toolchain identity mismatch".into(),
-            });
-        }
-        if !manifest.secrets_checked {
-            return Ok(CacheGetResult::Rejected {
-                reason: "cache entry lacks a secrets-check assertion".into(),
-            });
-        }
-        for path in &manifest.paths {
-            if let Err(e) = validate_cache_path(path) {
-                return Ok(CacheGetResult::Rejected {
-                    reason: format!("cache manifest contains an unsafe path: {e}"),
-                });
-            }
+        if let Some(reason) = self.manifest_rejection(key, &manifest) {
+            return Ok(CacheGetResult::Rejected { reason });
         }
         let metadata = match fs::symlink_metadata(&archive_path) {
             Ok(metadata) => metadata,
@@ -832,33 +934,12 @@ impl CacheStore {
                 reason: "cache archive digest mismatch".into(),
             });
         }
-        // Do not modify the workspace until all entry checks have succeeded in memory.
-        let workspace_root = lingopack_security::canonical_root(workspace)?;
-        for path in &manifest.paths {
-            if let Err(e) = remove_existing_path(&workspace_root, path) {
-                return Ok(CacheGetResult::Rejected {
-                    reason: format!("cannot prepare workspace for restore: {e}"),
-                });
-            }
-        }
-        let limits = ExtractionLimits {
-            max_entries: 1_000_000,
-            max_total_bytes: 16 * 1024 * 1024 * 1024,
-            max_file_bytes: 8 * 1024 * 1024 * 1024,
-            max_path_length: 1024,
-            max_symlink_target_bytes: 4096,
-        };
-        match extract_tar_gz(&archive_path, &workspace_root, &limits) {
-            Ok(_) => {
+        match self.restore_manifest_archive(&manifest, &archive_path, workspace)? {
+            CacheGetResult::Hit { paths, bytes } => {
                 self.touch_last_access(key);
-                Ok(CacheGetResult::Hit {
-                    paths: manifest.paths.clone(),
-                    bytes: manifest.archive_size,
-                })
+                Ok(CacheGetResult::Hit { paths, bytes })
             }
-            Err(e) => Ok(CacheGetResult::Rejected {
-                reason: format!("cache archive failed safe extraction: {e}"),
-            }),
+            other => Ok(other),
         }
     }
 

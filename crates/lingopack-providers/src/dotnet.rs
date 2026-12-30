@@ -254,6 +254,22 @@ impl Provider for DotnetProvider {
         build_stage
             .environment
             .insert("NuGetAudit".into(), "false".into());
+        // Restore the NuGet package cache and (when a single project is the
+        // target) the MSBuild intermediate `obj` tree across source edits.
+        let mut incremental_paths = vec![nuget_cache.clone()];
+        if !target.to_ascii_lowercase().ends_with(".sln") {
+            let project_dir = target.rsplit_once('/').map(|(dir, _)| dir).unwrap_or(".");
+            let obj_dir = if project_dir == "." {
+                ctx.global(root, "obj")
+            } else {
+                ctx.global(root, &format!("{project_dir}/obj"))
+            };
+            incremental_paths.push(obj_dir);
+        }
+        build_stage.cache.incremental_paths = incremental_paths;
+        if has_packages {
+            build_stage = build_stage.package_store_paths("nuget", &[nuget_cache.as_str()]);
+        }
         plan.stages.push(build_stage);
         plan.cache_paths.push(out_dir.clone());
         plan.cache_paths.push(nuget_cache);
