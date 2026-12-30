@@ -4,6 +4,7 @@ use std::io::{self, Read};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 fn is_executable(meta: &fs::Metadata) -> bool {
     #[cfg(unix)]
@@ -543,22 +544,45 @@ http {
         .map(|o| o.status.success())
         .unwrap_or(false);
     if !base_present {
-        let pull = Command::new("docker")
-            .args(["pull", base_image])
-            .output()
-            .map_err(|e| {
-                artifact_error(format!(
-                    "cannot run docker pull for base image '{base_image}': {e}"
-                ))
-            })?;
-        if !pull.status.success() {
+        let attempts = std::env::var("LINGOPACK_IMAGE_PULL_ATTEMPTS")
+            .ok()
+            .and_then(|value| value.trim().parse::<u32>().ok())
+            .unwrap_or(3)
+            .clamp(1, 10);
+        let delay_ms = std::env::var("LINGOPACK_IMAGE_PULL_RETRY_DELAY_MS")
+            .ok()
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .unwrap_or(2_000)
+            .min(60_000);
+        let mut last_error = String::new();
+        let mut pulled = false;
+        for attempt in 1..=attempts {
+            match Command::new("docker").args(["pull", base_image]).output() {
+                Ok(pull) if pull.status.success() => {
+                    pulled = true;
+                    break;
+                }
+                Ok(pull) => {
+                    last_error = String::from_utf8_lossy(&pull.stderr).trim().to_string();
+                }
+                Err(error) => {
+                    last_error =
+                        format!("cannot run docker pull for base image '{base_image}': {error}");
+                }
+            }
+            if attempt < attempts {
+                std::thread::sleep(Duration::from_millis(
+                    delay_ms.saturating_mul(attempt as u64),
+                ));
+            }
+        }
+        if !pulled {
             let _ = fs::remove_file(&dockerfile_path);
             for path in &cleanup_extra {
                 let _ = fs::remove_file(path);
             }
             return Err(artifact_error(format!(
-                "base image '{base_image}' is not present locally and automatic pull failed: {}",
-                String::from_utf8_lossy(&pull.stderr).trim()
+                "base image '{base_image}' is not present locally and automatic pull failed after {attempts} attempt(s): {last_error}"
             )));
         }
     }

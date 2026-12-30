@@ -13,6 +13,18 @@ versions use [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `lingopack build --build-confirmation` runs every build stage to prove the
+  project compiles or static-generates successfully, then skips artifact
+  assembly, static output copying, signing, container image creation/save and
+  runtime base-image pulls. No output directory is written; stage caches are
+  still populated for a later deploy build. Exposed through `ExecuteOptions`,
+  `BuildExecution.build_confirmation`, `--json` (`artifact_verified: false`),
+  and `lingopack lingoql build --build-confirmation` for delegated builds.
+- Optimized/runtime container exports now prefetch the runtime base image
+  before running build stages and retry transient `docker pull` failures up to
+  3 times (configurable with `LINGOPACK_IMAGE_PULL_ATTEMPTS` and
+  `LINGOPACK_IMAGE_PULL_RETRY_DELAY_MS`), both in Docker execution preflight
+  and artifact image export.
 - All-language cache conformance pass: incremental cache keys now include
   dependency-stage keys (lockfile changes invalidate restored compiler state),
   and stage-cache plan digests ignore source-derived detection evidence so

@@ -98,6 +98,10 @@ pub struct ExecuteOptions {
     pub cache_root: Option<PathBuf>,
     pub state_dir: Option<PathBuf>,
     pub keep_workspace: bool,
+    /// Run all build stages only; skip artifact assembly, static output copy,
+    /// and container image creation. Used by delegated build confirmation and
+    /// pre-deploy validation paths.
+    pub build_confirmation: bool,
     /// When true, prewarm also captures signed local Docker builder-layer
     /// images for completed install/prepare stages (used by prewarm --layers).
     pub prewarm_builder_layers: bool,
@@ -113,6 +117,7 @@ impl ExecuteOptions {
             cache_root: None,
             state_dir: None,
             keep_workspace: false,
+            build_confirmation: false,
             prewarm_builder_layers: false,
             cancel: CancelToken::new(),
         }
@@ -142,6 +147,8 @@ pub struct BuildExecution {
     pub stage_results: Vec<StageResult>,
     pub cache: CacheSummary,
     pub backend: BackendKind,
+    #[serde(default)]
+    pub build_confirmation: bool,
     pub duration_ms: u64,
     pub workspace_path: Option<PathBuf>,
     pub source_modified: Vec<String>,
@@ -1873,6 +1880,35 @@ async fn execute_inner(
             e
         })?;
     }
+    if !options.build_confirmation
+        && plan
+            .artifact
+            .formats
+            .iter()
+            .any(|format| matches!(format.as_str(), "docker" | "docker-daemon"))
+    {
+        // Prepare the runtime base image before spending minutes on build
+        // stages. In particular `--optimized` needs a slim runtime image that
+        // may not be present yet; failing early avoids wasting a full build on
+        // a transient registry outage and leaves the image locally cached for
+        // the export step.
+        let runtime_image = selected_runtime_image(&plan, request);
+        let pull_policy = if request.offline {
+            lingopack_sandbox::docker::ImagePullPolicy::Never
+        } else {
+            lingopack_sandbox::docker::ImagePullPolicy::from_env_or_request(
+                request.image_pull_policy.as_deref(),
+            )?
+        };
+        lingopack_sandbox::docker::ensure_image(&runtime_image, pull_policy).map_err(|e| {
+            logger.error(
+                "runtime_image_prepare_failed",
+                None,
+                &format!("runtime base image '{runtime_image}': {e}"),
+            );
+            e
+        })?;
+    }
     let toolchains = if actual_backend == BackendKind::Docker {
         docker_toolchains(&plan, &docker_image)
     } else {
@@ -2193,7 +2229,8 @@ async fn execute_inner(
         }
     }
     let image_reuse_key = container_image_reuse_key(&stage_keys);
-    let image_only = !options.output_requested
+    let image_only = !options.build_confirmation
+        && !options.output_requested
         && plan.runtime.kind != RuntimeKind::StaticSite
         && !plan.artifact.formats.is_empty()
         && plan
@@ -2496,7 +2533,14 @@ async fn execute_inner(
                 .collect()
         }),
     };
-    let export = if let Some(export) = fast_image {
+    let export = if options.build_confirmation {
+        logger.info(
+            "build_confirmation",
+            None,
+            "build confirmation mode: all stages succeeded; skipping artifact and container export",
+        );
+        lingopack_artifacts::ExportResult::default()
+    } else if let Some(export) = fast_image {
         export
     } else if image_only {
         logger.info(
@@ -2552,7 +2596,9 @@ async fn execute_inner(
         None
     };
     let duration_ms = start_instant.elapsed().as_millis() as u64;
-    let summary = if let Some(image) = &export.image {
+    let summary = if options.build_confirmation {
+        "build confirmation succeeded (no artifact or container image exported)".to_string()
+    } else if let Some(image) = &export.image {
         format!("container image {} ({})", image.image_ref, image.image_id)
     } else {
         format!(
@@ -2580,6 +2626,7 @@ async fn execute_inner(
         stage_results: all_results,
         cache: cache_summary_snapshot,
         backend: actual_backend,
+        build_confirmation: options.build_confirmation,
         duration_ms,
         workspace_path,
         source_modified: modified_source,
@@ -2833,6 +2880,45 @@ mod end_to_end_tests {
         .unwrap();
         assert_eq!(contract["runtime"]["kind"], "static-site");
         let _ = fs::remove_dir_all(execution.output_dir.as_deref().unwrap().parent().unwrap());
+    }
+
+    #[tokio::test]
+    async fn build_confirmation_runs_stages_without_exporting_artifacts() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(
+            project.path().join("index.html"),
+            "<h1>Build confirmation only</h1>",
+        )
+        .unwrap();
+        let mut request = BuildRequest::new(project.path());
+        request.backend = if cfg!(target_os = "macos") {
+            BackendKind::SandboxExec
+        } else {
+            BackendKind::Bubblewrap
+        };
+        // Docker export is requested, but confirmation mode must skip both
+        // artifact staging and runtime image export (including base pulls).
+        request.artifact_formats = vec!["docker".into()];
+        request.optimized = true;
+        let planned = plan_build(&request).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let output = scratch.path().join("should-not-exist");
+        let mut options = ExecuteOptions::new(&output);
+        options.build_id = "test-build-confirmation".into();
+        options.cache_root = Some(scratch.path().join("cache"));
+        options.state_dir = Some(scratch.path().join("state"));
+        options.build_confirmation = true;
+        let execution = execute_build(&planned.plan, &request, &options)
+            .await
+            .expect("build confirmation should succeed");
+        assert!(execution.build_confirmation);
+        assert!(execution.output_dir.is_none());
+        assert!(execution.artifact_digest.is_none());
+        assert!(execution.export.output_dir.is_none());
+        assert!(execution.export.artifact_dir.is_none());
+        assert!(execution.export.image.is_none());
+        assert!(!output.exists(), "confirmation mode must not write output");
+        assert!(!execution.stage_results.is_empty());
     }
 
     #[tokio::test]

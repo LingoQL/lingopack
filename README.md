@@ -208,6 +208,7 @@ a stage runs.
 | `--image-pull missing\|always\|never` | Refresh policy for mutable base-image tags (default `missing`; `LINGOPACK_IMAGE_PULL` sets the same policy). `always` runs before cache-key computation so updated image IDs invalidate stale cached stages. |
 | `--docker-tag <ref>` | Output image reference for Docker export (default `lingopack/<app>:<version>`). |
 | `--optimized` | Optimize the exported Docker image: slimmer runtime base, production env defaults (`NODE_ENV=production` / `PYTHONUNBUFFERED=1`), non-root-owned app files. App files are always owned by UID 65532 in both modes. Optional; `--optimzed` is accepted as an alias. |
+| `--build-confirmation` | Run all build stages to confirm the project builds, then stop without assembling artifacts, copying static output, signing, building an image, or pulling the runtime base image. No output directory is created; exits non-zero on any stage failure. Useful for delegated pre-deploy checks that only need compile/static-generation proof. |
 | `--format <list>` | Artifact formats: `directory`, `bundle`, `oci`, `docker`, `docker-daemon`, `static-directory`, `executable`. Repeat or comma-separate. Giving `--format` replaces the default `directory` format; `docker`/`docker-daemon` are image-only by default (no output tree) unless `--output` is passed. |
 | `--security-profile hardened\|networked\|trusted-bare-metal` | Policy profile. Defaults to hardened; plans with registry-access stages (dependency installs, pnpm/yarn package-manager provisioning, custom `install_command`) automatically select networked when policy permits. |
 | `--network deny\|allow` | Explicit network override for stages. |
@@ -621,8 +622,9 @@ Pass **`--optimized`** with a Docker image export to produce a smaller runtime i
 It also sets production-oriented runtime defaults (`NODE_ENV=production`,
 `PYTHONUNBUFFERED=1`, `PYTHONDONTWRITEBYTECODE=1`). App files are owned by
 the non-root runtime user (`--chown=65532:65532`) in both standard and
-optimized images. Missing slim base images are
-pulled automatically on demand. If you pass an explicit `--image` (or
+optimized images. Missing slim base images are prefetched before build stages
+and pulled automatically with transient-failure retries (`LINGOPACK_IMAGE_PULL_ATTEMPTS`,
+default 3). If you pass an explicit `--image` (or
 `LINGOPACK_CONTAINER_IMAGE`), your image is respected for both build and runtime.
 
 ```bash
@@ -630,6 +632,14 @@ lingopack build . --format docker-daemon --optimized --docker-tag my-app:optimiz
 # Or portable archive:
 lingopack build . --format docker --optimized --output ./out
 ```
+
+**Build confirmation without exporting.** When a caller only needs to know that
+the project compiles/static-generates successfully (for example a delegated
+pre-deploy check), pass `--build-confirmation`. LingoPack runs every build
+stage and exits non-zero on failure, but skips artifact assembly, static output
+copying, signing, Docker image creation/save, and runtime base-image pulls; no
+output directory is written. Stage caches are still populated/reused so a later
+real deploy build can reuse the completed work.
 
 Measured on this host (real builds, real container run/HTTP probe, 2/2 checks passed):
 
