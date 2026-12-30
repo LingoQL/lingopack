@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use lingopack_core::model::{BackendKind, NetworkPolicy};
@@ -273,30 +274,55 @@ pub fn ensure_image(image: &str, policy: ImagePullPolicy) -> Result<()> {
             "container image '{image}' is not present locally and image pull policy is 'never'; pre-pull it or use --image with a local image"
         )));
     }
-    let pull = StdCommand::new(&docker)
-        .args(["pull", image])
-        .output()
-        .map_err(|e| {
-            LingoPackError::Backend(format!("cannot pull container image '{image}': {e}"))
-        })?;
-    if !pull.status.success() {
-        let stderr = String::from_utf8_lossy(&pull.stderr);
-        let tail: String = stderr
-            .chars()
-            .rev()
-            .take(600)
-            .collect::<String>()
-            .chars()
-            .rev()
-            .collect();
+    let attempts = std::env::var("LINGOPACK_IMAGE_PULL_ATTEMPTS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u32>().ok())
+        .unwrap_or(3)
+        .clamp(1, 10);
+    let delay_ms = std::env::var("LINGOPACK_IMAGE_PULL_RETRY_DELAY_MS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .unwrap_or(2_000)
+        .min(60_000);
+    let mut last_error = String::new();
+    let mut pulled = false;
+    for attempt in 1..=attempts {
+        match StdCommand::new(&docker).args(["pull", image]).output() {
+            Ok(pull) if pull.status.success() => {
+                pulled = true;
+                break;
+            }
+            Ok(pull) => {
+                let stderr = String::from_utf8_lossy(&pull.stderr);
+                last_error = stderr
+                    .chars()
+                    .rev()
+                    .take(600)
+                    .collect::<String>()
+                    .chars()
+                    .rev()
+                    .collect::<String>()
+                    .trim()
+                    .to_string();
+            }
+            Err(error) => {
+                last_error = format!("cannot pull container image '{image}': {error}");
+            }
+        }
+        if attempt < attempts {
+            std::thread::sleep(Duration::from_millis(
+                delay_ms.saturating_mul(attempt as u64),
+            ));
+        }
+    }
+    if !pulled {
         let policy_hint = if policy == ImagePullPolicy::Always {
             "use --image-pull missing or omit --pull to allow an already present local image"
         } else {
             "check registry access or pass --image with a pre-pulled image"
         };
         return Err(LingoPackError::Backend(format!(
-            "container image '{image}' could not be pulled ({policy_hint}): {}",
-            tail.trim()
+            "container image '{image}' could not be pulled after {attempts} attempt(s) ({policy_hint}): {last_error}"
         )));
     }
     if !present() {

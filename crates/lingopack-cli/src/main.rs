@@ -323,6 +323,10 @@ struct BuildArgs {
     /// Also sign metadata/checksums.txt with cosign keyless signing (Sigstore)
     #[arg(long)]
     cosign: bool,
+    /// Run all build stages to confirm the project builds, without exporting
+    /// artifacts, copying static output, or creating a container image
+    #[arg(long)]
+    build_confirmation: bool,
 }
 
 #[derive(Args, Debug, Clone)]
@@ -539,6 +543,9 @@ struct LingoqlBuildArgs {
     /// Additional artifact format (docker, docker-daemon, oci, bundle, ...)
     #[arg(long = "format")]
     format: Vec<String>,
+    /// Confirm the project builds without exporting artifacts or creating images
+    #[arg(long)]
+    build_confirmation: bool,
     #[arg(long)]
     json: bool,
 }
@@ -981,6 +988,9 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
     if !json_mode {
         print_build_start_banner(&planned.plan);
         print!("{}", plan_overview(&planned));
+        if args.build_confirmation {
+            println!("Build confirmation mode: stages only; skipping artifact/image export\n");
+        }
         let stage_count = planned.plan.stages.len();
         println!("Executing {} stage(s):", stage_count);
         for stage in &planned.plan.stages {
@@ -1006,6 +1016,17 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
             std::env::var("LINGOPACK_COSIGN").as_deref(),
             Ok("1") | Ok("true") | Ok("yes")
         );
+    if cosign_requested && args.build_confirmation {
+        let error = LingoPackError::InvalidInput(
+            "--cosign cannot be used with --build-confirmation (no artifact is exported)".into(),
+        );
+        if json_mode {
+            print_json(&json_error(&error))?;
+        } else {
+            eprintln!("error: {error}");
+        }
+        return Ok(error.exit_code());
+    }
     if cosign_requested && container_only && !explicit_output {
         let error = LingoPackError::InvalidInput(
             "--cosign requires a file artifact output; pass --output DIR with --format docker/docker-daemon".into(),
@@ -1018,7 +1039,8 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
         return Ok(error.exit_code());
     }
     let mut options = ExecuteOptions::new(&output_path);
-    options.output_requested = explicit_output;
+    options.output_requested = explicit_output && !args.build_confirmation;
+    options.build_confirmation = args.build_confirmation;
     options.keep_workspace = args.keep_workspace;
     if !json_mode && request.show_progress {
         // Stage output is streamed line-by-line to stderr (with secret redaction)
@@ -1062,7 +1084,7 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_else(|| planned.plan.application.name.clone());
                     map.insert("application".into(), json!({"name": app_name, "plan_application": planned.plan.application.name, "kind": planned.plan.application.kind, "framework": planned.plan.application.framework}));
-                    map.insert("security".into(), json!({"profile": planned.policy.profile, "network": planned.policy.network, "requested_backend": planned.policy.backend, "actual_backend": execution.backend, "policy_version": planned.policy.policy_version, "reproducible": request.reproducible, "artifact_verified": true}));
+                    map.insert("security".into(), json!({"profile": planned.policy.profile, "network": planned.policy.network, "requested_backend": planned.policy.backend, "actual_backend": execution.backend, "policy_version": planned.policy.policy_version, "reproducible": request.reproducible, "artifact_verified": !execution.build_confirmation}));
                     map.insert(
                         "cosign".into(),
                         cosign_status.clone().unwrap_or(Value::Null),
@@ -1070,7 +1092,11 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
                 }
                 print_json(&value)?;
             } else {
-                println!("Build succeeded");
+                if execution.build_confirmation {
+                    println!("Build confirmed (no artifact or container image exported)");
+                } else {
+                    println!("Build succeeded");
+                }
                 println!("  Build ID:        {}", execution.build_id);
                 if let Some(image) = &execution.export.image {
                     println!("  Image:           {}", image.image_ref);
@@ -2437,6 +2463,8 @@ async fn cmd_lingoql(args: LingoqlArgs) -> Result<i32> {
             };
             let mut options = ExecuteOptions::new(&args.output);
             options.state_dir = Some(scratch.path().join("state"));
+            options.output_requested = !args.build_confirmation;
+            options.build_confirmation = args.build_confirmation;
             let (outcome, events) =
                 execute_build_logged(&planned.plan, &build_request, &options).await;
             match outcome {
