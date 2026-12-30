@@ -531,7 +531,12 @@ mod tests {
             .unwrap();
         assert_eq!(report.files_copied, 1);
         assert_eq!(report.files_skipped_secret, 1);
+        // Symlinks are only created on Unix; Windows requires a separate
+        // symlink privilege, so this assertion is platform-specific.
+        #[cfg(unix)]
         assert!(report.symlinks_skipped >= 1);
+        #[cfg(not(unix))]
+        assert_eq!(report.symlinks_skipped, 0);
 
         let namespace = store.namespace().to_string();
         let shared_good = root
