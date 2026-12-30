@@ -2,7 +2,7 @@ mod common;
 
 use std::time::Duration;
 
-use chrono::{Duration as ChronoDuration, Utc};
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
 #[cfg(unix)]
 use common::TestKey;
 #[cfg(unix)]
@@ -159,10 +159,17 @@ fn refuses_not_yet_valid_and_expired_keys() {
     assert!(matches!(provider.rotate(&bad), Err(KeyError::Invalid(_))));
 
     let mut short = RotateOptions::new("short-lived");
-    short.expires_at = Some(Utc::now() + ChronoDuration::seconds(1));
+    // Serialized expiry has second granularity, so leave enough headroom for the
+    // immediate sign to succeed even on a slow or heavily loaded runner, then
+    // sleep until just past the persisted expiry timestamp.
+    short.expires_at = Some(Utc::now() + ChronoDuration::seconds(5));
     let expiring = provider.rotate(&short).unwrap();
     assert!(provider.sign("short-lived", &expiring.key_id, b"x").is_ok());
-    std::thread::sleep(Duration::from_millis(1300));
+    let expires_at = DateTime::parse_from_rfc3339(&expiring.expires_at)
+        .unwrap()
+        .with_timezone(&Utc);
+    let remaining = (expires_at - Utc::now()).to_std().unwrap_or_default();
+    std::thread::sleep(remaining + Duration::from_millis(1100));
     assert!(matches!(
         provider.sign("short-lived", &expiring.key_id, b"x"),
         Err(KeyError::Expired { .. })
