@@ -672,6 +672,9 @@ impl KeyProvider for FileKeyProvider {
 /// Key lifecycle metadata (status, expiry, revocation) stays in the local
 /// keyring; revoke/retire only update metadata here. Operators should also
 /// disable the key in their KMS.
+///
+/// `scripts/examples/aws-kms-sign-ed25519.sh` is an example (not live-tested)
+/// AWS KMS bridge that implements this protocol for Ed25519 signing keys.
 pub struct ExternalCommandKeyProvider {
     store: RingStore,
     command: String,

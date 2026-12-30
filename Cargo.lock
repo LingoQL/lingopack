@@ -1024,6 +1024,7 @@ dependencies = [
  "lingopack-ir",
  "lingopack-security",
  "lingopack-signing",
+ "rcgen",
  "serde",
  "serde_json",
  "sha2",

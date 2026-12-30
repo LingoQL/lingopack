@@ -1,9 +1,12 @@
 use lingopack_signing::{normalize_service_url, RemoteSigningConfig, SigningClient};
 
-const ENV_KEYS: [&str; 3] = [
+const ENV_KEYS: [&str; 6] = [
     "LINGOPACK_SIGNING_SERVICE_URL",
     "LINGOPACK_SIGNING_TOKEN",
     "LINGOPACK_SIGNING_TENANT",
+    "LINGOPACK_SIGNING_CA_CERT",
+    "LINGOPACK_SIGNING_TLS_CLIENT_CERT",
+    "LINGOPACK_SIGNING_TLS_CLIENT_KEY",
 ];
 
 fn clear_env() {
@@ -59,6 +62,56 @@ fn remote_signing_config_is_read_from_environment() {
         "{client_debug}"
     );
     assert_eq!(client.base_url(), "http://127.0.0.1:8787");
+
+    // Optional TLS client identity paths are read for mTLS signing clients.
+    std::env::set_var("LINGOPACK_SIGNING_CA_CERT", "/etc/lingopack/signing-ca.pem");
+    std::env::set_var(
+        "LINGOPACK_SIGNING_TLS_CLIENT_CERT",
+        "/etc/lingopack/client.crt",
+    );
+    std::env::set_var(
+        "LINGOPACK_SIGNING_TLS_CLIENT_KEY",
+        "/etc/lingopack/client.key",
+    );
+    let config = RemoteSigningConfig::from_env().unwrap().unwrap();
+    assert_eq!(
+        config.ca_cert.as_deref(),
+        Some(std::path::Path::new("/etc/lingopack/signing-ca.pem"))
+    );
+    assert_eq!(
+        config.client_cert.as_deref(),
+        Some(std::path::Path::new("/etc/lingopack/client.crt"))
+    );
+    assert_eq!(
+        config.client_key.as_deref(),
+        Some(std::path::Path::new("/etc/lingopack/client.key"))
+    );
+    let debug = format!("{config:?}");
+    assert!(!debug.contains("short-lived-token"), "{debug}");
+
+    // A key without a certificate is rejected instead of silently skipping mTLS.
+    std::env::remove_var("LINGOPACK_SIGNING_TLS_CLIENT_CERT");
+    let error = RemoteSigningConfig::from_env().unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("LINGOPACK_SIGNING_TLS_CLIENT_CERT"),
+        "{error}"
+    );
+    std::env::remove_var("LINGOPACK_SIGNING_TLS_CLIENT_KEY");
+
+    // Client identity variables are ignored when remote signing is not configured.
+    std::env::set_var(
+        "LINGOPACK_SIGNING_TLS_CLIENT_CERT",
+        "/etc/lingopack/client.crt",
+    );
+    std::env::remove_var("LINGOPACK_SIGNING_SERVICE_URL");
+    std::env::remove_var("LINGOPACK_SIGNING_TOKEN");
+    assert!(RemoteSigningConfig::from_env().unwrap().is_none());
+    std::env::remove_var("LINGOPACK_SIGNING_TLS_CLIENT_CERT");
+    std::env::remove_var("LINGOPACK_SIGNING_CA_CERT");
+    std::env::set_var("LINGOPACK_SIGNING_SERVICE_URL", "http://127.0.0.1:8787/");
+    std::env::set_var("LINGOPACK_SIGNING_TOKEN", "short-lived-token");
 
     // Non-http schemes and bad URLs are rejected.
     std::env::set_var("LINGOPACK_SIGNING_SERVICE_URL", "ftp://example.test");

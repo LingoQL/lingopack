@@ -430,8 +430,15 @@ fn copy_regular_file_atomic(
     options.write(true).create_new(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o644);
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        // Preserve the source mode: package-manager caches contain executable
+        // wrapper launchers (for example the Maven wrapper's bin/mvn under
+        // wrapper/dists), and seeding them as 0644 makes later builds fail
+        // with "Permission denied". Mask off special permission bits.
+        let mode = fs::metadata(source)
+            .map(|metadata| (metadata.permissions().mode() | 0o600) & 0o777)
+            .unwrap_or(0o644);
+        options.mode(mode);
     }
     let mut output = options.open(&temp)?;
     let mut input = File::open(source)?;
@@ -607,6 +614,54 @@ mod tests {
             .unwrap();
         assert_eq!(report.files_skipped_existing, 1);
         assert_eq!(std::fs::read(&shared_good).unwrap(), b"package-payload");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sync_and_seed_preserve_executable_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let store =
+            SharedPackageStore::open(root.path(), &identity("tenant-a", "p1", "tool")).unwrap();
+        let workspace_one = tempfile::tempdir().unwrap();
+        let cache_dir = workspace_one.path().join(".lingopack/m2/wrapper");
+        std::fs::create_dir_all(&cache_dir).unwrap();
+        let launcher = cache_dir.join("mvn");
+        std::fs::write(&launcher, b"#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let report = store
+            .sync_back(
+                "jvm",
+                &[".lingopack/m2".to_string()],
+                workspace_one.path(),
+                &SecretRedactor::new(),
+            )
+            .unwrap();
+        assert_eq!(report.files_copied, 1);
+        let shared = root
+            .path()
+            .join("v1")
+            .join(store.namespace())
+            .join("jvm")
+            .join(".lingopack/m2/wrapper/mvn");
+        assert_eq!(
+            std::fs::metadata(&shared).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        let workspace_two = tempfile::tempdir().unwrap();
+        let seeded = store
+            .seed("jvm", &[".lingopack/m2".to_string()], workspace_two.path())
+            .unwrap();
+        assert_eq!(seeded.files_copied, 1);
+        let seeded_launcher = workspace_two.path().join(".lingopack/m2/wrapper/mvn");
+        assert_eq!(
+            std::fs::metadata(&seeded_launcher)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o755
+        );
     }
 
     #[test]

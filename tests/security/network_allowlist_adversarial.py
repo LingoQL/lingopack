@@ -22,24 +22,36 @@ Enforcement model (what the tests actually demonstrate):
     --internal Docker network with no default route. Direct TCP/UDP to public
     IPs fails with ENETUNREACH, the Docker network gateway exposes no host
     services, and Docker's embedded DNS returns SERVFAIL for external names.
-   * Gateway: a separate sidecar on the internal network validates every proxy
-     request (exact host, *. wildcard, IP/CIDR), rejects non-public resolved
-     addresses (loopback, RFC1918, link-local, CGNAT, metadata, NAT64/mapped
-     IPv6 transition forms), connects only to the validated IP, canonicalizes
-     the Host header for plain HTTP, enforces the TLS SNI of CONNECT tunnels
-     against the CONNECT hostname, and appends allow/deny JSONL audit records.
+  * Gateway: a separate sidecar on the internal network validates every proxy
+    request (exact host, *. wildcard, IP/CIDR), rejects non-public resolved
+    addresses (loopback, RFC1918, link-local, CGNAT, metadata, NAT64/mapped
+    IPv6 transition forms), connects only to the validated IP, canonicalizes
+    the Host header for plain HTTP, enforces the TLS SNI of CONNECT tunnels
+    against the CONNECT hostname, requires a present SNI on IP-literal
+    targets to be an allowlisted hostname via Policy, denies non-TLS CONNECT
+    tunnels by default (403 + audit) unless
+    LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1, keeps plain absolute-form HTTP
+    proxy requests working, and appends allow/deny JSONL audit records.
   * Environment: proxy variables are injected and all user-supplied *_PROXY /
     NO_PROXY values are dropped before injection.
 
 Known limitations (also recorded in the report):
-  * SNI is enforced only for CONNECT tunnels whose first payload byte is a TLS
-    handshake record; non-TLS CONNECT payloads are relayed host-constrained and
-    IP-literal CONNECT targets record the observed SNI for audit but are not
-    SNI-enforced (an IP cannot be mapped to a vhost).
+  * TLS SNI is enforced only for CONNECT tunnels whose first payload byte is a
+    TLS handshake record. Hostname targets require SNI equal to the CONNECT
+    hostname; IP-literal targets require any present SNI to be allowlisted via
+    Policy and accept a missing SNI for https://IP compatibility. Non-TLS
+    CONNECT tunnels are denied by default; setting
+    LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1 restores host-constrained relay.
   * SNI inspection adds a bounded wait for the client's first tunnel bytes; a
     ClientHello that is fragmented past the first record, larger than 16 KiB or
-    malformed is treated as missing SNI and denied for hostname targets.
-  * Ports are not part of allowlist entries; any port on an allowed host works.
+    malformed is treated as missing SNI (denied for hostname targets; allowed
+    only for IP-literal targets, whose virtual-host choice then follows the
+    server default).
+  * TLS payload stays end-to-end encrypted and is relayed after the ClientHello
+    SNI check; this is a hostname/IP allowlist, not TLS content inspection.
+  * Optional :port restrictions apply per allowlist entry on hostname, wildcard
+    or IP entries; an entry without a port allows any port, and CIDR entries
+    cannot carry a port.
   * Wildcard allowlists (for example *.example.com) let the client choose
     subdomain labels, so DNS queries for those labels leave the host.
   * DNS exfil protection relies on Docker's --internal DNS behaviour (SERVFAIL
@@ -85,16 +97,18 @@ PROXY_ENV_EXPECTED["NO_PROXY"] = ""
 PROXY_ENV_EXPECTED["no_proxy"] = ""
 
 LIMITATIONS = [
-    "TLS SNI enforcement covers CONNECT tunnels whose first payload byte is a TLS handshake record and whose target is a hostname; non-TLS tunnel payloads are relayed host-constrained and IP-literal targets record the observed SNI for audit only (an IP cannot be mapped to a vhost).",
-    "SNI inspection waits a bounded 3 seconds for the client's first tunnel bytes and parses only the first TLS record (16 KiB cap); fragmented, oversized or malformed ClientHellos are treated as missing SNI and denied for hostname targets.",
-    "Ports are not part of allowlist entries: any port on an allowlisted host is reachable.",
+    "TLS SNI is enforced only for CONNECT tunnels whose first payload byte is a TLS handshake record. Hostname CONNECT targets require SNI equal to the CONNECT hostname; IP-literal targets require any present SNI to be allowlisted via Policy (an IP allowlist entry does not authorize arbitrary vhost SNI) and accept a missing SNI for https://IP compatibility, so the server default virtual host may be selected. Non-TLS CONNECT tunnels are denied by default with a 403 written into the tunnel and a deny audit record; LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1 restores the previous host-constrained relay. Plain absolute-form HTTP proxy requests are unaffected.",
+    "SNI inspection waits a bounded 3 seconds for the client's first tunnel bytes and parses only the first TLS record (16 KiB cap); fragmented, oversized or malformed ClientHellos are treated as missing SNI and denied for hostname targets (and allowed only for IP-literal targets).",
+    "Optional :port restrictions apply per allowlist entry on hostname, wildcard and IP entries; an entry without a port allows any port, while CIDR entries cannot carry ports.",
     "Wildcard entries (*.example.com) match any subdomain depth and let the client choose subdomain labels; DNS queries for those labels leave the host. Exact-host allowlists do not have this property.",
-    "Direct-egress blocking comes from Docker's --internal network topology (no default route/NAT) plus dropped capabilities, not a host firewall. Docker's embedded DNS returned SERVFAIL for external names on the internal network; we could not observe Docker daemon upstream DNS traffic independently, so this relies on Docker's --internal DNS implementation.",
+    "Direct-egress blocking comes from Docker's --internal network topology (no default route/NAT) plus dropped capabilities, not a host firewall required by this suite. Docker's embedded DNS returned SERVFAIL for external names on the internal network; we could not observe Docker daemon upstream DNS traffic independently, so this relies on Docker's --internal DNS implementation.",
     "The host-controlled DNS sinkhole is opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 and defaults OFF; without it external DNS blocking relies on Docker's --internal embedded DNS behaviour. The sinkhole answers REFUSED over UDP and TCP port 53 and never forwards or logs query names.",
-    "Docker daemon integrity and the shared Linux host kernel (Docker Engine) are outside this suite's threat model.",
+    "The optional Linux nftables helper scripts/harden-docker-egress-nftables.sh is documentation-grade and was not executed on a Linux host in this environment; it only covers bridges discovered at run time and must be re-run for new per-build bridges. The adversarial checks below do not depend on it.",
+    "Docker daemon integrity and the shared Linux host kernel (Docker Engine) are outside this suite's threat model; Docker runs containers through a privileged daemon.",
     "IPv6 transport: Docker Desktop's default bridge has no IPv6 route here. IPv6 literal/CIDR policy was evaluated consistently (in-CIDR accepted, out-of-CIDR and non-public denied) but allowed IPv6 connections could not complete and returned 502.",
-    "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
-    "The gateway audit file is best-effort JSONL logging (write errors are suppressed); enforcement is the request-time policy, not the audit log.",
+    "TLS payload remains end-to-end encrypted and is relayed after the ClientHello SNI check; the gateway is an allowlist over CONNECT targets and SNI, not TLS content inspection.",
+    "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks, plus 1.1.1.1/cloudflare-dns.com for the IP-literal SNI checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
+    "The gateway audit file is best-effort JSONL logging (write errors are suppressed) unless LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1; enforcement is the request-time policy, not the audit log.",
 ]
 
 
@@ -1406,6 +1420,11 @@ RESULTS["tls"] = {
     "case_dot": tls_via_proxy("example.com", 443, server_hostname="EXAMPLE.COM."),
     "nontls_tunnel": plain_tunnel("example.com", 80),
 }
+RESULTS["tls_ip"] = {
+    "allowlisted_hostname_sni": tls_via_proxy("1.1.1.1", 443, server_hostname="cloudflare-dns.com", send_request=False),
+    "nonallowlisted_hostname_sni": tls_via_proxy("1.1.1.1", 443, server_hostname="evil.example.net", send_request=False),
+    "missing_sni": tls_via_proxy("1.1.1.1", 443, server_hostname=None, send_request=False),
+}
 save()
 '''
 
@@ -1419,11 +1438,17 @@ def scenario_tls_sni(ctx, checks):
         "non_tls_connect_tunnel_still_relays",
         "tls_sni_mismatch_audited",
         "tls_sni_allow_records_carry_observed_sni",
+        "tls_ip_literal_connect_with_allowlisted_hostname_sni_succeeds",
+        "tls_ip_literal_connect_with_nonallowlisted_sni_denied",
+        "tls_ip_literal_connect_without_sni_allowed",
+        "tls_ip_literal_sni_denial_audited",
+        "tls_ip_literal_allow_records_carry_allowlisted_sni",
     ]
     if not ctx.external:
         skip_names(checks, names)
         return
-    sim = ctx.run_build("tls_sni", ["example.com"], TLS_SNI_PROBE, timeout=300)
+    sim = ctx.run_build("tls_sni", ["example.com", "1.1.1.1", "cloudflare-dns.com"], TLS_SNI_PROBE,
+                        cli_env=(("LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS", "1"),), timeout=300)
     if not ctx.probe_ready(checks, sim, "tls_sni"):
         ctx.check_cleanup(checks, sim, "tls_sni")
         return
@@ -1451,7 +1476,8 @@ def scenario_tls_sni(ctx, checks):
     r = t.get("nontls_tunnel", {})
     checks.add("non_tls_connect_tunnel_still_relays",
                r.get("status") == 200 and r.get("response_status") == 200,
-               "status=%s response=%s error=%s" % (r.get("status"), r.get("response_status"), r.get("error", "")))
+               "status=%s response=%s error=%s (LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1)" % (
+                   r.get("status"), r.get("response_status"), r.get("error", "")))
     mismatch = [rec for rec in sim["audit"] if rec.get("action") == "deny" and rec.get("reason") == "TLS SNI mismatch"]
     checks.add("tls_sni_mismatch_audited",
                bool(mismatch)
@@ -1465,7 +1491,90 @@ def scenario_tls_sni(ctx, checks):
                       if rec.get("action") == "allow" and rec.get("host") == "example.com" and rec.get("sni") == "example.com"]
     checks.add("tls_sni_allow_records_carry_observed_sni", bool(allow_with_sni),
                "allow_records_with_sni=%d" % len(allow_with_sni))
+    tls_ip = p.get("tls_ip", {})
+    r = tls_ip.get("allowlisted_hostname_sni", {})
+    checks.add("tls_ip_literal_connect_with_allowlisted_hostname_sni_succeeds",
+               r.get("status") == 200 and r.get("handshake") is True,
+               "status=%s handshake=%s error=%s (CONNECT 1.1.1.1, allowlisted SNI cloudflare-dns.com)" % (
+                   r.get("status"), r.get("handshake"), r.get("error", "")))
+    r = tls_ip.get("nonallowlisted_hostname_sni", {})
+    checks.add("tls_ip_literal_connect_with_nonallowlisted_sni_denied",
+               r.get("status") == 200 and r.get("handshake") is False,
+               "status=%s handshake=%s error=%s (tunnel opened, closed at IP-literal SNI check)" % (
+                   r.get("status"), r.get("handshake"), clip(r.get("error", ""), 120)))
+    r = tls_ip.get("missing_sni", {})
+    checks.add("tls_ip_literal_connect_without_sni_allowed",
+               r.get("status") == 200 and r.get("handshake") is True,
+               "status=%s handshake=%s error=%s (missing SNI allowed only for IP-literal targets)" % (
+                   r.get("status"), r.get("handshake"), r.get("error", "")))
+    ip_sni_denies = [rec for rec in sim["audit"]
+                     if rec.get("action") == "deny"
+                     and rec.get("reason") == "TLS SNI not allowlisted"
+                     and rec.get("host") == "1.1.1.1"]
+    checks.add("tls_ip_literal_sni_denial_audited",
+               any(rec.get("sni") == "evil.example.net"
+                   and rec.get("port") == 443
+                   and "host is not in allowlist" in str(rec.get("policy_reason"))
+                   for rec in ip_sni_denies),
+               "records=%d snis=%s policy_reasons=%s" % (
+                   len(ip_sni_denies), clip([rec.get("sni") for rec in ip_sni_denies[:4]], 160),
+                   clip([rec.get("policy_reason") for rec in ip_sni_denies[:2]], 120)))
+    ip_sni_allows = [rec for rec in sim["audit"]
+                     if rec.get("action") == "allow" and rec.get("host") == "1.1.1.1"
+                     and rec.get("sni") == "cloudflare-dns.com"]
+    checks.add("tls_ip_literal_allow_records_carry_allowlisted_sni", bool(ip_sni_allows),
+               "allow_records_with_sni=%d" % len(ip_sni_allows))
     ctx.check_cleanup(checks, sim, "tls_sni")
+
+
+PLAIN_TUNNEL_DEFAULT_PROBE = r'''
+RESULTS["plain_tunnel"] = plain_tunnel("example.com", 80)
+if EXTERNAL:
+    RESULTS["raw_http"] = raw_proxy(request("GET", "http://example.com/"), read_body=True)
+    RESULTS["fetched_http"] = fetch("http://example.com/")
+save()
+'''
+
+
+def scenario_plain_tunnel_default(ctx, checks):
+    names = [
+        "non_tls_connect_tunnel_denied_by_default",
+        "non_tls_connect_tunnel_default_deny_audited",
+        "plain_http_proxy_request_still_allowed_in_default_mode",
+    ]
+    if not ctx.external:
+        skip_names(checks, names)
+        return
+    sim = ctx.run_build("plain_tunnel_default", ["example.com"], PLAIN_TUNNEL_DEFAULT_PROBE,
+                        timeout=240)
+    if not ctx.probe_ready(checks, sim, "plain_tunnel_default"):
+        ctx.check_cleanup(checks, sim, "plain_tunnel_default")
+        return
+    p = sim["probe"]
+    r = p.get("plain_tunnel", {})
+    checks.add("non_tls_connect_tunnel_denied_by_default",
+               r.get("status") == 200 and r.get("response_status") == 403
+               and "403" in str(r.get("body_head", "")),
+               "connect_status=%s in_tunnel_response=%s body=%s error=%s (tunnel opened, 403 written before relay)" % (
+                   r.get("status"), r.get("response_status"), clip(r.get("body_head", ""), 120),
+                   r.get("error", "")))
+    denies = [rec for rec in sim["audit"]
+              if rec.get("action") == "deny"
+              and rec.get("host") == "example.com"
+              and rec.get("port") == 80
+              and rec.get("reason") == "non-TLS CONNECT tunnel denied"
+              and rec.get("method") == "CONNECT"]
+    checks.add("non_tls_connect_tunnel_default_deny_audited", bool(denies),
+               "records=%d reasons=%s" % (
+                   len(denies), clip([rec.get("reason") for rec in denies[:3]], 140)))
+    raw_http = p.get("raw_http", {})
+    fetched = p.get("fetched_http", {})
+    checks.add("plain_http_proxy_request_still_allowed_in_default_mode",
+               raw_http.get("status") == 200
+               and fetched.get("ok") is True and fetched.get("status") == 200,
+               "raw_http_status=%s fetch_ok=%s fetch_status=%s" % (
+                   raw_http.get("status"), fetched.get("ok"), fetched.get("status")))
+    ctx.check_cleanup(checks, sim, "plain_tunnel_default")
 
 
 SINKHOLE_PROBE = r'''
@@ -1649,6 +1758,7 @@ def main(argv=None):
         scenario_private_allowlist(ctx, checks)
         scenario_proxy_override(ctx, checks)
         scenario_tls_sni(ctx, checks)
+        scenario_plain_tunnel_default(ctx, checks)
         scenario_dns_sinkhole(ctx, checks)
         scenario_failure_cleanup(ctx, checks)
         scenario_timeout_cleanup(ctx, checks)
@@ -1679,7 +1789,9 @@ def main(argv=None):
         "limitations": LIMITATIONS,
         "enforcement_model": {
             "container_network": "Docker --internal network; no default route/NAT; direct TCP/UDP ENETUNREACH; embedded DNS SERVFAIL for external names; host network-gateway ports refused.",
-            "gateway": "per-request host + resolved public IP validation; private/reserved/metadata/NAT64/mapped IPv6 rejection; Host header canonicalization for plain HTTP; TLS SNI enforcement on CONNECT tunnels (hostname targets, first-record parse, 16 KiB bound, 3s read deadline); allow/deny JSONL audit with sni/sni_observed fields.",
+            "gateway": "per-request host + resolved public IP validation; private/reserved/metadata/NAT64/mapped IPv6 rejection; Host header canonicalization for plain HTTP; TLS SNI enforcement on CONNECT tunnels: hostname targets require SNI equal to the CONNECT host, IP-literal targets require any present SNI to be allowlisted via Policy (an IP entry does not authorize arbitrary vhost SNI) and allow missing SNI only for IP-literal targets; non-TLS CONNECT tunnels are denied by default (403 written into the tunnel + deny audit) unless LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1; allow/deny JSONL audit with sni and policy_reason fields.",
+            "plain_tunnels": "Non-TLS CONNECT tunnels are denied by default after CONNECT (HTTP 200) and ClientHello classification, with an in-tunnel HTTP 403 and a deny audit record before any payload is relayed. LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1 restores host-constrained relay. Absolute-form plain HTTP proxy requests are unaffected.",
+            "host_firewall": "scripts/harden-docker-egress-nftables.sh is an optional, documentation-grade Linux nftables helper that drops direct forwarding/NAT from discovered lingopack-egress-* bridges except to/from gateway addresses; it was not executed on Linux here and none of the passing checks depend on it.",
             "environment": "gateway proxy variables injected for all cases; user-supplied *_PROXY and NO_PROXY variables removed first.",
             "dns_sinkhole": "opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 (default off): gateway runs with NET_BIND_SERVICE and answers every build-container UDP/TCP DNS query with a minimal REFUSED response (same transaction ID, zero answers, never forwards, never logs names); build container gets --dns <gateway-ip> --dns-option ndots:1 and a pinned lingopack-gateway /etc/hosts entry.",
         },

@@ -1804,7 +1804,9 @@ pub fn export_container_image(
 /// service instead of loading the local long-lived signing key file. Unset both
 /// to keep the existing local Ed25519 behaviour. Set `LINGOPACK_SIGNING_CA_CERT`
 /// to a PEM CA bundle when the service certificate is signed by a private CA
-/// (HTTPS verification is never disabled).
+/// (HTTPS verification is never disabled). For an mTLS-enabled service, set
+/// `LINGOPACK_SIGNING_TLS_CLIENT_CERT` and (unless the certificate file is a
+/// combined certificate+key PEM) `LINGOPACK_SIGNING_TLS_CLIENT_KEY`.
 pub fn export_artifacts(
     plan: &BuildPlan,
     workspace: &Path,
@@ -3252,7 +3254,125 @@ mod tests {
             token,
             tenant: Some("acme".into()),
             ca_cert: None,
+            client_cert: None,
+            client_key: None,
         };
+        (remote, key.key_id, key.public_key)
+    }
+
+    struct ArtifactMtlsFiles {
+        ca_cert: PathBuf,
+        server_cert: PathBuf,
+        server_key: PathBuf,
+        client_cert: PathBuf,
+        client_key: PathBuf,
+    }
+
+    fn write_artifact_mtls_files(dir: &Path) -> ArtifactMtlsFiles {
+        let mut ca_params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+        ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        ca_params.key_usages = vec![
+            rcgen::KeyUsagePurpose::KeyCertSign,
+            rcgen::KeyUsagePurpose::CrlSign,
+        ];
+        let ca_key = rcgen::KeyPair::generate().unwrap();
+        let ca = rcgen::CertifiedIssuer::self_signed(ca_params, ca_key).unwrap();
+        let ca_cert = dir.join("artifact-mtls-ca.pem");
+        fs::write(&ca_cert, ca.pem()).unwrap();
+
+        let mut server_params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+        server_params.subject_alt_names = vec![rcgen::SanType::IpAddress(std::net::IpAddr::V4(
+            std::net::Ipv4Addr::LOCALHOST,
+        ))];
+        server_params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+        server_params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
+        let server_key_pair = rcgen::KeyPair::generate().unwrap();
+        let server_certificate = server_params.signed_by(&server_key_pair, &*ca).unwrap();
+        let server_cert = dir.join("artifact-mtls-server.pem");
+        let server_key = dir.join("artifact-mtls-server.key");
+        fs::write(&server_cert, server_certificate.pem()).unwrap();
+        fs::write(&server_key, server_key_pair.serialize_pem()).unwrap();
+
+        let mut client_params = rcgen::CertificateParams::new(Vec::<String>::new()).unwrap();
+        client_params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+        client_params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ClientAuth];
+        let client_key_pair = rcgen::KeyPair::generate().unwrap();
+        let client_certificate = client_params.signed_by(&client_key_pair, &*ca).unwrap();
+        let client_cert = dir.join("artifact-mtls-client.pem");
+        let client_key = dir.join("artifact-mtls-client.key");
+        fs::write(&client_cert, client_certificate.pem()).unwrap();
+        fs::write(&client_key, client_key_pair.serialize_pem()).unwrap();
+
+        ArtifactMtlsFiles {
+            ca_cert,
+            server_cert,
+            server_key,
+            client_cert,
+            client_key,
+        }
+    }
+
+    fn start_mtls_remote_signer(
+        dir: &Path,
+        files: &ArtifactMtlsFiles,
+    ) -> (lingopack_signing::RemoteSigningConfig, String, String) {
+        use lingopack_signing::{
+            issue_token, Action, FileKeyProvider, KeyProvider, RotateOptions, ServiceConfig,
+            SigningService,
+        };
+        use std::sync::Arc;
+        let keyring = dir.join("mtls-signing-keyring");
+        let provider: Arc<dyn KeyProvider> = Arc::new(FileKeyProvider::open(&keyring).unwrap());
+        let key = provider.rotate(&RotateOptions::new("acme")).unwrap();
+        let secret = b"artifacts-mtls-test-token-secret-0123456789abcdef-64-bytes".to_vec();
+        let tls = lingopack_signing::tls::load_server_config_with_client_ca(
+            &files.server_cert,
+            &files.server_key,
+            Some(&files.ca_cert),
+        )
+        .unwrap();
+        let config = ServiceConfig {
+            access_log: false,
+            tls: Some(tls),
+            ..ServiceConfig::default()
+        };
+        let service = Arc::new(SigningService::new(provider, &secret, config).unwrap());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let _ = service.serve(listener);
+        });
+        let service_url = format!("https://{address}");
+        let (token, _) = issue_token(
+            &secret,
+            "worker:artifact-test",
+            &["acme".to_string()],
+            &[Action::Sign],
+            600,
+            lingopack_signing::token::unix_now(),
+        )
+        .unwrap();
+        let remote = lingopack_signing::RemoteSigningConfig {
+            service_url,
+            token,
+            tenant: Some("acme".into()),
+            ca_cert: Some(files.ca_cert.clone()),
+            client_cert: Some(files.client_cert.clone()),
+            client_key: Some(files.client_key.clone()),
+        };
+        let mut ready = false;
+        for _ in 0..250 {
+            if let Ok(client) = remote.client() {
+                if let Ok(health) = client.health() {
+                    if health["status"] == "ok" {
+                        ready = true;
+                        break;
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(ready, "mTLS local signing service did not become ready");
         (remote, key.key_id, key.public_key)
     }
 
@@ -3407,6 +3527,67 @@ mod tests {
         assert!(error.to_string().contains("attestation"), "{error}");
         fs::write(&attestation_path, &attestation_bytes).unwrap();
         assert!(verify_artifacts_with_trust_policy(&out, &policy).is_ok());
+    }
+
+    #[test]
+    fn remote_signing_over_mtls_uses_the_configured_client_identity() {
+        let (dir, ws) = make_project();
+        let files = write_artifact_mtls_files(dir.path());
+        let (remote, key_id, public_key) = start_mtls_remote_signer(dir.path(), &files);
+        let manifest = scan_source_tree(&ws, &SourceSnapshotOptions::default()).unwrap();
+        let out = dir.path().join("remote-mtls-output");
+        let local_key_path = dir.path().join("unused-mtls-signing.key");
+        let options = ExportOptions {
+            build_id: "build-remote-mtls".into(),
+            output_dir: out.clone(),
+            started_at: "2026-01-01T00:00:00Z".into(),
+            finished_at: "2026-01-01T00:00:01Z".into(),
+            backend: BackendKind::SandboxExec,
+            source_manifest: Some(manifest),
+            signing_key_path: Some(local_key_path.clone()),
+            ..ExportOptions::default()
+        };
+        let exported = export_artifacts_with_remote_signing(
+            &plan(&["directory"], &["./dist/tool"], &["dist"], false),
+            &ws,
+            &options,
+            &remote,
+        )
+        .unwrap();
+        assert!(!local_key_path.exists());
+        assert_eq!(exported.signature_key_id, key_id);
+        let metadata = exported.metadata_dir.clone().unwrap();
+        let bundle: Value =
+            serde_json::from_slice(&fs::read(metadata.join("signature.bundle")).unwrap()).unwrap();
+        assert_eq!(bundle["signer"], "lingopack-signing-service");
+        assert_eq!(bundle["key_id"], key_id.as_str());
+        let verified = verify_artifacts(&out, Some(&public_key)).unwrap();
+        assert!(verified.signature_verified);
+        assert!(verified.attestation_verified);
+        let policy = remote_trust_policy(&key_id, &public_key);
+        assert!(verify_artifacts_with_trust_policy(&out, &policy).is_ok());
+
+        // Without the client identity the same export must fail and clean up.
+        let mut anonymous = remote.clone();
+        anonymous.client_cert = None;
+        anonymous.client_key = None;
+        let anonymous_out = dir.path().join("remote-mtls-anonymous-output");
+        let anonymous_options = ExportOptions {
+            output_dir: anonymous_out.clone(),
+            ..options
+        };
+        let error = export_artifacts_with_remote_signing(
+            &plan(&["directory"], &["./dist/tool"], &["dist"], false),
+            &ws,
+            &anonymous_options,
+            &anonymous,
+        )
+        .unwrap_err();
+        assert!(!error.to_string().is_empty());
+        assert!(
+            !anonymous_out.exists(),
+            "a failed mTLS export must not leave an output directory"
+        );
     }
 
     #[test]

@@ -266,6 +266,30 @@ def is_ip_literal(host):
     except ValueError:
         return False
 
+def ip_literal_sni_denial(policy, host, port, sni):
+    """Validate a *present* SNI on an IP-literal CONNECT target.
+
+    The CONNECT IP itself was already checked against the allowlist and the
+    public-address policy. Missing SNI is allowed only for IP-literal targets
+    (handled by the caller): normal https://IP clients often omit SNI. A
+    present SNI must be allowlisted as a hostname via Policy; an IP allowlist
+    entry does not authorize arbitrary vhost SNIs. An IP-literal SNI is
+    accepted only when it names the CONNECT IP itself.
+    """
+    if sni is None:
+        return None
+    candidate = sni.strip()
+    if candidate.startswith('[') and candidate.endswith(']'):
+        candidate = candidate[1:-1]
+    if is_ip_literal(candidate):
+        try:
+            if ipaddress.ip_address(candidate) == ipaddress.ip_address(host.strip()):
+                return None
+        except ValueError:
+            pass
+        return 'TLS SNI IP does not match CONNECT IP'
+    return policy.allowed_host(candidate, port)
+
 async def read_client_prefix(reader):
     """Read the client's first tunnel bytes after CONNECT (bounded).
 
@@ -370,11 +394,13 @@ async def start_dns_sinkhole():
                      sort_keys=True), flush=True)
 
 class Proxy:
-    def __init__(self, policy, audit_path, max_bytes=0, audit_fail_closed=False):
+    def __init__(self, policy, audit_path, max_bytes=0, audit_fail_closed=False,
+                 allow_plain_tunnels=False):
         self.policy = policy
         self.audit_path = audit_path
         self.max_bytes = max_bytes
         self.audit_fail_closed = audit_fail_closed
+        self.allow_plain_tunnels = allow_plain_tunnels
         self.audit_failed = False
     def audit(self, record):
         record['timestamp'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -427,31 +453,54 @@ class Proxy:
                 writer.write(b'HTTP/1.1 200 Connection Established\r\n\r\n')
                 await writer.drain()
                 prefix = await read_client_prefix(reader)
-                if prefix[:1] == b'\x16':
-                    sni = tls_client_hello_sni(prefix)
-                    if is_ip_literal(host):
-                        # An IP-literal CONNECT target cannot be mapped to a
-                        # vhost; observe the SNI for audit but do not enforce.
-                        if sni is not None:
-                            record['sni_observed'] = sni
-                    else:
-                        expected = host.strip().lower().rstrip('.')
-                        if sni is not None:
-                            record['sni'] = sni
-                        if not sni_matches_target(sni, host):
-                            await self.reject_tunnel(
-                                writer, remote,
-                                {'action':'deny','host':host,'port':port,
-                                 'reason':'TLS SNI mismatch','sni':sni,'expected_sni':expected})
+                if prefix[:1] != b'\x16':
+                    if not self.allow_plain_tunnels:
+                        # Non-TLS CONNECT tunnels can carry arbitrary
+                        # protocols past hostname policy, so deny them by
+                        # default. The CONNECT response was already sent;
+                        # the 403 is written inside the established tunnel
+                        # before any client payload is relayed.
+                        record['action'] = 'deny'
+                        record['reason'] = 'non-TLS CONNECT tunnel denied'
+                        await self.reject_tunnel(writer, remote, record)
+                        return
+                    self.audit(record)
+                    await self.relay(reader, writer, remote, self.max_bytes, prefix=prefix)
+                    return
+                sni = tls_client_hello_sni(prefix)
+                if is_ip_literal(host):
+                    # The CONNECT IP is allowlisted above. A present SNI must
+                    # itself be allowlisted as a hostname; missing SNI is
+                    # allowed only for IP-literal targets so normal https://IP
+                    # clients (which commonly omit SNI) keep working.
+                    if sni is not None:
+                        record['sni'] = sni
+                        denial = ip_literal_sni_denial(self.policy, host, port, sni)
+                        if denial is not None:
+                            deny = dict(record)
+                            deny.update({'action':'deny',
+                                         'reason':'TLS SNI not allowlisted',
+                                         'policy_reason':denial})
+                            await self.reject_tunnel(writer, remote, deny)
                             return
-                        denial = self.policy.allowed_host(sni, port)
-                        if denial:
-                            await self.reject_tunnel(
-                                writer, remote,
-                                {'action':'deny','host':host,'port':port,
-                                 'reason':'TLS SNI mismatch','sni':sni,'expected_sni':expected,
-                                 'policy_reason':denial})
-                            return
+                else:
+                    expected = host.strip().lower().rstrip('.')
+                    if sni is not None:
+                        record['sni'] = sni
+                    if not sni_matches_target(sni, host):
+                        await self.reject_tunnel(
+                            writer, remote,
+                            {'action':'deny','host':host,'port':port,
+                             'reason':'TLS SNI mismatch','sni':sni,'expected_sni':expected})
+                        return
+                    denial = self.policy.allowed_host(sni, port)
+                    if denial:
+                        await self.reject_tunnel(
+                            writer, remote,
+                            {'action':'deny','host':host,'port':port,
+                             'reason':'TLS SNI mismatch','sni':sni,'expected_sni':expected,
+                             'policy_reason':denial})
+                        return
                 self.audit(record)
                 await self.relay(reader, writer, remote, self.max_bytes, prefix=prefix)
                 return
@@ -564,6 +613,8 @@ async def main():
     parser.add_argument('--audit-fail-closed', action='store_true')
     parser.add_argument('--dns-sinkhole', action='store_true',
                         help='answer every DNS query on UDP/TCP port 53 with REFUSED')
+    parser.add_argument('--allow-plain-tunnels', action='store_true',
+                        help='allow non-TLS CONNECT tunnels (denied by default)')
     args = parser.parse_args()
     if args.dns_sinkhole:
         try:
@@ -572,7 +623,8 @@ async def main():
             print('dns sinkhole startup failed: %s' % exc, file=sys.stderr, flush=True)
             raise SystemExit(1)
     policy = Policy(args.allow)
-    proxy = Proxy(policy, args.audit, args.max_bytes, args.audit_fail_closed)
+    proxy = Proxy(policy, args.audit, args.max_bytes, args.audit_fail_closed,
+                  args.allow_plain_tunnels)
     server = await asyncio.start_server(proxy.handle, '0.0.0.0', args.port)
     async with server:
         await server.serve_forever()
@@ -676,6 +728,17 @@ fn gateway_audit_dir() -> PathBuf {
     std::env::temp_dir().join("lingopack-state")
 }
 
+fn env_flag_enabled(value: Option<&str>) -> bool {
+    value
+        .map(|value| matches!(value, "1" | "true" | "yes" | "on"))
+        .unwrap_or(false)
+}
+
+fn env_flag(name: &str) -> bool {
+    let value = std::env::var(name).ok();
+    env_flag_enabled(value.as_deref())
+}
+
 fn run_docker(docker: &Path, args: &[String], what: &str) -> Result<String> {
     let output = Command::new(docker)
         .args(args)
@@ -706,9 +769,10 @@ pub fn start_gateway(
         ));
     }
     ensure_image(GATEWAY_IMAGE, ImagePullPolicy::Missing)?;
-    let sinkhole = std::env::var("LINGOPACK_EGRESS_DNS_SINKHOLE")
-        .map(|value| matches!(value.as_str(), "1" | "true" | "yes" | "on"))
-        .unwrap_or(false);
+    let sinkhole = env_flag("LINGOPACK_EGRESS_DNS_SINKHOLE");
+    // Non-TLS CONNECT tunnels are rejected unless this explicit opt-out is
+    // set; plain absolute-form HTTP proxy requests are unaffected.
+    let allow_plain_tunnels = env_flag("LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS");
     let suffix = uuid::Uuid::new_v4().simple().to_string();
     let suffix = &suffix[..12];
     let gateway = format!("{GATEWAY_NAME_PREFIX}{suffix}");
@@ -798,10 +862,7 @@ pub fn start_gateway(
     if sinkhole {
         run_args.push("--dns-sinkhole".into());
     }
-    if std::env::var("LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED")
-        .map(|value| matches!(value.as_str(), "1" | "true" | "yes" | "on"))
-        .unwrap_or(false)
-    {
+    if env_flag("LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED") {
         run_args.push("--audit-fail-closed".into());
     }
     if let Some(max_bytes) = std::env::var("LINGOPACK_EGRESS_MAX_BYTES")
@@ -810,6 +871,9 @@ pub fn start_gateway(
     {
         run_args.push("--max-bytes".into());
         run_args.push(max_bytes.to_string());
+    }
+    if allow_plain_tunnels {
+        run_args.push("--allow-plain-tunnels".into());
     }
     for entry in allowlist {
         run_args.push("--allow".into());
@@ -980,7 +1044,7 @@ pub fn validate_allowlist_entry(entry: &str) -> std::result::Result<(), String> 
 mod tests {
     use std::process::Command;
 
-    use super::{validate_allowlist_entry, GATEWAY_SCRIPT};
+    use super::{env_flag_enabled, validate_allowlist_entry, GATEWAY_SCRIPT};
 
     #[test]
     fn allowlist_entry_validation_accepts_supported_forms() {
@@ -1025,6 +1089,25 @@ mod tests {
         }
     }
 
+    #[test]
+    fn egress_env_flags_are_enabled_only_for_explicit_truthy_values() {
+        for value in ["1", "true", "yes", "on"] {
+            assert!(env_flag_enabled(Some(value)), "{value:?}");
+        }
+        for value in [
+            None,
+            Some(""),
+            Some("0"),
+            Some("false"),
+            Some("no"),
+            Some("off"),
+            Some("TRUE"),
+            Some(" 1 "),
+        ] {
+            assert!(!env_flag_enabled(value), "{value:?}");
+        }
+    }
+
     // ------------------------------------------------------------------
     // Gateway script (embedded Python) unit tests. The script is written to
     // a temp file and exercised with python3; tests skip when python3 is
@@ -1048,6 +1131,8 @@ mod tests {
         "def convert(value):\n",
         "    if isinstance(value, str) and value.startswith('hex:'):\n",
         "        return bytes.fromhex(value[4:])\n",
+        "    if isinstance(value, str) and value.startswith('policy:'):\n",
+        "        return ns['Policy'](json.loads(value[7:]))\n",
         "    return value\n",
         "print(repr(ns[func](*[convert(a) for a in args])))\n",
     );
@@ -1253,6 +1338,82 @@ mod tests {
         ] {
             let got = run_gateway_script("is_ip_literal", &format!(r#"["{host}"]"#));
             assert_eq!(got, if expected { "True" } else { "False" }, "{host}");
+        }
+    }
+
+    #[test]
+    fn gateway_script_ip_literal_sni_policy_rules() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        type SniCase<'a> = (&'a str, &'a str, u16, Option<&'a str>, Option<&'a str>);
+        let cases: &[SniCase] = &[
+            (
+                r#"["1.1.1.1", "cloudflare-dns.com"]"#,
+                "1.1.1.1",
+                443,
+                Some("cloudflare-dns.com"),
+                None,
+            ),
+            (
+                r#"["1.1.1.1"]"#,
+                "1.1.1.1",
+                443,
+                Some("cloudflare-dns.com"),
+                Some("host is not in allowlist"),
+            ),
+            (
+                r#"["1.1.1.1", "cloudflare-dns.com:8443"]"#,
+                "1.1.1.1",
+                443,
+                Some("cloudflare-dns.com"),
+                Some("destination port is not allowlisted"),
+            ),
+            (
+                r#"["1.1.1.1", "*.example.com"]"#,
+                "1.1.1.1",
+                443,
+                Some("foo.example.com"),
+                None,
+            ),
+            (r#"["1.1.1.1"]"#, "1.1.1.1", 443, None, None),
+            (
+                r#"["1.1.1.1", "8.8.8.8"]"#,
+                "1.1.1.1",
+                443,
+                Some("8.8.8.8"),
+                Some("TLS SNI IP does not match CONNECT IP"),
+            ),
+            (r#"["1.1.1.1"]"#, "1.1.1.1", 443, Some("1.1.1.1"), None),
+            (
+                r#"["1.1.1.1"]"#,
+                "1.1.1.1",
+                443,
+                Some("evil.example.net"),
+                Some("host is not in allowlist"),
+            ),
+            (
+                r#"["2606:4700:4700::1111", "cloudflare-dns.com"]"#,
+                "2606:4700:4700::1111",
+                443,
+                Some("cloudflare-dns.com"),
+                None,
+            ),
+        ];
+        for (entries, host, port, sni, expected) in cases {
+            let policy_arg = format!("{:?}", format!("policy:{entries}"));
+            let sni_json = match sni {
+                Some(name) => format!("{name:?}"),
+                None => "null".to_string(),
+            };
+            let args = format!("[{policy_arg}, {host:?}, {port}, {sni_json}]");
+            let got = run_gateway_script("ip_literal_sni_denial", &args);
+            let want = match expected {
+                Some(reason) => format!("'{reason}'"),
+                None => "None".to_string(),
+            };
+            assert_eq!(got, want, "{entries} {host} {port} {sni:?}");
         }
     }
 

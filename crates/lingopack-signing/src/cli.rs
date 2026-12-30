@@ -20,6 +20,7 @@ use lingopack_security::snapshot::{scan_source_tree, SourceSnapshotOptions};
 use serde_json::{json, Value};
 
 use crate::attestation::{normalize_sha256_hex, parse_rfc3339, SignedAttestation};
+use crate::client::SigningClient;
 use crate::keys::{default_keyring_dir, provider_from_config, RotateOptions};
 use crate::server::{bind_listener, ServiceConfig, SigningService};
 use crate::token::{issue_token, validate_token_secret, Action};
@@ -33,7 +34,7 @@ const DEFAULT_TENANT: &str = "default";
     name = "lingopack-signing-service",
     version,
     about = "LingoPack artifact signing service, key ring, attestations, and trust policy",
-    long_about = "Runs the HTTP artifact signing service and provides operator commands for key rotation/revocation, short-lived bearer token issuance, and consumer trust-policy verification. Built-in TLS is available with --tls-cert/--tls-key; binds default to loopback, and non-loopback binds require built-in TLS or --allow-non-loopback behind a TLS terminator."
+    long_about = "Runs the HTTP artifact signing service and provides operator commands for key rotation/revocation, short-lived bearer token issuance, remote service probing, and consumer trust-policy verification. Built-in TLS is available with --tls-cert/--tls-key, and --tls-client-ca requires and verifies client certificates (mTLS). --tls-bind serves HTTPS on a second listener while --bind stays plain HTTP. Binds default to loopback, and non-loopback binds require built-in TLS or --allow-non-loopback behind a TLS terminator."
 )]
 pub struct Cli {
     /// Signing key ring directory (default: LINGOPACK_SIGNING_KEYRING_DIR or ~/.config/lingopack/signing-keyring)
@@ -64,6 +65,8 @@ pub enum Commands {
     /// metadata, the actual artifact tree digest and the signature bundle. Use
     /// 'lingopack verify' for the full checksum coverage audit.
     Verify(VerifyArgs),
+    /// Probe a remote signing service over TLS (including mTLS client identity)
+    Probe(ProbeArgs),
 }
 
 #[derive(Args, Debug)]
@@ -104,6 +107,12 @@ pub struct ServeArgs {
     /// PEM private key for built-in TLS on the listener
     #[arg(long, env = "LINGOPACK_SIGNING_TLS_KEY")]
     pub tls_key: Option<PathBuf>,
+    /// PEM CA bundle used to require and verify TLS client certificates (mTLS)
+    #[arg(long, env = "LINGOPACK_SIGNING_TLS_CLIENT_CA")]
+    pub tls_client_ca: Option<PathBuf>,
+    /// Secondary listen address serving HTTPS while --bind serves plain HTTP
+    #[arg(long, env = "LINGOPACK_SIGNING_TLS_BIND")]
+    pub tls_bind: Option<String>,
 }
 
 #[derive(Args, Debug)]
@@ -226,6 +235,30 @@ pub struct VerifyArgs {
     pub json: bool,
 }
 
+#[derive(Args, Debug)]
+pub struct ProbeArgs {
+    /// Base URL of the remote signing service (http:// or https://)
+    #[arg(long, env = "LINGOPACK_SIGNING_SERVICE_URL")]
+    pub service_url: String,
+    /// Short-lived bearer token with read-keys or sign permission
+    #[arg(long, env = "LINGOPACK_SIGNING_TOKEN")]
+    pub token: String,
+    /// Tenant whose active signing key should be read
+    #[arg(long, env = "LINGOPACK_SIGNING_TENANT")]
+    pub tenant: Option<String>,
+    /// PEM CA bundle used to verify the service TLS certificate
+    #[arg(long, env = "LINGOPACK_SIGNING_CA_CERT")]
+    pub ca_cert: Option<PathBuf>,
+    /// PEM client certificate chain (or combined certificate+key PEM) for mTLS
+    #[arg(long, env = "LINGOPACK_SIGNING_TLS_CLIENT_CERT")]
+    pub tls_client_cert: Option<PathBuf>,
+    /// PEM client private key for mTLS (optional with a combined certificate PEM)
+    #[arg(long, env = "LINGOPACK_SIGNING_TLS_CLIENT_KEY")]
+    pub tls_client_key: Option<PathBuf>,
+    #[arg(long)]
+    pub json: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 struct Globals {
     keyring: Option<PathBuf>,
@@ -254,6 +287,7 @@ pub fn run_cli(cli: Cli) -> Result<i32> {
             Ok(0)
         }
         Commands::Verify(args) => run_verify(args),
+        Commands::Probe(args) => run_probe(args),
     }
 }
 
@@ -263,14 +297,30 @@ fn keyring_path(globals: &Globals) -> PathBuf {
 
 fn run_serve(globals: &Globals, args: ServeArgs) -> Result<()> {
     let tls = match (args.tls_cert.as_deref(), args.tls_key.as_deref()) {
-        (Some(cert), Some(key)) => Some(crate::tls::load_server_config(cert, key)?),
-        (None, None) => None,
+        (Some(cert), Some(key)) => Some(crate::tls::load_server_config_with_client_ca(
+            cert,
+            key,
+            args.tls_client_ca.as_deref(),
+        )?),
+        (None, None) => {
+            if args.tls_client_ca.is_some() {
+                return Err(LingoPackError::InvalidInput(
+                    "--tls-client-ca requires built-in TLS; pass --tls-cert and --tls-key (or LINGOPACK_SIGNING_TLS_CERT and LINGOPACK_SIGNING_TLS_KEY)".into(),
+                ));
+            }
+            None
+        }
         _ => {
             return Err(LingoPackError::InvalidInput(
                 "built-in TLS requires both --tls-cert and --tls-key (or LINGOPACK_SIGNING_TLS_CERT and LINGOPACK_SIGNING_TLS_KEY)".into(),
             ));
         }
     };
+    if args.tls_bind.is_some() && tls.is_none() {
+        return Err(LingoPackError::InvalidInput(
+            "--tls-bind requires built-in TLS; pass --tls-cert and --tls-key (or LINGOPACK_SIGNING_TLS_CERT and LINGOPACK_SIGNING_TLS_KEY)".into(),
+        ));
+    }
     let secret = resolve_token_secret(globals)?;
     let keyring = keyring_path(globals);
     let provider = provider_from_config(&keyring, globals.kms_command.as_deref())
@@ -288,11 +338,28 @@ fn run_serve(globals: &Globals, args: ServeArgs) -> Result<()> {
         tls: tls.clone(),
     };
     let service = Arc::new(SigningService::new(provider.into(), secret, config)?);
+    let mtls_note = if args.tls_client_ca.is_some() {
+        " with required client certificates (mTLS)"
+    } else {
+        ""
+    };
+    if let Some(tls_bind) = args.tls_bind.as_deref() {
+        let http_listener = bind_listener(&args.bind, args.allow_non_loopback, false)?;
+        let https_listener = bind_listener(tls_bind, false, true)?;
+        let http_address = listener_address(&http_listener, &args.bind);
+        let https_address = listener_address(&https_listener, tls_bind);
+        log_stderr!(
+            "lingopack-signing-service {SERVICE_VERSION} listening on http://{http_address} and https://{https_address} (provider: {}, keyring: {})",
+            service.provider_kind(),
+            keyring.display()
+        );
+        log_stderr!(
+            "bearer auth required for sign/verify/keys/rotate/revoke; built-in TLS enabled on https://{https_address}{mtls_note}; plain HTTP is served only on the primary --bind listener"
+        );
+        return service.serve_dual(http_listener, https_listener);
+    }
     let listener = bind_listener(&args.bind, args.allow_non_loopback, tls.is_some())?;
-    let address = listener
-        .local_addr()
-        .map(|address| address.to_string())
-        .unwrap_or_else(|_| args.bind.clone());
+    let address = listener_address(&listener, &args.bind);
     let scheme = if tls.is_some() { "https" } else { "http" };
     log_stderr!(
         "lingopack-signing-service {SERVICE_VERSION} listening on {scheme}://{address} (provider: {}, keyring: {})",
@@ -301,7 +368,7 @@ fn run_serve(globals: &Globals, args: ServeArgs) -> Result<()> {
     );
     if tls.is_some() {
         log_stderr!(
-            "bearer auth required for sign/verify/keys/rotate/revoke; built-in TLS enabled (PEM certificate and key)"
+            "bearer auth required for sign/verify/keys/rotate/revoke; built-in TLS enabled (PEM certificate and key){mtls_note}"
         );
     } else {
         log_stderr!(
@@ -309,6 +376,13 @@ fn run_serve(globals: &Globals, args: ServeArgs) -> Result<()> {
         );
     }
     service.serve(listener)
+}
+
+fn listener_address(listener: &std::net::TcpListener, fallback: &str) -> String {
+    listener
+        .local_addr()
+        .map(|address| address.to_string())
+        .unwrap_or_else(|_| fallback.to_string())
 }
 
 fn run_key(globals: &Globals, args: KeyArgs) -> Result<()> {
@@ -555,6 +629,35 @@ fn verify_command(args: &VerifyArgs) -> Result<crate::trust::VerifiedAttestation
         }
     }
     Ok(verified)
+}
+
+fn run_probe(args: ProbeArgs) -> Result<i32> {
+    let client = SigningClient::new_with_tls(
+        &args.service_url,
+        &args.token,
+        args.ca_cert.as_deref(),
+        args.tls_client_cert.as_deref(),
+        args.tls_client_key.as_deref(),
+    )?;
+    let health = client.health()?;
+    let active_key = client.active_key(args.tenant.as_deref())?;
+    if args.json {
+        print_json(&json!({
+            "service_url": client.base_url(),
+            "health": health,
+            "active_key": active_key,
+        }))?;
+    } else {
+        println!(
+            "signing service {} is healthy ({} {}); active key {} for tenant '{}'",
+            client.base_url(),
+            health["service"].as_str().unwrap_or("unknown"),
+            health["version"].as_str().unwrap_or("?"),
+            active_key.key_id,
+            active_key.tenant,
+        );
+    }
+    Ok(0)
 }
 
 fn resolve_token_secret(globals: &Globals) -> Result<Vec<u8>> {

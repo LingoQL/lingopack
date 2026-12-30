@@ -1,0 +1,592 @@
+{
+  "schema_version": 1,
+  "harness": "tests/realworld/run_corpus.py",
+  "mode": "corpus",
+  "run_id": "20261230T210341Z-280e34",
+  "generated_at": "2026-12-30T21:18:15Z",
+  "manifest": "manifest.json",
+  "manifest_sha256": "sha256:567d8708c7b49047157508414df06b17b6888410207b3d529234e7117e48e2e0",
+  "binary": {
+    "path": "target/release/lingopack",
+    "version": "0.0.1"
+  },
+  "platform": {
+    "os": "darwin",
+    "machine": "arm64",
+    "python": "3.15.3"
+  },
+  "host": {
+    "docker": {
+      "available": true,
+      "version": "29.9.2"
+    },
+    "git": {
+      "available": true,
+      "version": "git version 2.54.0"
+    },
+    "network": {
+      "available": true
+    }
+  },
+  "selection": {
+    "case_ids": [
+      "symfony-demo",
+      "spring-petclinic"
+    ],
+    "filter": [],
+    "limit": null,
+    "backend": null
+  },
+  "summary": {
+    "total": 2,
+    "passed": 0,
+    "partial": 0,
+    "failed": 2,
+    "skipped": 0
+  },
+  "cases": [
+    {
+      "id": "symfony-demo",
+      "category": "Symfony",
+      "title": "Symfony Demo Application (Symfony 8 blog app)",
+      "repository": "https://github.com/symfony/demo",
+      "commit": "2057831c670e25acfd093d3bf07ed4646f0f37fd",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "PHP",
+      "framework": "Symfony",
+      "size_tier": "small",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "warm_build: warm artifact digest differs from cold build",
+        "reproducibility: reproducibility check reported reproducible=false",
+        "cross_worker: distributed reproducibility failed",
+        "dependency_edit: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('/bin/sh') exited with Some(137)\"}"
+      ],
+      "skips": [],
+      "digests": {
+        "cold_build": "sha256:1e72fe5b13c88347623bac69dff601e3e335141ecd980a86a04560eb1ed3421a",
+        "warm_build": "sha256:12c5ed28ea61818ba71d99de83aaaf0d579720550d576b03ade23ab910ce33f0",
+        "source_edit": "sha256:cea51d7b7d2802505cde788be4e192eb5888da491ec84d7895d8c6d9bce85329",
+        "docker_image": "sha256:37fea067e49e4b7c574a052794560c127d5a6c3bc181cf9379641eaf6e55bdbf",
+        "cross_worker": "sha256:f25089850c50d18a072d861fb786d1b60e8ca34252b4d6c3af7b5ef7281dd708",
+        "reproducibility_digest_a": "sha256:1e72fe5b13c88347623bac69dff601e3e335141ecd980a86a04560eb1ed3421a",
+        "reproducibility_digest_b": "sha256:b39582d5e8a8509849a684c172bd06100376d7e6b2fdf31e429a9b00cbce61e6"
+      },
+      "timings_ms": {
+        "checkout": 1843,
+        "cold_build": 148555,
+        "artifact_verify": 2285,
+        "warm_build": 6312,
+        "reproducibility": 166251,
+        "docker_image": 158246,
+        "docker_load": 3749,
+        "runtime_health": 4015,
+        "offline_runtime": 1958,
+        "cross_worker": 336425,
+        "source_edit": 13224,
+        "dependency_edit": 22593,
+        "total": 866055
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "2057831c670e25acfd093d3bf07ed4646f0f37fd",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 1843
+        },
+        "cold_build": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 148555,
+          "build_id": "94c146d5-1335-45a0-9e0c-cbb24c0750a1",
+          "artifact_digest": "sha256:1e72fe5b13c88347623bac69dff601e3e335141ecd980a86a04560eb1ed3421a",
+          "plan_digest": "sha256:7df2807e9f0140d8999b0bf80c0867d4aecf22289baf5bfdbc87ad59a57bae08",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "provision-composer": "miss",
+            "install": "miss",
+            "build": "miss"
+          },
+          "stage_durations_ms": {
+            "provision-composer": 4323,
+            "install": 133843,
+            "build": 5861
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 3,
+            "bytes_restored": 0,
+            "bytes_stored": 230258925
+          },
+          "output_artifact_present": true,
+          "timed_out": false
+        },
+        "artifact_verify": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 2285,
+          "artifact_digest": "sha256:1e72fe5b13c88347623bac69dff601e3e335141ecd980a86a04560eb1ed3421a",
+          "checksums_verified": true,
+          "signature_verified": true,
+          "provenance_verified": true,
+          "files_checked": 13729,
+          "warnings": []
+        },
+        "warm_build": {
+          "status": "failed",
+          "exit_code": 0,
+          "duration_ms": 6312,
+          "build_id": "a580577c-ec2e-4b63-a6e2-169481365057",
+          "artifact_digest": "sha256:12c5ed28ea61818ba71d99de83aaaf0d579720550d576b03ade23ab910ce33f0",
+          "plan_digest": "sha256:7df2807e9f0140d8999b0bf80c0867d4aecf22289baf5bfdbc87ad59a57bae08",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "provision-composer": "hit",
+            "install": "hit",
+            "build": "hit"
+          },
+          "stage_durations_ms": {
+            "provision-composer": 18,
+            "install": 2199,
+            "build": 0
+          },
+          "cache": {
+            "hits": 3,
+            "misses": 0,
+            "bytes_restored": 238838680,
+            "bytes_stored": 0
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "digest_matches_cold": false,
+          "error": "warm artifact digest differs from cold build"
+        },
+        "reproducibility": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 166251,
+          "reproducible": false,
+          "payload_identical": false,
+          "identical": false,
+          "toolchains_match": true,
+          "sboms_match": true,
+          "source_digest_verified": true,
+          "cache_used_for_rebuild": false,
+          "reproducible_build_plan": false,
+          "digest_a": "sha256:1e72fe5b13c88347623bac69dff601e3e335141ecd980a86a04560eb1ed3421a",
+          "digest_b": "sha256:b39582d5e8a8509849a684c172bd06100376d7e6b2fdf31e429a9b00cbce61e6",
+          "differing_files": [
+            "var/cache/dev/App_KernelDevDebugContainer.php",
+            "var/cache/dev/App_KernelDevDebugContainer.php.meta",
+            "var/cache/dev/App_KernelDevDebugContainer.php.meta.json",
+            "var/cache/dev/App_KernelDevDebugContainer.xml.meta",
+            "var/cache/dev/App_KernelDevDebugContainer.xml.meta.json",
+            "var/cache/dev/translations/catalogue.ar.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.ar.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.bg.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.bg.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.bn.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.bn.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.bs.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.bs.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.ca.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.ca.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.cs.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.cs.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.de.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.de.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.en.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.en.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.es.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.es.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.eu.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.eu.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.fr.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.fr.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.hr.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.hr.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.id.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.id.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.it.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.it.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.ja.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.ja.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.lt.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.lt.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.ne.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.ne.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.nl.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.nl.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.pl.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.pl.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.pt_BR.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.pt_BR.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.ro.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.ro.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.ru.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.ru.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.sl.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.sl.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.sq.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.sq.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.sr_Cyrl.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.sr_Cyrl.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.sr_Latn.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.sr_Latn.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.tr.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.tr.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.uk.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.uk.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.vi.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.vi.f5vduRy.php.meta.json",
+            "var/cache/dev/translations/catalogue.zh_CN.f5vduRy.php.meta",
+            "var/cache/dev/translations/catalogue.zh_CN.f5vduRy.php.meta.json",
+            "var/cache/dev/url_generating_routes.php.meta",
+            "var/cache/dev/url_generating_routes.php.meta.json",
+            "var/cache/dev/url_matching_routes.php.meta",
+            "var/cache/dev/url_matching_routes.php.meta.json",
+            "var/log/dev.log"
+          ],
+          "rebuild_build_id": "12939c52-aaed-4dac-bfd0-5bf16a0add1a",
+          "stderr_tail": "...l-extra (v3.31.0): Extracting archive\n  - Installing twig/markdown-extra (v3.31.1): Extracting archive\nGenerating optimized autoload files\n131 packages you are using are looking for funding.\nUse the `composer fund` command to find out more!\n\nRun composer recipes at any time to see the status of your Symfony recipes.\n\nExecuting script -r \"@rename('.env.local.demo', '.env.local');\" [OK]\nExecuting script cache:clear [OK]\nExecuting script assets:install public [OK]\nExecuting script importmap:install [OK]\nExecuting script sass:build [OK]\n\nINFO  [install] stage 'install' succeeded in 144260 ms (cache: bypass)\nINFO  [build] stage 'build' succeeded in 7962 ms (cache: bypass)\nWARN  build modified 1 source input(s) outside declared outputs: .env.local.demo\nINFO  assembling artifacts, SBOMs, provenance, signatures, and deployment contract\nINFO  build 12939c52-aaed-4dac-bfd0-5bf16a0add1a completed in 159084 ms; artifact digest sha256:b39582d5e8a8509849a684c172bd06100376d7e6b2fdf31e429a9b00cbce61e6",
+          "error": "reproducibility check reported reproducible=false"
+        },
+        "docker_image": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 158246,
+          "build_id": "18beaeee-faec-4b1f-9d0f-fad86acd2b7d",
+          "artifact_digest": "sha256:37fea067e49e4b7c574a052794560c127d5a6c3bc181cf9379641eaf6e55bdbf",
+          "plan_digest": "sha256:d31523da195d7b4407cffa7de07448e8e9b3d960d32c53e67f1ef810a7634e32",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "provision-composer": "miss",
+            "install": "miss",
+            "build": "miss"
+          },
+          "stage_durations_ms": {
+            "provision-composer": 3349,
+            "install": 118262,
+            "build": 4130
+          },
+          "cache": {
+            "hits": 0,
+            "misses": 3,
+            "bytes_restored": 0,
+            "bytes_stored": 230258925
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "image_ref": "lingopack-realworld/symfony-demo:2057831c670e",
+          "archive_present": true,
+          "base_image": "php:8.6-cli-bookworm",
+          "image_size_bytes": 1078910931
+        },
+        "docker_load": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 3749,
+          "image_ref": "lingopack-realworld/symfony-demo:2057831c670e",
+          "image_id": "sha256:03dcd048c2598d93950c9c610a731bb833d34017e5662edd56f04a149f47fb8e",
+          "loaded_output": "Loaded image: lingopack-realworld/symfony-demo:2057831c670e",
+          "stderr_tail": null
+        },
+        "runtime_health": {
+          "status": "passed",
+          "duration_ms": 4015,
+          "host_port": 57170,
+          "container_port": 8000,
+          "path": "/",
+          "attempts": 2,
+          "status_code": 200,
+          "expected_status": [
+            200
+          ],
+          "expect_contains": null,
+          "body_snippet": "... or was canceled */                var triesCounter = document.querySelector('.sf-toolbar [id^=\"sfLoadCounter-\"]:empty');                if (triesCounter) {                    Sfjs.loadToolbar(triesCounter.id.replace(/^sfLoadCounter-/, ''));                }            });        }        Sfjs.loadToolbar('26baba');    /*]]>*/</script></div><!-- END of Symfony Web Debug Toolbar -->\n</body>\n</html>",
+          "logs_tail": "[Wed Dec 30 21:11:49 2026] PHP 8.6.1 Development Server (http://0.0.0.0:8000) started\n[Wed Dec 30 21:11:51 2026] 172.17.0.1:56812 Accepted\n[Wed Dec 30 21:11:52 2026] 172.17.0.1:56812 [200]: GET /\n[Wed Dec 30 21:11:52 2026] 172.17.0.1:56812 Closing"
+        },
+        "offline_runtime": {
+          "status": "passed",
+          "duration_ms": 1958,
+          "network": "none",
+          "probe": "manifest",
+          "attempts": 1,
+          "status_code": null,
+          "expected_status": [
+            200
+          ],
+          "stdout_tail": "<!DOCTYPE html>\n<html lang=\"en\" dir=\"ltr\">\n    <head>\n        <meta charset=\"UTF-8\">\n        <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n        <title>Symfony Demo applicatio",
+          "logs_tail": "[Wed Dec 30 21:11:53 2026] PHP 8.6.1 Development Server (http://0.0.0.0:8000) started\n[Wed Dec 30 21:11:53 2026] 127.0.0.1:41292 Accepted\n[Wed Dec 30 21:11:54 2026] 127.0.0.1:41292 [200]: GET /\n[Wed Dec 30 21:11:54 2026] 127.0.0.1:41292 Closing"
+        },
+        "cross_worker": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 336425,
+          "mode": "auth",
+          "workers": [
+            {
+              "artifact_digest": "sha256:f25089850c50d18a072d861fb786d1b60e8ca34252b4d6c3af7b5ef7281dd708",
+              "build_id": "34fbd261-0d12-4d99-92cf-0b6aabf3e2ea",
+              "execution_id": "repro-3fc5964d-0",
+              "worker": "realworld-w1",
+              "cache": {
+                "hits": 0,
+                "misses": 3
+              },
+              "stage_cache": {
+                "provision-composer": "miss",
+                "install": "miss",
+                "build": "miss"
+              },
+              "plan_digest": "sha256:7df2807e9f0140d8999b0bf80c0867d4aecf22289baf5bfdbc87ad59a57bae08",
+              "duration_ms": 168218
+            },
+            {
+              "artifact_digest": "sha256:9f89d61098da47b0f4e8b73cb775e5d067912378d2f14a800b0032a37868a450",
+              "build_id": "d577414e-4fbb-45c8-8272-317acc8ad473",
+              "execution_id": "repro-3fc5964d-1",
+              "worker": "realworld-w2",
+              "cache": {
+                "hits": 0,
+                "misses": 3
+              },
+              "stage_cache": {
+                "provision-composer": "miss",
+                "install": "miss",
+                "build": "miss"
+              },
+              "plan_digest": "sha256:7df2807e9f0140d8999b0bf80c0867d4aecf22289baf5bfdbc87ad59a57bae08",
+              "duration_ms": 334375
+            }
+          ],
+          "artifact_digest": "sha256:f25089850c50d18a072d861fb786d1b60e8ca34252b4d6c3af7b5ef7281dd708",
+          "distributed": true,
+          "identical": false,
+          "plan_identical": true,
+          "reproducible": false,
+          "digests_all_equal": false,
+          "workers_match_cold": false,
+          "remote_error": null,
+          "stderr_tail": "",
+          "error": "distributed reproducibility failed"
+        },
+        "source_edit": {
+          "status": "passed",
+          "exit_code": 0,
+          "duration_ms": 13224,
+          "build_id": "a889011b-8d2f-4954-84fa-7df77f017281",
+          "artifact_digest": "sha256:cea51d7b7d2802505cde788be4e192eb5888da491ec84d7895d8c6d9bce85329",
+          "plan_digest": "sha256:36be57285874b131614247a3bbca34e77ca2c24d9f66e28e9cac8af4c3af3a88",
+          "backend": "docker",
+          "security_profile": "networked",
+          "network": "allow",
+          "stage_cache": {
+            "provision-composer": "hit",
+            "install": "hit",
+            "build": "miss"
+          },
+          "stage_durations_ms": {
+            "provision-composer": 21,
+            "install": 2513,
+            "build": 5836
+          },
+          "cache": {
+            "hits": 2,
+            "misses": 1,
+            "bytes_restored": 238838642,
+            "bytes_stored": 0
+          },
+          "output_artifact_present": true,
+          "timed_out": false,
+          "file": "src/Controller/BlogController.php",
+          "mode": "append",
+          "description": "append a comment at EOF; no behavioral change",
+          "bytes_before": 7061,
+          "bytes_after": 7113,
+          "sha256_before": "sha256:6913d8cb6ff74230aedbbde1e0437eabfc0701d0c391ab9acce598c31ad0812d",
+          "sha256_after": "sha256:edc05a547f5484791f5a179206b32e5ff478fe4595fffcb76e1de470d4f9b72b",
+          "cache_changes_vs_warm": {
+            "build": {
+              "before": "hit",
+              "after": "miss"
+            }
+          },
+          "artifact_digest_changed_vs_cold": true,
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "dependency_edit": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 22593,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...dator (v8.2.2): Extracting archive\\n  - Installing symfony/twig-bundle (v8.2.1): Extracting archive\\n  - Installing symfony/web-profiler-bundle (v8.2.2): Extracting archive\\n  - Installing symfony/yaml (v8.2.2): Extracting archive\\n  - Installing symfony/http-client (v8.2.2): Extracting archive\\n  - Installing symfony/asset-mapper (v8.2.1): Extracting archive\\n  - Installing symfonycasts/sass-bundle (v0.10.0): Extracting archive\\n  - Installing twbs/bootstrap (v5.3.9): Extracting archive\\n  - Installing twig/extra-bundle (v3.31.0): Extracting archive\\n  - Installing symfony/intl (v8.2.2): Extracting archive\\n  - Installing twig/intl-extra (v3.31.0): Extracting archive\\n  - Installing twig/markdown-extra (v3.31.1): Extracting archive\\nGenerating optimized autoload files\\n\"}\n{\"timestamp\":\"2026-12-30T21:18:06.287Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"cfb9be01-a563-4e95-83f1-a3e78a928a49\",\"stage_id\":\"install\",\"message\":\"command 0 ('/bin/sh') exited with Some(137)\"}\n{\"timestamp\":\"2026-12-30T21:18:07.572Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"cfb9be01-a563-4e95-83f1-a3e78a928a49\",\"message\":\"stage 'install' failed: command 0 ('/bin/sh') exited with Some(137)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('/bin/sh') exited with Some(137)\"}",
+          "file": "composer.lock",
+          "mode": "append",
+          "description": "append whitespace-only newline to composer.lock (valid JSON; versions and content-hash unchanged)",
+          "bytes_before": 455137,
+          "bytes_after": 455138,
+          "sha256_before": "sha256:5be60d40bde1ade3e87433fd1eaa559ca10305709f06fcb231f85e92fa962aea",
+          "sha256_after": "sha256:bdd638338ddc9f4772d8611e3a36bcdc956677f5b50849d706aecde473ef7d51",
+          "restore": {
+            "restore_exit_code": 0,
+            "restored_clean": true,
+            "restore_stderr_tail": null
+          }
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "2057831c670e25acfd093d3bf07ed4646f0f37fd",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    },
+    {
+      "id": "spring-petclinic",
+      "category": "Spring Boot",
+      "title": "Spring PetClinic (Spring Boot 4.2, Maven, H2)",
+      "repository": "https://github.com/spring-projects/spring-petclinic",
+      "commit": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+      "license": "Apache-2.0",
+      "app_subpath": ".",
+      "language": "Java",
+      "framework": "Spring Boot",
+      "size_tier": "medium",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 2963,
+        "cold_build": 4973,
+        "total": 7980
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 2963
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 4973,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...nload store <workdir>/runs/20261230T210341Z-280e34/cases/spring-petclinic/cache/package-store (namespace pkg-2833189a0b7c3dc0c3633c54ead5d8a9aa0f674728f2c5981328a256dcdadd26)\"}\n{\"timestamp\":\"2026-12-30T21:18:11.545Z\",\"level\":\"debug\",\"event\":\"stage_layer_scheduled\",\"build_id\":\"212127bf-a4f0-40ed-abea-c52b9f9ca47e\",\"message\":\"executing stage layer 0 with 1 stage(s) at concurrency 1\",\"fields\":{\"concurrency\":1,\"cpu_millis\":8000,\"layer_index\":0,\"memory_mib\":8192,\"stage_count\":1}}\n{\"timestamp\":\"2026-12-30T21:18:15.571Z\",\"level\":\"info\",\"event\":\"stage_output\",\"build_id\":\"212127bf-a4f0-40ed-abea-c52b9f9ca47e\",\"stage_id\":\"build\",\"message\":\"./mvnw: 150: exec: /tmp/lingopack-jvm-cache.0XeOkL/m2/wrapper/dists/apache-maven-3.10.2/56124771/bin/mvn: Permission denied\\n\"}\n{\"timestamp\":\"2026-12-30T21:18:15.571Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"212127bf-a4f0-40ed-abea-c52b9f9ca47e\",\"stage_id\":\"build\",\"message\":\"command 0 ('/bin/sh') exited with Some(126)\"}\n{\"timestamp\":\"2026-12-30T21:18:15.587Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"212127bf-a4f0-40ed-abea-c52b9f9ca47e\",\"message\":\"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(126)\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    }
+  ]
+}

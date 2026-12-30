@@ -28,6 +28,7 @@
     "Multi-app monorepo",
     "Native dependencies/system packages"
   ],
+  "service_orchestration": "Optional per-case \"services\" entries declare local Docker containers (postgres, mysql, redis, memcached) that run_corpus.py starts on a per-case network, exposes through {name.field} placeholders, and tears down after the case. --no-services disables provisioning. See README.md.",
   "cases": [
     {
       "id": "nextjs-saas-starter",
@@ -43,6 +44,19 @@
       "framework": "Next.js",
       "package_manager": "pnpm",
       "size_tier": "medium",
+      "services": [
+        {
+          "name": "postgres",
+          "kind": "postgres",
+          "image": "postgres:16-alpine",
+          "env": {
+            "POSTGRES_USER": "lingopack",
+            "POSTGRES_PASSWORD": "lingopack-corpus",
+            "POSTGRES_DB": "saas"
+          },
+          "ready_timeout_seconds": 120
+        }
+      ],
       "network": {
         "build": [
           "registry.npmjs.org",
@@ -50,8 +64,8 @@
           "fonts.gstatic.com"
         ],
         "runtime": [
-          "PostgreSQL",
-          "api.stripe.com"
+          "PostgreSQL (provisioned locally)",
+          "api.stripe.com (checkout only; not exercised by health)"
         ]
       },
       "build": {
@@ -62,7 +76,13 @@
           "STRIPE_SECRET_KEY",
           "STRIPE_WEBHOOK_SECRET"
         ],
-        "env": {}
+        "env": {
+          "POSTGRES_URL": "{postgres.url}",
+          "AUTH_SECRET": "realworld-corpus-dummy-auth-secret",
+          "STRIPE_SECRET_KEY": "sk_test_realworld_corpus_dummy",
+          "STRIPE_WEBHOOK_SECRET": "whsec_realworld_corpus_dummy",
+          "BASE_URL": "http://localhost:3000"
+        }
       },
       "runtime": {
         "command": "pnpm start",
@@ -72,14 +92,30 @@
           "expect_status": [
             200
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 180
         },
-        "env": {},
+        "env": {
+          "POSTGRES_URL": "{postgres.url}",
+          "AUTH_SECRET": "realworld-corpus-dummy-auth-secret",
+          "STRIPE_SECRET_KEY": "sk_test_realworld_corpus_dummy",
+          "STRIPE_WEBHOOK_SECRET": "whsec_realworld_corpus_dummy",
+          "BASE_URL": "http://localhost:3000"
+        },
         "requires_services": [
-          "PostgreSQL via POSTGRES_URL",
-          "Stripe credentials via STRIPE_SECRET_KEY"
+          "PostgreSQL via POSTGRES_URL (provisioned locally by the case services)"
         ],
-        "skip_reason": null
+        "skip_reason": null,
+        "setup": [
+          {
+            "argv": [
+              "sh",
+              "-c",
+              "exec ./node_modules/.bin/drizzle-kit migrate"
+            ],
+            "description": "Apply Drizzle migrations from lib/db/migrations (POSTGRES_URL from runtime env)",
+            "timeout_seconds": 180
+          }
+        ]
       },
       "edits": {
         "source": {
@@ -94,10 +130,10 @@
         }
       },
       "blockers": [
-        "Runtime needs PostgreSQL and Stripe credentials; the harness provisions no external services.",
-        "next/font/google fetches at build time, so fully offline builds are unlikely to pass."
+        "PostgreSQL is provisioned locally (Drizzle migrate via runtime.setup). The build pre-renders /pricing and calls the Stripe API; with a dummy STRIPE_SECRET_KEY it fails with StripeAuthenticationError 401, so real Stripe test credentials are required at build time — blocked, not faked.",
+        "next/font/google fetches at build time, so an offline build is not expected to pass."
       ],
-      "notes": "Small, actively maintained Next.js App Router app (Next 15.6.0-canary.59, React 19, pnpm lockfile)."
+      "notes": "Next.js App Router SaaS starter (Drizzle + PostgreSQL + Stripe). Corpus run provisions postgres:16-alpine and applies Drizzle migrations via runtime.setup; health check covers the unauthenticated landing page only."
     },
     {
       "id": "nuxt-movies",
@@ -248,7 +284,10 @@
           "DATABASE_URL",
           "SESSION_SECRET"
         ],
-        "env": {}
+        "env": {
+          "DATABASE_URL": "file:./data.db?connection_limit=1",
+          "SESSION_SECRET": "realworld-corpus-not-a-secret"
+        }
       },
       "runtime": {
         "command": "npm start",
@@ -258,17 +297,36 @@
           "expect_status": [
             200
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 180
         },
         "env": {
           "DATABASE_URL": "file:./data.db?connection_limit=1",
           "SESSION_SECRET": "realworld-corpus-not-a-secret"
         },
-        "requires_services": [
-          "Prisma client generation (npx prisma generate)",
-          "SQLite database initialized by npx prisma migrate deploy"
+        "requires_services": [],
+        "skip_reason": null,
+        "setup": [
+          {
+            "argv": [
+              "sh",
+              "-c",
+              "exec ./node_modules/.bin/prisma migrate deploy"
+            ],
+            "description": "Apply Prisma migrations to the local SQLite database",
+            "timeout_seconds": 180
+          },
+          {
+            "argv": [
+              "sh",
+              "-c",
+              "exec ./node_modules/.bin/prisma db seed"
+            ],
+            "description": "Seed the local SQLite database",
+            "timeout_seconds": 180,
+            "optional": true
+          }
         ],
-        "skip_reason": null
+        "offline_setup": true
       },
       "edits": {
         "source": {
@@ -283,10 +341,10 @@
         }
       },
       "blockers": [
-        "Repository has no package-lock.json, so installs are not lockfile-pinned.",
-        "Requires Prisma generate/migrate setup that the generic provider does not run before start."
+        "No package-lock.json; wildcard Remix deps are unpinned.",
+        "Observed 2026-12-30: cold_build passes (332.6s) and warm_build completes (8.9s, cache 3/3) but artifact digests differ (cold sha256:a6996ce2... vs warm sha256:dc63c025...): cold artifact contains public/build while the warm artifact omits it — the build stage outputs/cache declare build but not public/build. Run was timebox-terminated during reproducibility."
       ],
-      "notes": "Official Remix Indie Stack; archived upstream 2025-04-28; Prisma 5 + SQLite + Fly/Docker config."
+      "notes": "Official Remix Indie Stack; archived upstream 2025-04-28; Prisma 5 + SQLite + Fly/Docker config. Runtime setup applies migrations to the SQLite file in the runtime container; the offline container re-runs them because its filesystem is fresh."
     },
     {
       "id": "nestjs-realworld-mikroorm",
@@ -300,8 +358,18 @@
       "language": "TypeScript",
       "ecosystem": "node",
       "framework": "NestJS",
-      "package_manager": "npm",
+      "package_manager": "yarn",
       "size_tier": "small",
+      "overlay_files": [
+        {
+          "path": "src/config.ts",
+          "content": "export const SECRET = 'realworld-corpus-dummy-secret';\n"
+        },
+        {
+          "path": "src/mikro-orm.config.ts",
+          "content": "import { defineConfig } from '@mikro-orm/mysql';\nimport { SqlHighlighter } from '@mikro-orm/sql-highlighter';\nimport { TsMorphMetadataProvider } from '@mikro-orm/reflection';\nimport { entities } from './entities.generated';\n\n// Written by the real-world corpus harness from the committed\n// src/mikro-orm.config.ts.example, pointing at the provisioned MySQL service.\nexport default defineConfig({\n  host: 'mysql',\n  port: 3306,\n  user: 'lingopack',\n  password: 'lingopack-corpus',\n  dbName: 'nestjsrealworld',\n  entities,\n  debug: true,\n  highlighter: new SqlHighlighter(),\n  metadataProvider: TsMorphMetadataProvider,\n  dynamicImportProvider: id => import(id),\n});\n"
+        }
+      ],
       "network": {
         "build": [
           "registry.npmjs.org"
@@ -309,7 +377,7 @@
         "runtime": []
       },
       "build": {
-        "hint": "npm ci, then npx tsc -p tsconfig.json (there is no build script; upstream uses yarn start / nest start). Copy src/config.ts.example to src/config.ts and src/mikro-orm.config.ts.example to src/mikro-orm.config.ts before building. MySQL 8 is required at runtime.",
+        "hint": "yarn install --immutable, then tsc -p tsconfig.json (no build script; LingoPack TypeScript fallback writes dist/). The harness writes the two gitignored config files from their committed .example sources (overlay_files) and points them at a local MySQL 8 service; the app migrates its own schema on boot.",
         "requires_env": [],
         "env": {}
       },
@@ -321,14 +389,18 @@
           "expect_status": [
             200
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 180
         },
         "env": {},
         "requires_services": [
-          "MySQL 8 database",
-          "src/config.ts and src/mikro-orm.config.ts copied from .example files"
+          "MySQL 8 database (provisioned locally by the case services)",
+          "config files written from the committed .example sources (overlay_files)"
         ],
-        "skip_reason": null
+        "skip_reason": null,
+        "container_command": [
+          "node",
+          "dist/main.js"
+        ]
       },
       "edits": {
         "source": {
@@ -337,16 +409,30 @@
           "description": "append a comment at EOF; no behavioral change"
         },
         "dependency": {
-          "file": "package-lock.json",
-          "append": "\n",
-          "description": "append whitespace-only newline to package-lock.json (valid JSON; no version change)"
+          "file": "yarn.lock",
+          "append": "\n# lingopack-realworld: dependency-only edit (harness)\n",
+          "description": "append a YAML comment at EOF of yarn.lock; no dependency/version change"
         }
       },
       "blockers": [
-        "Runtime needs MySQL 8 and two config files copied from .example sources.",
-        "No build script; relies on LingoPack's TypeScript fallback (tsc uses outDir ./dist)."
+        "MySQL 8 is provisioned locally by the harness; src/config.ts and src/mikro-orm.config.ts are generated (gitignored upstream) from the committed .example files via overlay_files.",
+        "Observed 2026-12-30: cold_build fails because the Node provider detects devDependency vite as framework Vite (static-site) and runs `yarn vite build` instead of the tsc fallback (lingopack provider defect)."
       ],
-      "notes": "NestJS 12 + MikroORM 7 RealWorld implementation from the MikroORM organisation."
+      "notes": "NestJS 12 + MikroORM 7 RealWorld API. The harness provisions mysql:8, overlays the two gitignored config files, builds with the tsc fallback and starts node dist/main.js; the app runs its migrations on boot.",
+      "services": [
+        {
+          "name": "mysql",
+          "kind": "mysql",
+          "image": "mysql:8",
+          "env": {
+            "MYSQL_ROOT_PASSWORD": "lingopack-root",
+            "MYSQL_DATABASE": "nestjsrealworld",
+            "MYSQL_USER": "lingopack",
+            "MYSQL_PASSWORD": "lingopack-corpus"
+          },
+          "ready_timeout_seconds": 240
+        }
+      ]
     },
     {
       "id": "fastify-realworld",
@@ -444,7 +530,11 @@
           "JWT_SECRET",
           "NODE_ENV"
         ],
-        "env": {}
+        "env": {
+          "DATABASE_URL": "{postgres.url}",
+          "JWT_SECRET": "realworld-corpus-dummy-secret",
+          "NODE_ENV": "production"
+        }
       },
       "runtime": {
         "command": "node dist/api/main.js",
@@ -454,14 +544,33 @@
           "expect_status": [
             200
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 180
         },
-        "env": {},
+        "env": {
+          "DATABASE_URL": "{postgres.url}",
+          "JWT_SECRET": "realworld-corpus-dummy-secret",
+          "NODE_ENV": "production"
+        },
         "requires_services": [
-          "PostgreSQL (DATABASE_URL)",
-          "Prisma migrate deploy"
+          "PostgreSQL (provisioned locally by the case services)",
+          "Prisma migrations (runtime.setup)"
         ],
-        "skip_reason": null
+        "skip_reason": null,
+        "setup": [
+          {
+            "argv": [
+              "sh",
+              "-c",
+              "exec ./node_modules/.bin/prisma migrate deploy"
+            ],
+            "description": "Apply Prisma migrations to the provisioned PostgreSQL database",
+            "timeout_seconds": 240
+          }
+        ],
+        "container_command": [
+          "node",
+          "dist/api/main.js"
+        ]
       },
       "edits": {
         "source": {
@@ -476,10 +585,24 @@
         }
       },
       "blockers": [
-        "Requires PostgreSQL and Prisma migrations; the harness provisions no database.",
+        "PostgreSQL is provisioned locally by the harness; Prisma migrate deploy is declared in runtime.setup; container_command uses node dist/api/main.js.",
+        "Observed 2026-12-30: cold_build fails before install because the Nx build-system provider overrides the Node plan (sole provider build-system language Nx, one npx --yes nx run-many -t build stage, no install stage, ubuntu:27.04 image -> exec npx not found; lingopack defect).",
         "No LICENSE file; MIT is only declared in package.json."
       ],
-      "notes": "Long-standing Express RealWorld implementation (Express 4.18, Prisma 4, Nx 17)."
+      "notes": "Express + Prisma RealWorld API in an Nx workspace. The corpus run provisions postgres:16-alpine, applies prisma migrate deploy via runtime.setup and starts dist/api/main.js; health is the API root used by the manifest.",
+      "services": [
+        {
+          "name": "postgres",
+          "kind": "postgres",
+          "image": "postgres:16-alpine",
+          "env": {
+            "POSTGRES_USER": "lingopack",
+            "POSTGRES_PASSWORD": "lingopack-corpus",
+            "POSTGRES_DB": "express_realworld"
+          },
+          "ready_timeout_seconds": 120
+        }
+      ]
     },
     {
       "id": "hono-realworld-drizzle",
@@ -631,13 +754,10 @@
         "runtime": []
       },
       "build": {
-        "hint": "poetry install (Python ^3.9; 2022-era pinned dependencies). Runtime: uvicorn app.main:app --host 0.0.0.0 --port 8000 after alembic upgrade head; requires PostgreSQL and env SECRET_KEY, POSTGRES_*.",
+        "hint": "poetry install (Python ^3.9; 2022-era pinned dependencies). Runtime: uvicorn app.main:app --host 0.0.0.0 --port 8000 after alembic upgrade head; requires PostgreSQL (DATABASE_URL) and SECRET_KEY; the harness provisions postgres:16-alpine and runs alembic upgrade head via runtime.setup.",
         "requires_env": [
-          "SECRET_KEY",
-          "POSTGRES_DB",
-          "POSTGRES_HOST",
-          "POSTGRES_USER",
-          "POSTGRES_PASSWORD"
+          "DATABASE_URL",
+          "SECRET_KEY"
         ],
         "env": {}
       },
@@ -649,14 +769,41 @@
           "expect_status": [
             200
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 180
         },
-        "env": {},
+        "env": {
+          "DATABASE_URL": "{postgres.url}",
+          "SECRET_KEY": "realworld-corpus-dummy-secret",
+          "PYTHONPATH": ".lingopack/deps"
+        },
         "requires_services": [
-          "PostgreSQL (POSTGRES_*)",
-          "Alembic migrations"
+          "PostgreSQL via DATABASE_URL (provisioned locally by the case services)",
+          "Alembic migrations (runtime.setup)"
         ],
-        "skip_reason": null
+        "skip_reason": null,
+        "container_command": [
+          "python3",
+          "-m",
+          "uvicorn",
+          "app.main:app",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "8000"
+        ],
+        "setup": [
+          {
+            "argv": [
+              "python3",
+              "-m",
+              "alembic",
+              "upgrade",
+              "head"
+            ],
+            "description": "Apply Alembic migrations to the provisioned PostgreSQL database",
+            "timeout_seconds": 180
+          }
+        ]
       },
       "edits": {
         "source": {
@@ -671,10 +818,23 @@
         }
       },
       "blockers": [
-        "Archived example (last commit 2022); old pins may fail on Python 3.15.",
-        "Runtime needs PostgreSQL and Alembic migrations."
+        "Observed 2026-12-30: cold_build install fails with poetry: not found (exit 127): python:3.15-bookworm has no poetry and the Python provider provisions none. Archived 2022 pins also risk Python 3.15 build failures.",
+        "PostgreSQL is provisioned locally; Alembic migrations and container_command (python3 -m uvicorn app.main:app) are declared in the manifest because the Python provider does not detect app/main.py."
       ],
-      "notes": "Complete RealWorld FastAPI backend (FastAPI 0.79, Pydantic v1, async SQLAlchemy, Poetry)."
+      "notes": "Complete RealWorld FastAPI backend (FastAPI 0.79, Pydantic v1, async SQLAlchemy, Poetry). Corpus run provisions postgres:16-alpine and runs alembic upgrade head via runtime.setup.",
+      "services": [
+        {
+          "name": "postgres",
+          "kind": "postgres",
+          "image": "postgres:16-alpine",
+          "env": {
+            "POSTGRES_USER": "lingopack",
+            "POSTGRES_PASSWORD": "lingopack-corpus",
+            "POSTGRES_DB": "fastapi_realworld"
+          },
+          "ready_timeout_seconds": 120
+        }
+      ]
     },
     {
       "id": "flask-microblog",
@@ -710,13 +870,42 @@
           "expect_status": [
             200
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 180
         },
-        "env": {},
-        "requires_services": [
-          "SQLite migrations (flask db upgrade)"
+        "env": {
+          "FLASK_APP": "microblog.py",
+          "PYTHONPATH": ".lingopack/deps"
+        },
+        "requires_services": [],
+        "skip_reason": null,
+        "container_command": [
+          "python3",
+          "-m",
+          "flask",
+          "--app",
+          "microblog",
+          "run",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "5000"
         ],
-        "skip_reason": null
+        "setup": [
+          {
+            "argv": [
+              "python3",
+              "-m",
+              "flask",
+              "--app",
+              "microblog",
+              "db",
+              "upgrade"
+            ],
+            "description": "Create/migrate the SQLite database with flask db upgrade",
+            "timeout_seconds": 180
+          }
+        ],
+        "offline_setup": true
       },
       "edits": {
         "source": {
@@ -731,10 +920,10 @@
         }
       },
       "blockers": [
-        "Runtime needs flask db upgrade (migration step is not run by the generic provider start).",
-        "Pinned 2023 dependency set may not install cleanly on Python 3.15."
+        "Observed 2026-12-30: cold_build install fails building pinned greenlet==3.0.1 on Python 3.15 (C++ compile error in greenlet.cpp).",
+        "Runtime needs flask db upgrade; the harness runs it via runtime.setup (and offline_setup). container_command supplies the Flask entry because the Python provider does not detect microblog.py."
       ],
-      "notes": "Complete Flask Mega-Tutorial app (2024 edition): Flask 3, SQLAlchemy 2, Flask-Login, Babel, migration tree, tests."
+      "notes": "Complete Flask Mega-Tutorial app (2024 edition): Flask 3, SQLAlchemy 2, Flask-Login, Babel, migration tree, tests. Corpus run uses a SQLite database created by runtime.setup; container_command supplies the Flask entry because the Python provider does not detect microblog.py."
     },
     {
       "id": "rails-rubygems",
@@ -1026,6 +1215,19 @@
       "framework": "Quarkus",
       "package_manager": "maven",
       "size_tier": "medium",
+      "services": [
+        {
+          "name": "postgres",
+          "kind": "postgres",
+          "image": "postgres:16-alpine",
+          "env": {
+            "POSTGRES_USER": "lingopack",
+            "POSTGRES_PASSWORD": "lingopack-corpus",
+            "POSTGRES_DB": "villains"
+          },
+          "ready_timeout_seconds": 120
+        }
+      ],
       "network": {
         "build": [
           "repo.maven.apache.org",
@@ -1034,13 +1236,15 @@
         "runtime": []
       },
       "build": {
-        "hint": "From rest-villains/: ./mvnw -DskipTests package (Quarkus 3.40.1.2, Java 25, contract-first OpenAPI generator, Maven wrapper in submodule). Runtime: java -jar target/quarkus-app/quarkus-run.jar, port 8084; PostgreSQL required (quarkus-jdbc-postgresql) and schema management drop-and-create. Health /q/health.",
+        "hint": "From rest-villains/: ./mvnw -DskipTests package (Quarkus 3.40.1.2, Java 25, contract-first OpenAPI generator, Maven wrapper in submodule). Runtime: java -jar target/quarkus-app/quarkus-run.jar, port 8084; PostgreSQL required (quarkus-jdbc-postgresql) and schema management drop-and-create. Health /q/health. The harness sets MAVEN_ARGS=-Dmaven.test.skip=true so test-only dependencies (testcontainers/groovy) are not downloaded; the provider already passes -DskipTests.",
         "requires_env": [
           "QUARKUS_DATASOURCE_JDBC_URL",
           "QUARKUS_DATASOURCE_USERNAME",
           "QUARKUS_DATASOURCE_PASSWORD"
         ],
-        "env": {}
+        "env": {
+          "MAVEN_ARGS": "-Dmaven.test.skip=true"
+        }
       },
       "runtime": {
         "command": "java -jar target/quarkus-app/quarkus-run.jar",
@@ -1052,12 +1256,24 @@
           ],
           "timeout_seconds": 180
         },
-        "env": {},
+        "env": {
+          "QUARKUS_DATASOURCE_JDBC_URL": "{postgres.jdbc_url}",
+          "QUARKUS_DATASOURCE_USERNAME": "{postgres.user}",
+          "QUARKUS_DATASOURCE_PASSWORD": "{postgres.password}",
+          "QUARKUS_OTEL_SDK_DISABLED": "true"
+        },
         "requires_services": [
-          "PostgreSQL (quarkus.datasource.*)",
-          "Optional OpenTelemetry collector"
+          "PostgreSQL (QUARKUS_DATASOURCE_*; provisioned locally by the case services)"
         ],
-        "skip_reason": null
+        "skip_reason": null,
+        "offline_probe": {
+          "argv": [
+            "bash",
+            "-c",
+            "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8084 || exit 1; printf \"GET /q/health HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n\" >&3; resp=$(cat <&3); printf \"%s\\n\" \"$resp\"; code=$(printf \"%s\\n\" \"$resp\" | head -n1 | sed -E \"s/^HTTP\\/[0-9.]+ ([0-9]+).*/\\1/\"); echo \"STATUS=$code\"; [ \"$code\" = 200 ]'"
+          ],
+          "expect_contains": "UP"
+        }
       },
       "edits": {
         "source": {
@@ -1073,8 +1289,9 @@
         }
       },
       "blockers": [
-        "Requires PostgreSQL; Quarkus app fails startup without a datasource.",
-        "Java 25 toolchain is required (maven.compiler.release=25)."
+        "PostgreSQL is required; the harness provisions a local postgres:16-alpine container for this case (QUARKUS_DATASOURCE_* injected via {postgres.*} placeholders).",
+        "Java 25 toolchain is required (maven.compiler.release=25).",
+        "Observed 2026-12-30: cold build + artifact_verify pass (259.8s with MAVEN_ARGS=-Dmaven.test.skip=true); warm_build/reproducibility/docker_image/source_edit/dependency_edit fail exit 126 because the package-store-restored Maven wrapper bin/mvn loses its exec bit (lingopack package-store defect; reported to providers)."
       ],
       "notes": "Real Quarkus Super Heroes microservice (the rest-villains app in a multi-service repo); subpath is the Maven module."
     },
@@ -1134,7 +1351,8 @@
         }
       },
       "blockers": [
-        "Gradle dependency resolution hit repeated Maven Central read timeouts from the build container on the test host (infrastructure, not app); retry on a faster link."
+        "Observed 2026-12-30 retry (600s build cap): Gradle 9.3.1 distribution downloaded and dependency resolution progressed to tasks (:plugins:common:jar) before the run was terminated for the lead timebox at ~5m34s; no cold-build result was produced.",
+        "Prior attempt: Gradle dependency resolution hit repeated Maven Central read timeouts from the build container (917.7s; infrastructure, not app)."
       ],
       "notes": "Full Micronaut RealWorld backend (not the tiny empty-skeleton repo with the same name); multi-module Gradle build with a committed wrapper."
     },
@@ -1242,10 +1460,24 @@
         },
         "env": {
           "KELLNR_REGISTRY__DATA_DIR": "/tmp/kellnr-data",
-          "KELLNR_ORIGIN__HOSTNAME": "localhost"
+          "KELLNR_ORIGIN__HOSTNAME": "localhost",
+          "KELLNR_SETUP__ADMIN_PWD": "admin"
         },
         "requires_services": [],
-        "skip_reason": null
+        "skip_reason": null,
+        "container_command": [
+          "sh",
+          "-c",
+          "exec ./.lingopack/target/release/kellnr start --local-port 8000"
+        ],
+        "offline_probe": {
+          "argv": [
+            "bash",
+            "-c",
+            "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8000 || exit 1; printf \"GET /health HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n\" >&3; resp=$(cat <&3); printf \"%s\\n\" \"$resp\"; code=$(printf \"%s\\n\" \"$resp\" | head -n1 | sed -E \"s/^HTTP\\/[0-9.]+ ([0-9]+).*/\\1/\"); echo \"STATUS=$code\"; [ \"$code\" = 200 ]'"
+          ],
+          "expect_contains": "OK"
+        }
       },
       "edits": {
         "source": {
@@ -1260,10 +1492,10 @@
         }
       },
       "blockers": [
-        "Very large Rust build (hundreds of crates; Cargo.lock present); expect long cold build.",
-        "Runtime data dir must be writable."
+        "Very large Rust build (hundreds of crates; Cargo.lock present). Observed 2026-12-30: cargo fetch --locked was still downloading crates after ~8m26s (836 log lines, no progress after 22:15:54) and was terminated for the timebox; no build/run result.",
+        "The kellnr binary requires the `start` subcommand, so the harness overrides the container command to run it with a writable /tmp data dir."
       ],
-      "notes": "Real Rust web service (7.7.0): private crate registry with embedded web UI; SQLite by default, PostgreSQL optional."
+      "notes": "Real Rust web service (7.7.0): private crate registry with embedded web UI; SQLite by default, PostgreSQL optional. The harness overrides the container command to pass `start --local-port 8000`."
     },
     {
       "id": "t3-turbo-monorepo",
