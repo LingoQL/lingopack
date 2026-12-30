@@ -881,7 +881,7 @@ fn open_extraction_target(root: &Path, relative: &str) -> Result<(PathBuf, File)
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, test))]
 fn relative_display(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)
@@ -929,7 +929,7 @@ fn validate_symlink_resolution(root: &Path, link_path: &Path) -> Result<()> {
 
 /// Non-Unix extraction rejects symlink entries outright, so tests asserting
 /// containment after successful extraction have no symlinks to resolve there.
-#[cfg(not(unix))]
+#[cfg(all(test, not(unix)))]
 fn validate_symlink_resolution(root: &Path, link_path: &Path) -> Result<()> {
     match fs::canonicalize(link_path) {
         Ok(resolved) if is_within(root, &resolved) => Ok(()),
