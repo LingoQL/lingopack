@@ -687,7 +687,9 @@
       "build": {
         "hint": "pnpm install --frozen-lockfile && pnpm build (tsup builds dist/cli.cjs). Upstream start command is node dist/cli.cjs; there is no start script, so LingoPack's runtime detection may fall back to another entry. The CLI runs libSQL migrations from ../src/db/migrations relative to dist.",
         "requires_env": [],
-        "env": {}
+        "env": {
+          "pnpm_config_verify_deps_before_run": "false"
+        }
       },
       "runtime": {
         "command": "node dist/cli.cjs",
@@ -700,7 +702,7 @@
           "timeout_seconds": 120
         },
         "env": {
-          "DATABASE_URL": "file:local.db",
+          "DATABASE_URL": "file:/tmp/local.db",
           "JWT_SECRET": "realworld-corpus-dummy-secret",
           "PORT": "3000"
         },
@@ -720,9 +722,11 @@
         }
       },
       "blockers": [
-        "No start script; LingoPack falls back to a detected entry (dist/cli.cjs) for runtime. Install requires pnpm build-script approval, which the provider now handles automatically."
+        "No start script; LingoPack falls back to a detected entry (dist/cli.cjs) for runtime. Install requires pnpm build-script approval, which the provider now handles automatically.",
+        "The runtime image runs as uid 65532 and /app is root-owned (not writable by the app user), so SQLite file:local.db cannot be created there (SQLITE_CANTOPEN 14); runtime.env sets DATABASE_URL=file:/tmp/local.db, a writable path. The CLI runs ../src/db/migrations relative to dist on boot.",
+        "pnpm 11 defaults verifyDepsBeforeRun to install: after a source edit the install stage is a cache hit while the build stage runs, so `pnpm run build` decided node_modules was out of date and attempted an implicit install, aborting with ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY. build.env sets pnpm_config_verify_deps_before_run=false so the build stage runs tsup against the restored node_modules; cold builds are unaffected."
       ],
-      "notes": "Hono 4 + Drizzle + libSQL realworld backend; pnpm lockfile; requires local.db write access."
+      "notes": "Hono 4 + Drizzle + libSQL realworld backend; pnpm lockfile. 2026-12-31: runtime.env DATABASE_URL is file:/tmp/local.db because the image runs as uid 65532 and /app is root-owned (a relative local.db cannot be created); build.env sets pnpm_config_verify_deps_before_run=false so `pnpm run build` does not attempt an implicit install after an install-cache hit (ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY)."
     },
     {
       "id": "django-djangoproject",
