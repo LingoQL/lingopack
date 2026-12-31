@@ -10,7 +10,7 @@ use std::process::Command as StdCommand;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use lingopack_core::model::{BackendKind, NetworkPolicy};
+use lingopack_core::model::{BackendKind, NetworkPolicy, ResourceLimits};
 use lingopack_core::{LingoPackError, Result};
 use tokio::process::Command;
 
@@ -262,6 +262,65 @@ pub fn capabilities() -> BackendCapabilities {
 
 pub struct DockerBackend;
 
+/// Bounded per-container stdout/stderr log file in the host Docker data root.
+/// Without this the json-file log driver grows without bound for the lifetime
+/// of a chatty (or malicious) build container; `--rm` only deletes it after
+/// the container exits. One rotated file caps it at 10 MiB per build.
+const CONTAINER_LOG_MAX_SIZE: &str = "10m";
+const CONTAINER_LOG_MAX_FILE: &str = "1";
+/// Effective Docker `run` hardening flags for a build container.
+///
+/// Pure function so unit tests can pin the exact enforcement flags without a
+/// Docker daemon: swap disabled (memory-swap == memory), pids/memory/CPU
+/// limits, nofile/fsize/core ulimits, a bounded tmpfs with a finite inode
+/// budget (so zero-byte file floods cannot exhaust kernel inode memory) and
+/// json-file log rotation. Workspace disk is a host bind mount and is NOT
+/// bounded by these flags (host project quota / monitoring is required).
+fn container_hardening_args(resources: &ResourceLimits, host_cpus: u32) -> Vec<String> {
+    let cpus = format!(
+        "{:.3}",
+        resources.cpu_millis.min(host_cpus * 1000) as f64 / 1000.0
+    );
+    let memory = format!("{}m", resources.memory_mib);
+    let ulimit_fsize = resources.max_file_size_mib.saturating_mul(1024 * 1024);
+    let tmpfs_size = resources.disk_mib.clamp(64, 1024);
+    // Finite inode budget scaled to the tmpfs size; 1024 MiB -> 262144 inodes,
+    // 64 MiB -> 16384 inodes. Bounds zero-byte-file floods without breaking
+    // normal builds that use /tmp for scratch files.
+    let tmpfs_inodes = tmpfs_size.saturating_mul(256).clamp(16_384, 262_144);
+    vec![
+        "--restart".into(),
+        "no".into(),
+        "--cap-drop".into(),
+        "ALL".into(),
+        "--security-opt".into(),
+        "no-new-privileges:true".into(),
+        "--read-only".into(),
+        "--pids-limit".into(),
+        resources.pids_limit.to_string(),
+        "--memory".into(),
+        memory.clone(),
+        "--memory-swap".into(),
+        memory,
+        "--cpus".into(),
+        cpus,
+        "--ulimit".into(),
+        format!("nofile={}:{}", resources.nofile, resources.nofile),
+        "--ulimit".into(),
+        format!("fsize={ulimit_fsize}:{ulimit_fsize}"),
+        "--ulimit".into(),
+        "core=0:0".into(),
+        "--tmpfs".into(),
+        format!("/tmp:rw,nosuid,nodev,size={tmpfs_size}m,nr_inodes={tmpfs_inodes},mode=1777"),
+        "--log-driver".into(),
+        "json-file".into(),
+        "--log-opt".into(),
+        format!("max-size={CONTAINER_LOG_MAX_SIZE}"),
+        "--log-opt".into(),
+        format!("max-file={CONTAINER_LOG_MAX_FILE}"),
+    ]
+}
+
 fn container_name() -> String {
     format!(
         "lingopack-{}",
@@ -434,39 +493,14 @@ impl ExecutionBackend for DockerBackend {
             .map(|n| n.get() as u32)
             .unwrap_or(4)
             .max(1);
-        let cpus = format!(
-            "{:.3}",
-            spec.resources.cpu_millis.min(host_cpus * 1000) as f64 / 1000.0
-        );
-        let memory = format!("{}m", spec.resources.memory_mib);
-        let ulimit_fsize = spec.resources.max_file_size_mib.saturating_mul(1024 * 1024);
-        let tmpfs_size = spec.resources.disk_mib.clamp(64, 1024);
         let mut args: Vec<String> = vec![
             "run".into(),
             "--rm".into(),
             "--pull=never".into(),
             "--name".into(),
             name.clone(),
-            "--cap-drop".into(),
-            "ALL".into(),
-            "--security-opt".into(),
-            "no-new-privileges:true".into(),
-            "--read-only".into(),
-            "--pids-limit".into(),
-            spec.resources.pids_limit.to_string(),
-            "--memory".into(),
-            memory,
-            "--memory-swap".into(),
-            format!("{}m", spec.resources.memory_mib),
-            "--cpus".into(),
-            cpus,
-            "--ulimit".into(),
-            format!("nofile={}:{}", spec.resources.nofile, spec.resources.nofile),
-            "--ulimit".into(),
-            format!("fsize={ulimit_fsize}:{ulimit_fsize}"),
-            "--tmpfs".into(),
-            format!("/tmp:rw,nosuid,nodev,size={tmpfs_size}m"),
         ];
+        args.extend(container_hardening_args(&spec.resources, host_cpus));
         #[cfg(unix)]
         {
             let uid = unsafe { libc::getuid() };
@@ -764,5 +798,106 @@ mod tests {
         assert!(env.contains_key("PATH"));
         assert!(!env.contains_key("AWS_SECRET_ACCESS_KEY"));
         assert!(!env.contains_key("HTTP_PROXY"));
+    }
+
+    fn flag_value(args: &[String], flag: &str) -> Option<String> {
+        args.iter()
+            .position(|arg| arg == flag)
+            .and_then(|index| args.get(index + 1).cloned())
+    }
+
+    fn flag_values(args: &[String], flag: &str) -> Vec<String> {
+        args.iter()
+            .enumerate()
+            .filter(|(_, arg)| arg.as_str() == flag)
+            .filter_map(|(index, _)| args.get(index + 1).cloned())
+            .collect()
+    }
+
+    #[test]
+    fn container_hardening_args_pin_resource_and_dos_limits() {
+        let resources = ResourceLimits {
+            cpu_millis: 1_500,
+            memory_mib: 256,
+            pids_limit: 128,
+            disk_mib: 128,
+            timeout_secs: 60,
+            max_output_bytes: 4096,
+            max_file_size_mib: 32,
+            nofile: 256,
+        };
+        let args = container_hardening_args(&resources, 8);
+        assert_eq!(flag_value(&args, "--restart").as_deref(), Some("no"));
+        assert_eq!(flag_value(&args, "--cap-drop").as_deref(), Some("ALL"));
+        assert_eq!(
+            flag_value(&args, "--security-opt").as_deref(),
+            Some("no-new-privileges:true")
+        );
+        assert!(args.iter().any(|arg| arg == "--read-only"));
+        assert_eq!(flag_value(&args, "--pids-limit").as_deref(), Some("128"));
+        assert_eq!(flag_value(&args, "--memory").as_deref(), Some("256m"));
+        // Swap is disabled: memory-swap equals memory.
+        assert_eq!(flag_value(&args, "--memory-swap").as_deref(), Some("256m"));
+        assert_eq!(flag_value(&args, "--cpus").as_deref(), Some("1.500"));
+        let ulimits = flag_values(&args, "--ulimit");
+        assert!(
+            ulimits.contains(&"nofile=256:256".to_string()),
+            "{ulimits:?}"
+        );
+        assert!(
+            ulimits.contains(&"fsize=33554432:33554432".to_string()),
+            "{ulimits:?}"
+        );
+        assert!(ulimits.contains(&"core=0:0".to_string()), "{ulimits:?}");
+        let tmpfs = flag_value(&args, "--tmpfs").expect("tmpfs flag");
+        assert_eq!(
+            tmpfs,
+            "/tmp:rw,nosuid,nodev,size=128m,nr_inodes=32768,mode=1777"
+        );
+        assert_eq!(
+            flag_value(&args, "--log-driver").as_deref(),
+            Some("json-file")
+        );
+        let log_opts = flag_values(&args, "--log-opt");
+        assert!(
+            log_opts.contains(&"max-size=10m".to_string()),
+            "{log_opts:?}"
+        );
+        assert!(log_opts.contains(&"max-file=1".to_string()), "{log_opts:?}");
+        // The workspace remains a host bind mount: no flag here can bound it.
+        assert!(!args.iter().any(|arg| arg == "--volume"));
+        assert!(!args.iter().any(|arg| arg == "--mount"));
+    }
+
+    #[test]
+    fn container_hardening_args_always_disable_swap_and_bound_tmpfs() {
+        for memory_mib in [64u64, 512, 8192] {
+            for disk_mib in [1u64, 64, 512, 4096, 1_048_576] {
+                let resources = ResourceLimits {
+                    memory_mib,
+                    disk_mib,
+                    ..ResourceLimits::default()
+                };
+                let args = container_hardening_args(&resources, 4);
+                let memory = flag_value(&args, "--memory").unwrap();
+                let swap = flag_value(&args, "--memory-swap").unwrap();
+                assert_eq!(memory, format!("{memory_mib}m"));
+                assert_eq!(swap, memory, "swap must be disabled");
+                let tmpfs = flag_value(&args, "--tmpfs").unwrap();
+                let size = tmpfs
+                    .split("size=")
+                    .nth(1)
+                    .and_then(|rest| rest.split(',').next())
+                    .and_then(|raw| raw.strip_suffix('m'))
+                    .and_then(|raw| raw.parse::<u64>().ok())
+                    .unwrap();
+                assert!(
+                    (64..=1024).contains(&size),
+                    "tmpfs size must be bounded: {tmpfs}"
+                );
+                assert!(tmpfs.contains("nr_inodes="), "inode cap missing: {tmpfs}");
+                assert!(tmpfs.contains("mode=1777"), "tmpfs mode missing: {tmpfs}");
+            }
+        }
     }
 }

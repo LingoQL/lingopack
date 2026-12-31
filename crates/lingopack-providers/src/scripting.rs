@@ -309,10 +309,12 @@ pub struct PhpProvider;
 
 /// Composer release provisioned inside the build workspace for PHP projects.
 ///
-/// The default PHP builder image (`php:8.6-cli-bookworm`) ships PHP 8.6 but no
-/// Composer, so the provider downloads this exact release and verifies its
-/// SHA-256 before running it. Bump the version and checksum together; the
-/// values must match `getcomposer.org/download/<version>/composer.phar.sha256sum`.
+/// The default PHP builder image (`minidocks/php:8.6`, Alpine) ships the common
+/// extensions Laravel applications require (gd, zip, ldap) but has no curl CLI.
+/// It does not ship Composer either, so the provider downloads this exact
+/// release with curl or wget and verifies its SHA-256 before running it. Bump
+/// the version and checksum together; the values must match
+/// `getcomposer.org/download/<version>/composer.phar.sha256sum`.
 const COMPOSER_VERSION: &str = "2.11.4";
 const COMPOSER_SHA256: &str = "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de";
 const COMPOSER_TOOLS_DIR: &str = ".lingopack/tools";
@@ -379,8 +381,17 @@ sha='__COMPOSER_SHA256__'
 mkdir -p "$tools"
 if [ ! -f "$phar" ] || ! printf '%s  %s\n' "$sha" "$phar" | sha256sum -c - >/dev/null 2>&1; then
   rm -f "$phar" "$phar.part"
-  if ! curl -fsSL --retry 3 --connect-timeout 20 -o "$phar.part" 'https://github.com/composer/composer/releases/download/__COMPOSER_VERSION__/composer.phar'; then
-    curl -fsSL --retry 3 --connect-timeout 20 -o "$phar.part" 'https://getcomposer.org/download/__COMPOSER_VERSION__/composer.phar'
+  fetch_url() {
+    if command -v curl >/dev/null 2>&1; then
+      curl -fsSL --retry 3 --connect-timeout 20 -o "$phar.part" "$1" && return 0
+    fi
+    if command -v wget >/dev/null 2>&1; then
+      wget -q -O "$phar.part" "$1" && return 0
+    fi
+    return 1
+  }
+  if ! fetch_url 'https://github.com/composer/composer/releases/download/__COMPOSER_VERSION__/composer.phar'; then
+    fetch_url 'https://getcomposer.org/download/__COMPOSER_VERSION__/composer.phar'
   fi
   printf '%s  %s\n' "$sha" "$phar.part" | sha256sum -c -
   mv "$phar.part" "$phar"
@@ -630,8 +641,10 @@ impl Provider for PhpProvider {
             deps.push("install".into());
         }
         let jobs = PARALLEL_JOBS_SHELL;
+        // Blade templates (*.blade.php) are not valid standalone PHP and must
+        // not be passed to `php -l`; every other PHP source is linted.
         let script = format!(
-            "set -eu; find . -name '*.php' -not -path './.lingopack/*' -not -path './vendor/*' -print0 | xargs -0 -n1 -P {jobs} php -l >/dev/null"
+            "set -eu; find . -name '*.php' -not -name '*.blade.php' -not -path './.lingopack/*' -not -path './vendor/*' -print0 | xargs -0 -n1 -P {jobs} php -l >/dev/null"
         );
         let mut build = StageDraft::new(
             "build",
@@ -768,6 +781,8 @@ mod tests {
         assert!(script.contains(COMPOSER_VERSION));
         assert!(script.contains(COMPOSER_SHA256));
         assert!(script.contains("sha256sum -c"));
+        assert!(script.contains("command -v curl"));
+        assert!(script.contains("command -v wget"));
         assert!(script.contains("PharData"));
         let install = plan
             .stages
@@ -801,7 +816,13 @@ mod tests {
             .any(|s| s.id == "provision-composer" || s.id == "install"));
         assert_eq!(plan.toolchains.len(), 1);
         assert_eq!(plan.toolchains[0].id, "php");
-        assert!(plan.stages.iter().any(|s| s.id == "build"));
+        let build = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "build")
+            .expect("lint build stage");
+        let script = build.commands[0].argv.join(" ");
+        assert!(script.contains("-not -name '*.blade.php'"));
     }
 
     #[test]

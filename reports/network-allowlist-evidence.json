@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-12-31T07:05:03.847968+00:00",
+  "generated_at": "2026-12-31T08:52:05.376185+00:00",
   "binary": "target/release/lingopack",
   "image": "python:3.15-bookworm",
   "platform": "darwin",
   "docker_server": "29.9.2",
   "external_endpoints_reachable": true,
-  "duration_seconds": 66.0,
-  "total": 94,
-  "passed": 94,
+  "duration_seconds": 83.9,
+  "total": 104,
+  "passed": 104,
   "failed": 0,
   "skipped": 0,
   "checks": [
     {
       "name": "exact_allowlist_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=14.6s"
+      "evidence": "exit=0 backend=docker elapsed=12.5s"
     },
     {
       "name": "allowlisted_https_domain_succeeds",
@@ -74,7 +74,7 @@
     {
       "name": "connect_to_disallowed_and_alternate_hosts_denied",
       "status": "pass",
-      "evidence": "all={\"disallowed_host\": 403, \"extra_port\": 403, \"fragment_suffix\": 502, \"gateway_alias\": 403, \"host_docker_internal\": 403, \"ipv6_loopback\": 403, \"localhost_name\": 403, \"loopback_literal\": 403, \"metadata_literal\": 403, \"subdomain_of_exact\": 403, \"userinfo_at\": 403}"
+      "evidence": "all={\"disallowed_host\": 403, \"extra_port\": 502, \"fragment_suffix\": 502, \"gateway_alias\": 403, \"host_docker_internal\": 403, \"ipv6_loopback\": 403, \"localhost_name\": 403, \"loopback_literal\": 403, \"metadata_literal\": 403, \"subdomain_of_exact\": 403, \"userinfo_at\": 502}"
     },
     {
       "name": "malformed_absolute_uri_and_alias_hosts_denied",
@@ -149,7 +149,7 @@
     {
       "name": "audit_jsonl_well_formed_and_stamped",
       "status": "pass",
-      "evidence": "records=39 malformed=0 first={\"action\": \"deny\", \"host\": \"example.org\", \"port\": 443, \"reason\": \"host is not in allowlist\", \"timestamp\": \"2026-12-31T07:04:02.899209+00:00\"}"
+      "evidence": "records=39 malformed=0 first={\"action\": \"deny\", \"host\": \"example.org\", \"port\": 443, \"reason\": \"host is not in allowlist\", \"timestamp\": \"2026-12-31T08:50:45.553277+00:00\"}"
     },
     {
       "name": "no_lingopack_leftovers_exact_allowlist_success",
@@ -159,7 +159,7 @@
     {
       "name": "wildcard_allowlist_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=5.6s"
+      "evidence": "exit=0 backend=docker elapsed=10.4s"
     },
     {
       "name": "wildcard_allows_subdomain",
@@ -199,7 +199,7 @@
     {
       "name": "ip_cidr_allowlist_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=2.6s"
+      "evidence": "exit=0 backend=docker elapsed=3.0s"
     },
     {
       "name": "ipv4_cidr_allowlist_allows_listed_public_ip",
@@ -284,7 +284,7 @@
     {
       "name": "proxy_env_override_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=5.3s"
+      "evidence": "exit=0 backend=docker elapsed=4.6s"
     },
     {
       "name": "user_supplied_proxy_env_values_are_discarded",
@@ -319,7 +319,7 @@
     {
       "name": "docker_cli_env_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=3.1s"
+      "evidence": "exit=0 backend=docker elapsed=2.7s"
     },
     {
       "name": "repository_environment_cannot_reconfigure_host_docker_cli",
@@ -334,7 +334,7 @@
     {
       "name": "tls_sni_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=8.5s"
+      "evidence": "exit=0 backend=docker elapsed=7.7s"
     },
     {
       "name": "tls_connect_with_matching_sni_succeeds",
@@ -399,12 +399,12 @@
     {
       "name": "no_lingopack_leftovers_tls_sni",
       "status": "pass",
-      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=1 unattributed_new_networks=0 scenario_tmp_entries=[]"
     },
     {
       "name": "plain_tunnel_default_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=4.3s"
+      "evidence": "exit=0 backend=docker elapsed=5.4s"
     },
     {
       "name": "non_tls_connect_tunnel_denied_by_default",
@@ -424,12 +424,12 @@
     {
       "name": "no_lingopack_leftovers_plain_tunnel_default",
       "status": "pass",
-      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=1 unattributed_new_networks=0 scenario_tmp_entries=[]"
     },
     {
       "name": "dns_sinkhole_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=5.9s"
+      "evidence": "exit=0 backend=docker elapsed=6.9s"
     },
     {
       "name": "dns_sinkhole_refuses_external_names",
@@ -452,9 +452,59 @@
       "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
     },
     {
+      "name": "dos_limits_build_completed",
+      "status": "pass",
+      "evidence": "exit=0 backend=docker elapsed=12.5s"
+    },
+    {
+      "name": "dos_container_resource_and_tmpfs_limits_enforced",
+      "status": "pass",
+      "evidence": "pids=4096 mem=8589934592 swap=0 cpu=800000 100000 nofile=[4096, 4096] fsize=[536870912, 536870912] core=[0, 0] tmpfs_m=1024 tmpfs_inodes=262144"
+    },
+    {
+      "name": "dos_ambiguous_header_syntax_rejected_400",
+      "status": "pass",
+      "evidence": "statuses={\"content_length_and_transfer_encoding\": 400, \"duplicate_content_length\": 400, \"duplicate_host\": 400, \"obsolete_fold\": 400, \"valid_denied_contrast\": 403, \"whitespace_before_colon\": 400}"
+    },
+    {
+      "name": "dos_long_connect_host_denied",
+      "status": "pass",
+      "evidence": "status=403"
+    },
+    {
+      "name": "dos_total_header_deadline_closes_slowloris",
+      "status": "pass",
+      "evidence": "header_timeout=3s cases={\"silent\": {\"bytes\": 51, \"closed_after\": 3.6, \"status\": 408, \"trickle\": false}, \"trickle\": {\"bytes\": 51, \"closed_after\": 3.6, \"status\": 408, \"trickle\": true}}"
+    },
+    {
+      "name": "dos_connection_cap_returns_clean_503_and_recovers",
+      "status": "pass",
+      "evidence": "held=8 statuses=[503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503] recovery=403"
+    },
+    {
+      "name": "dos_duplicate_sni_connect_denied_inside_tunnel",
+      "status": "pass",
+      "evidence": "connect=200 tunnel_status=403 tunnel=HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"
+    },
+    {
+      "name": "dos_audit_log_bounded_and_rotated",
+      "status": "pass",
+      "evidence": "flood_403=80 files={'egress-audit.jsonl': 5076, 'egress-audit.jsonl.1': 8118} rotated=True well_formed=True"
+    },
+    {
+      "name": "dos_audit_fields_clipped",
+      "status": "pass",
+      "evidence": "clipped_host_records=1 max_host_len=515"
+    },
+    {
+      "name": "no_lingopack_leftovers_dos_limits",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
       "name": "failed_build_fails_closed",
       "status": "pass",
-      "evidence": "exit=1 success=False elapsed=4.6s error={\"code\": \"stage_failed\", \"exit_code\": 1, \"message\": \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(1)\"}"
+      "evidence": "exit=1 success=False elapsed=6.6s error={\"code\": \"stage_failed\", \"exit_code\": 1, \"message\": \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(1)\"}"
     },
     {
       "name": "failed_build_recorded_gateway_audit",
@@ -469,12 +519,12 @@
     {
       "name": "timed_out_build_fails_closed",
       "status": "pass",
-      "evidence": "exit=1 success=False elapsed=5.6s error={\"code\": \"stage_timeout\", \"exit_code\": 1, \"message\": \"stage 'build' timed out after 2s\"}"
+      "evidence": "exit=1 success=False elapsed=6.1s error={\"code\": \"stage_timeout\", \"exit_code\": 1, \"message\": \"stage 'build' timed out after 2s\"}"
     },
     {
       "name": "timed_out_build_finished_promptly",
       "status": "pass",
-      "evidence": "elapsed=5.6s (stage timeout was 2s)"
+      "evidence": "elapsed=6.1s (stage timeout was 2s)"
     },
     {
       "name": "no_lingopack_leftovers_timed_out_build",
@@ -486,7 +536,7 @@
     "exact": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 14.64,
+      "elapsed_s": 12.46,
       "allowlist": [
         "example.com",
         "httpbin.org"
@@ -496,7 +546,7 @@
     "wildcard": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 5.64,
+      "elapsed_s": 10.4,
       "allowlist": [
         "*.example.com"
       ],
@@ -505,7 +555,7 @@
     "ip_cidr": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 2.65,
+      "elapsed_s": 2.96,
       "allowlist": [
         "1.1.1.0/24",
         "2606:4700:4700::/48",
@@ -521,7 +571,7 @@
     "private_allowlist": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 3.44,
+      "elapsed_s": 3.36,
       "allowlist": [
         "localtest.me",
         "localhost",
@@ -548,7 +598,7 @@
     "proxy_override": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 5.29,
+      "elapsed_s": 4.55,
       "allowlist": [
         "example.com"
       ],
@@ -557,7 +607,7 @@
     "docker_cli_env": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 3.1,
+      "elapsed_s": 2.72,
       "allowlist": [
         "example.com"
       ],
@@ -566,7 +616,7 @@
     "tls_sni": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 8.53,
+      "elapsed_s": 7.67,
       "allowlist": [
         "example.com",
         "1.1.1.1",
@@ -577,7 +627,7 @@
     "plain_tunnel_default": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 4.34,
+      "elapsed_s": 5.43,
       "allowlist": [
         "example.com"
       ],
@@ -586,16 +636,26 @@
     "dns_sinkhole": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 5.86,
+      "elapsed_s": 6.85,
       "allowlist": [
         "example.com"
       ],
       "audit_records": 2
     },
+    "dos_limits": {
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_s": 12.52,
+      "allowlist": [
+        "example.com",
+        "httpbin.org"
+      ],
+      "audit_records": 36
+    },
     "failure_cleanup": {
       "returncode": 1,
       "timed_out": false,
-      "elapsed_s": 4.64,
+      "elapsed_s": 6.61,
       "allowlist": [
         "example.com"
       ],
@@ -604,7 +664,7 @@
     "timeout_cleanup": {
       "returncode": 1,
       "timed_out": false,
-      "elapsed_s": 5.64,
+      "elapsed_s": 6.12,
       "allowlist": [
         "example.com"
       ],
@@ -623,7 +683,10 @@
     "IPv6 transport: Docker Desktop's default bridge has no IPv6 route here. IPv6 literal/CIDR policy was evaluated consistently (in-CIDR accepted, out-of-CIDR and non-public denied) but allowed IPv6 connections could not complete and returned 502.",
     "TLS payload remains end-to-end encrypted and is relayed after the ClientHello SNI check; the gateway is an allowlist over CONNECT targets and SNI, not TLS content inspection.",
     "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks, plus 1.1.1.1/cloudflare-dns.com for the IP-literal SNI checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
-    "The gateway audit file is best-effort JSONL logging (write errors are suppressed) unless LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1; enforcement is the request-time policy, not the audit log."
+    "The gateway audit file is best-effort JSONL logging (write errors are suppressed) unless LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1; enforcement is the request-time policy, not the audit log. It rotates at LINGOPACK_EGRESS_MAX_AUDIT_BYTES (default 16 MiB, one .1 backup kept) and audit field values are clipped to 512 chars, so audit growth is bounded.",
+    "Gateway DoS bounds: 64 concurrent proxy connections (LINGOPACK_EGRESS_MAX_CONNECTIONS; excess get a clean 503), a single 10s total header deadline (LINGOPACK_EGRESS_HEADER_TIMEOUT_SECS; slowloris gets 408), 16 KiB header cap, 512 nofile, 512 MiB memory with swap disabled, 256 pids, 1 CPU, bounded tmpfs inodes and a 4 MiB json-file Docker log; the DNS sinkhole rate-limits replies with a token bucket and caps concurrent TCP handlers at 64. Build containers get a 10 MiB json-file log cap, core=0, fsize, and bounded tmpfs size/inodes.",
+    "Docker workspace disk usage is a host bind mount and is NOT bounded by the container tmpfs/log limits: the ResourceLimits disk_mib value sizes only /tmp, and the host workspace can grow up to the host filesystem quota. Host project quota or an external disk monitor is required for a hard workspace cap. Container disk usage is also not bounded in the Docker Engine data root beyond image layers and the json-file log cap.",
+    "The shared host kernel (Docker Engine) and privileged Docker daemon remain outside the sandbox boundary; container resource limits mitigate but do not eliminate kernel-level DoS or container-escape risk."
   ],
   "enforcement_model": {
     "container_network": "Docker --internal network; no default route/NAT; direct TCP/UDP ENETUNREACH; embedded DNS SERVFAIL for external names; host network-gateway ports refused.",

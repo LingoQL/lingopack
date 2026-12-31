@@ -407,6 +407,38 @@ const VITE_CONFIG_FILES: &[&str] = &[
     "vite.config.cts",
 ];
 
+const NEXT_CONFIG_FILES: &[&str] = &[
+    "next.config.js",
+    "next.config.mjs",
+    "next.config.ts",
+    "next.config.cjs",
+];
+const NUXT_CONFIG_FILES: &[&str] = &[
+    "nuxt.config.ts",
+    "nuxt.config.js",
+    "nuxt.config.mjs",
+    "nuxt.config.cjs",
+];
+const ASTRO_CONFIG_FILES: &[&str] = &[
+    "astro.config.mjs",
+    "astro.config.ts",
+    "astro.config.js",
+    "astro.config.cjs",
+];
+const REMIX_CONFIG_FILES: &[&str] = &[
+    "remix.config.js",
+    "remix.config.cjs",
+    "remix.config.mjs",
+    "remix.config.ts",
+];
+const SVELTE_CONFIG_FILES: &[&str] = &["svelte.config.js", "svelte.config.ts"];
+const REACT_ROUTER_CONFIG_FILES: &[&str] = &[
+    "react-router.config.ts",
+    "react-router.config.js",
+    "react-router.config.mjs",
+];
+const SOLIDSTART_CONFIG_FILES: &[&str] = &["app.config.ts", "app.config.js", "app.config.mjs"];
+
 /// Direct server-framework dependencies. A `vite` devDependency in these
 /// projects is usually the test runner (vitest) or a bundler plugin, not the
 /// application's build tool.
@@ -528,33 +560,26 @@ fn detect_framework(
                 .is_some_and(|m| m.contains_key(dep))
     };
     let has_file = |names: &[&str]| ctx.first_existing(root, names).is_some();
-    if has("next")
-        || has_file(&[
-            "next.config.js",
-            "next.config.mjs",
-            "next.config.ts",
-            "next.config.cjs",
-        ])
-    {
+    if has("next") || has_file(NEXT_CONFIG_FILES) {
         return Some(("Next.js", "server", "next"));
     }
-    if has("nuxt") || has_file(&["nuxt.config.ts", "nuxt.config.js", "nuxt.config.mjs"]) {
+    if has("nuxt") || has_file(NUXT_CONFIG_FILES) {
         return Some(("Nuxt", "server", "nuxt"));
     }
-    if has("@sveltejs/kit") || has_file(&["svelte.config.js", "svelte.config.ts"]) {
+    if has("@sveltejs/kit") || has_file(SVELTE_CONFIG_FILES) {
         return Some(("SvelteKit", "server", "sveltekit"));
     }
-    if has("astro") || has_file(&["astro.config.mjs", "astro.config.ts", "astro.config.js"]) {
+    if has("astro") || has_file(ASTRO_CONFIG_FILES) {
         return Some(("Astro", "static", "astro"));
     }
     if has("@remix-run/react")
         || has("@remix-run/node")
         || has("@remix-run/dev")
-        || has_file(&["remix.config.js", "remix.config.ts"])
+        || has_file(REMIX_CONFIG_FILES)
     {
         return Some(("Remix", "server", "remix"));
     }
-    if has_file(&["react-router.config.ts", "react-router.config.js"])
+    if has_file(REACT_ROUTER_CONFIG_FILES)
         || pkg_dependencies(package)
             .iter()
             .any(|dep| dep.starts_with("@react-router/"))
@@ -748,34 +773,575 @@ fn is_static_framework(framework: Option<&str>) -> bool {
     )
 }
 
-fn next_exports_static(ctx: &RepoContext, root: &str) -> bool {
-    for name in [
-        "next.config.js",
-        "next.config.mjs",
-        "next.config.ts",
-        "next.config.cjs",
-    ] {
-        if let Some(text) = ctx.read_at(root, name) {
-            if text.contains("output") && text.contains("export") {
-                return true;
+/// Remove JavaScript/TypeScript comments while preserving string literals so
+/// commented-out configuration cannot be mistaken for an active build mode.
+fn strip_js_comments(source: &str) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::with_capacity(source.len());
+    let mut quote: Option<char> = None;
+    let mut index = 0usize;
+    while index < chars.len() {
+        let character = chars[index];
+        if let Some(active) = quote {
+            out.push(character);
+            if character == '\\' {
+                index += 1;
+                if let Some(next) = chars.get(index) {
+                    out.push(*next);
+                }
+            } else if character == active {
+                quote = None;
+            }
+            index += 1;
+            continue;
+        }
+        match character {
+            '\'' | '"' => {
+                quote = Some(character);
+                out.push(character);
+                index += 1;
+            }
+            '/' if chars.get(index + 1) == Some(&'/') => {
+                index += 2;
+                while index < chars.len() {
+                    let next = chars[index];
+                    index += 1;
+                    if next == '\n' {
+                        out.push('\n');
+                        break;
+                    }
+                }
+            }
+            '/' if chars.get(index + 1) == Some(&'*') => {
+                index += 2;
+                while index < chars.len() {
+                    let next = chars[index];
+                    index += 1;
+                    if next == '*' && chars.get(index) == Some(&'/') {
+                        index += 1;
+                        break;
+                    }
+                    if next == '\n' {
+                        out.push('\n');
+                    }
+                }
+            }
+            _ => {
+                out.push(character);
+                index += 1;
             }
         }
     }
-    false
+    out
 }
 
-fn sveltekit_adapter(ctx: &RepoContext, root: &str) -> &'static str {
-    for name in ["svelte.config.js", "svelte.config.ts"] {
-        if let Some(text) = ctx.read_at(root, name) {
-            if text.contains("adapter-static") {
-                return "static";
-            }
-            if text.contains("adapter-node") {
+fn framework_config_text(ctx: &RepoContext, root: &str, names: &[&str]) -> Option<String> {
+    let name = ctx.first_existing(root, names)?;
+    ctx.read_at(root, &name)
+        .map(|text| strip_js_comments(&text))
+}
+
+fn config_values_after<'a>(source: &'a str, key: &str) -> Vec<&'a str> {
+    let mut values = Vec::new();
+    let mut search = 0usize;
+    while let Some(offset) = source[search..].find(key) {
+        let start = search + offset;
+        let end = start + key.len();
+        search = end;
+        let boundary_ok = source[..start].chars().next_back().is_none_or(|character| {
+            !(character.is_alphanumeric() || character == '_' || character == '$')
+        });
+        if !boundary_ok {
+            continue;
+        }
+        let after_key = source[end..].trim_start();
+        let after_key = after_key
+            .strip_prefix('"')
+            .or_else(|| after_key.strip_prefix('\''))
+            .unwrap_or(after_key)
+            .trim_start();
+        let Some(after_separator) = after_key
+            .strip_prefix(':')
+            .or_else(|| after_key.strip_prefix('='))
+        else {
+            continue;
+        };
+        values.push(after_separator.trim_start());
+    }
+    values
+}
+
+fn config_value_is(source: &str, key: &str, value: &str) -> bool {
+    config_values_after(source, key).into_iter().any(|raw| {
+        let raw = raw
+            .strip_prefix('"')
+            .or_else(|| raw.strip_prefix('\''))
+            .unwrap_or(raw);
+        raw.strip_prefix(value).is_some_and(|rest| {
+            rest.chars().next().is_none_or(|character| {
+                matches!(character, '"' | '\'' | ',' | '}' | ')' | ';') || character.is_whitespace()
+            })
+        })
+    })
+}
+
+fn config_key_is_object(source: &str, key: &str) -> bool {
+    config_values_after(source, key)
+        .into_iter()
+        .any(|raw| raw.starts_with('{'))
+}
+
+fn script_tokens(script: &str) -> Vec<&str> {
+    script
+        .split(|character: char| {
+            character.is_whitespace()
+                || matches!(character, '&' | ';' | '|' | '(' | ')' | '"' | '\'')
+        })
+        .filter(|token| !token.is_empty())
+        .collect()
+}
+
+fn script_invokes_subcommand(script: &str, tools: &[&str], subcommand: &str) -> bool {
+    let tokens = script_tokens(script);
+    tokens.windows(2).any(|pair| {
+        let tool = pair[0];
+        let matches_tool = tools.iter().any(|candidate| {
+            tool == *candidate
+                || tool.ends_with(&format!("/{candidate}"))
+                || tool == format!("{candidate}.cmd").as_str()
+        });
+        matches_tool && pair[1] == subcommand
+    })
+}
+
+fn script_is_static_preview(script: &str) -> bool {
+    ["vite", "astro", "nuxt", "nuxi"]
+        .iter()
+        .any(|tool| script_invokes_subcommand(script, &[*tool], "preview"))
+}
+
+fn script_runs_node_server(script: &str) -> bool {
+    let tokens = script_tokens(script);
+    tokens
+        .iter()
+        .any(|token| *token == "node" || token.ends_with("/node"))
+        && tokens
+            .iter()
+            .any(|token| token.contains("dist/") || token.contains("server"))
+}
+
+fn next_config_exports_static(ctx: &RepoContext, root: &str) -> bool {
+    framework_config_text(ctx, root, NEXT_CONFIG_FILES)
+        .is_some_and(|text| config_value_is(&text, "output", "export"))
+}
+
+fn next_exports_static(ctx: &RepoContext, root: &str, scripts: &BTreeMap<String, String>) -> bool {
+    let config_exports = next_config_exports_static(ctx, root);
+    let script_exports = ["build", "export"].iter().any(|name| {
+        scripts
+            .get(*name)
+            .is_some_and(|script| script_invokes_subcommand(script, &["next"], "export"))
+    });
+    config_exports || script_exports
+}
+
+fn sveltekit_adapter(ctx: &RepoContext, root: &str, package: &Value) -> &'static str {
+    let config = framework_config_text(ctx, root, SVELTE_CONFIG_FILES);
+    if let Some(text) = &config {
+        if text.contains("adapter-static") {
+            return "static";
+        }
+        // Any other explicit adapter (adapter-node, adapter-vercel,
+        // adapter-cloudflare, adapter-auto, ...) uses a server/preview runtime.
+        for adapter in [
+            "adapter-node",
+            "adapter-vercel",
+            "adapter-netlify",
+            "adapter-cloudflare",
+            "adapter-aws",
+            "adapter-azure",
+            "adapter-auto",
+            "adapter-bun",
+            "adapter-deno",
+        ] {
+            if text.contains(adapter) {
                 return "node";
             }
         }
     }
+    if pkg_has_dep(package, &["@sveltejs/adapter-static"]) {
+        return "static";
+    }
     "node"
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FrameworkTarget {
+    Static,
+    Server,
+}
+
+#[derive(Clone, Debug)]
+struct FrameworkBuildMode {
+    target: FrameworkTarget,
+    reason: String,
+}
+
+impl FrameworkBuildMode {
+    fn is_static(&self) -> bool {
+        self.target == FrameworkTarget::Static
+    }
+
+    fn static_mode(reason: impl Into<String>) -> Self {
+        Self {
+            target: FrameworkTarget::Static,
+            reason: reason.into(),
+        }
+    }
+
+    fn server_mode(reason: impl Into<String>) -> Self {
+        Self {
+            target: FrameworkTarget::Server,
+            reason: reason.into(),
+        }
+    }
+}
+
+fn config_ssr_false(ctx: &RepoContext, root: &str, names: &[&str]) -> bool {
+    framework_config_text(ctx, root, names)
+        .is_some_and(|text| config_value_is(&text, "ssr", "false"))
+}
+
+fn remix_ssr_false(ctx: &RepoContext, root: &str) -> bool {
+    config_ssr_false(ctx, root, REMIX_CONFIG_FILES)
+        || config_ssr_false(ctx, root, VITE_CONFIG_FILES)
+}
+
+fn vite_ssr_dependency(package: &Value) -> Option<&'static str> {
+    const SSR_DEPS: &[(&str, &str)] = &[
+        ("vike", "Vike"),
+        ("vite-plugin-ssr", "vite-plugin-ssr"),
+        ("vite-ssr", "vite-ssr"),
+        ("vite-ssr-vue", "vite-ssr-vue"),
+        ("@tanstack/react-start", "TanStack Start"),
+        ("@tanstack/solid-start", "TanStack Start"),
+        ("@tanstack/start", "TanStack Start"),
+        ("@fastify/vite", "Fastify Vite"),
+        ("@analogjs/platform", "Analog"),
+    ];
+    let deps = pkg_dependencies(package);
+    SSR_DEPS
+        .iter()
+        .find_map(|(dependency, name)| deps.contains(*dependency).then_some(*name))
+}
+
+fn vite_server_entry(ctx: &RepoContext, root: &str, package: &Value) -> Option<String> {
+    if let Some(entry) = source_entry(ctx, root, package) {
+        if looks_like_server(ctx, root, Some(&entry)) {
+            return Some(entry);
+        }
+    }
+    for candidate in [
+        "server.ts",
+        "server.js",
+        "server.mjs",
+        "server.cjs",
+        "src/server.ts",
+        "src/server.js",
+        "src/server.mjs",
+        "src/server.cjs",
+        "src/entry-server.ts",
+        "src/entry-server.tsx",
+        "src/entry-server.js",
+        "src/entry-server.jsx",
+        "src/entry-server.mts",
+        "src/entry-server.mjs",
+        "server/index.ts",
+        "server/index.js",
+        "src/server/index.ts",
+        "src/server/index.js",
+    ] {
+        if !ctx.has(root, candidate) {
+            continue;
+        }
+        let dedicated_ssr = candidate.contains("entry-server");
+        if dedicated_ssr || looks_like_server(ctx, root, Some(candidate)) {
+            return Some(candidate.to_string());
+        }
+    }
+    None
+}
+
+fn vite_build_mode(
+    ctx: &RepoContext,
+    root: &str,
+    package: &Value,
+    scripts: &BTreeMap<String, String>,
+) -> FrameworkBuildMode {
+    if let Some(start) = scripts.get("start") {
+        if !script_is_static_preview(start) {
+            return FrameworkBuildMode::server_mode(format!("start script: {start}"));
+        }
+    }
+    if let Some(entry) = vite_server_entry(ctx, root, package) {
+        return FrameworkBuildMode::server_mode(format!("server entry: {entry}"));
+    }
+    if let Some(dependency) = vite_ssr_dependency(package) {
+        return FrameworkBuildMode::server_mode(format!("SSR dependency: {dependency}"));
+    }
+    if let Some(config) = framework_config_text(ctx, root, VITE_CONFIG_FILES) {
+        if config_value_is(&config, "ssr", "true") {
+            return FrameworkBuildMode::server_mode("vite config ssr: true");
+        }
+    }
+    FrameworkBuildMode::static_mode("Vite static build (default)")
+}
+
+fn json_string_property(value: &Value, property: &str) -> Option<String> {
+    match value {
+        Value::Object(map) => {
+            if let Some(found) = map.get(property) {
+                match found {
+                    Value::String(text) => return Some(text.clone()),
+                    Value::Object(inner) => {
+                        if let Some(base) = inner.get("base").and_then(Value::as_str) {
+                            return Some(base.to_string());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            map.values()
+                .find_map(|child| json_string_property(child, property))
+        }
+        Value::Array(items) => items
+            .iter()
+            .find_map(|child| json_string_property(child, property)),
+        _ => None,
+    }
+}
+
+fn angular_ssr_entry(ctx: &RepoContext, root: &str) -> String {
+    let fallback = "dist/server/server.mjs".to_string();
+    let Some(text) = ctx.read_at(root, "angular.json") else {
+        return fallback;
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&strip_jsonc(&text)) else {
+        return fallback;
+    };
+    let Some(output_path) = json_string_property(&value, "outputPath") else {
+        return fallback;
+    };
+    let base = output_path.trim_start_matches("./").trim_end_matches('/');
+    if base.is_empty() {
+        fallback
+    } else {
+        format!("{base}/server/server.mjs")
+    }
+}
+
+fn vite_server_command(
+    ctx: &RepoContext,
+    root: &str,
+    package: &Value,
+    scripts: &BTreeMap<String, String>,
+    pm: &str,
+    entry: Option<&str>,
+) -> Vec<String> {
+    if let Some(start) = scripts.get("start") {
+        if !script_is_static_preview(start) {
+            return pm_run_runtime_argv(pm, "start");
+        }
+    }
+    if let Some(server_entry) = vite_server_entry(ctx, root, package) {
+        return vec!["node".into(), server_entry];
+    }
+    if let Some(entry) = entry {
+        if looks_like_server(ctx, root, Some(entry)) {
+            return vec!["node".into(), entry.to_string()];
+        }
+    }
+    pm_run_runtime_argv(pm, "start")
+}
+
+fn qwik_server_command(scripts: &BTreeMap<String, String>, pm: &str) -> Vec<String> {
+    for name in ["serve", "start", "preview"] {
+        if let Some(script) = scripts.get(name) {
+            if script_runs_node_server(script) {
+                return pm_run_runtime_argv(pm, name);
+            }
+        }
+    }
+    vec!["node".into(), "dist/server/entry.mjs".into()]
+}
+
+fn angular_server_command(
+    ctx: &RepoContext,
+    root: &str,
+    scripts: &BTreeMap<String, String>,
+    pm: &str,
+) -> Vec<String> {
+    if let Some(name) = scripts.keys().find(|name| name.starts_with("serve:ssr")) {
+        return pm_run_runtime_argv(pm, name.as_str());
+    }
+    if let Some(start) = scripts.get("start") {
+        if !start.trim_start().starts_with("ng serve") {
+            return pm_run_runtime_argv(pm, "start");
+        }
+    }
+    vec!["node".into(), angular_ssr_entry(ctx, root)]
+}
+
+fn angular_build_mode(
+    ctx: &RepoContext,
+    root: &str,
+    package: &Value,
+    scripts: &BTreeMap<String, String>,
+) -> FrameworkBuildMode {
+    let angular_json = ctx
+        .read_at(root, "angular.json")
+        .map(|text| strip_jsonc(&text));
+    let config_ssr = angular_json.as_deref().is_some_and(|json| {
+        config_value_is(json, "outputMode", "server")
+            || config_value_is(json, "ssr", "true")
+            || config_key_is_object(json, "ssr")
+    });
+    let config_static = angular_json.as_deref().is_some_and(|json| {
+        config_value_is(json, "ssr", "false") || config_value_is(json, "outputMode", "static")
+    });
+    let ssr_script = scripts.keys().any(|name| name.starts_with("serve:ssr"));
+    let ssr_dependency = pkg_has_dep(
+        package,
+        &[
+            "@angular/ssr",
+            "@nguniversal/express-engine",
+            "@analogjs/platform",
+        ],
+    ) && ctx.has(root, "server.ts");
+    if !config_static && (config_ssr || ssr_script || ssr_dependency) {
+        FrameworkBuildMode::server_mode("Angular SSR configuration")
+    } else {
+        FrameworkBuildMode::static_mode("Angular static build (default)")
+    }
+}
+
+fn qwik_build_mode(
+    ctx: &RepoContext,
+    root: &str,
+    scripts: &BTreeMap<String, String>,
+) -> FrameworkBuildMode {
+    let node_adapter = ctx.has(root, "src/entry.node-server.tsx")
+        || ctx.has(root, "src/entry.node-server.ts")
+        || scripts.values().any(|script| {
+            [
+                "adapters/node",
+                "adapters/express",
+                "adapters/azure-swa",
+                "adapters/cloudrun",
+            ]
+            .iter()
+            .any(|adapter| script.contains(adapter))
+        });
+    let node_script = scripts.iter().any(|(name, script)| {
+        matches!(name.as_str(), "start" | "serve") && script_runs_node_server(script)
+    });
+    if node_adapter || node_script {
+        FrameworkBuildMode::server_mode("Qwik City Node server adapter")
+    } else {
+        FrameworkBuildMode::static_mode("Qwik static build (default)")
+    }
+}
+
+fn framework_build_mode(
+    ctx: &RepoContext,
+    root: &str,
+    package: &Value,
+    framework: &str,
+    scripts: &BTreeMap<String, String>,
+) -> FrameworkBuildMode {
+    match framework {
+        "Next.js" => {
+            if next_exports_static(ctx, root, scripts) {
+                FrameworkBuildMode::static_mode("next.config output: export or next export script")
+            } else {
+                FrameworkBuildMode::server_mode("Next.js server runtime (default)")
+            }
+        }
+        "Nuxt" => {
+            let config = framework_config_text(ctx, root, NUXT_CONFIG_FILES);
+            let ssr_false = config
+                .as_deref()
+                .is_some_and(|text| config_value_is(text, "ssr", "false"));
+            let static_preset = config
+                .as_deref()
+                .is_some_and(|text| config_value_is(text, "preset", "static"));
+            let build_generates = scripts.get("build").is_some_and(|script| {
+                script_invokes_subcommand(script, &["nuxt", "nuxi"], "generate")
+            });
+            if ssr_false {
+                FrameworkBuildMode::static_mode("nuxt.config ssr: false")
+            } else if static_preset {
+                FrameworkBuildMode::static_mode("Nuxt nitro preset: static")
+            } else if build_generates {
+                FrameworkBuildMode::static_mode("build script runs nuxt generate")
+            } else {
+                FrameworkBuildMode::server_mode("Nuxt node-server runtime (default)")
+            }
+        }
+        "SvelteKit" => {
+            if sveltekit_adapter(ctx, root, package) == "static" {
+                FrameworkBuildMode::static_mode("SvelteKit adapter-static")
+            } else {
+                FrameworkBuildMode::server_mode("SvelteKit server adapter (default node)")
+            }
+        }
+        "Astro" => {
+            let config = framework_config_text(ctx, root, ASTRO_CONFIG_FILES);
+            let server_output = config.as_deref().is_some_and(|text| {
+                config_value_is(text, "output", "server")
+                    || config_value_is(text, "output", "hybrid")
+            });
+            if server_output {
+                FrameworkBuildMode::server_mode("astro.config output: server/hybrid")
+            } else {
+                FrameworkBuildMode::static_mode("Astro static output (default)")
+            }
+        }
+        "Remix" => {
+            if remix_ssr_false(ctx, root) {
+                FrameworkBuildMode::static_mode("Remix SPA mode (ssr: false)")
+            } else {
+                FrameworkBuildMode::server_mode("Remix Node server (default)")
+            }
+        }
+        "React Router" => {
+            if config_ssr_false(ctx, root, REACT_ROUTER_CONFIG_FILES) {
+                FrameworkBuildMode::static_mode("react-router.config ssr: false (SPA mode)")
+            } else {
+                FrameworkBuildMode::server_mode("React Router Node server (default)")
+            }
+        }
+        "SolidStart" => {
+            let config = framework_config_text(ctx, root, SOLIDSTART_CONFIG_FILES);
+            let ssr_false = config
+                .as_deref()
+                .is_some_and(|text| config_value_is(text, "ssr", "false"));
+            let static_preset = config
+                .as_deref()
+                .is_some_and(|text| config_value_is(text, "preset", "static"));
+            if ssr_false {
+                FrameworkBuildMode::static_mode("SolidStart SPA mode (ssr: false)")
+            } else if static_preset {
+                FrameworkBuildMode::static_mode("SolidStart server preset: static")
+            } else {
+                FrameworkBuildMode::server_mode("SolidStart server runtime (default)")
+            }
+        }
+        "Vite" | "Vue" | "Svelte" => vite_build_mode(ctx, root, package, scripts),
+        "Angular" => angular_build_mode(ctx, root, package, scripts),
+        "Qwik" => qwik_build_mode(ctx, root, scripts),
+        _ => FrameworkBuildMode::static_mode("static site framework"),
+    }
 }
 
 fn node_install_argv(
@@ -934,12 +1500,20 @@ impl Provider for NodeProvider {
         let framework = detect_framework(ctx, root, &package);
         let scripts = pkg_scripts(&package);
         let entry = source_entry(ctx, root, &package);
-        let static_export = framework.is_some_and(|(name, _, _)| name == "Next.js")
-            && next_exports_static(ctx, root);
+        let framework_mode =
+            framework.map(|(name, _, _)| framework_build_mode(ctx, root, &package, name, &scripts));
         let (kind, framework_name) = match framework {
-            Some((name, "static", _)) => (RuntimeKind::StaticSite, Some(name)),
-            Some(("Next.js", _, _)) if static_export => (RuntimeKind::StaticSite, Some("Next.js")),
-            Some((name, _, _)) => (RuntimeKind::Server, Some(name)),
+            Some((name, _, _)) => {
+                let static_framework = framework_mode.as_ref().is_some_and(|mode| mode.is_static());
+                (
+                    if static_framework {
+                        RuntimeKind::StaticSite
+                    } else {
+                        RuntimeKind::Server
+                    },
+                    Some(name),
+                )
+            }
             None if scripts.contains_key("start")
                 || looks_like_server(ctx, root, entry.as_deref()) =>
             {
@@ -991,6 +1565,13 @@ impl Provider for NodeProvider {
         if let Some(frame) = framework_name {
             detection.evidence.push(format!("framework: {frame}"));
             detection.framework = Some(frame.to_string());
+        }
+        if let Some(mode) = &framework_mode {
+            detection.evidence.push(format!(
+                "framework build mode: {} ({})",
+                if mode.is_static() { "static" } else { "server" },
+                mode.reason
+            ));
         }
         if framework_name.is_none() {
             if let Some(server) = server_framework_dependency(&package) {
@@ -1058,6 +1639,10 @@ impl Provider for NodeProvider {
         let framework = detection.framework.as_deref();
         let language = detection.language.as_str();
         let scripts = pkg_scripts(&package);
+        let framework_mode =
+            framework.map(|name| framework_build_mode(ctx, root, &package, name, &scripts));
+        let framework_is_static = framework_mode.as_ref().is_some_and(|mode| mode.is_static());
+        let next_static = framework == Some("Next.js") && framework_is_static;
         let mut plan = base_plan(detection);
         plan.runtime_kind = detection.kind;
         // pnpm/yarn are provisioned inside the build workspace from npm, so
@@ -1327,7 +1912,22 @@ impl Provider for NodeProvider {
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
-                if next_exports_static(ctx, root) {
+                if next_static {
+                    let build_handles_export = scripts.get("build").is_some_and(|script| {
+                        script_invokes_subcommand(script, &["next"], "export")
+                    });
+                    let export_script = scripts
+                        .get("export")
+                        .filter(|script| script_invokes_subcommand(script, &["next"], "export"));
+                    if !next_config_exports_static(ctx, root)
+                        && !build_handles_export
+                        && export_script.is_some()
+                    {
+                        let export_argv = pm_run_argv(pm, pm_provision.as_ref(), "export");
+                        let export_refs: Vec<&str> =
+                            export_argv.iter().map(String::as_str).collect();
+                        build_commands.push(CommandDraft::argv(export_refs));
+                    }
                     runtime_kind = RuntimeKind::StaticSite;
                     static_root = Some(ctx.global(root, "out"));
                     framework_includes.push(ctx.global(root, "out"));
@@ -1346,17 +1946,40 @@ impl Provider for NodeProvider {
                 cache_build = true;
             }
             Some("Nuxt") => {
-                let build_argv = if scripts.contains_key("build") {
-                    pm_run_argv(pm, pm_provision.as_ref(), "build")
+                if framework_is_static {
+                    let builds_generate = scripts.get("build").is_some_and(|script| {
+                        script_invokes_subcommand(script, &["nuxt", "nuxi"], "generate")
+                    });
+                    let has_generate_script = scripts.get("generate").is_some_and(|script| {
+                        script_invokes_subcommand(script, &["nuxt", "nuxi"], "generate")
+                    });
+                    let build_argv = if builds_generate {
+                        pm_run_argv(pm, pm_provision.as_ref(), "build")
+                    } else if has_generate_script {
+                        pm_run_argv(pm, pm_provision.as_ref(), "generate")
+                    } else {
+                        pm_exec_argv(pm, pm_provision.as_ref(), "nuxt", &["generate"])
+                    };
+                    let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+                    build_commands.push(CommandDraft::argv(refs));
+                    let public_dir = ctx.global(root, ".output/public");
+                    framework_includes.push(public_dir.clone());
+                    build_outputs.push(public_dir.clone());
+                    static_root = Some(public_dir);
+                    runtime_kind = RuntimeKind::StaticSite;
                 } else {
-                    pm_exec_argv(pm, pm_provision.as_ref(), "nuxt", &["build"])
-                };
-                let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
-                build_commands.push(CommandDraft::argv(refs));
-                framework_includes.push(ctx.global(root, ".output"));
-                build_outputs.push(ctx.global(root, ".output"));
-                server_command = vec!["node".into(), ".output/server/index.mjs".into()];
-                runtime_kind = RuntimeKind::Server;
+                    let build_argv = if scripts.contains_key("build") {
+                        pm_run_argv(pm, pm_provision.as_ref(), "build")
+                    } else {
+                        pm_exec_argv(pm, pm_provision.as_ref(), "nuxt", &["build"])
+                    };
+                    let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+                    build_commands.push(CommandDraft::argv(refs));
+                    framework_includes.push(ctx.global(root, ".output"));
+                    build_outputs.push(ctx.global(root, ".output"));
+                    server_command = vec!["node".into(), ".output/server/index.mjs".into()];
+                    runtime_kind = RuntimeKind::Server;
+                }
                 cache_build = true;
             }
             Some("Astro") => {
@@ -1367,8 +1990,20 @@ impl Provider for NodeProvider {
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
-                static_root = Some(ctx.global(root, "dist"));
-                build_outputs.push(ctx.global(root, "dist"));
+                if framework_is_static {
+                    static_root = Some(ctx.global(root, "dist"));
+                    build_outputs.push(ctx.global(root, "dist"));
+                    runtime_kind = RuntimeKind::StaticSite;
+                } else {
+                    framework_includes.push(ctx.global(root, "dist"));
+                    build_outputs.push(ctx.global(root, "dist"));
+                    server_command = if scripts.contains_key("start") {
+                        pm_run_runtime_argv(pm, "start")
+                    } else {
+                        vec!["node".into(), "dist/server/entry.mjs".into()]
+                    };
+                    runtime_kind = RuntimeKind::Server;
+                }
                 cache_build = true;
             }
             Some("SvelteKit") => {
@@ -1379,7 +2014,7 @@ impl Provider for NodeProvider {
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
-                if sveltekit_adapter(ctx, root) == "static" {
+                if framework_is_static {
                     static_root = Some(ctx.global(root, "build"));
                     build_outputs.push(ctx.global(root, "build"));
                     runtime_kind = RuntimeKind::StaticSite;
@@ -1400,45 +2035,56 @@ impl Provider for NodeProvider {
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
                 let vite_based = ctx.first_existing(root, VITE_CONFIG_FILES).is_some();
-                framework_includes.push(ctx.global(root, "build"));
-                // Remix v1 writes the server build to `build/` and browser
-                // assets to `public/build` (configurable through
-                // `assetsBuildDirectory`). Vite-based Remix v2 writes
-                // `build/client` and `build/server`. Declare the actual output
-                // roots without nesting one cache path inside another, which
-                // would make the cache archive contain duplicate entries.
-                if vite_based {
-                    for output in ["build/client", "build/server"] {
-                        let path = ctx.global(root, output);
-                        if !build_outputs.contains(&path) {
-                            build_outputs.push(path);
-                        }
-                    }
+                if framework_is_static {
+                    // Remix SPA mode (ssr: false) emits only the client build;
+                    // there is no server bundle to start or include.
+                    let static_dir = if vite_based { "build/client" } else { "build" };
+                    let path = ctx.global(root, static_dir);
+                    framework_includes.push(path.clone());
+                    build_outputs.push(path.clone());
+                    static_root = Some(path);
+                    runtime_kind = RuntimeKind::StaticSite;
                 } else {
-                    build_outputs.push(ctx.global(root, "build"));
-                    let assets_dir = remix_assets_build_directory(ctx, root);
-                    let assets_path = ctx.global(root, &assets_dir);
-                    let assets_dir = assets_dir.trim_start_matches("./");
-                    if assets_dir != "build"
-                        && !assets_dir.starts_with("build/")
-                        && !build_outputs.contains(&assets_path)
-                    {
-                        build_outputs.push(assets_path.clone());
-                        if !framework_includes.contains(&assets_path) {
-                            framework_includes.push(assets_path);
+                    framework_includes.push(ctx.global(root, "build"));
+                    // Remix v1 writes the server build to `build/` and browser
+                    // assets to `public/build` (configurable through
+                    // `assetsBuildDirectory`). Vite-based Remix v2 writes
+                    // `build/client` and `build/server`. Declare the actual output
+                    // roots without nesting one cache path inside another, which
+                    // would make the cache archive contain duplicate entries.
+                    if vite_based {
+                        for output in ["build/client", "build/server"] {
+                            let path = ctx.global(root, output);
+                            if !build_outputs.contains(&path) {
+                                build_outputs.push(path);
+                            }
+                        }
+                    } else {
+                        build_outputs.push(ctx.global(root, "build"));
+                        let assets_dir = remix_assets_build_directory(ctx, root);
+                        let assets_path = ctx.global(root, &assets_dir);
+                        let assets_dir = assets_dir.trim_start_matches("./");
+                        if assets_dir != "build"
+                            && !assets_dir.starts_with("build/")
+                            && !build_outputs.contains(&assets_path)
+                        {
+                            build_outputs.push(assets_path.clone());
+                            if !framework_includes.contains(&assets_path) {
+                                framework_includes.push(assets_path);
+                            }
                         }
                     }
+                    server_command = if scripts.contains_key("start") {
+                        pm_run_runtime_argv(pm, "start")
+                    } else {
+                        vec![
+                            "npx".into(),
+                            "remix-serve".into(),
+                            "./build/server/index.js".into(),
+                        ]
+                    };
+                    runtime_kind = RuntimeKind::Server;
                 }
-                server_command = if scripts.contains_key("start") {
-                    pm_run_runtime_argv(pm, "start")
-                } else {
-                    vec![
-                        "npx".into(),
-                        "remix-serve".into(),
-                        "./build/server/index.js".into(),
-                    ]
-                };
-                runtime_kind = RuntimeKind::Server;
                 cache_build = true;
             }
             Some("React Router") => {
@@ -1449,25 +2095,34 @@ impl Provider for NodeProvider {
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
-                framework_includes.push(ctx.global(root, "build"));
-                // React Router framework mode emits the client bundle and the
-                // server bundle under `build/` (build/client, build/server).
-                for output in ["build/client", "build/server"] {
-                    let path = ctx.global(root, output);
-                    if !build_outputs.contains(&path) {
-                        build_outputs.push(path);
-                    }
-                }
-                server_command = if scripts.contains_key("start") {
-                    pm_run_runtime_argv(pm, "start")
+                if framework_is_static {
+                    // React Router SPA mode (ssr: false) writes only build/client.
+                    let path = ctx.global(root, "build/client");
+                    framework_includes.push(path.clone());
+                    build_outputs.push(path.clone());
+                    static_root = Some(path);
+                    runtime_kind = RuntimeKind::StaticSite;
                 } else {
-                    vec![
-                        "npx".into(),
-                        "react-router-serve".into(),
-                        "./build/server/index.js".into(),
-                    ]
-                };
-                runtime_kind = RuntimeKind::Server;
+                    framework_includes.push(ctx.global(root, "build"));
+                    // React Router framework mode emits the client bundle and the
+                    // server bundle under `build/` (build/client, build/server).
+                    for output in ["build/client", "build/server"] {
+                        let path = ctx.global(root, output);
+                        if !build_outputs.contains(&path) {
+                            build_outputs.push(path);
+                        }
+                    }
+                    server_command = if scripts.contains_key("start") {
+                        pm_run_runtime_argv(pm, "start")
+                    } else {
+                        vec![
+                            "npx".into(),
+                            "react-router-serve".into(),
+                            "./build/server/index.js".into(),
+                        ]
+                    };
+                    runtime_kind = RuntimeKind::Server;
+                }
                 cache_build = true;
             }
             Some("SolidStart") => {
@@ -1478,14 +2133,22 @@ impl Provider for NodeProvider {
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
-                framework_includes.push(ctx.global(root, ".output"));
-                build_outputs.push(ctx.global(root, ".output"));
-                server_command = if scripts.contains_key("start") {
-                    pm_run_runtime_argv(pm, "start")
+                if framework_is_static {
+                    let path = ctx.global(root, ".output/public");
+                    framework_includes.push(path.clone());
+                    build_outputs.push(path.clone());
+                    static_root = Some(path);
+                    runtime_kind = RuntimeKind::StaticSite;
                 } else {
-                    vec!["node".into(), ".output/server/index.mjs".into()]
-                };
-                runtime_kind = RuntimeKind::Server;
+                    framework_includes.push(ctx.global(root, ".output"));
+                    build_outputs.push(ctx.global(root, ".output"));
+                    server_command = if scripts.contains_key("start") {
+                        pm_run_runtime_argv(pm, "start")
+                    } else {
+                        vec!["node".into(), ".output/server/index.mjs".into()]
+                    };
+                    runtime_kind = RuntimeKind::Server;
+                }
                 cache_build = true;
             }
             Some(
@@ -1510,11 +2173,34 @@ impl Provider for NodeProvider {
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
-                let out = static_output_dir(name);
-                static_root = Some(ctx.global(root, out));
-                build_outputs.push(ctx.global(root, out));
+                let supports_server_mode =
+                    matches!(name, "Vite" | "Vue" | "Svelte" | "Qwik" | "Angular");
+                if supports_server_mode && !framework_is_static {
+                    build_outputs.push(ctx.global(root, "dist"));
+                    runtime_kind = RuntimeKind::Server;
+                    server_command = match name {
+                        "Vite" | "Vue" | "Svelte" => {
+                            vite_server_command(ctx, root, &package, &scripts, pm, entry.as_deref())
+                        }
+                        "Qwik" => qwik_server_command(&scripts, pm),
+                        "Angular" => angular_server_command(ctx, root, &scripts, pm),
+                        _ => Vec::new(),
+                    };
+                    if matches!(name, "Vite" | "Vue" | "Svelte") {
+                        // Custom SSR server entry points and project files must
+                        // travel with the runtime; include the workspace root
+                        // (with caches excluded) like a generic Node server.
+                        framework_includes.push(global_root.clone());
+                    } else {
+                        framework_includes.push(ctx.global(root, "dist"));
+                    }
+                } else {
+                    let out = static_output_dir(name);
+                    static_root = Some(ctx.global(root, out));
+                    build_outputs.push(ctx.global(root, out));
+                    runtime_kind = RuntimeKind::StaticSite;
+                }
                 cache_build = true;
-                runtime_kind = RuntimeKind::StaticSite;
             }
             _ => {
                 if let Some(script) = scripts.get("build") {
@@ -1667,7 +2353,7 @@ impl Provider for NodeProvider {
                 // Framework builds emit only their runtime files plus package metadata/dependencies.
                 artifact.include = framework_includes.clone();
                 artifact.include.push(ctx.global(root, "package.json"));
-                if !matches!(framework, Some("Next.js")) || !next_exports_static(ctx, root) {
+                if !next_static {
                     artifact.include.push(ctx.global(root, "public"));
                 }
                 for cfg in [
@@ -1713,6 +2399,8 @@ impl Provider for NodeProvider {
                                 || p.ends_with("/.yarn")))
                 });
                 artifact.exclude = vec![
+                    ctx.global(root, ".lingopack"),
+                    ctx.global(root, "lingopack-output"),
                     ctx.global(root, ".next/cache"),
                     ctx.global(root, "node_modules/.cache"),
                     ctx.global(root, "node_modules/.vite"),
@@ -2927,5 +3615,461 @@ mod tests {
         assert!(!build.outputs.iter().any(|p| p == "build"));
         assert!(plan.artifact.include.iter().any(|p| p == "build"));
         assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+    }
+
+    fn node_plan(files: &[(&str, &str)]) -> (Detection, ProviderPlan) {
+        let dir = tempfile::tempdir().unwrap();
+        for (path, content) in files {
+            write(dir.path(), path, content);
+        }
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider
+            .detect(&ctx, ".")
+            .into_iter()
+            .next()
+            .expect("node detection");
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        (detection, plan)
+    }
+
+    fn build_stage(plan: &ProviderPlan) -> &StageDraft {
+        plan.stages
+            .iter()
+            .find(|stage| stage.id == "build")
+            .unwrap()
+    }
+
+    #[test]
+    fn next_static_export_builds_out_without_server_runtime() {
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"next-static","dependencies":{"next":"16.4.6"},"scripts":{"build":"next build","start":"next start"}}"#,
+            ),
+            (
+                "app/page.tsx",
+                "export default function Page() { return null; }\n",
+            ),
+            ("next.config.mjs", "export default { output: 'export' };\n"),
+        ]);
+        assert_eq!(detection.framework.as_deref(), Some("Next.js"));
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert!(detection
+            .evidence
+            .iter()
+            .any(|line| line.contains("framework build mode: static")));
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert!(plan.runtime.command.is_empty());
+        assert_eq!(plan.artifact.include, vec!["out".to_string()]);
+        let build = build_stage(&plan);
+        assert!(build.outputs.contains(&"out".to_string()));
+        assert!(build.cache.enabled);
+    }
+
+    #[test]
+    fn next_server_default_non_export_and_commented_config_stay_server() {
+        for config in [
+            "export default {};\n",
+            "export default { output: 'standalone' };\n",
+            "// output: 'export'\nexport default { output: 'standalone' };\n",
+        ] {
+            let (detection, plan) = node_plan(&[
+                (
+                    "package.json",
+                    r#"{"name":"next-server","dependencies":{"next":"16.4.6"},"scripts":{"build":"next build","start":"next start"}}"#,
+                ),
+                ("next.config.mjs", config),
+            ]);
+            assert_eq!(detection.kind, RuntimeKind::Server, "{config}");
+            assert_eq!(plan.runtime_kind, RuntimeKind::Server, "{config}");
+            assert_eq!(
+                plan.runtime.command,
+                vec!["npm", "run", "start"],
+                "{config}"
+            );
+            assert!(
+                plan.artifact.include.iter().any(|path| path == ".next"),
+                "{config}: {:?}",
+                plan.artifact.include
+            );
+        }
+    }
+
+    #[test]
+    fn next_legacy_export_script_runs_export_after_build() {
+        let (detection, plan) = node_plan(&[(
+            "package.json",
+            r#"{"name":"next-legacy","dependencies":{"next":"12.3.4"},"scripts":{"build":"next build","export":"next export","start":"next start"}}"#,
+        )]);
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert!(plan.runtime.command.is_empty());
+        let build = build_stage(&plan);
+        assert_eq!(build.commands.len(), 2);
+        assert_eq!(build.commands[0].argv, vec!["npm", "run", "build"]);
+        assert_eq!(build.commands[1].argv, vec!["npm", "run", "export"]);
+        assert!(build.outputs.contains(&"out".to_string()));
+    }
+
+    #[test]
+    fn vite_defaults_static_and_server_signals_switch_to_server() {
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"vite-static","devDependencies":{"vite":"5.4.11"},"scripts":{"build":"vite build"}}"#,
+            ),
+            ("index.html", "<div id=\"root\"></div>"),
+        ]);
+        assert_eq!(detection.framework.as_deref(), Some("Vite"));
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert!(plan.runtime.command.is_empty());
+        assert_eq!(plan.artifact.include, vec!["dist".to_string()]);
+
+        // A preview start script serves the static dist output, not a server entry.
+        let (_, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"vite-preview","devDependencies":{"vite":"5.4.11"},"scripts":{"build":"vite build","start":"vite preview --host 0.0.0.0"}}"#,
+            ),
+            ("index.html", "<div id=\"root\"></div>"),
+        ]);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert!(plan.runtime.command.is_empty());
+
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"vite-ssr","devDependencies":{"vite":"5.4.11"},"scripts":{"build":"vite build","start":"node server.js"}}"#,
+            ),
+            (
+                "server.js",
+                "import { createServer } from 'node:http';\ncreateServer(() => {}).listen(3000);\n",
+            ),
+        ]);
+        assert_eq!(detection.framework.as_deref(), Some("Vite"));
+        assert_eq!(detection.kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime.command, vec!["npm", "run", "start"]);
+        assert!(plan.artifact.include.iter().any(|path| path == "."));
+        assert!(plan
+            .artifact
+            .include
+            .iter()
+            .any(|path| path == "node_modules"));
+    }
+
+    #[test]
+    fn vite_server_entry_alone_switches_to_server() {
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"vite-ssr-entry","devDependencies":{"vite":"5.4.11"},"scripts":{"build":"vite build"}}"#,
+            ),
+            (
+                "server.ts",
+                "import { createServer } from 'node:http';\ncreateServer(() => {}).listen(3000);\n",
+            ),
+        ]);
+        assert_eq!(detection.kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime.command, vec!["node", "server.ts"]);
+        assert!(plan.artifact.include.iter().any(|path| path == "."));
+    }
+
+    #[test]
+    fn nuxt_ssr_false_and_static_preset_generate_public_output() {
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"nuxt-static","dependencies":{"nuxt":"3.15.0"},"scripts":{"build":"nuxt build","generate":"nuxt generate"}}"#,
+            ),
+            (
+                "nuxt.config.ts",
+                "export default defineNuxtConfig({ ssr: false });\n",
+            ),
+        ]);
+        assert_eq!(detection.framework.as_deref(), Some("Nuxt"));
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert!(plan.runtime.command.is_empty());
+        assert_eq!(plan.artifact.include, vec![".output/public".to_string()]);
+        let build = build_stage(&plan);
+        assert_eq!(build.commands[0].argv, vec!["npm", "run", "generate"]);
+        assert!(build.outputs.contains(&".output/public".to_string()));
+
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"nuxt-preset","dependencies":{"nuxt":"3.15.0"},"scripts":{"build":"nuxt build"}}"#,
+            ),
+            (
+                "nuxt.config.ts",
+                "export default defineNuxtConfig({ nitro: { preset: 'static' } });\n",
+            ),
+        ]);
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        let build = build_stage(&plan);
+        assert_eq!(
+            build.commands[0].argv,
+            vec!["npm", "exec", "--", "nuxt", "generate"]
+        );
+
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"nuxt-server","dependencies":{"nuxt":"3.15.0"},"scripts":{"build":"nuxt build","generate":"nuxt generate"}}"#,
+            ),
+            (
+                "nuxt.config.ts",
+                "// ssr: false\nexport default defineNuxtConfig({});\n",
+            ),
+        ]);
+        assert_eq!(detection.kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+        assert_eq!(
+            plan.runtime.command,
+            vec!["node", ".output/server/index.mjs"]
+        );
+    }
+
+    #[test]
+    fn sveltekit_adapter_static_is_static_and_other_adapters_stay_server() {
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"sk-static","dependencies":{"@sveltejs/kit":"2.0.0"},"devDependencies":{"@sveltejs/adapter-static":"3.0.0"},"scripts":{"build":"vite build"}}"#,
+            ),
+            (
+                "svelte.config.js",
+                "import adapter from '@sveltejs/adapter-static';\nexport default { kit: { adapter: adapter() } };\n",
+            ),
+        ]);
+        assert_eq!(detection.framework.as_deref(), Some("SvelteKit"));
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert!(plan.runtime.command.is_empty());
+        assert_eq!(plan.artifact.include, vec!["build".to_string()]);
+        assert!(build_stage(&plan).outputs.contains(&"build".to_string()));
+
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"sk-server","dependencies":{"@sveltejs/kit":"2.0.0"},"devDependencies":{"@sveltejs/adapter-node":"5.0.0"},"scripts":{"build":"vite build"}}"#,
+            ),
+            (
+                "svelte.config.js",
+                "import adapter from '@sveltejs/adapter-node';\nexport default { kit: { adapter: adapter() } };\n",
+            ),
+        ]);
+        assert_eq!(detection.kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime.command, vec!["node", "build"]);
+
+        let (detection, _) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"sk-comment","dependencies":{"@sveltejs/kit":"2.0.0"},"devDependencies":{"@sveltejs/adapter-static":"3.0.0","@sveltejs/adapter-node":"5.0.0"},"scripts":{"build":"vite build"}}"#,
+            ),
+            (
+                "svelte.config.js",
+                "// import adapter from '@sveltejs/adapter-static';\nimport adapter from '@sveltejs/adapter-node';\nexport default { kit: { adapter: adapter() } };\n",
+            ),
+        ]);
+        assert_eq!(detection.kind, RuntimeKind::Server);
+    }
+
+    #[test]
+    fn astro_output_server_plans_server_runtime_and_static_remains_default() {
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"astro-static","dependencies":{"astro":"5.0.0"},"scripts":{"build":"astro build"}}"#,
+            ),
+            ("astro.config.mjs", "export default defineConfig({});\n"),
+        ]);
+        assert_eq!(detection.framework.as_deref(), Some("Astro"));
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.artifact.include, vec!["dist".to_string()]);
+
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"astro-server","dependencies":{"astro":"5.0.0","@astrojs/node":"9.0.0"},"scripts":{"build":"astro build","start":"node ./dist/server/entry.mjs"}}"#,
+            ),
+            (
+                "astro.config.mjs",
+                "export default defineConfig({ output: 'server' });\n",
+            ),
+        ]);
+        assert_eq!(detection.kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime.command, vec!["npm", "run", "start"]);
+        assert!(plan.artifact.include.iter().any(|path| path == "dist"));
+
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"astro-server-no-start","dependencies":{"astro":"5.0.0","@astrojs/node":"9.0.0"},"scripts":{"build":"astro build"}}"#,
+            ),
+            (
+                "astro.config.mjs",
+                "export default defineConfig({ output: \"server\" });\n",
+            ),
+        ]);
+        assert_eq!(detection.kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime.command, vec!["node", "dist/server/entry.mjs"]);
+
+        let (detection, _) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"astro-comment","dependencies":{"astro":"5.0.0"},"scripts":{"build":"astro build"}}"#,
+            ),
+            (
+                "astro.config.mjs",
+                "// output: 'server'\nexport default defineConfig({ output: 'static' });\n",
+            ),
+        ]);
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+    }
+
+    #[test]
+    fn remix_spa_mode_builds_client_only_without_server() {
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"remix-spa","dependencies":{"@remix-run/node":"*","@remix-run/react":"*"},"devDependencies":{"@remix-run/dev":"*","vite":"5.4.11"},"scripts":{"build":"remix vite:build","start":"remix-serve ./build/server/index.js"}}"#,
+            ),
+            (
+                "vite.config.ts",
+                "import { vitePlugin as remix } from '@remix-run/dev';\nexport default { plugins: [remix({ ssr: false })] };\n",
+            ),
+        ]);
+        assert_eq!(detection.framework.as_deref(), Some("Remix"));
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert!(plan.runtime.command.is_empty());
+        assert_eq!(plan.artifact.include, vec!["build/client".to_string()]);
+        let build = build_stage(&plan);
+        assert!(build.outputs.contains(&"build/client".to_string()));
+        assert!(!build.outputs.contains(&"build/server".to_string()));
+        assert!(build.cache.paths.contains(&"build/client".to_string()));
+    }
+
+    #[test]
+    fn react_router_spa_mode_builds_client_only() {
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"rr-spa","dependencies":{"@react-router/node":"7.0.0","react-router":"7.0.0"},"devDependencies":{"@react-router/dev":"7.0.0","vite":"5.4.11"},"scripts":{"build":"react-router build","start":"react-router-serve ./build/server/index.js"}}"#,
+            ),
+            ("react-router.config.ts", "export default { ssr: false };\n"),
+        ]);
+        assert_eq!(detection.framework.as_deref(), Some("React Router"));
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert!(plan.runtime.command.is_empty());
+        assert_eq!(plan.artifact.include, vec!["build/client".to_string()]);
+        let build = build_stage(&plan);
+        assert!(build.outputs.contains(&"build/client".to_string()));
+        assert!(!build.outputs.contains(&"build/server".to_string()));
+    }
+
+    #[test]
+    fn solidstart_spa_mode_plans_public_assets_without_server() {
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"solid-spa","dependencies":{"@solidjs/start":"1.0.0","solid-js":"1.9.0"},"scripts":{"build":"vinxi build","start":"node .output/server/index.mjs"}}"#,
+            ),
+            (
+                "app.config.ts",
+                "import { defineConfig } from '@solidjs/start/config';\nexport default defineConfig({ ssr: false });\n",
+            ),
+        ]);
+        assert_eq!(detection.framework.as_deref(), Some("SolidStart"));
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert!(plan.runtime.command.is_empty());
+        assert_eq!(plan.artifact.include, vec![".output/public".to_string()]);
+        assert!(build_stage(&plan)
+            .outputs
+            .contains(&".output/public".to_string()));
+    }
+
+    #[test]
+    fn angular_ssr_configuration_selects_server_runtime() {
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"angular-ssr","dependencies":{"@angular/core":"20.0.0","@angular/ssr":"20.0.0"},"scripts":{"build":"ng build","serve:ssr:app":"node dist/app/server/server.mjs"}}"#,
+            ),
+            (
+                "angular.json",
+                r#"{"projects":{"app":{"architect":{"build":{"options":{"outputPath":"dist/app","outputMode":"server"}}}}}}"#,
+            ),
+            ("server.ts", "export default {};\n"),
+        ]);
+        assert_eq!(detection.framework.as_deref(), Some("Angular"));
+        assert_eq!(detection.kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime.command, vec!["npm", "run", "serve:ssr:app"]);
+        assert!(plan.artifact.include.iter().any(|path| path == "dist"));
+
+        let (_, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"angular-ssr-entry","dependencies":{"@angular/core":"20.0.0","@angular/ssr":"20.0.0"},"scripts":{"build":"ng build"}}"#,
+            ),
+            (
+                "angular.json",
+                r#"{"projects":{"app":{"architect":{"build":{"options":{"outputPath":"dist/app","outputMode":"server"}}}}}}"#,
+            ),
+            ("server.ts", "export default {};\n"),
+        ]);
+        assert_eq!(
+            plan.runtime.command,
+            vec!["node", "dist/app/server/server.mjs"]
+        );
+
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"angular-static","dependencies":{"@angular/core":"20.0.0"},"scripts":{"build":"ng build","start":"ng serve"}}"#,
+            ),
+            (
+                "angular.json",
+                r#"{"projects":{"app":{"architect":{"build":{"options":{"outputPath":"dist/app"}}}}}}"#,
+            ),
+        ]);
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert!(plan.runtime.command.is_empty());
+    }
+
+    #[test]
+    fn qwik_node_adapter_switches_to_server_but_default_stays_static() {
+        let (detection, plan) = node_plan(&[(
+            "package.json",
+            r#"{"name":"qwik-static","devDependencies":{"@builder.io/qwik":"1.0.0"},"scripts":{"build":"qwik build","start":"vite --open --mode ssr"}}"#,
+        )]);
+        assert_eq!(detection.framework.as_deref(), Some("Qwik"));
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.runtime_kind, RuntimeKind::StaticSite);
+        assert_eq!(plan.artifact.include, vec!["dist".to_string()]);
+
+        let (detection, plan) = node_plan(&[(
+            "package.json",
+            r#"{"name":"qwik-node","devDependencies":{"@builder.io/qwik":"1.0.0"},"scripts":{"build":"qwik build","build.server":"vite build -c adapters/node/vite.config.ts","serve":"node dist/server/entry.mjs"}}"#,
+        )]);
+        assert_eq!(detection.kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+        assert_eq!(plan.runtime.command, vec!["npm", "run", "serve"]);
     }
 }

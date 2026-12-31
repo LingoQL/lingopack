@@ -143,10 +143,11 @@
     },
     {
       "const": "PHP_IMAGE",
-      "value": "php:8.6-cli-bookworm",
+      "value": "minidocks/php:8.6",
       "registry": "dockerhub",
-      "repository": "library/php",
-      "candidate_regex": "^(\\d+)\\.(\\d+)-cli-bookworm$"
+      "repository": "minidocks/php",
+      "candidate_regex": null,
+      "note": "PHP 8.6 Alpine image that ships common extensions (gd, zip, ldap, intl, pdo_mysql, ...) required by Laravel/BookStack; pinned because the tag policy differs from the official php image."
     },
     {
       "const": "PERL_IMAGE",

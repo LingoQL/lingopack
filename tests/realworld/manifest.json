@@ -719,11 +719,7 @@
         "requires_env": [
           "DJANGOPROJECT_DATA_DIR"
         ],
-        "env": {},
-        "extra_args": [
-          "--image",
-          "ghcr.io/astral-sh/uv:python3.12-bookworm"
-        ]
+        "env": {}
       },
       "runtime": {
         "command": "python -m manage runserver 0.0.0.0:8000",
@@ -785,12 +781,12 @@
         }
       },
       "blockers": [
-        "requires-python is exactly ==3.12.* and uv >=0.8.4; the harness builds with the public uv Python 3.12 image (python 3.12.12, uv 0.9.30).",
+        "requires-python is exactly ==3.12.* and uv >=0.8.4; the Python provider selects python:3.12-bookworm and provisions uv into .lingopack/tools. The manifest's previous --image ghcr.io/astral-sh/uv override has been removed so the provider image + provisioned uv path is exercised.",
         "Runtime needs two PostgreSQL databases, DJANGOPROJECT_DATA_DIR/conf/secrets.json and migrations; the harness provisions postgres:16-alpine, creates code.djangoproject, writes the secret/overlay settings and runs migrate via runtime.setup.",
         "The Python uv install stage exports only main dependencies (--no-dev); psycopg is declared in the upstream prod/dev groups, so migrate/runtime may fail without the PostgreSQL driver.",
-        "Observed 2026-12-31: cold_build succeeds (268.0s) and warm_build succeeds in 2.8s with 2/2 cache hits, but the warm artifact digest differs (cold sha256:d97976ec... file_count=10422 total_bytes=181920075 vs warm sha256:cfa70d43... file_count=10421 total_bytes=181916650): .lingopack/requirements.lock exists only in the cold artifact, so the uv install output is not fully restored from cache. Reproducibility and a subsequent Docker image build were in progress when the run was stopped by the timebox; no final harness report was produced."
+        "Warm digest mismatch observed 2026-12-31 before this fix: cold 10422 files / 181920075 bytes / sha256:d97976ec... vs warm 10421 files / 181916650 bytes / sha256:cfa70d43...; the only differing file was .lingopack/requirements.lock (cold-only). The lingopack.toml overlay now excludes it (and the other provider cache/tool paths) from the artifact. Not yet re-run after the change."
       ],
-      "notes": "The real production Django website source; very large dependency set and non-trivial build (SCSS, collectstatic). Corpus run provisions PostgreSQL, overlays data/conf/secrets.json and a settings module extending upstream dev with ALLOWED_HOSTS for 127.0.0.1, and runs Django migrate via runtime.setup. Observed 2026-12-31: cold build 268.0s and warm build 2.8s (2/2 cache hits) but warm digest differs by missing .lingopack/requirements.lock; run stopped during docker_image after reproducibility.",
+      "notes": "The real production Django website source; very large dependency set and non-trivial build (SCSS, collectstatic). Corpus run provisions PostgreSQL, overlays data/conf/secrets.json and a settings module extending upstream dev with ALLOWED_HOSTS for 127.0.0.1, and runs Django migrate via runtime.setup. Prior observation (2026-12-31): cold build 268.0s and warm build 2.8s (2/2 cache hits), but warm digest differed only by the cold-only .lingopack/requirements.lock. Manifest now removes the ghcr uv --image override (provider: python:3.12-bookworm + provisioned uv 0.14.0) and excludes .lingopack/requirements.lock via a lingopack.toml artifact overlay; pending re-run.",
       "system_packages": [
         "libpq",
         "PostgreSQL"
@@ -823,6 +819,10 @@
         {
           "path": "djangoproject/settings/corpus.py",
           "content": "from .dev import *  # noqa: F401,F403\n\n# The corpus harness polls http://127.0.0.1:<port>; upstream dev settings only\n# allow the djangoproject.localhost host names. Everything else is upstream dev.\nALLOWED_HOSTS = [\"*\"]\n"
+        },
+        {
+          "path": "lingopack.toml",
+          "content": "schema_version = 1\n\n# The Python provider creates .lingopack/requirements.lock only on a cold uv\n# install; a warm build restores .lingopack/deps from the stage cache without\n# recreating the lock export. Exclude that build-generated metadata (and the\n# provider's other cache/tool paths) so cold and warm artifact digests match.\n[artifacts]\nexclude = [\n  \"**/__pycache__\",\n  \"**/*.pyc\",\n  \"**/*.pyo\",\n  \"**/.DS_Store\",\n  \".lingopack/cache\",\n  \".lingopack/pycache\",\n  \".lingopack/toolchains\",\n  \".lingopack/tools\",\n  \".lingopack/requirements.lock\",\n  \".lingopack-build-check\",\n  \".venv\",\n  \".pytest_cache\",\n  \".mypy_cache\",\n  \".ruff_cache\",\n  \"lingopack-output\",\n]\n"
         }
       ]
     },
@@ -1251,11 +1251,11 @@
       },
       "blockers": [
         "LingoPack also detects a Node CLI plan from the front-end package.json; the harness adds a gitignored lingopack.toml selecting toolchain.provider = \"php\" so the PHP Composer plan runs in the PHP builder image.",
-        "requires PHP 8.3+ with ext-curl, dom, fileinfo, gd, mbstring, xml, zip and ldap; the default php:8.6-cli-bookworm builder image ships curl/dom/fileinfo/mbstring/xml but lacks gd, zip and ldap, which composer install checks before the harness can provision extensions.",
+        "The PHP provider's default builder image is now minidocks/php:8.6 (Alpine), which ships ext-gd, ext-zip, ext-ldap plus curl/dom/fileinfo/mbstring/xml. Composer is still provisioned as a checksum-pinned PHAR; the image has no curl CLI, so the provision script accepts curl or wget.",
         "Runtime needs MySQL (provisioned mysql:8.4), APP_KEY/APP_URL/DB_* env (.env copied from upstream docs is overlaid) and php artisan migrate via runtime.setup; the development branch has no prebuilt CSS/JS assets, and the health route /login does not require SHA-1 asset hashing because APP_ENV=production.",
-        "Observed 2026-12-31: without provider selection LingoPack detects both Node (front-end package.json) and PHP and merges the plans, then runs the PHP composer install inside the Node builder image and fails with \"/bin/sh: 9: exec: php: not found\" (exit 127). With the lingopack.toml toolchain.provider=\"php\" overlay, Composer install fails (exit 2): Root composer.json requires PHP extension ext-gd *, ext-zip * and ext-ldap *, all missing from the default php:8.6-cli-bookworm image."
+        "Observed 2026-12-31 after the image change: cold build succeeds in 120.3s with the default minidocks/php:8.6 image (provision-composer 5.8s, composer install 88.7s, PHP lint 19.9s), build_id dbbc4f38-2771-4eb8-9341-b0fa12233745, artifact digest sha256:520d9e04c75e61a443d113d958ec6d0e7c7f6a2e7ce33ef72e518640f8533230 (287 MB artifact). An intermediate attempt exposed a second provider defect: the lint stage ran php -l on *.blade.php templates (fatal error); the provider now excludes *.blade.php. Warm build, reproducibility, Docker image, runtime health and migrations have not been re-run yet."
       ],
-      "notes": "Mature Laravel documentation platform (Laravel 13.35, PHP 8.3+); development branch pinned. Corpus run provisions mysql:8.4, overlays a .env from the upstream .env.example and applies migrations via runtime.setup. Observed cold build 2026-12-31: PHP provider selected via lingopack.toml; composer install fails on missing ext-gd, ext-zip and ext-ldap in php:8.6-cli-bookworm.",
+      "notes": "Mature Laravel documentation platform (Laravel 13.35, PHP 8.3+); development branch pinned. Corpus run provisions mysql:8.4, overlays a .env from the upstream .env.example and applies migrations via runtime.setup. Observed 2026-12-31: with php:8.6-cli-bookworm, composer install failed on missing ext-gd/ext-zip/ext-ldap. The default PHP image is now minidocks/php:8.6 (ships gd, zip, ldap; composer provision script supports wget for images without curl) and the lint stage skips *.blade.php templates. After those fixes, a targeted cold build succeeded in 120.3s (artifact digest sha256:520d9e04...). The full corpus phases (warm/reproducibility/docker/runtime) have not been re-run.",
       "system_packages": [
         "php 8.3+ (curl, dom, fileinfo, gd, mbstring, xml, zip)",
         "composer",
@@ -1349,7 +1349,7 @@
         }
       },
       "blockers": [
-        "The PHP builder image (php:8.6-cli-bookworm) does not ship Composer, which the PHP provider requires; Composer provisioning for PHP is the lingopack gap to fix."
+        "Composer is provisioned by the PHP provider as a checksum-pinned PHAR (Composer 2.11.4); the PHP builder image is minidocks/php:8.6, which ships the extensions this app needs (pdo_sqlite, ctype, iconv, ...). Prior run passed with php:8.6-cli-bookworm before the image change; not re-run after it."
       ],
       "notes": "Official Symfony reference app; committed SQLite data and .env make it a good candidate for an offline runtime smoke."
     },
