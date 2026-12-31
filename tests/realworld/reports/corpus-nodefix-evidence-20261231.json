@@ -1,0 +1,51 @@
+{
+  "note": "Targeted corpus run was stopped at lead request after remix cold+warm completed; reproducibility was in progress. express-realworld and nestjs-realworld-mikroorm were not reached (run order remix first). Official run_corpus JSON was not written because the runner writes it only at completion.",
+  "command": "python3 tests/realworld/run_corpus.py --case nestjs-realworld-mikroorm --case express-realworld --case remix-indie-stack --binary target/release/lingopack --json /tmp/corpus-nodefix.json --refresh --workdir /tmp/lp-corpus-nodefix --no-coordinator",
+  "run_id": "20261231T071205Z-5041f3",
+  "cases": {
+    "remix-indie-stack": {
+      "cold_build": {
+        "build_id": "4d8ff974-c792-49ac-bd6e-7601923af2db",
+        "status": "succeeded",
+        "duration_ms": 373881,
+        "artifact_digest": "sha256:a6996ce2014f347cb32baac4aa33f482c3ccd46fc26e6fdea963e4d83ec02a2b",
+        "cache_summary": {
+          "bytes_restored": 0,
+          "bytes_stored": 456681438,
+          "hits": 0,
+          "misses": 3,
+          "skipped_secret": 0
+        }
+      },
+      "warm_build": {
+        "build_id": "046816a5-e413-4750-b0f1-0806ffe6a636",
+        "status": "succeeded",
+        "duration_ms": 12233,
+        "artifact_digest": "sha256:a6996ce2014f347cb32baac4aa33f482c3ccd46fc26e6fdea963e4d83ec02a2b",
+        "cache_summary": {
+          "bytes_restored": 451221983,
+          "bytes_stored": 0,
+          "hits": 3,
+          "misses": 0,
+          "skipped_secret": 0
+        }
+      },
+      "artifact_digests_match": true,
+      "artifact_tree_diff": "diff -rq cold-out/artifact warm-out/artifact exited 0 (no differences)",
+      "warm_cache_hits": 3,
+      "warm_cache_misses": 0,
+      "artifact_contains_public_build": true
+    },
+    "express-realworld": {
+      "status": "not run: stopped during remix phase per lead wrap-up request"
+    },
+    "nestjs-realworld-mikroorm": {
+      "status": "not run: stopped during remix phase per lead wrap-up request"
+    }
+  },
+  "plan_checks": {
+    "nestjs-realworld-mikroorm": "providers=[node]; framework not Vite; build=[yarn, tsc, -p, tsconfig.json]; outputs=[dist]; runtime=[yarn, run, start]",
+    "express-realworld": "providers=[node] (Nx build-system no longer selected); stages install(npm ci) -> build(npm run build) -> finalize(npm prune); runtime=[npm, run, start]",
+    "remix-indie-stack": "providers=[node]; framework=Remix; build outputs/cache=[build, public/build]; artifact.include=[build, node_modules, package.json, public, public/build]"
+  }
+}

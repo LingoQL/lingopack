@@ -398,6 +398,119 @@ fn infer_package_manager_name(ctx: &RepoContext, root: &str, package: &Value) ->
     "npm"
 }
 
+const VITE_CONFIG_FILES: &[&str] = &[
+    "vite.config.ts",
+    "vite.config.js",
+    "vite.config.mjs",
+    "vite.config.cjs",
+    "vite.config.mts",
+    "vite.config.cts",
+];
+
+/// Direct server-framework dependencies. A `vite` devDependency in these
+/// projects is usually the test runner (vitest) or a bundler plugin, not the
+/// application's build tool.
+fn server_framework_dependency(package: &Value) -> Option<&'static str> {
+    let deps = pkg_dependencies(package);
+    if deps.iter().any(|dep| {
+        dep == "@nestjs/core" || dep == "@nestjs/common" || dep.starts_with("@nestjs/platform-")
+    }) {
+        return Some("NestJS");
+    }
+    const SERVER_DEPS: &[(&str, &str)] = &[
+        ("express", "Express"),
+        ("fastify", "Fastify"),
+        ("hono", "Hono"),
+        ("koa", "Koa"),
+        ("@hapi/hapi", "hapi"),
+        ("restify", "Restify"),
+        ("@adonisjs/core", "AdonisJS"),
+        ("@feathersjs/feathers", "Feathers"),
+        ("elysia", "Elysia"),
+    ];
+    SERVER_DEPS
+        .iter()
+        .find_map(|(dep, name)| deps.contains(*dep).then_some(*name))
+}
+
+/// True when a script token invokes the `vite` binary (not `vitest`).
+fn script_invokes_vite(script: &str) -> bool {
+    script
+        .split(|c: char| c.is_whitespace() || matches!(c, '&' | ';' | '|' | '(' | ')' | '"' | '\''))
+        .any(|token| token == "vite" || token.ends_with("/vite") || token == "vite.cmd")
+}
+
+/// Whether `vite` is actually the application's build tool. A bare `vite`
+/// devDependency is not enough: vitest and framework test setups (for example
+/// NestJS) also declare it. Require a Vite config, a production dependency on
+/// Vite, a build script that invokes Vite, or Vite's conventional root
+/// `index.html` entry.
+fn vite_is_build_tool(
+    ctx: &RepoContext,
+    root: &str,
+    package: &Value,
+    scripts: &BTreeMap<String, String>,
+    vite_config: bool,
+) -> bool {
+    if vite_config {
+        return true;
+    }
+    if package
+        .get("dependencies")
+        .and_then(Value::as_object)
+        .is_some_and(|deps| deps.contains_key("vite"))
+    {
+        return true;
+    }
+    if scripts
+        .get("build")
+        .is_some_and(|script| script_invokes_vite(script))
+    {
+        return true;
+    }
+    ctx.has(root, "index.html")
+}
+
+/// Classic Remix (remix.config.*) writes browser assets to `public/build` by
+/// default and may override `assetsBuildDirectory`. Vite-based Remix v2 and
+/// React Router framework builds write them under `build/client`.
+fn remix_assets_build_directory(ctx: &RepoContext, root: &str) -> String {
+    for config in [
+        "remix.config.js",
+        "remix.config.cjs",
+        "remix.config.mjs",
+        "remix.config.ts",
+    ] {
+        let Some(text) = ctx.read_at(root, config) else {
+            continue;
+        };
+        let Some(position) = text.find("assetsBuildDirectory") else {
+            continue;
+        };
+        let rest = text[position + "assetsBuildDirectory".len()..].trim_start();
+        let rest = rest.strip_prefix(':').unwrap_or(rest).trim_start();
+        let Some(quote) = rest.chars().next() else {
+            continue;
+        };
+        if quote != '"' && quote != '\'' {
+            continue;
+        }
+        let value: String = rest
+            .chars()
+            .skip(1)
+            .take_while(|character| *character != quote)
+            .collect();
+        let value = value.trim().trim_start_matches("./").trim_end_matches('/');
+        if !value.is_empty()
+            && !value.starts_with('/')
+            && !value.split('/').any(|segment| segment == "..")
+        {
+            return value.to_string();
+        }
+    }
+    "public/build".to_string()
+}
+
 fn detect_framework(
     ctx: &RepoContext,
     root: &str,
@@ -441,6 +554,13 @@ fn detect_framework(
     {
         return Some(("Remix", "server", "remix"));
     }
+    if has_file(&["react-router.config.ts", "react-router.config.js"])
+        || pkg_dependencies(package)
+            .iter()
+            .any(|dep| dep.starts_with("@react-router/"))
+    {
+        return Some(("React Router", "server", "react-router"));
+    }
     if has("@builder.io/qwik") || has("@builder.io/qwik-city") {
         return Some(("Qwik", "static", "qwik"));
     }
@@ -456,7 +576,11 @@ fn detect_framework(
     if has("svelte") {
         return Some(("Svelte", "static", "svelte"));
     }
-    if has("vite") || has_file(&["vite.config.ts", "vite.config.js", "vite.config.mjs"]) {
+    let vite_config = has_file(VITE_CONFIG_FILES);
+    if (has("vite") || vite_config)
+        && server_framework_dependency(package).is_none()
+        && vite_is_build_tool(ctx, root, package, &pkg_scripts(package), vite_config)
+    {
         return Some(("Vite", "static", "vite"));
     }
     if has("gatsby") || has_file(&["gatsby-config.js", "gatsby-config.ts"]) {
@@ -597,7 +721,10 @@ fn looks_like_server(ctx: &RepoContext, root: &str, entry: Option<&str>) -> bool
         ".listen(",
         "express(",
         "fastify(",
+        "NestFactory.create(",
         "new Koa(",
+        "new Hono(",
+        "new Elysia(",
         "Bun.serve(",
         "Deno.serve(",
         "http.listen(",
@@ -864,6 +991,13 @@ impl Provider for NodeProvider {
         if let Some(frame) = framework_name {
             detection.evidence.push(format!("framework: {frame}"));
             detection.framework = Some(frame.to_string());
+        }
+        if framework_name.is_none() {
+            if let Some(server) = server_framework_dependency(&package) {
+                detection.evidence.push(format!(
+                    "server framework dependency: {server} (build script or TypeScript fallback, not Vite)"
+                ));
+            }
         }
         if ts_signal {
             detection.evidence.push(
@@ -1179,6 +1313,7 @@ impl Provider for NodeProvider {
             ctx.global(root, ".svelte-kit"),
             ctx.global(root, ".nuxt"),
             ctx.global(root, ".angular"),
+            ctx.global(root, ".nx"),
         ];
 
         let has_install_output = install_needed || ctx.exists_on_disk(root, "node_modules");
@@ -1264,14 +1399,71 @@ impl Provider for NodeProvider {
                 };
                 let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                 build_commands.push(CommandDraft::argv(refs));
+                let vite_based = ctx.first_existing(root, VITE_CONFIG_FILES).is_some();
                 framework_includes.push(ctx.global(root, "build"));
-                build_outputs.push(ctx.global(root, "build"));
+                // Remix v1 writes the server build to `build/` and browser
+                // assets to `public/build` (configurable through
+                // `assetsBuildDirectory`). Vite-based Remix v2 writes
+                // `build/client` and `build/server`. Declare the actual output
+                // roots without nesting one cache path inside another, which
+                // would make the cache archive contain duplicate entries.
+                if vite_based {
+                    for output in ["build/client", "build/server"] {
+                        let path = ctx.global(root, output);
+                        if !build_outputs.contains(&path) {
+                            build_outputs.push(path);
+                        }
+                    }
+                } else {
+                    build_outputs.push(ctx.global(root, "build"));
+                    let assets_dir = remix_assets_build_directory(ctx, root);
+                    let assets_path = ctx.global(root, &assets_dir);
+                    let assets_dir = assets_dir.trim_start_matches("./");
+                    if assets_dir != "build"
+                        && !assets_dir.starts_with("build/")
+                        && !build_outputs.contains(&assets_path)
+                    {
+                        build_outputs.push(assets_path.clone());
+                        if !framework_includes.contains(&assets_path) {
+                            framework_includes.push(assets_path);
+                        }
+                    }
+                }
                 server_command = if scripts.contains_key("start") {
                     pm_run_runtime_argv(pm, "start")
                 } else {
                     vec![
                         "npx".into(),
                         "remix-serve".into(),
+                        "./build/server/index.js".into(),
+                    ]
+                };
+                runtime_kind = RuntimeKind::Server;
+                cache_build = true;
+            }
+            Some("React Router") => {
+                let build_argv = if scripts.contains_key("build") {
+                    pm_run_argv(pm, pm_provision.as_ref(), "build")
+                } else {
+                    pm_exec_argv(pm, pm_provision.as_ref(), "react-router", &["build"])
+                };
+                let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
+                build_commands.push(CommandDraft::argv(refs));
+                framework_includes.push(ctx.global(root, "build"));
+                // React Router framework mode emits the client bundle and the
+                // server bundle under `build/` (build/client, build/server).
+                for output in ["build/client", "build/server"] {
+                    let path = ctx.global(root, output);
+                    if !build_outputs.contains(&path) {
+                        build_outputs.push(path);
+                    }
+                }
+                server_command = if scripts.contains_key("start") {
+                    pm_run_runtime_argv(pm, "start")
+                } else {
+                    vec![
+                        "npx".into(),
+                        "react-router-serve".into(),
                         "./build/server/index.js".into(),
                     ]
                 };
@@ -1530,6 +1722,7 @@ impl Provider for NodeProvider {
                     ctx.global(root, ".svelte-kit"),
                     ctx.global(root, ".nuxt"),
                     ctx.global(root, ".angular"),
+                    ctx.global(root, ".nx"),
                 ];
             } else {
                 artifact.include = vec![global_root.clone()];
@@ -1585,6 +1778,13 @@ impl Provider for NodeProvider {
         build_stage_draft
             .environment
             .insert("CI".into(), "true".into());
+        if ctx.has(root, "nx.json") {
+            // Nx's daemon keeps a background process and socket alive; each
+            // build stage runs one command to completion in a sandbox.
+            build_stage_draft
+                .environment
+                .insert("NX_DAEMON".into(), "false".into());
+        }
         apply_node_network_defaults(&mut build_stage_draft, pm);
         if framework == Some("Nuxt") {
             build_stage_draft
@@ -1611,6 +1811,7 @@ impl Provider for NodeProvider {
                 ctx.global(root, ".svelte-kit"),
                 ctx.global(root, ".nuxt"),
                 ctx.global(root, ".angular/cache"),
+                ctx.global(root, ".nx/cache"),
                 ctx.global(root, "tsconfig.tsbuildinfo"),
             ];
             if framework == Some("Next.js") {
@@ -1783,6 +1984,7 @@ impl Provider for BunProvider {
                 ctx.global(root, ".astro"),
                 ctx.global(root, ".svelte-kit"),
                 ctx.global(root, ".nuxt"),
+                ctx.global(root, ".nx"),
             ],
             auto_discover: false,
         };
@@ -2434,5 +2636,296 @@ mod tests {
             .commands[0]
             .argv
             .contains(&format!("pnpm@{DEFAULT_PNPM_VERSION}")));
+    }
+
+    #[test]
+    fn server_frameworks_with_vite_devdependency_are_not_vite_static_sites() {
+        for (dep, marker) in [
+            ("@nestjs/core", "NestFactory.create(AppModule);"),
+            ("express", "const app = express();"),
+            ("fastify", "const app = fastify();"),
+            ("hono", "const app = new Hono();"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let package = format!(
+                r#"{{"name":"server-app","dependencies":{{"{dep}":"1.0.0"}},"devDependencies":{{"vite":"8.2.2","typescript":"6.0.3"}},"scripts":{{"start":"node server.js"}}}}"#
+            );
+            write(dir.path(), "package.json", &package);
+            write(dir.path(), "tsconfig.json", "{}");
+            write(dir.path(), "src/main.ts", marker);
+            let files = collect_test_files(dir.path());
+            let ctx = RepoContext {
+                root: dir.path(),
+                files: &files,
+            };
+            let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+            assert_ne!(detection.framework.as_deref(), Some("Vite"), "{dep}");
+            assert_eq!(detection.kind, RuntimeKind::Server, "{dep}");
+            assert!(
+                detection
+                    .evidence
+                    .iter()
+                    .any(|line| line.contains("server framework dependency")),
+                "{dep}: {:?}",
+                detection.evidence
+            );
+            let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+            assert_eq!(plan.runtime_kind, RuntimeKind::Server, "{dep}");
+            let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+            assert!(
+                !build
+                    .commands
+                    .iter()
+                    .any(|c| c.argv.iter().any(|a| a.contains("vite"))),
+                "{dep}: {:?}",
+                build.commands
+            );
+        }
+    }
+
+    #[test]
+    fn nestjs_vite_devdependency_uses_typescript_fallback_not_vite() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            r#"{"name":"nestjs-realworld","dependencies":{"@nestjs/core":"^12.0.0","@nestjs/common":"^12.0.0","@nestjs/platform-express":"^12.0.0"},"devDependencies":{"vite":"^8.2.2","vitest":"^5.0.0","typescript":"6.0.3"},"scripts":{"start":"nest start","start:prod":"node dist/main"},"main":"index.js"}"#,
+        );
+        write(dir.path(), "index.js", "require('./src/main');\n");
+        write(
+            dir.path(),
+            "tsconfig.json",
+            r#"{"compilerOptions":{"rootDir":"./src","outDir":"./dist"},"include":["src/**/*"]}"#,
+        );
+        write(
+            dir.path(),
+            "vitest.config.ts",
+            "export default { test: { include: ['src/**/*.spec.ts'] } };\n",
+        );
+        write(
+            dir.path(),
+            "src/main.ts",
+            "import { NestFactory } from '@nestjs/core';\nconst app = await NestFactory.create(AppModule);\n",
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(detection.framework, None);
+        assert_eq!(detection.kind, RuntimeKind::Server);
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        let argv = &build.commands[0].argv;
+        assert!(argv.iter().any(|a| a == "tsc"), "{argv:?}");
+        assert!(argv.iter().any(|a| a == "tsconfig.json"), "{argv:?}");
+        assert!(!argv.iter().any(|a| a.contains("vite")), "{argv:?}");
+        assert!(build.cache.enabled);
+        assert!(
+            build.outputs.iter().any(|p| p == "dist"),
+            "{:?}",
+            build.outputs
+        );
+        assert!(
+            plan.artifact.include.iter().any(|p| p == "."),
+            "{:?}",
+            plan.artifact.include
+        );
+        assert_eq!(
+            plan.runtime.command,
+            vec!["npm".to_string(), "run".to_string(), "start".to_string()]
+        );
+    }
+
+    #[test]
+    fn vite_config_or_build_script_still_selects_vite_static_site() {
+        let by_script = tempfile::tempdir().unwrap();
+        write(
+            by_script.path(),
+            "package.json",
+            r#"{"name":"vite-site","devDependencies":{"vite":"5.4.11"},"scripts":{"build":"tsc -b && vite build"}}"#,
+        );
+        write(by_script.path(), "index.html", "<div id=\"root\"></div>");
+        let files = collect_test_files(by_script.path());
+        let ctx = RepoContext {
+            root: by_script.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(detection.framework.as_deref(), Some("Vite"));
+        assert_eq!(detection.kind, RuntimeKind::StaticSite);
+
+        let by_config = tempfile::tempdir().unwrap();
+        write(
+            by_config.path(),
+            "package.json",
+            r#"{"name":"vite-config-site","devDependencies":{"vite":"5.4.11"}}"#,
+        );
+        write(by_config.path(), "vite.config.ts", "export default {};\n");
+        let files = collect_test_files(by_config.path());
+        let ctx = RepoContext {
+            root: by_config.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(detection.framework.as_deref(), Some("Vite"));
+
+        let tooling_only = tempfile::tempdir().unwrap();
+        write(
+            tooling_only.path(),
+            "package.json",
+            r#"{"name":"tooling-vite","devDependencies":{"vite":"5.4.11"},"scripts":{"start":"node server.js"}}"#,
+        );
+        write(
+            tooling_only.path(),
+            "server.js",
+            "require('http').createServer();",
+        );
+        let files = collect_test_files(tooling_only.path());
+        let ctx = RepoContext {
+            root: tooling_only.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(detection.framework, None);
+        assert_eq!(detection.kind, RuntimeKind::Server);
+    }
+
+    #[test]
+    fn remix_build_outputs_include_public_build_client_assets() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            r#"{"name":"indie-stack","dependencies":{"@remix-run/node":"*","@remix-run/react":"*","@remix-run/serve":"*"},"devDependencies":{"@remix-run/dev":"*","typescript":"^5.7.2"},"scripts":{"build":"remix build","start":"remix-serve ./build/index.js"}}"#,
+        );
+        write(dir.path(), "remix.config.js", "export default {};\n");
+        write(dir.path(), "public/favicon.ico", "icon");
+        write(
+            dir.path(),
+            "app/root.tsx",
+            "export default function App() { return null; }\n",
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(detection.framework.as_deref(), Some("Remix"));
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        for expected in ["build", "public/build"] {
+            assert!(
+                build.outputs.iter().any(|p| p == expected),
+                "{expected}: {:?}",
+                build.outputs
+            );
+            assert!(
+                build.cache.paths.iter().any(|p| p == expected),
+                "{expected}: {:?}",
+                build.cache.paths
+            );
+        }
+        assert!(!build.outputs.iter().any(|p| p == "build/client"));
+        assert!(!build.cache.paths.iter().any(|p| p == "build/client"));
+        assert!(plan.cache_paths.iter().any(|p| p == "public/build"));
+        assert!(plan.artifact.include.iter().any(|p| p == "public/build"));
+        assert!(plan.artifact.include.iter().any(|p| p == "public"));
+        assert!(!plan.artifact.exclude.iter().any(|p| p == "public/build"));
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+
+        let custom = tempfile::tempdir().unwrap();
+        write(
+            custom.path(),
+            "package.json",
+            r#"{"name":"custom-remix","dependencies":{"@remix-run/node":"*","@remix-run/react":"*"},"scripts":{"build":"remix build","start":"remix-serve ./build/index.js"}}"#,
+        );
+        write(
+            custom.path(),
+            "remix.config.js",
+            "export default { assetsBuildDirectory: \"./public/assets\" };\n",
+        );
+        write(custom.path(), "public/favicon.ico", "icon");
+        let files = collect_test_files(custom.path());
+        let ctx = RepoContext {
+            root: custom.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert!(build.outputs.iter().any(|p| p == "public/assets"));
+        assert!(plan.artifact.include.iter().any(|p| p == "public/assets"));
+
+        let vite_based = tempfile::tempdir().unwrap();
+        write(
+            vite_based.path(),
+            "package.json",
+            r#"{"name":"vite-remix","dependencies":{"@remix-run/node":"*","@remix-run/react":"*"},"devDependencies":{"@remix-run/dev":"*","vite":"5.4.11"},"scripts":{"build":"remix vite:build","start":"remix-serve ./build/server/index.js"}}"#,
+        );
+        write(vite_based.path(), "vite.config.ts", "export default {};\n");
+        write(
+            vite_based.path(),
+            "app/root.tsx",
+            "export default function App() { return null; }\n",
+        );
+        let files = collect_test_files(vite_based.path());
+        let ctx = RepoContext {
+            root: vite_based.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(detection.framework.as_deref(), Some("Remix"));
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        for expected in ["build/client", "build/server"] {
+            assert!(
+                build.outputs.iter().any(|p| p == expected),
+                "{expected}: {:?}",
+                build.outputs
+            );
+            assert!(build.cache.paths.iter().any(|p| p == expected));
+        }
+        assert!(!build.outputs.iter().any(|p| p == "build"));
+        assert!(plan.artifact.include.iter().any(|p| p == "build"));
+    }
+
+    #[test]
+    fn react_router_framework_plan_caches_client_and_server_builds() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            r#"{"name":"rr-app","dependencies":{"@react-router/node":"7.0.0","@react-router/serve":"7.0.0","react-router":"7.0.0"},"devDependencies":{"@react-router/dev":"7.0.0","vite":"5.4.11","typescript":"^5.7.2"},"scripts":{"build":"react-router build","start":"react-router-serve ./build/server/index.js"}}"#,
+        );
+        write(
+            dir.path(),
+            "app/routes/home.tsx",
+            "export default function Home() { return null; }\n",
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(detection.framework.as_deref(), Some("React Router"));
+        assert_eq!(detection.kind, RuntimeKind::Server);
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        for expected in ["build/client", "build/server"] {
+            assert!(
+                build.outputs.iter().any(|p| p == expected),
+                "{expected}: {:?}",
+                build.outputs
+            );
+            assert!(build.cache.paths.iter().any(|p| p == expected));
+        }
+        assert!(!build.outputs.iter().any(|p| p == "build"));
+        assert!(plan.artifact.include.iter().any(|p| p == "build"));
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
     }
 }

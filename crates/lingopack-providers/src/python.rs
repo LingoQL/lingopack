@@ -1,3 +1,4 @@
+use lingopack_core::images::{PYTHON_310_IMAGE, PYTHON_312_IMAGE, PYTHON_IMAGE};
 use lingopack_core::model::{
     ArtifactDraft, CommandDraft, Detection, ProviderPlan, RuntimeKind, StageDraft, StageKind,
 };
@@ -183,6 +184,425 @@ fn python_server_command(
     None
 }
 
+/// Official Python images the provider may select from project constraints.
+/// Ordered newest first: the first release allowed by `requires-python` and
+/// the locked dependency set wins. `PYTHON_IMAGE` remains the default and is
+/// never written onto the plan explicitly, so unconstrained projects keep
+/// their existing image.
+const PYTHON_RELEASES: &[(u32, u32, &str)] = &[
+    (3, 15, PYTHON_IMAGE),
+    (3, 12, PYTHON_312_IMAGE),
+    (3, 10, PYTHON_310_IMAGE),
+];
+
+/// The official Python images ship neither Poetry nor uv. Both are installed
+/// into a workspace-local directory with pip and cached like any other stage.
+const POETRY_VERSION: &str = "1.8.5";
+const UV_VERSION: &str = "0.14.0";
+const PYTHON_TOOLS_DIR: &str = ".lingopack/tools";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct PythonVersion {
+    major: u32,
+    minor: u32,
+    patch: u32,
+}
+
+impl PythonVersion {
+    fn new(major: u32, minor: u32) -> Self {
+        Self {
+            major,
+            minor,
+            patch: 0,
+        }
+    }
+}
+
+/// Parse the leading numeric version of a specifier operand. Returns the
+/// version, the number of specified components and whether it ended in `.*`.
+fn parse_python_version(text: &str) -> Option<(PythonVersion, usize, bool)> {
+    let text = text.trim().trim_start_matches('v');
+    if text.is_empty() || text == "*" {
+        return Some((PythonVersion::new(0, 0), 0, true));
+    }
+    let wildcard = text.ends_with(".*");
+    let core = text.trim_end_matches(".*");
+    let mut numbers = Vec::new();
+    for part in core.split('.').take(3) {
+        let number: u32 = part.trim().parse().ok()?;
+        numbers.push(number);
+    }
+    if numbers.is_empty() {
+        return None;
+    }
+    let components = numbers.len();
+    Some((
+        PythonVersion {
+            major: numbers[0],
+            minor: numbers.get(1).copied().unwrap_or(0),
+            patch: numbers.get(2).copied().unwrap_or(0),
+        },
+        components,
+        wildcard,
+    ))
+}
+
+fn wildcard_matches(pattern: PythonVersion, components: usize, candidate: PythonVersion) -> bool {
+    if pattern.major != candidate.major {
+        return false;
+    }
+    components < 2 || pattern.minor == candidate.minor
+}
+
+/// Evaluate one PEP 440 / Poetry version clause against a CPython release.
+/// Unparseable clauses are treated as non-constraining so a project is never
+/// rejected because of specifier syntax the provider does not understand.
+fn python_clause_allows(clause: &str, candidate: PythonVersion) -> bool {
+    let clause = clause
+        .trim()
+        .trim_start_matches('(')
+        .trim_end_matches(')')
+        .trim();
+    if clause.is_empty() || clause == "*" {
+        return true;
+    }
+    let (operator, operand) = ["===", "==", "!=", ">=", "<=", "~=", ">", "<", "^", "~", "="]
+        .into_iter()
+        .find_map(|operator| {
+            clause
+                .strip_prefix(operator)
+                .map(|operand| (operator, operand.trim()))
+        })
+        .unwrap_or(("==", clause));
+    let Some((version, components, wildcard)) = parse_python_version(operand) else {
+        return true;
+    };
+    let eq = if wildcard {
+        wildcard_matches(version, components, candidate)
+    } else {
+        candidate == version
+    };
+    match operator {
+        "==" | "===" | "=" => eq,
+        "!=" => !eq,
+        ">=" => candidate >= version,
+        ">" => candidate > version,
+        "<=" => candidate <= version,
+        "<" => candidate < version,
+        "^" => {
+            let upper = PythonVersion::new(version.major + 1, 0);
+            candidate >= version && candidate < upper
+        }
+        "~=" => {
+            let upper = if components >= 3 {
+                PythonVersion::new(version.major, version.minor + 1)
+            } else {
+                PythonVersion::new(version.major + 1, 0)
+            };
+            candidate >= version && candidate < upper
+        }
+        "~" => {
+            let upper = PythonVersion::new(version.major, version.minor + 1);
+            candidate >= version && candidate < upper
+        }
+        _ => true,
+    }
+}
+
+/// True when a `requires-python` / Poetry `python` specifier allows the
+/// candidate release. Supports comma-separated conjunctions and `||` unions.
+fn python_spec_allows(spec: &str, candidate: PythonVersion) -> bool {
+    let spec = spec.trim();
+    if spec.is_empty() {
+        return true;
+    }
+    let mut alternatives = spec.split("||").map(str::trim).filter(|s| !s.is_empty());
+    let Some(first) = alternatives.next() else {
+        return true;
+    };
+    std::iter::once(first)
+        .chain(alternatives)
+        .any(|alternative| {
+            let clauses: Vec<&str> = alternative
+                .split(',')
+                .map(str::trim)
+                .filter(|clause| !clause.is_empty())
+                .collect();
+            clauses.is_empty()
+                || clauses
+                    .iter()
+                    .all(|clause| python_clause_allows(clause, candidate))
+        })
+}
+
+/// Extract the project's declared Python support range from PEP 621, Poetry,
+/// `setup.cfg`, or the resolved uv lockfile.
+fn python_requires_spec(ctx: &RepoContext, root: &str) -> Option<String> {
+    if let Some(text) = ctx.read_at(root, "pyproject.toml") {
+        if let Ok(value) = toml::from_str::<toml::Value>(&text) {
+            let project = value
+                .get("project")
+                .and_then(|p| p.get("requires-python"))
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            if let Some(spec) = project {
+                return Some(spec.to_string());
+            }
+            let poetry = value
+                .get("tool")
+                .and_then(|t| t.get("poetry"))
+                .and_then(|p| p.get("dependencies"))
+                .and_then(|d| d.get("python"));
+            let spec = poetry.and_then(|v| {
+                v.as_str()
+                    .or_else(|| v.get("version").and_then(|v| v.as_str()))
+            });
+            if let Some(spec) = spec.map(str::trim).filter(|s| !s.is_empty()) {
+                return Some(spec.to_string());
+            }
+        }
+    }
+    if let Some(text) = ctx.read_at(root, "setup.cfg") {
+        let mut in_options = false;
+        for line in text.lines() {
+            let line = line.trim();
+            if line.starts_with('[') {
+                in_options = line == "[options]";
+                continue;
+            }
+            if in_options {
+                if let Some((key, value)) = line.split_once('=') {
+                    if key.trim() == "python_requires" && !value.trim().is_empty() {
+                        return Some(value.trim().to_string());
+                    }
+                }
+            }
+        }
+    }
+    if let Some(text) = ctx.read_at(root, "uv.lock") {
+        if let Ok(value) = toml::from_str::<toml::Value>(&text) {
+            if let Some(spec) = value
+                .get("requires-python")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                return Some(spec.to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Extract exact `name==version` pins from requirement-style text.
+fn parse_requirement_pins(text: &str) -> Vec<(String, String)> {
+    let mut pins = Vec::new();
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() || line.starts_with('-') {
+            continue;
+        }
+        let requirement = line.split(';').next().unwrap_or("").trim();
+        let Some((name_part, version_part)) = requirement.split_once("==") else {
+            continue;
+        };
+        let name = name_part
+            .split('[')
+            .next()
+            .unwrap_or(name_part)
+            .trim()
+            .to_ascii_lowercase();
+        let version = version_part
+            .trim()
+            .trim_start_matches('=')
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .trim_matches('"')
+            .trim_matches('\'');
+        if name.is_empty() || version.is_empty() || version.contains('*') {
+            continue;
+        }
+        pins.push((name, version.to_string()));
+    }
+    pins
+}
+
+/// Collect pinned package versions from requirement files and lockfiles.
+fn pinned_package_versions(ctx: &RepoContext, root: &str) -> Vec<(String, String)> {
+    let mut pins = Vec::new();
+    for manifest in [
+        "requirements.txt",
+        "requirements-prod.txt",
+        "requirements/main.txt",
+        "constraints.txt",
+    ] {
+        if let Some(text) = ctx.read_at(root, manifest) {
+            pins.extend(parse_requirement_pins(&text));
+        }
+    }
+    for lock in ["poetry.lock", "uv.lock"] {
+        if let Some(text) = ctx.read_at(root, lock) {
+            if let Ok(value) = toml::from_str::<toml::Value>(&text) {
+                if let Some(packages) = value.get("package").and_then(|p| p.as_array()) {
+                    for package in packages {
+                        let name = package.get("name").and_then(|v| v.as_str());
+                        let version = package.get("version").and_then(|v| v.as_str());
+                        if let (Some(name), Some(version)) = (name, version) {
+                            pins.push((name.to_ascii_lowercase(), version.to_string()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some(text) = ctx.read_at(root, "Pipfile.lock") {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+            for section in ["default", "develop"] {
+                if let Some(packages) = value.get(section).and_then(|v| v.as_object()) {
+                    for (name, package) in packages {
+                        if let Some(version) = package.get("version").and_then(|v| v.as_str()) {
+                            pins.push((
+                                name.to_ascii_lowercase(),
+                                version.trim().trim_start_matches("==").to_string(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some(text) = ctx.read_at(root, "pyproject.toml") {
+        if let Ok(value) = toml::from_str::<toml::Value>(&text) {
+            if let Some(deps) = value
+                .get("project")
+                .and_then(|p| p.get("dependencies"))
+                .and_then(|d| d.as_array())
+            {
+                for dep in deps.iter().filter_map(|d| d.as_str()) {
+                    pins.extend(parse_requirement_pins(dep));
+                }
+            }
+            if let Some(deps) = value
+                .get("tool")
+                .and_then(|t| t.get("poetry"))
+                .and_then(|p| p.get("dependencies"))
+                .and_then(|d| d.as_table())
+            {
+                for (name, spec) in deps {
+                    if name == "python" {
+                        continue;
+                    }
+                    let version = spec
+                        .as_str()
+                        .or_else(|| spec.get("version").and_then(|v| v.as_str()));
+                    let Some(version) = version.map(str::trim) else {
+                        continue;
+                    };
+                    if version.starts_with(|c: char| c.is_ascii_digit()) && !version.contains('*') {
+                        pins.push((name.to_ascii_lowercase(), version.to_string()));
+                    }
+                }
+            }
+        }
+    }
+    pins
+}
+
+/// Highest CPython release a pinned package can still build/run on.
+///
+/// These bounds mirror the upstream support window of the exact pinned
+/// release: greenlet 1.1.x predates Python 3.11 (and 3.0.x predates 3.13).
+/// Unpinned requirements are resolved by pip for the selected interpreter;
+/// packages without a verified upper bound keep the provider default.
+fn pinned_python_cap(package: &str, version: &str) -> Option<PythonVersion> {
+    let (parsed, _, _) = parse_python_version(version)?;
+    match package {
+        "greenlet" if parsed.major < 2 => Some(PythonVersion::new(3, 10)),
+        "greenlet" if parsed.major == 2 => Some(PythonVersion::new(3, 11)),
+        "greenlet" if parsed.major == 3 && parsed.minor == 0 => Some(PythonVersion::new(3, 12)),
+        "greenlet" if parsed.major == 3 && parsed.minor == 1 => Some(PythonVersion::new(3, 13)),
+        _ => None,
+    }
+}
+
+fn lock_python_cap(ctx: &RepoContext, root: &str) -> Option<PythonVersion> {
+    pinned_package_versions(ctx, root)
+        .iter()
+        .filter_map(|(name, version)| pinned_python_cap(name, version))
+        .min()
+}
+
+/// Pick an official Python builder image from `requires-python` and pinned
+/// dependency constraints. Returns `None` when the default image already
+/// satisfies the project so existing plans are unchanged.
+fn select_python_image(ctx: &RepoContext, root: &str) -> Option<String> {
+    let requires = python_requires_spec(ctx, root);
+    let cap = lock_python_cap(ctx, root);
+    if requires.is_none() && cap.is_none() {
+        return None;
+    }
+    for &(major, minor, image) in PYTHON_RELEASES {
+        let candidate = PythonVersion::new(major, minor);
+        if requires
+            .as_deref()
+            .is_some_and(|spec| !python_spec_allows(spec, candidate))
+        {
+            continue;
+        }
+        if cap.is_some_and(|cap| candidate > cap) {
+            continue;
+        }
+        if image == PYTHON_IMAGE {
+            return None;
+        }
+        return Some(image.to_string());
+    }
+    None
+}
+
+/// Provision a pinned Python package manager into `.lingopack/tools` with the
+/// image's pip. The stage has no project inputs, so manifest and source edits
+/// never re-download the tool; its cache entry is keyed only by the pinned
+/// command (package and version).
+fn python_tool_provision_stage(
+    id: &str,
+    description: &str,
+    package: &str,
+    version: &str,
+    ctx: &RepoContext,
+    root: &str,
+    pip_cache: &str,
+) -> StageDraft {
+    let tools_dir = ctx.global(root, PYTHON_TOOLS_DIR);
+    let script = format!(
+        "set -eu\n\
+         tools='{PYTHON_TOOLS_DIR}'\n\
+         marker=\"$tools/.lingopack-{package}\"\n\
+         if [ -f \"$marker\" ] && [ \"$(cat \"$marker\")\" = '{version}' ]; then exit 0; fi\n\
+         mkdir -p \"$tools\"\n\
+         python3 -m pip install --disable-pip-version-check --no-input --upgrade --target \"$tools\" '{package}=={version}'\n\
+         printf '%s' '{version}' > \"$marker\"\n"
+    );
+    let mut stage = StageDraft::new(id, StageKind::Install, vec![CommandDraft::shell(script)])
+        .with_desc(description)
+        .in_dir(root)
+        .with_network(lingopack_core::model::StageNetwork::Registries)
+        .outputs(&[tools_dir.as_str()])
+        .cache_paths(&[tools_dir.as_str()]);
+    stage.inputs.clear();
+    stage
+        .environment
+        .insert("PIP_DISABLE_PIP_VERSION_CHECK".into(), "1".into());
+    stage.environment.insert(
+        "PIP_CACHE_DIR".into(),
+        format!("${{WORKSPACE}}/{pip_cache}"),
+    );
+    stage = stage.package_store_paths("python", &[pip_cache]);
+    stage
+}
+
 pub struct PythonProvider;
 
 impl Provider for PythonProvider {
@@ -295,6 +715,11 @@ impl Provider for PythonProvider {
         }
         let pm = detection.package_manager.as_deref().unwrap_or("pip");
         let deps_dir = ctx.global(root, ".lingopack/deps");
+        let tools_dir = ctx.global(root, PYTHON_TOOLS_DIR);
+        let pip_cache = ctx.global(root, ".lingopack/cache/pip");
+        let uv_cache = ctx.global(root, ".lingopack/cache/uv");
+        let poetry_cache = ctx.global(root, ".lingopack/cache/poetry");
+        plan.container_image = select_python_image(ctx, root);
         let has_deps = ctx.exists_on_disk(root, ".lingopack/deps")
             || has_requirements(ctx, root)
             || pyproject_has_dependencies(ctx, root)
@@ -303,9 +728,33 @@ impl Provider for PythonProvider {
             || ctx.has(root, "Pipfile.lock");
         let mut deps: Vec<String> = Vec::new();
         if has_deps && !ctx.exists_on_disk(root, ".lingopack/deps") {
+            // The official Python builder images ship neither Poetry nor uv.
+            // Provision the pinned manager once into a workspace-local tools
+            // directory (cached independently of source and manifests) and run
+            // the install stage through the provisioned tool.
+            let provision_stage = match pm {
+                "uv" => Some(("provision-uv", "uv", UV_VERSION)),
+                "poetry" => Some(("provision-poetry", "poetry", POETRY_VERSION)),
+                _ => None,
+            };
+            let mut provision_stage_id: Option<String> = None;
+            if let Some((id, package, version)) = provision_stage {
+                let provision = python_tool_provision_stage(
+                    id,
+                    &format!("Provision {package} {version} into .lingopack/tools"),
+                    package,
+                    version,
+                    ctx,
+                    root,
+                    &pip_cache,
+                );
+                plan.stages.push(provision);
+                plan.cache_paths.push(tools_dir.clone());
+                provision_stage_id = Some(id.to_string());
+            }
             let script = match pm {
-                "uv" => "set -eu; uv export --frozen --no-dev --no-hashes --output-file .lingopack/requirements.lock && uv pip install --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
-                "poetry" => "set -eu; poetry export --without-hashes --without dev -f requirements.txt -o .lingopack/requirements.lock && python3 -m pip install --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
+                "uv" => "set -eu; export PATH=\"$PWD/.lingopack/tools/bin:$PATH\"; uv export --frozen --no-dev --no-hashes --output-file .lingopack/requirements.lock && uv pip install --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
+                "poetry" => "set -eu; PYTHONPATH=\"$PWD/.lingopack/tools\" python3 -m poetry export --without-hashes --without dev -f requirements.txt -o .lingopack/requirements.lock && python3 -m pip install --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
                 "pipenv" => "set -eu; pipenv requirements > .lingopack/requirements.lock && python3 -m pip install --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
                 _ => if has_requirements(ctx, root) { "set -eu; python3 -m pip install --disable-pip-version-check --target .lingopack/deps -r requirements.txt".to_string() } else { "set -eu; python3 -m pip install --disable-pip-version-check --target .lingopack/deps .".to_string() },
             };
@@ -324,8 +773,6 @@ impl Provider for PythonProvider {
             stage
                 .environment
                 .insert("PIP_DISABLE_PIP_VERSION_CHECK".into(), "1".into());
-            let pip_cache = ctx.global(root, ".lingopack/cache/pip");
-            let uv_cache = ctx.global(root, ".lingopack/cache/uv");
             stage.environment.insert(
                 "PIP_CACHE_DIR".into(),
                 format!("${{WORKSPACE}}/{pip_cache}"),
@@ -334,6 +781,22 @@ impl Provider for PythonProvider {
                 stage
                     .environment
                     .insert("UV_CACHE_DIR".into(), format!("${{WORKSPACE}}/{uv_cache}"));
+                // The selected official image already provides the interpreter.
+                stage
+                    .environment
+                    .insert("UV_PYTHON_DOWNLOADS".into(), "never".into());
+            }
+            if pm == "poetry" {
+                stage.environment.insert(
+                    "POETRY_CACHE_DIR".into(),
+                    format!("${{WORKSPACE}}/{poetry_cache}"),
+                );
+                stage
+                    .environment
+                    .insert("POETRY_VIRTUALENVS_CREATE".into(), "false".into());
+            }
+            if let Some(id) = &provision_stage_id {
+                stage.depends_on.push(id.clone());
             }
             stage.inputs = manifest_inputs(
                 ctx,
@@ -369,12 +832,8 @@ impl Provider for PythonProvider {
             plan.stages.push(stage);
             plan.cache_paths.push(deps_dir.clone());
             deps.push("install".into());
-            if pm == "uv" {
-                plan.toolchains.push(toolchain("uv", &["uv"], None));
-            }
-            if pm == "poetry" {
-                plan.toolchains.push(toolchain("poetry", &["poetry"], None));
-            }
+            // Poetry and uv are provisioned inside the workspace, so they are
+            // not host/container toolchain requirements (only python3 is).
             if pm == "pipenv" {
                 plan.toolchains.push(toolchain("pipenv", &["pipenv"], None));
             }
@@ -491,6 +950,8 @@ PY
             ctx.global(root, ".lingopack/cache"),
             ctx.global(root, ".lingopack/pycache"),
             ctx.global(root, ".lingopack/toolchains"),
+            // Provisioned Poetry/uv live here and must not ship in the artifact.
+            ctx.global(root, ".lingopack/tools"),
             ctx.global(root, ".lingopack-build-check"),
             ctx.global(root, ".venv"),
             ctx.global(root, ".pytest_cache"),
@@ -576,5 +1037,192 @@ mod tests {
         let script = build.commands[0].shell.as_deref().unwrap_or("");
         assert!(script.contains("CHECKED_HASH"));
         assert!(script.contains(".lingopack\" / \"pycache"));
+        assert!(script.contains("CHECKED_HASH"));
+        assert!(script.contains(".lingopack\" / \"pycache"));
+        // Plain pip projects keep the existing install command and never get a
+        // package-manager provisioning stage or a pinned image.
+        let install_script = install.commands[0].shell.as_deref().unwrap_or("");
+        assert!(install_script.contains("python3 -m pip install --disable-pip-version-check --target .lingopack/deps -r requirements.txt"));
+        assert!(!plan.stages.iter().any(|s| s.id.starts_with("provision-")));
+        assert_eq!(plan.container_image, None);
+    }
+
+    fn plan_for(files: &[(&str, &str)]) -> ProviderPlan {
+        let dir = tempfile::tempdir().unwrap();
+        for (rel, content) in files {
+            write(dir.path(), rel, content);
+        }
+        let collected = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &collected,
+        };
+        let detection = PythonProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        PythonProvider.plan(&ctx, &detection).unwrap()
+    }
+
+    #[test]
+    fn python_image_selection_respects_requires_python_and_locked_greenlet() {
+        // No constraints: keep the existing default image untouched.
+        let plan = plan_for(&[
+            ("main.py", "print('hi')\n"),
+            ("requirements.txt", "six==1.17.0\n"),
+        ]);
+        assert_eq!(plan.container_image, None);
+
+        // FastAPI RealWorld: the Poetry lock pins greenlet 1.1.2 (CPython <= 3.10).
+        let plan = plan_for(&[
+            (
+                "app/main.py",
+                "from fastapi import FastAPI\napp = FastAPI()\n",
+            ),
+            (
+                "pyproject.toml",
+                "[tool.poetry]\nname = \"app\"\n[tool.poetry.dependencies]\npython = \"^3.9\"\nfastapi = \"^0.79.1\"\n",
+            ),
+            (
+                "poetry.lock",
+                "[[package]]\nname = \"greenlet\"\nversion = \"1.1.2\"\n\n[[package]]\nname = \"fastapi\"\nversion = \"0.79.1\"\n",
+            ),
+        ]);
+        assert_eq!(plan.container_image.as_deref(), Some(PYTHON_310_IMAGE));
+
+        // Flask microblog: requirements pin greenlet 3.0.1 (CPython <= 3.12).
+        let plan = plan_for(&[
+            (
+                "microblog.py",
+                "from flask import Flask\napp = Flask(__name__)\n",
+            ),
+            ("requirements.txt", "Flask==3.0.0\ngreenlet==3.0.1\n"),
+        ]);
+        assert_eq!(plan.container_image.as_deref(), Some(PYTHON_312_IMAGE));
+
+        // Django djangoproject: requires-python ==3.12.* selects the 3.12 image.
+        let plan = plan_for(&[
+            ("manage.py", "import django\n"),
+            (
+                "pyproject.toml",
+                "[project]\nname = \"site\"\nrequires-python = \"==3.12.*\"\ndependencies = [\"django==6.1.4\"]\n",
+            ),
+        ]);
+        assert_eq!(plan.container_image.as_deref(), Some(PYTHON_312_IMAGE));
+
+        // A bounded range chooses the highest compatible stable image.
+        let plan = plan_for(&[
+            ("main.py", "print('hi')\n"),
+            (
+                "pyproject.toml",
+                "[project]\nname = \"app\"\nrequires-python = \">=3.9,<3.13\"\ndependencies = [\"six\"]\n",
+            ),
+        ]);
+        assert_eq!(plan.container_image.as_deref(), Some(PYTHON_312_IMAGE));
+
+        // A bounded range that still allows the default leaves the image unset.
+        let plan = plan_for(&[
+            ("main.py", "print('hi')\n"),
+            (
+                "pyproject.toml",
+                "[project]\nname = \"app\"\nrequires-python = \">=3.9\"\ndependencies = [\"six\"]\n",
+            ),
+        ]);
+        assert_eq!(plan.container_image, None);
+    }
+
+    #[test]
+    fn python_specifier_evaluation_handles_ranges_and_wildcards() {
+        let allows = |spec: &str, major: u32, minor: u32| {
+            python_spec_allows(spec, PythonVersion::new(major, minor))
+        };
+        assert!(allows("^3.9", 3, 10));
+        assert!(allows("^3.9", 3, 15));
+        assert!(allows("==3.12.*", 3, 12));
+        assert!(!allows("==3.12.*", 3, 15));
+        assert!(allows(">=3.10,<3.13", 3, 12));
+        assert!(!allows(">=3.10,<3.13", 3, 15));
+        assert!(allows(">=3.10,<3.13", 3, 10));
+        assert!(allows("~=3.10", 3, 10));
+        assert!(allows("~=3.10", 3, 12));
+        assert!(!allows("~=3.10", 3, 9));
+        assert!(allows("3.12.* || >=3.15", 3, 15));
+        assert!(!allows("!=3.12.*", 3, 12));
+    }
+
+    #[test]
+    fn poetry_plan_provisions_pinned_poetry_and_runs_it_from_tools() {
+        let plan = plan_for(&[
+            ("main.py", "print('hi')\n"),
+            (
+                "pyproject.toml",
+                "[tool.poetry]\nname = \"app\"\n[tool.poetry.dependencies]\npython = \"^3.9\"\nrequests = \"^2.0\"\n",
+            ),
+            (
+                "poetry.lock",
+                "[[package]]\nname = \"requests\"\nversion = \"2.31.0\"\n",
+            ),
+        ]);
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-poetry")
+            .expect("poetry provision stage");
+        assert!(provision.inputs.is_empty());
+        assert_eq!(provision.outputs, vec![".lingopack/tools".to_string()]);
+        assert_eq!(provision.cache.paths, vec![".lingopack/tools".to_string()]);
+        let provision_script = provision.commands[0].shell.as_deref().unwrap_or("");
+        assert!(provision_script.contains(&format!("poetry=={POETRY_VERSION}")));
+        assert!(provision_script.contains(".lingopack/tools"));
+        assert!(provision
+            .cache
+            .package_store
+            .get("python")
+            .unwrap()
+            .contains(&".lingopack/cache/pip".to_string()));
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(install.depends_on.contains(&"provision-poetry".to_string()));
+        let install_script = install.commands[0].shell.as_deref().unwrap_or("");
+        assert!(install_script.contains("PYTHONPATH=\"$PWD/.lingopack/tools\""));
+        assert!(install_script.contains("python3 -m poetry export"));
+        assert!(plan.cache_paths.contains(&".lingopack/tools".to_string()));
+        assert!(plan
+            .artifact
+            .exclude
+            .contains(&".lingopack/tools".to_string()));
+        // Provisioned tools are not host/container toolchain requirements.
+        assert!(!plan.toolchains.iter().any(|t| t.id == "poetry"));
+        assert!(plan.toolchains.iter().any(|t| t.id == "python"));
+    }
+
+    #[test]
+    fn uv_plan_provisions_pinned_uv_and_runs_it_from_tools() {
+        let plan = plan_for(&[
+            ("manage.py", "import django\n"),
+            (
+                "pyproject.toml",
+                "[project]\nname = \"site\"\nrequires-python = \"==3.12.*\"\ndependencies = [\"django==6.1.4\"]\n",
+            ),
+            (
+                "uv.lock",
+                "version = 1\nrequires-python = \"==3.12.*\"\n\n[[package]]\nname = \"django\"\nversion = \"6.1.4\"\n",
+            ),
+        ]);
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-uv")
+            .expect("uv provision stage");
+        assert!(provision.inputs.is_empty());
+        assert!(provision.commands[0]
+            .shell
+            .as_deref()
+            .unwrap_or("")
+            .contains(&format!("uv=={UV_VERSION}")));
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(install.depends_on.contains(&"provision-uv".to_string()));
+        let script = install.commands[0].shell.as_deref().unwrap_or("");
+        assert!(script.contains(".lingopack/tools/bin"));
+        assert!(script.contains("uv export --frozen"));
+        assert!(install.environment.contains_key("UV_CACHE_DIR"));
+        assert!(!plan.toolchains.iter().any(|t| t.id == "uv"));
+        assert_eq!(plan.container_image.as_deref(), Some(PYTHON_312_IMAGE));
     }
 }

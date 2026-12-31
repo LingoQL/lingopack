@@ -1610,8 +1610,9 @@ fn layer_can_run_concurrently(stages: &[&Stage]) -> bool {
 /// instead of the full compiler/toolchain build image.
 pub(crate) fn optimized_runtime_image(plan: &BuildPlan, selected: &str) -> String {
     use lingopack_core::images::{
-        DEBIAN_OPTIMIZED_IMAGE, JVM_OPTIMIZED_IMAGE, NODE_OPTIMIZED_IMAGE, PYTHON_OPTIMIZED_IMAGE,
-        RUBY_OPTIMIZED_IMAGE,
+        DEBIAN_OPTIMIZED_IMAGE, JVM_OPTIMIZED_IMAGE, NODE_OPTIMIZED_IMAGE, PYTHON_310_IMAGE,
+        PYTHON_310_OPTIMIZED_IMAGE, PYTHON_312_IMAGE, PYTHON_312_OPTIMIZED_IMAGE, PYTHON_IMAGE,
+        PYTHON_OPTIMIZED_IMAGE, RUBY_OPTIMIZED_IMAGE,
     };
     if plan.runtime.kind == lingopack_core::model::RuntimeKind::StaticSite {
         return lingopack_core::images::STATIC_IMAGE.into();
@@ -1619,7 +1620,16 @@ pub(crate) fn optimized_runtime_image(plan: &BuildPlan, selected: &str) -> Strin
     for provider in &plan.providers {
         match provider.id.as_str() {
             "node" => return NODE_OPTIMIZED_IMAGE.into(),
-            "python" => return PYTHON_OPTIMIZED_IMAGE.into(),
+            "python" => {
+                // Keep the Python release chosen for the build (from the
+                // project's constraints) when switching to the slim runtime.
+                return match selected {
+                    PYTHON_IMAGE => PYTHON_OPTIMIZED_IMAGE.into(),
+                    PYTHON_312_IMAGE => PYTHON_312_OPTIMIZED_IMAGE.into(),
+                    PYTHON_310_IMAGE => PYTHON_310_OPTIMIZED_IMAGE.into(),
+                    other => other.into(),
+                };
+            }
             "ruby" => return RUBY_OPTIMIZED_IMAGE.into(),
             "jvm" => return JVM_OPTIMIZED_IMAGE.into(),
             "rust" | "go" | "c" | "zig" => return DEBIAN_OPTIMIZED_IMAGE.into(),
@@ -1644,6 +1654,12 @@ pub fn selected_container_image(plan: &BuildPlan, request: &BuildRequest) -> Str
         .filter(|s| !s.is_empty())
     {
         return image;
+    }
+    // A provider may request an image derived from the project's own
+    // constraints (for example a compatible Python runtime). Explicit user
+    // overrides above always win.
+    if let Some(image) = plan.requested_container_image() {
+        return image.to_string();
     }
     // Choose a builder image from the language provider rather than an
     // alphabetically earlier build-system orchestrator (lage/lerna/rush), and
@@ -4154,6 +4170,56 @@ mod end_to_end_tests {
         assert_eq!(
             second_telemetry.accounting.billed_memory_mib_seconds,
             second_billing.memory_mib_seconds
+        );
+    }
+
+    #[test]
+    fn provider_requested_python_image_drives_builder_and_runtime() {
+        let project = tempfile::tempdir().unwrap();
+        fs::write(project.path().join("main.py"), "print('hi')\n").unwrap();
+        fs::write(
+            project.path().join("pyproject.toml"),
+            "[project]\nname = \"app\"\nrequires-python = \"==3.12.*\"\ndependencies = [\"six\"]\n",
+        )
+        .unwrap();
+        let request = BuildRequest::new(project.path());
+        let planned = plan_build(&request).unwrap();
+        assert_eq!(
+            planned.plan.requested_container_image(),
+            Some("python:3.12-bookworm")
+        );
+        assert_eq!(
+            selected_container_image(&planned.plan, &request),
+            "python:3.12-bookworm"
+        );
+        assert_eq!(
+            selected_runtime_image(&planned.plan, &request),
+            "python:3.12-bookworm"
+        );
+        let mut optimized = request.clone();
+        optimized.optimized = true;
+        assert_eq!(
+            selected_runtime_image(&planned.plan, &optimized),
+            "python:3.12-slim-bookworm"
+        );
+        // An explicit --image override still wins over the provider request.
+        let mut pinned = request.clone();
+        pinned.container_image = Some("python:3.15-bookworm".into());
+        assert_eq!(
+            selected_container_image(&planned.plan, &pinned),
+            "python:3.15-bookworm"
+        );
+        assert_eq!(
+            selected_runtime_image(&planned.plan, &pinned),
+            "python:3.15-bookworm"
+        );
+        // Unknown/custom images are not silently swapped for another release.
+        let mut custom = request.clone();
+        custom.container_image = Some("registry.example/python:3.12".into());
+        custom.optimized = true;
+        assert_eq!(
+            selected_runtime_image(&planned.plan, &custom),
+            "registry.example/python:3.12"
         );
     }
 }

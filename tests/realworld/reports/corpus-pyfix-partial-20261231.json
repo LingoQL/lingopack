@@ -1,0 +1,45 @@
+{
+  "note": "Partial evidence captured before lead requested stopping the long-running corpus run; the full run did not finish and no corpus JSON report was produced.",
+  "case": "fastapi-realworld",
+  "selected_container_image": "python:3.10-bookworm",
+  "cold_build": {
+    "status": "succeeded",
+    "duration_ms": 159594,
+    "plan_digest": "sha256:d714485e5fc0dee017a48182aadd831f419024cc3774177909231962f9a27bbb",
+    "artifact_present": true
+  },
+  "provision_stages": [
+    "provision-poetry"
+  ],
+  "phases_completed": [
+    "checkout",
+    "services",
+    "cold_build"
+  ],
+  "phases_not_completed": [
+    "artifact_verify",
+    "warm_build",
+    "reproducibility",
+    "docker_image",
+    "docker_load",
+    "runtime_health",
+    "offline_runtime",
+    "source_edit",
+    "dependency_edit"
+  ],
+  "flask_plan_evidence": {
+    "container_image": "python:3.12-bookworm",
+    "stages": [
+      "install",
+      "build"
+    ]
+  },
+  "django_plan_evidence": {
+    "container_image": "python:3.12-bookworm",
+    "stages": [
+      "provision-uv",
+      "install",
+      "build"
+    ]
+  }
+}

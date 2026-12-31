@@ -1519,6 +1519,7 @@ fn container_base_image(plan: &BuildPlan, options: &ExportOptions) -> String {
         .clone()
         .or_else(|| std::env::var("LINGOPACK_CONTAINER_IMAGE").ok())
         .filter(|s| !s.trim().is_empty())
+        .or_else(|| plan.requested_container_image().map(str::to_string))
         .unwrap_or_else(|| {
             if plan.runtime.kind == RuntimeKind::StaticSite {
                 lingopack_core::images::STATIC_IMAGE.to_string()

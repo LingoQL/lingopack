@@ -10,6 +10,8 @@ versions use [Semantic Versioning](https://semver.org/).
 - Latest upstream resources checked: Node.js v26.15.1, Go go1.27.5.
 
 ## [Unreleased]
+- Security audit of Docker backend: fixed repository env leaking into host docker CLI (DOCKER_HOST/DOCKER_CONFIG/DOCKER_CONTEXT/DOCKER_TLS_VERIFY etc. are now filtered to operator-only env) and fixed plain-HTTP header/body framing (leftover bytes are relayed as body/prefix, headers bounded inclusively) plus header-limit edge; adversarial suite now 94/94 with evidence regenerated. Node provider fixes: NestJS no longer misdetected as Vite, Express root app uses Node plan instead of Nx hijack, Remix outputs/cache include public/build and Vite/React Router client dirs (Remix cold/warm digests now identical). Python provider fixes: Poetry/uv provisioned into .lingopack/tools, per-project Python image selection (3.10 for greenlet<2/FastAPI, 3.12 for Flask/Django, default unchanged 3.15) wired through plan/executor/runtime, upgrade-config updated. Corpus round 3 attempted the 7 previously unrun apps (nuxt, svelte, django, laravel, audiobookshelf): django cold build passes but warm digest differs; nuxt hits pnpm symlink cache rejection, svelte has broken upstream lockfile, laravel needs PHP extensions, audiobookshelf artifact manifest corrected but not rerun; rails/t3 not run. Evidence committed under tests/realworld/reports/.
+
 
 ### Added
 

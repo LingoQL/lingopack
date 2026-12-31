@@ -158,9 +158,13 @@
         ]
       },
       "build": {
-        "hint": "pnpm install --frozen-lockfile && pnpm build. package.json devEngines pins Node ^24.15.0 and pnpm 11.1.2 (onFail: download); release is Nuxt 5.0.0-alpha.0.",
+        "hint": "pnpm install --frozen-lockfile && pnpm build. package.json devEngines pins Node ^24.15.0 and pnpm 11.1.2 (onFail: download); release is Nuxt 5.0.0-alpha.0. The harness pins node:24-bookworm so devEngines runtime ^24.15.0 is satisfied without downloading a Node runtime.",
         "requires_env": [],
-        "env": {}
+        "env": {},
+        "extra_args": [
+          "--image",
+          "node:24-bookworm"
+        ]
       },
       "runtime": {
         "command": "node .output/server/index.mjs",
@@ -170,13 +174,21 @@
           "expect_status": [
             200
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 180
         },
-        "env": {},
-        "requires_services": [
-          "https://movies-proxy.vercel.app (runtime TMDB proxy data)"
-        ],
-        "skip_reason": null
+        "env": {
+          "NUXT_TELEMETRY_DISABLED": "1"
+        },
+        "requires_services": [],
+        "skip_reason": null,
+        "offline_probe": {
+          "argv": [
+            "node",
+            "-e",
+            "fetch('http://127.0.0.1:{port}/api/index').then(async r=>{const t=await r.text();console.log('STATUS='+r.status);console.log(t.slice(0,200));process.exit(r.status===200&&t.includes('Nuxt Movies API')?0:1)}).catch(e=>{console.error(String(e));process.exit(1)})"
+          ],
+          "expect_contains": "STATUS=200"
+        }
       },
       "edits": {
         "source": {
@@ -191,10 +203,11 @@
         }
       },
       "blockers": [
-        "devEngines pins Node ^24.15.0 while the provider default image may ship Node 26.",
-        "Runtime page data comes from a hosted TMDB proxy, so offline runtime checks are not meaningful."
+        "The homepage (/) and media pages fetch live data from the hosted TMDB proxy https://movies-proxy.vercel.app, so the online health check needs outbound network; the offline probe checks the built-in /api/index liveness route instead of page data.",
+        "devEngines pins Node ^24.15.0 and pnpm 11.1.2 with onFail=download; the harness builds with node:24-bookworm (v24.24.0) so no runtime download is needed.",
+        "Observed 2026-12-31: cold_build fails after 137.5s with security_violation (exit 3): \"cache symlink 'node_modules/.bin/node' uses an unsupported absolute or backslash target\". pnpm 11.1.2 install and nuxt prepare completed (about 90s) before the cache-write security check rejected the absolute symlink emitted for the devEngines Node runtime; no artifact or runtime phase was reached."
       ],
-      "notes": "Real Nuxt team app (2.2k stars); pnpm workspace config included."
+      "notes": "Real Nuxt team app (2.2k stars); pnpm workspace config included. Corpus run pins node:24-bookworm, provisions no local services, keeps health / (external TMDB proxy) and uses an offline probe against /api/index. Observed cold build 2026-12-31: install/prepare completed, then cache symlink security_violation on node_modules/.bin/node (no artifact produced)."
     },
     {
       "id": "sveltejs-realworld",
@@ -231,13 +244,21 @@
           "expect_status": [
             200
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 180
         },
         "env": {},
-        "requires_services": [
-          "https://api.realworld.show/api (runtime Conduit API)"
-        ],
-        "skip_reason": null
+        "requires_services": [],
+        "skip_reason": null,
+        "container_command": [
+          "pnpm",
+          "exec",
+          "vite",
+          "preview",
+          "--host",
+          "0.0.0.0",
+          "--port",
+          "3000"
+        ]
       },
       "edits": {
         "source": {
@@ -252,10 +273,17 @@
         }
       },
       "blockers": [
-        "Uses @sveltejs/adapter-vercel; LingoPack's SvelteKit provider expects adapter-node build/ for server artifacts and may not package a runnable server.",
-        "Server-side load calls https://api.realworld.show/api, so offline runtime is not applicable."
+        "Uses @sveltejs/adapter-vercel and writes .vercel/output rather than build/; the manifest points runtime.container_command at the upstream preview command. A workspace include overlay is needed because the SvelteKit provider packages only build/.",
+        "Server-side load for / calls https://api.realworld.show/api; the online health check needs outbound network and the offline probe for / is not expected to pass without the external API.",
+        "Observed 2026-12-31: cold_build install fails in 11.3s with ERR_PNPM_BROKEN_LOCKFILE: the pinned pnpm-lock.yaml has a duplicated mapping key at 656:3 (devalue@5.8.1 appears twice with the same resolution). The upstream lockfile is invalid to pnpm 10.20.0, so no artifact or runtime phase was reached."
       ],
-      "notes": "Official SvelteKit RealWorld app; Svelte 5 runes, adapter-vercel, pnpm 10.20.0."
+      "notes": "Official SvelteKit RealWorld app; Svelte 5 runes, adapter-vercel, pnpm 10.20.0. Corpus run adds a gitignored lingopack.toml overlay that keeps the full workspace (including .vercel/output) in the artifact and starts the upstream preview command. Observed cold build 2026-12-31: pnpm 10.20.0 rejects the pinned lockfile as broken (duplicate devalue@5.8.1 key), before any build/run phase.",
+      "overlay_files": [
+        {
+          "path": "lingopack.toml",
+          "content": "schema_version = 1\n\n[artifacts]\n# Upstream uses @sveltejs/adapter-vercel, which writes .vercel/output rather\n# than build/. The Node provider only packages build/ for SvelteKit, so the\n# harness includes the workspace outputs and dependencies for the preview/run\n# phases. Patterns cannot use '.' in lingopack.toml.\ninclude = [\"package.json\", \"pnpm-lock.yaml\", \"svelte.config.js\", \"public\", \"node_modules\", \".vercel\"]\nexclude = [\".git\", \".lingopack\", \"lingopack-output\", \".svelte-kit\"]\nauto_discover = false\n"
+        }
+      ]
     },
     {
       "id": "remix-indie-stack",
@@ -687,11 +715,15 @@
         "runtime": []
       },
       "build": {
-        "hint": "uv sync --frozen (project requires Python ==3.12.* and uv >=0.8.4); uv run python -m manage collectstatic --noinput. A git dependency (django-push) is fetched from GitHub. System packages: libpq + PostgreSQL for runtime; libsass wheels, Pillow. Runtime needs DJANGOPROJECT_DATA_DIR/conf/secrets.json and two PostgreSQL databases.",
+        "hint": "uv sync --frozen (project requires Python ==3.12.* and uv >=0.8.4); uv run python -m manage collectstatic --noinput. A git dependency (django-push) is fetched from GitHub. System packages: libpq + PostgreSQL for runtime; libsass wheels, Pillow. Runtime needs DJANGOPROJECT_DATA_DIR/conf/secrets.json and two PostgreSQL databases. The harness builds with ghcr.io/astral-sh/uv:python3.12-bookworm so requires-python ==3.12.* and uv >=0.8.4 are satisfied.",
         "requires_env": [
           "DJANGOPROJECT_DATA_DIR"
         ],
-        "env": {}
+        "env": {},
+        "extra_args": [
+          "--image",
+          "ghcr.io/astral-sh/uv:python3.12-bookworm"
+        ]
       },
       "runtime": {
         "command": "python -m manage runserver 0.0.0.0:8000",
@@ -701,14 +733,44 @@
           "expect_status": [
             200
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 180
         },
-        "env": {},
+        "env": {
+          "DJANGO_SETTINGS_MODULE": "djangoproject.settings.corpus",
+          "DJANGOPROJECT_DATA_DIR": "/app/data",
+          "PYTHONPATH": ".lingopack/deps",
+          "PYTHONUNBUFFERED": "1"
+        },
         "requires_services": [
-          "PostgreSQL databases: djangoproject and code.djangoproject",
-          "conf/secrets.json in DJANGOPROJECT_DATA_DIR"
+          "PostgreSQL databases djangoproject and code.djangoproject (provisioned locally by the case services)",
+          "conf/secrets.json in DJANGOPROJECT_DATA_DIR (overlay_files)"
         ],
-        "skip_reason": null
+        "skip_reason": null,
+        "setup": [
+          {
+            "argv": [
+              "python3",
+              "-m",
+              "manage",
+              "migrate",
+              "--noinput"
+            ],
+            "description": "Apply Django migrations to the provisioned PostgreSQL databases",
+            "timeout_seconds": 300
+          },
+          {
+            "argv": [
+              "python3",
+              "-m",
+              "manage",
+              "loaddata",
+              "dev_sites"
+            ],
+            "description": "Load the upstream dev_sites fixture used by django-hosts",
+            "timeout_seconds": 120,
+            "optional": true
+          }
+        ]
       },
       "edits": {
         "source": {
@@ -723,13 +785,45 @@
         }
       },
       "blockers": [
-        "requires-python is exactly ==3.12.*; the default Python toolchain may be newer.",
-        "Runtime needs PostgreSQL, secrets.json, and Django migrations; all external to the harness."
+        "requires-python is exactly ==3.12.* and uv >=0.8.4; the harness builds with the public uv Python 3.12 image (python 3.12.12, uv 0.9.30).",
+        "Runtime needs two PostgreSQL databases, DJANGOPROJECT_DATA_DIR/conf/secrets.json and migrations; the harness provisions postgres:16-alpine, creates code.djangoproject, writes the secret/overlay settings and runs migrate via runtime.setup.",
+        "The Python uv install stage exports only main dependencies (--no-dev); psycopg is declared in the upstream prod/dev groups, so migrate/runtime may fail without the PostgreSQL driver.",
+        "Observed 2026-12-31: cold_build succeeds (268.0s) and warm_build succeeds in 2.8s with 2/2 cache hits, but the warm artifact digest differs (cold sha256:d97976ec... file_count=10422 total_bytes=181920075 vs warm sha256:cfa70d43... file_count=10421 total_bytes=181916650): .lingopack/requirements.lock exists only in the cold artifact, so the uv install output is not fully restored from cache. Reproducibility and a subsequent Docker image build were in progress when the run was stopped by the timebox; no final harness report was produced."
       ],
-      "notes": "The real production Django website source; very large dependency set and non-trivial build (SCSS, collectstatic).",
+      "notes": "The real production Django website source; very large dependency set and non-trivial build (SCSS, collectstatic). Corpus run provisions PostgreSQL, overlays data/conf/secrets.json and a settings module extending upstream dev with ALLOWED_HOSTS for 127.0.0.1, and runs Django migrate via runtime.setup. Observed 2026-12-31: cold build 268.0s and warm build 2.8s (2/2 cache hits) but warm digest differs by missing .lingopack/requirements.lock; run stopped during docker_image after reproducibility.",
       "system_packages": [
         "libpq",
         "PostgreSQL"
+      ],
+      "services": [
+        {
+          "name": "postgres",
+          "kind": "postgres",
+          "image": "postgres:16-alpine",
+          "env": {
+            "POSTGRES_USER": "lingopack",
+            "POSTGRES_PASSWORD": "lingopack-corpus",
+            "POSTGRES_DB": "djangoproject"
+          },
+          "init": [
+            [
+              "sh",
+              "-c",
+              "psql -U lingopack -d postgres -c 'CREATE DATABASE \"code.djangoproject\" OWNER lingopack'"
+            ]
+          ],
+          "ready_timeout_seconds": 120
+        }
+      ],
+      "overlay_files": [
+        {
+          "path": "data/conf/secrets.json",
+          "content": "{\n  \"secret_key\": \"realworld-corpus-django-dummy-secret-key\",\n  \"superfeedr_creds\": [\n    \"any@email.com\",\n    \"some_string\"\n  ],\n  \"db_host\": \"postgres\",\n  \"db_port\": \"5432\",\n  \"db_user\": \"lingopack\",\n  \"db_password\": \"lingopack-corpus\",\n  \"trac_db_host\": \"postgres\",\n  \"trac_db_port\": \"5432\",\n  \"trac_db_user\": \"lingopack\",\n  \"trac_db_password\": \"lingopack-corpus\"\n}\n"
+        },
+        {
+          "path": "djangoproject/settings/corpus.py",
+          "content": "from .dev import *  # noqa: F401,F403\n\n# The corpus harness polls http://127.0.0.1:<port>; upstream dev settings only\n# allow the djangoproject.localhost host names. Everything else is upstream dev.\nALLOWED_HOSTS = [\"*\"]\n"
+        }
       ]
     },
     {
@@ -948,31 +1042,63 @@
         "runtime": []
       },
       "build": {
-        "hint": "bundle install (Ruby 4.0.10 from .ruby-version; Gemfile.lock committed; many native extensions incl. pg). Upstream Dockerfile installs libpq, postgresql-dev, build-base, yarn/nodejs, git, yaml-dev. Runtime: bin/rails server -b 0.0.0.0 -p 3000 plus PostgreSQL, Redis, memcached and production env.",
+        "hint": "bundle install (Ruby 4.0.10 from .ruby-version; Gemfile.lock committed; many native extensions incl. pg). Upstream Dockerfile installs libpq, postgresql-dev, build-base, yarn/nodejs, git, yaml-dev. Runtime: bin/rails server -b 0.0.0.0 -p 3000 plus PostgreSQL, Redis, memcached and production env. The harness builds with the upstream .ruby-version exact image ruby:4.0.10-bookworm and installs without the development/test groups.",
         "requires_env": [
           "RAILS_ENV",
           "DATABASE_URL"
         ],
-        "env": {}
+        "env": {
+          "BUNDLE_WITHOUT": "development:test",
+          "RAILS_ENV": "production"
+        },
+        "extra_args": [
+          "--image",
+          "ruby:4.0.10-bookworm"
+        ]
       },
       "runtime": {
         "command": "bin/rails server -b 0.0.0.0 -p 3000",
         "port": 3000,
         "health": {
-          "path": "/",
+          "path": "/internal/ping",
           "expect_status": [
             200
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 180,
+          "expect_contains": "PONG"
         },
-        "env": {},
+        "env": {
+          "RAILS_ENV": "production",
+          "BUNDLE_PATH": ".lingopack/bundle",
+          "SECRET_KEY_BASE": "realworld-corpus-rails-dummy-secret-key-base",
+          "DATABASE_URL": "{postgres.url}",
+          "MEMCACHED_ENDPOINT": "{memcached.address}",
+          "RAILS_LOG_TO_STDOUT": "true",
+          "RAILS_SERVE_STATIC_FILES": "true"
+        },
         "requires_services": [
-          "PostgreSQL",
-          "Redis",
-          "memcached",
-          "production Rails environment configuration"
+          "PostgreSQL, Redis and memcached (provisioned locally by the case services)",
+          "config/database.yml copied from the upstream sample (overlay_files)"
         ],
-        "skip_reason": null
+        "skip_reason": null,
+        "setup": [
+          {
+            "argv": [
+              "bin/rails",
+              "db:prepare"
+            ],
+            "description": "Apply the Rails database schema to the provisioned PostgreSQL service",
+            "timeout_seconds": 300
+          }
+        ],
+        "offline_probe": {
+          "argv": [
+            "bash",
+            "-c",
+            "bash -c 'exec 3<>/dev/tcp/127.0.0.1/3000 || exit 1; printf \"GET /internal/ping HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n\" >&3; resp=$(cat <&3); printf \"%s\\n\" \"$resp\"; code=$(printf \"%s\\n\" \"$resp\" | head -n1 | sed -E \"s/^HTTP\\/[0-9.]+ ([0-9]+).*/\\1/\"); echo \"STATUS=$code\"; [ \"$code\" = 200 ]'"
+          ],
+          "expect_contains": "PONG"
+        }
       },
       "edits": {
         "source": {
@@ -987,10 +1113,11 @@
         }
       },
       "blockers": [
-        "Large dependency graph; native gems need OS packages (libpq-dev, build-essential, libyaml-dev, zlib1g-dev).",
-        "Runtime needs PostgreSQL, Redis, memcached and production config."
+        "Large dependency graph with native gems (pg, ruby-magic, etc.); the harness builds with the exact ruby:4.0.10-bookworm image, which includes libpq-dev and build tools. Node is not installed for asset precompile; the health route /internal/ping does not render assets.",
+        "Production Rails forces HTTPS; /internal/ping is the upstream internal health route and is excluded from the force_ssl/host redirects, so it is the health path.",
+        "Runtime needs PostgreSQL, memcached (and Redis, provisioned for parity), config/database.yml from the upstream sample, and db:prepare via runtime.setup."
       ],
-      "notes": "The real RubyGems.org production app (Rails 8.1, Ruby 4.0.10). Very large; curated tier.",
+      "notes": "The real RubyGems.org production app (Rails 8.1, Ruby 4.0.10). Very large; curated tier. Corpus run provisions postgres/redis/memcached, overlays config/database.yml from the committed sample, runs bin/rails db:prepare via runtime.setup and uses the upstream /internal/ping health route (exempt from production HTTPS/host redirects). Manifest configured 2026-12-31 (ruby:4.0.10-bookworm, postgres/redis/memcached services, database.yml overlay, db:prepare setup, /internal/ping health + offline probe) but not executed before the timebox.",
       "system_packages": [
         "libpq-dev",
         "postgresql-dev",
@@ -999,6 +1126,37 @@
         "zlib1g-dev",
         "git",
         "nodejs"
+      ],
+      "services": [
+        {
+          "name": "postgres",
+          "kind": "postgres",
+          "image": "postgres:16-alpine",
+          "env": {
+            "POSTGRES_USER": "lingopack",
+            "POSTGRES_PASSWORD": "lingopack-corpus",
+            "POSTGRES_DB": "rubygems_production"
+          },
+          "ready_timeout_seconds": 120
+        },
+        {
+          "name": "redis",
+          "kind": "redis",
+          "image": "redis:7-alpine",
+          "ready_timeout_seconds": 120
+        },
+        {
+          "name": "memcached",
+          "kind": "memcached",
+          "image": "memcached:1.6-alpine",
+          "ready_timeout_seconds": 120
+        }
+      ],
+      "overlay_files": [
+        {
+          "path": "config/database.yml",
+          "content": "default: &default\n  adapter: postgresql\n  encoding: utf8\n  username: postgres\n  prepared_statements: false\n\ndevelopment:\n  primary:\n    <<: *default\n    database: rubygems_development\n    host: <%= ENV.fetch(\"DB_HOST\", \"localhost\") %>\n    password: devpassword\n    pool: 5\n    timeout: 5000\n\ntest:\n  primary:\n    <<: *default\n    database: rubygems_test\n    host: <%= ENV.fetch(\"DB_HOST\", \"localhost\") %>\n    min_messages: warning\n    password: testpassword\n    pool: 5\n    timeout: 5000\n    gssencmode: disable\n\nstaging:\n  primary:\n    <<: *default\n    database: rubygems_staging\n    min_messages: error\n    pool: 30\n    reconnect: true\n\nproduction:\n  primary:\n    <<: *default\n    database: rubygems_production\n    min_messages: error\n    pool: 30\n    reconnect: true\n"
+        }
       ]
     },
     {
@@ -1043,14 +1201,41 @@
           "expect_status": [
             200
           ],
-          "timeout_seconds": 120
+          "timeout_seconds": 180
         },
-        "env": {},
+        "env": {
+          "APP_ENV": "production",
+          "APP_DEBUG": "false",
+          "APP_KEY": "base64:bGluZ29wYWNrLWNvcnB1cy1ib29rc3RhY2sta2V5",
+          "APP_URL": "http://127.0.0.1:8000",
+          "DB_CONNECTION": "mysql",
+          "DB_HOST": "mysql",
+          "DB_PORT": "3306",
+          "DB_DATABASE": "bookstack",
+          "DB_USERNAME": "lingopack",
+          "DB_PASSWORD": "lingopack-corpus",
+          "SESSION_DRIVER": "file",
+          "CACHE_DRIVER": "file",
+          "QUEUE_CONNECTION": "sync",
+          "LOG_CHANNEL": "stderr"
+        },
         "requires_services": [
-          "MySQL/MariaDB database",
-          "APP_KEY, APP_URL and DB_* environment"
+          "MySQL 8.4 database (provisioned locally by the case services)",
+          "APP_KEY/APP_URL/DB_* env (.env overlay and runtime env)"
         ],
-        "skip_reason": null
+        "skip_reason": null,
+        "setup": [
+          {
+            "argv": [
+              "php",
+              "artisan",
+              "migrate",
+              "--force"
+            ],
+            "description": "Apply BookStack migrations to the provisioned MySQL database",
+            "timeout_seconds": 300
+          }
+        ]
       },
       "edits": {
         "source": {
@@ -1065,16 +1250,42 @@
         }
       },
       "blockers": [
-        "Requires MySQL/MariaDB and PHP extensions; Node asset build needed.",
-        "BookStack does not support SQLite; no DB is provisioned by the harness."
+        "LingoPack also detects a Node CLI plan from the front-end package.json; the harness adds a gitignored lingopack.toml selecting toolchain.provider = \"php\" so the PHP Composer plan runs in the PHP builder image.",
+        "requires PHP 8.3+ with ext-curl, dom, fileinfo, gd, mbstring, xml, zip and ldap; the default php:8.6-cli-bookworm builder image ships curl/dom/fileinfo/mbstring/xml but lacks gd, zip and ldap, which composer install checks before the harness can provision extensions.",
+        "Runtime needs MySQL (provisioned mysql:8.4), APP_KEY/APP_URL/DB_* env (.env copied from upstream docs is overlaid) and php artisan migrate via runtime.setup; the development branch has no prebuilt CSS/JS assets, and the health route /login does not require SHA-1 asset hashing because APP_ENV=production.",
+        "Observed 2026-12-31: without provider selection LingoPack detects both Node (front-end package.json) and PHP and merges the plans, then runs the PHP composer install inside the Node builder image and fails with \"/bin/sh: 9: exec: php: not found\" (exit 127). With the lingopack.toml toolchain.provider=\"php\" overlay, Composer install fails (exit 2): Root composer.json requires PHP extension ext-gd *, ext-zip * and ext-ldap *, all missing from the default php:8.6-cli-bookworm image."
       ],
-      "notes": "Mature Laravel documentation platform (Laravel 13.35, PHP 8.3+); development branch pinned.",
+      "notes": "Mature Laravel documentation platform (Laravel 13.35, PHP 8.3+); development branch pinned. Corpus run provisions mysql:8.4, overlays a .env from the upstream .env.example and applies migrations via runtime.setup. Observed cold build 2026-12-31: PHP provider selected via lingopack.toml; composer install fails on missing ext-gd, ext-zip and ext-ldap in php:8.6-cli-bookworm.",
       "system_packages": [
         "php 8.3+ (curl, dom, fileinfo, gd, mbstring, xml, zip)",
         "composer",
         "nodejs",
         "npm",
         "MySQL/MariaDB"
+      ],
+      "services": [
+        {
+          "name": "mysql",
+          "kind": "mysql",
+          "image": "mysql:8.4",
+          "env": {
+            "MYSQL_ROOT_PASSWORD": "lingopack-root",
+            "MYSQL_DATABASE": "bookstack",
+            "MYSQL_USER": "lingopack",
+            "MYSQL_PASSWORD": "lingopack-corpus"
+          },
+          "ready_timeout_seconds": 240
+        }
+      ],
+      "overlay_files": [
+        {
+          "path": ".env",
+          "content": "APP_ENV=production\nAPP_DEBUG=false\nAPP_KEY=base64:bGluZ29wYWNrLWNvcnB1cy1ib29rc3RhY2sta2V5\nAPP_URL=http://127.0.0.1:8000\nDB_CONNECTION=mysql\nDB_HOST=mysql\nDB_PORT=3306\nDB_DATABASE=bookstack\nDB_USERNAME=lingopack\nDB_PASSWORD=lingopack-corpus\nSESSION_DRIVER=file\nCACHE_DRIVER=file\nQUEUE_CONNECTION=sync\nLOG_CHANNEL=stderr\n"
+        },
+        {
+          "path": "lingopack.toml",
+          "content": "schema_version = 1\n\n# BookStack is a PHP/Laravel application; its package.json only carries the\n# front-end asset build scripts, which otherwise makes LingoPack also detect a\n# Node CLI and merge a Node provider plan. Select the PHP toolchain explicitly.\n[toolchain]\nprovider = \"php\"\n"
+        }
       ]
     },
     {
@@ -1518,14 +1729,23 @@
         "runtime": []
       },
       "build": {
-        "hint": "pnpm install --frozen-lockfile && pnpm build (turbo run build across apps/nextjs, apps/expo, apps/tanstack-start and packages/*; packageManager pnpm@10.19.0, engines node ^22.21.0). apps/nextjs validates env at build time (src/env) and needs POSTGRES_URL, AUTH_SECRET and auth env; apps/expo needs the Expo/React Native toolchain. Expected web runtime: pnpm --filter @acme/nextjs start on port 3000.",
+        "hint": "pnpm install --frozen-lockfile && pnpm build (turbo run build across apps/nextjs, apps/expo, apps/tanstack-start and packages/*; packageManager pnpm@10.19.0, engines node ^22.21.0). apps/nextjs validates env at build time (src/env) and needs POSTGRES_URL, AUTH_SECRET and auth env; apps/expo needs the Expo/React Native toolchain. Expected web runtime: pnpm --filter @acme/nextjs start on port 3000. The harness builds with node:22-bookworm (v22.24.0), matching engines ^22.21.0; CI=true skips t3-oss env validation at build time.",
         "requires_env": [
           "POSTGRES_URL",
           "AUTH_SECRET",
           "AUTH_DISCORD_ID",
           "AUTH_DISCORD_SECRET"
         ],
-        "env": {}
+        "env": {
+          "POSTGRES_URL": "{postgres.url}",
+          "AUTH_SECRET": "realworld-corpus-t3-dummy-auth-secret",
+          "AUTH_DISCORD_ID": "realworld-corpus-dummy-discord-id",
+          "AUTH_DISCORD_SECRET": "realworld-corpus-dummy-discord-secret"
+        },
+        "extra_args": [
+          "--image",
+          "node:22-bookworm"
+        ]
       },
       "runtime": {
         "command": "pnpm --filter @acme/nextjs start",
@@ -1537,12 +1757,39 @@
           ],
           "timeout_seconds": 180
         },
-        "env": {},
+        "env": {
+          "POSTGRES_URL": "{postgres.url}",
+          "AUTH_SECRET": "realworld-corpus-t3-dummy-auth-secret",
+          "AUTH_DISCORD_ID": "realworld-corpus-dummy-discord-id",
+          "AUTH_DISCORD_SECRET": "realworld-corpus-dummy-discord-secret",
+          "NODE_ENV": "production"
+        },
         "requires_services": [
-          "PostgreSQL (POSTGRES_URL)",
-          "better-auth env (AUTH_SECRET and OAuth credentials)"
+          "PostgreSQL (provisioned locally by the case services)",
+          "better-auth env from the .env overlay / runtime.env (dummy values)"
         ],
-        "skip_reason": "The monorepo root has three apps (Next.js, Expo, TanStack Start); the health target is apps/nextjs and needs Postgres/auth env. Expo mobile builds are not available in this headless harness."
+        "skip_reason": null,
+        "container_command": [
+          "pnpm",
+          "--filter",
+          "@acme/nextjs",
+          "start"
+        ],
+        "setup": [
+          {
+            "argv": [
+              "pnpm",
+              "--filter",
+              "@acme/db",
+              "exec",
+              "drizzle-kit",
+              "push",
+              "--force"
+            ],
+            "description": "Push the Drizzle schema into the provisioned PostgreSQL database per upstream `pnpm db:push`",
+            "timeout_seconds": 240
+          }
+        ]
       },
       "edits": {
         "source": {
@@ -1557,11 +1804,30 @@
         }
       },
       "blockers": [
-        "Three apps and shared packages; Expo/React Native build cannot run headless on this host.",
-        "Next.js app validates env at build time; no Postgres/auth env is provisioned.",
-        "LingoPack workspace-wide root build semantics need validation (root has a build script)."
+        "The monorepo root build runs turbo across packages, apps/nextjs and apps/tanstack-start; apps/expo has no build script and is skipped headless. The harness builds with node:22-bookworm (v22.24.0) to match engines ^22.21.0.",
+        "Next.js env validation requires POSTGRES_URL and better-auth env; the harness overlays the documented .env and passes the same env at build/runtime. Runtime needs PostgreSQL, provisioned locally and seeded with drizzle-kit push via runtime.setup.",
+        "apps/nextjs uses @vercel/postgres (Neon serverless driver) for its DB client; a plain local PostgreSQL service may not speak the Neon HTTP protocol at runtime."
       ],
-      "notes": "Popular T3 Turborepo monorepo template; category coverage for multi-app workspaces with pnpm workspaces + turbo.json."
+      "notes": "Popular T3 Turborepo monorepo template; category coverage for multi-app workspaces with pnpm workspaces + turbo.json. Corpus run provisions postgres:16-alpine, overlays the documented .env, builds the whole turbo graph with node:22-bookworm and pushes the Drizzle schema via runtime.setup before `pnpm --filter @acme/nextjs start`. Manifest configured 2026-12-31 (node:22-bookworm, postgres service, .env overlay, drizzle-kit push setup, root container command) but not executed before the timebox.",
+      "services": [
+        {
+          "name": "postgres",
+          "kind": "postgres",
+          "image": "postgres:16-alpine",
+          "env": {
+            "POSTGRES_USER": "lingopack",
+            "POSTGRES_PASSWORD": "lingopack-corpus",
+            "POSTGRES_DB": "t3turbo"
+          },
+          "ready_timeout_seconds": 120
+        }
+      ],
+      "overlay_files": [
+        {
+          "path": ".env",
+          "content": "# Written by the real-world corpus harness from the upstream .env.example.\nPOSTGRES_URL=\"postgresql://lingopack:lingopack-corpus@postgres:5432/t3turbo\"\nAUTH_SECRET=\"realworld-corpus-t3-dummy-auth-secret\"\nAUTH_DISCORD_ID=\"realworld-corpus-dummy-discord-id\"\nAUTH_DISCORD_SECRET=\"realworld-corpus-dummy-discord-secret\"\n"
+        }
+      ]
     },
     {
       "id": "audiobookshelf-native",
@@ -1585,13 +1851,17 @@
         "runtime": []
       },
       "build": {
-        "hint": "npm ci; npm run build:server (tsc -> dist-server); npm run fetch-client (downloads the pinned React client runtime from GitHub releases). Native deps: sqlite3 addon (node-gyp) and nunicode SQLite library (upstream Dockerfile downloads libnusqlite3 for linux/arm64 from a GitHub release; apk adds curl, make, python3, g++, unzip; runtime installs ffmpeg). Runtime: node dist-server/index.js, default port 3333, health GET /ping -> {success:true}, /healthcheck -> 200. Needs writable config/metadata dirs and REACT_CLIENT_PATH.",
+        "hint": "npm ci; npm run build:server (tsc -> dist-server); npm run fetch-client (downloads the pinned React client runtime from GitHub releases). Native deps: sqlite3 addon (node-gyp) and nunicode SQLite library (upstream Dockerfile downloads libnusqlite3 for linux/arm64 from a GitHub release; apk adds curl, make, python3, g++, unzip; runtime installs ffmpeg). Runtime: node dist-server/index.js, default port 3333, health GET /ping -> {success:true}, /healthcheck -> 200. Needs writable config/metadata dirs and REACT_CLIENT_PATH. The harness builds with node:24-bookworm (>=24 engines) and a lingopack.toml overlay that runs the upstream npm ci, build:server and fetch-client commands.",
         "requires_env": [
           "NUSQLITE3_PATH",
           "REACT_CLIENT_PATH",
           "SOURCE"
         ],
-        "env": {}
+        "env": {},
+        "extra_args": [
+          "--image",
+          "node:24-bookworm"
+        ]
       },
       "runtime": {
         "command": "node dist-server/index.js",
@@ -1607,14 +1877,18 @@
         "env": {
           "PORT": "3333",
           "HOST": "0.0.0.0",
+          "SOURCE": "docker",
+          "REACT_CLIENT_PATH": "/app/client-react",
+          "CONFIG_PATH": "/tmp/audiobookshelf-config",
+          "METADATA_PATH": "/tmp/audiobookshelf-metadata",
           "SKIP_BINARIES_CHECK": "1"
         },
-        "requires_services": [
-          "ffmpeg and ffprobe binaries",
-          "libnusqlite3 native library (NUSQLITE3_PATH)",
-          "fetched React client runtime (REACT_CLIENT_PATH)"
-        ],
-        "skip_reason": "Upstream Dockerfile installs ffmpeg, builds sqlite3, and downloads libnusqlite3 from a GitHub release; the generic Node provider does not install these host/native dependencies. Runtime checks are skipped unless the host provides them."
+        "requires_services": [],
+        "skip_reason": null,
+        "container_command": [
+          "node",
+          "dist-server/index.js"
+        ]
       },
       "edits": {
         "source": {
@@ -1629,11 +1903,11 @@
         }
       },
       "blockers": [
-        "Needs OS packages and native artifacts: ffmpeg/ffprobe, libnusqlite3, node-gyp toolchain (python3, make, g++).",
-        "Runtime needs the separately fetched React client runtime (npm run fetch-client).",
-        "GPL-3.0; included for compatibility coverage, not relicensing."
+        "Needs native artifacts: sqlite3 node-gyp/prebuilt addon, libnusqlite3 (NUSQLITE3_PATH), ffmpeg/ffprobe and the separately fetched React client runtime (REACT_CLIENT_PATH).",
+        "With SOURCE=docker the upstream binary check is skipped; libnusqlite3 is optional (loaded only when NUSQLITE3_PATH is set) and /ping does not need ffmpeg. The harness overrides build/serve through a gitignored lingopack.toml overlay because upstream has build:server and fetch-client scripts but no generic build script.",
+        "Observed 2026-12-31: with lingopack.toml build stages, `npm ci && npm run fetch-client` (install, registry network) and `npm run build:server` (build) both succeed in 75.5s, producing dist-server and client-react. Artifact collection then failed because the manifest include list named a non-existent public directory; that entry has been removed, but the corrected manifest was not re-run before the timebox. A build-stage-only npm ci attempt failed with npm EAI_AGAIN because build stages are offline; moving npm ci/fetch-client to install_command fixed that."
       ],
-      "notes": "Real self-hosted audiobook/podcast server selected for the native-dependencies/system-packages category (sqlite3 native addon, nunicode SQLite shared library, ffmpeg/ffprobe).",
+      "notes": "Real self-hosted audiobook/podcast server selected for the native-dependencies/system-packages category (sqlite3 native addon, nunicode SQLite shared library, ffmpeg/ffprobe). Corpus run builds with node:24-bookworm via the upstream npm ci + build:server + fetch-client commands and serves dist-server/index.js with SOURCE=docker and the fetched React client. Observed cold build 2026-12-31: install+build stages passed in 75.5s; artifact include list mistake (public) stopped collection; corrected manifest pending re-run.",
       "system_packages": [
         "ffmpeg",
         "ffprobe",
@@ -1643,6 +1917,12 @@
         "g++",
         "unzip",
         "curl"
+      ],
+      "overlay_files": [
+        {
+          "path": "lingopack.toml",
+          "content": "schema_version = 1\n\n# The upstream package.json has build:server and fetch-client scripts but no\n# generic build script, and its Express runtime needs the compiled dist-server\n# tree, node_modules and the fetched React client at runtime. Encode the\n# upstream-documented build/serve commands explicitly for the harness.\n# install_command runs with registry network access; build stages are offline.\n[build]\ninstall_command = \"npm ci && npm run fetch-client\"\ncommand = \"npm run build:server\"\n\n[artifacts]\ninclude = [\"index.js\", \"server\", \"scripts\", \"images\", \"docs\", \"build\", \"package.json\", \"package-lock.json\", \"tsconfig.server.json\", \"node_modules\", \"dist-server\", \"client-react\"]\nexclude = [\".git\", \".lingopack\", \"lingopack-output\"]\nauto_discover = false\n\n[start]\ncommand = \"node dist-server/index.js\"\nport = 3333\n"
+        }
       ]
     }
   ]

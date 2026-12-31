@@ -47,6 +47,38 @@
       "candidate_regex": "^(\\d+)\\.(\\d+)-slim-bookworm$"
     },
     {
+      "const": "PYTHON_312_IMAGE",
+      "value": "python:3.12-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/python",
+      "candidate_regex": null,
+      "note": "Compatibility-pinned Python 3.12 builder image selected from requires-python or locked-extension constraints (for example greenlet 3.0.1); not auto-upgraded."
+    },
+    {
+      "const": "PYTHON_312_OPTIMIZED_IMAGE",
+      "value": "python:3.12-slim-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/python",
+      "candidate_regex": null,
+      "note": "Optimized runtime image paired with PYTHON_312_IMAGE; not auto-upgraded."
+    },
+    {
+      "const": "PYTHON_310_IMAGE",
+      "value": "python:3.10-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/python",
+      "candidate_regex": null,
+      "note": "Compatibility-pinned Python 3.10 builder image selected from requires-python or locked-extension constraints (for example greenlet 1.1.2); not auto-upgraded."
+    },
+    {
+      "const": "PYTHON_310_OPTIMIZED_IMAGE",
+      "value": "python:3.10-slim-bookworm",
+      "registry": "dockerhub",
+      "repository": "library/python",
+      "candidate_regex": null,
+      "note": "Optimized runtime image paired with PYTHON_310_IMAGE; not auto-upgraded."
+    },
+    {
       "const": "RUST_IMAGE",
       "value": "rust:1-bookworm",
       "registry": "dockerhub",

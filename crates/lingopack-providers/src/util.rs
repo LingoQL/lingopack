@@ -297,6 +297,7 @@ pub fn base_plan(detection: &Detection) -> ProviderPlan {
         environment: BTreeMap::new(),
         output_directory: None,
         cache_paths: Vec::new(),
+        container_image: None,
     }
 }
 
