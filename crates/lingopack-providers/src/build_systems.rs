@@ -433,6 +433,18 @@ impl Provider for BuildSystemProvider {
             exclude: Vec::new(),
             auto_discover: true,
         };
+        if adapter == "autotools" {
+            // Autotools emits executable helpers (configure, config.status,
+            // install-sh, missing) at the project root. They are build
+            // byproducts, not deliverables: post-build auto-discovery would
+            // add them to a cold artifact while a warm cache hit (which only
+            // restores the declared cache paths) would not, producing a
+            // different digest. When an explicit artifacts directory/include
+            // is configured it is authoritative; a workspace with no
+            // explicit artifacts still gets auto-discovery re-enabled by the
+            // planner.
+            plan.artifact.auto_discover = false;
+        }
         plan.runtime = runtime_draft(RuntimeKind::Cli, &["./${ARTIFACT}"], &global_root);
         plan.runtime_kind = RuntimeKind::Cli;
         plan.output_directory = Some(global_root);
@@ -653,5 +665,33 @@ mod tests {
             priority[0].metadata.get("adapter").map(String::as_str),
             Some("turborepo")
         );
+    }
+
+    #[test]
+    fn autotools_plan_does_not_auto_discover_generated_root_scripts() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("configure.ac"), "AC_INIT([hello], [1.0])\n").unwrap();
+        std::fs::write(
+            dir.path().join("Makefile.am"),
+            "all-local:\n\tmkdir -p out && cp app.sh out/run\n",
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("app.sh"), "#!/bin/sh\necho hello\n").unwrap();
+        let files = crate::util::collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = BuildSystemProvider
+            .detect(&ctx, ".")
+            .into_iter()
+            .next()
+            .expect("autotools detection");
+        assert_eq!(
+            detection.metadata.get("adapter").map(String::as_str),
+            Some("autotools")
+        );
+        let plan = BuildSystemProvider.plan(&ctx, &detection).unwrap();
+        assert!(!plan.artifact.auto_discover);
     }
 }

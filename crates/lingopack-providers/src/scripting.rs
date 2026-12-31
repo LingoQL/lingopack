@@ -613,6 +613,20 @@ impl Provider for PhpProvider {
             plan.cache_paths.push(tools);
 
             let install_script = composer_install_script();
+            // Composer's post-autoload scripts (e.g. Laravel's
+            // `@php artisan package:discover`) write package/service manifests
+            // into bootstrap/cache. Those files are build outputs of the install
+            // stage: if they are not covered by the stage cache, a warm cache hit
+            // restores neither them nor vendor/autoload helpers, so the warm
+            // artifact digest differs from the cold build. Declare the directory
+            // as an install output/cache path only when the project has one.
+            let mut install_outputs = vec![vendor.as_str()];
+            let mut install_cache_paths = vec![vendor.as_str(), cache.as_str()];
+            let bootstrap_cache = ctx.global(root, "bootstrap/cache");
+            if ctx.exists_on_disk(root, "bootstrap/cache") {
+                install_outputs.push(bootstrap_cache.as_str());
+                install_cache_paths.push(bootstrap_cache.as_str());
+            }
             let mut install = StageDraft::new(
                 "install",
                 StageKind::Install,
@@ -625,8 +639,8 @@ impl Provider for PhpProvider {
             .with_desc("Install PHP dependencies with Composer")
             .in_dir(root)
             .with_network(StageNetwork::Registries)
-            .outputs(&[vendor.as_str()])
-            .cache_paths(&[vendor.as_str(), cache.as_str()])
+            .outputs(&install_outputs)
+            .cache_paths(&install_cache_paths)
             .env("COMPOSER_CACHE_DIR", &format!("${{WORKSPACE}}/{cache}"));
             install.inputs = manifest_inputs(
                 ctx,
@@ -768,6 +782,7 @@ mod tests {
             ),
             ("composer.lock", "{}"),
             ("public/index.php", "<?php echo 'hi';"),
+            ("bootstrap/cache/.gitignore", ""),
         ]);
         let provision = plan
             .stages
@@ -795,6 +810,8 @@ mod tests {
         let install_script = install.commands[0].argv.join(" ");
         assert!(install_script.contains("install --no-interaction"));
         assert!(!install_script.contains("--no-dev"));
+        assert!(install.outputs.contains(&"bootstrap/cache".to_string()));
+        assert!(install.cache.paths.contains(&"bootstrap/cache".to_string()));
         assert!(install
             .cache
             .package_store

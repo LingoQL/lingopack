@@ -1498,6 +1498,30 @@ fn script_node_entry(script: &str) -> Option<String> {
     None
 }
 
+/// True when a package script only executes the application source entry with
+/// a runtime that consumes TypeScript directly (Node >= 22.18 type stripping,
+/// tsx, ts-node, Bun). Such a build emits no output directory, so caching an
+/// empty result is the correct warm-build behaviour instead of declaring
+/// speculative `dist/`/`build/` outputs that do not exist.
+fn script_runs_source_entry(script: &str, entry: &str) -> bool {
+    let entry = entry.trim_start_matches("./");
+    let tokens = script_tokens(script);
+    if !tokens
+        .iter()
+        .any(|token| token.trim_start_matches("./") == entry)
+    {
+        return false;
+    }
+    tokens.iter().any(|token| {
+        let token = token.trim_start_matches("./");
+        matches!(token, "node" | "tsx" | "ts-node" | "bun")
+            || token.ends_with("/node")
+            || token.ends_with("/tsx")
+            || token.ends_with("/ts-node")
+            || token.ends_with("/bun")
+    })
+}
+
 fn vite_server_command(
     ctx: &RepoContext,
     root: &str,
@@ -2651,16 +2675,23 @@ impl Provider for NodeProvider {
             }
             _ => {
                 if let Some(script) = scripts.get("build") {
-                    let _ = script;
                     let build_argv = pm_run_argv(pm, pm_provision.as_ref(), "build");
                     let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                     build_commands.push(CommandDraft::argv(refs));
-                    for candidate in ["dist", "build", "out", "public"] {
-                        let path = ctx.global(root, candidate);
-                        build_outputs.push(path.clone());
+                    let workspace_wide =
+                        detection.metadata.get("workspace_wide").map(String::as_str)
+                            == Some("true");
+                    let runs_source_entry = !workspace_wide
+                        && entry
+                            .as_deref()
+                            .is_some_and(|entry| script_runs_source_entry(script, entry));
+                    if !runs_source_entry {
+                        for candidate in ["dist", "build", "out", "public"] {
+                            let path = ctx.global(root, candidate);
+                            build_outputs.push(path.clone());
+                        }
                     }
-                    if detection.metadata.get("workspace_wide").map(String::as_str) == Some("true")
-                    {
+                    if workspace_wide {
                         // A workspace root build (for example `turbo run
                         // build`) writes into each member instead of the
                         // root dist/. Declare those generated trees as build
@@ -4013,6 +4044,42 @@ mod tests {
             .iter()
             .any(|s| s.id == "provision-package-manager"));
         assert_eq!(install.commands[0].argv[0], "npm");
+    }
+
+    #[test]
+    fn typescript_source_entry_build_has_no_output_cache_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            r#"{"name":"typescript-cli","private":true,"scripts":{"build":"node main.ts"}}"#,
+        );
+        write(
+            dir.path(),
+            "main.ts",
+            "interface Greeting { message: string }\nconst greeting: Greeting = { message: 'hi' };\nconsole.log(greeting.message);\n",
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider
+            .detect(&ctx, ".")
+            .into_iter()
+            .next()
+            .expect("node detection");
+        assert_eq!(detection.language, "TypeScript");
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert!(build.cache.enabled);
+        assert!(build.cache.paths.is_empty(), "{:?}", build.cache.paths);
+        assert!(build.outputs.is_empty(), "{:?}", build.outputs);
+        assert_eq!(
+            plan.runtime.command,
+            vec!["node".to_string(), "main.ts".to_string()]
+        );
+        assert!(plan.artifact.include.iter().any(|p| p == "."));
     }
 
     #[test]

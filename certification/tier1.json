@@ -202,7 +202,8 @@
       "id": "c",
       "language": "C",
       "fixtures": [
-        "c-cli"
+        "c-cli",
+        "make-c"
       ],
       "backend": "docker",
       "platforms": [
@@ -212,7 +213,8 @@
         "cli"
       ],
       "fixture_images": {
-        "c-cli": "gcc:15-bookworm"
+        "c-cli": "gcc:15-bookworm",
+        "make-c": "gcc:15-bookworm"
       },
       "reproducibility": "required",
       "notes": "GCC CLI plus the Make-built C fixture."
@@ -275,6 +277,25 @@
       "notes": "Node 26 CLI."
     },
     {
+      "id": "typescript",
+      "language": "TypeScript",
+      "fixtures": [
+        "typescript-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "typescript-cli": "node:26-bookworm"
+      },
+      "reproducibility": "required",
+      "notes": "TypeScript CLI on Node 26."
+    },
+    {
       "id": "bun",
       "language": "JavaScript/TypeScript (Bun)",
       "fixtures": [
@@ -316,7 +337,8 @@
       "id": "python",
       "language": "Python",
       "fixtures": [
-        "python-cli"
+        "python-cli",
+        "multi-service"
       ],
       "backend": "docker",
       "platforms": [
@@ -327,7 +349,8 @@
         "multi-service"
       ],
       "fixture_images": {
-        "python-cli": "python:3.15-bookworm"
+        "python-cli": "python:3.15-bookworm",
+        "multi-service": "python:3.15-bookworm"
       },
       "reproducibility": "observed",
       "notes": "Python CLI and a two-service Python web app; the multi-service fixture includes an offline artifact smoke."
@@ -711,6 +734,25 @@
       },
       "reproducibility": "required",
       "notes": "Make build-system fixture on gcc:15-bookworm."
+    },
+    {
+      "id": "autotools",
+      "language": "Autotools",
+      "fixtures": [
+        "autotools-build-system"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "build-system"
+      ],
+      "fixture_images": {
+        "autotools-build-system": "gcc:15-bookworm"
+      },
+      "reproducibility": "observed",
+      "notes": "autoreconf/configure/make build-system fixture on gcc:15-bookworm."
     },
     {
       "id": "custom-build",
@@ -1192,30 +1234,6 @@
       "status": "pending",
       "reason": "zsh is pending: passes the linux/arm64 catalog with the local lingopack/e2e-extras:latest image; not provisioned for linux/amd64 CI.",
       "manifest_docker_mode": "override"
-    },
-    {
-      "fixture": "typescript-cli",
-      "language": "typescript-cli",
-      "status": "pending",
-      "reason": "CI run 2026-12-31: warm build cache miss (warm_hit=False) on linux/amd64; pending investigation."
-    },
-    {
-      "fixture": "make-c",
-      "language": "make-c",
-      "status": "pending",
-      "reason": "CI run 2026-12-31: warm build cache miss (warm_hit=False) on linux/amd64; pending investigation."
-    },
-    {
-      "fixture": "autotools-build-system",
-      "language": "autotools-build-system",
-      "status": "pending",
-      "reason": "CI run 2026-12-31: warm_hit=True but certification gate failed (artifact digest/repro check); pending investigation."
-    },
-    {
-      "fixture": "multi-service",
-      "language": "multi-service",
-      "status": "pending",
-      "reason": "CI run 2026-12-31: cold build failed on linux/amd64; pending investigation."
     }
   ]
 }

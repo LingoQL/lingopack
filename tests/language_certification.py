@@ -230,12 +230,19 @@ def build_args(binary, project, out_dir, tag, image, manifest_entry, timeout):
         str(binary), "build", str(project),
         "--backend", "docker",
         "--format", "directory",
-        "--format", "docker-daemon",
-        "--docker-tag", tag,
+    ]
+    # Fixtures whose manifest entry sets docker_image_export=false have no
+    # single runtime command (multi-service / artifact-smoke only) and cannot
+    # be exported as a Docker image. Requesting docker-daemon for them makes
+    # the build fail before artifact assembly; the directory artifact and
+    # offline artifact smoke are their certification path.
+    if manifest_entry.get("docker_image_export") is not False:
+        cmd.extend(["--format", "docker-daemon", "--docker-tag", tag])
+    cmd.extend([
         "--output", str(out_dir),
         "--json", "--progress", "none",
         "--timeout", str(timeout),
-    ]
+    ])
     if image and image != manifest_entry.get("default_image"):
         cmd.extend(["--image", image])
     return cmd
@@ -372,7 +379,12 @@ def run_fixture(binary, catalog, e2e, lang_entry, fixture, manifest_entry, image
         image_info = docker_image_info(tag)
         record["image_id"] = image_info["id"]
         record["image_architecture"] = image_info["architecture"]
-        record["platform"] = "%s/%s" % (image_info["os"] or "linux", image_info["architecture"] or "unknown")
+        if image_info["id"]:
+            record["platform"] = "%s/%s" % (image_info["os"] or "linux", image_info["architecture"] or "unknown")
+        else:
+            # Artifact-only fixtures do not export a Docker image; record the
+            # certified architecture of the Docker backend that ran the build.
+            record["platform"] = docker_platform()
 
         verify_ok, verify_evidence = run_verify(binary, cold_out, env)
         record["verify_ok"] = bool(verify_ok)

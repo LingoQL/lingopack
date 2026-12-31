@@ -573,8 +573,42 @@ fn directory_size(path: &Path) -> u64 {
 /// operators can opt out; a huge monorepo can raise it. The cap covers every
 /// byte under the build's private host workspace (the `/workspace` bind mount),
 /// including caches and build outputs written by the container.
+///
+/// Environment knobs (code-level documentation; no CLI flags are added):
+/// - `LINGOPACK_WORKSPACE_MAX_MIB`: non-negative integer MiB; unset = 16 GiB,
+///   `0` = disabled, malformed input fails the build instead of silently
+///   disabling the cap.
+/// - `LINGOPACK_WORKSPACE_POLL_MS`: host-side monitor interval in ms, default
+///   `500` (clamped 50..60000). The monitor additionally polls every
+///   `min(interval, 100ms)` during the first 5 seconds of each command, where
+///   most burst growth happens, then settles to the configured interval; the
+///   pre- and post-command checks still catch anything written between polls.
+///   This is a polling safety net, not a kernel quota: overshoot is bounded by
+///   the bytes written during one poll interval.
+/// - Container root filesystems are `--read-only` and all writable tool caches
+///   are redirected under `/workspace/.lingopack/home` (see
+///   `lingopack_sandbox::docker`): the only non-workspace writable area is the
+///   `/tmp` tmpfs, bounded by size and inode limits, so there is no unbounded
+///   container *writable layer* growth left to estimate separately. Docker
+///   Engine data-root growth from image layers is outside this per-build cap.
 const DEFAULT_WORKSPACE_MAX_MIB: u64 = 16 * 1024;
-const DEFAULT_WORKSPACE_POLL_MS: u64 = 1000;
+const DEFAULT_WORKSPACE_POLL_MS: u64 = 500;
+
+/// Fast-start polling window / cap: the first seconds of a command get a
+/// tighter interval so an early burst cannot overshoot the cap by a full
+/// configured poll period.
+const WORKSPACE_FAST_POLL_WINDOW: Duration = Duration::from_secs(5);
+const WORKSPACE_FAST_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Sleep before the next workspace scan. Fast-start while a command is young,
+/// then the configured interval; never slower than a faster configured value.
+fn workspace_poll_sleep(elapsed: Duration, interval: Duration) -> Duration {
+    if elapsed < WORKSPACE_FAST_POLL_WINDOW {
+        interval.min(WORKSPACE_FAST_POLL_INTERVAL)
+    } else {
+        interval
+    }
+}
 
 /// Parse `LINGOPACK_WORKSPACE_MAX_MIB`. Returns Ok(None) when disabled via 0,
 /// Ok(Some(bytes)) for a valid MiB value, and Err for malformed input (never
@@ -647,8 +681,9 @@ fn workspace_limit_error(stage: &str, size: u64, limit: u64) -> LingoPackError {
 }
 
 async fn wait_for_workspace_limit(workspace: PathBuf, limit: u64, interval: Duration) -> u64 {
+    let started = std::time::Instant::now();
     loop {
-        tokio::time::sleep(interval).await;
+        tokio::time::sleep(workspace_poll_sleep(started.elapsed(), interval)).await;
         let root = workspace.clone();
         if let Ok(Some(size)) =
             tokio::task::spawn_blocking(move || workspace_size_over_limit(&root, limit)).await
@@ -4439,5 +4474,32 @@ mod end_to_end_tests {
             error.category(),
             lingopack_core::error::FailureCategory::ResourceLimit
         );
+    }
+
+    #[test]
+    fn workspace_poll_fast_starts_then_settles_to_configured_interval() {
+        let interval = Duration::from_millis(500);
+        // First 5 seconds of a command: poll at min(interval, 100ms).
+        assert_eq!(
+            workspace_poll_sleep(Duration::from_millis(0), interval),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            workspace_poll_sleep(Duration::from_millis(4_999), interval),
+            Duration::from_millis(100)
+        );
+        // After the fast-start window, the configured interval applies.
+        assert_eq!(
+            workspace_poll_sleep(Duration::from_millis(5_000), interval),
+            interval
+        );
+        assert_eq!(
+            workspace_poll_sleep(Duration::from_secs(60), interval),
+            interval
+        );
+        // A faster configured interval is never slowed down by the fast-start cap.
+        let fast = Duration::from_millis(50);
+        assert_eq!(workspace_poll_sleep(Duration::from_millis(0), fast), fast);
+        assert_eq!(workspace_poll_sleep(Duration::from_secs(60), fast), fast);
     }
 }

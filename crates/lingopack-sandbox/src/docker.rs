@@ -102,22 +102,76 @@ pub(crate) fn run_docker_bounded(docker: &Path, args: &[&str], timeout: Duration
     run_docker_capture_bounded(docker, args, timeout).is_some()
 }
 
-/// Opt-in startup sweep (`LINGOPACK_DOCKER_SWEEP_STALE=1`) for resources left
-/// behind by a crashed/killed lingopack process. Only *managed* resources
-/// (labelled by this version) are considered, only exited/dead containers are
-/// removed, and networks are removed only when no container is attached, so a
-/// concurrently running build is never affected.
+/// Startup sweep for resources left behind by a crashed/killed lingopack
+/// process. Enabled by default; disable with `LINGOPACK_DOCKER_SWEEP_STALE=0`
+/// (also false/no/off).
+///
+/// Safety rules, so a concurrently running build is never affected:
+/// - only *managed* resources (labelled `lingopack.managed=true`) are considered;
+/// - only exited/dead/created containers are candidates (never running ones);
+/// - a container/network must be at least `LINGOPACK_DOCKER_SWEEP_GRACE_SECS`
+///   old (default 600s; its last state change, or creation for never-started
+///   containers and networks), and timestamps that cannot be parsed are skipped;
+/// - a network is removed only when it has zero attached containers.
+///
+/// The sweep runs once per process (at the first Docker stage execution) so the
+/// extra `docker ps/inspect` calls do not add latency to every stage.
 pub(crate) fn maybe_sweep_stale_resources(docker: &Path) {
-    let enabled = std::env::var("LINGOPACK_DOCKER_SWEEP_STALE")
-        .ok()
-        .map(|value| matches!(value.trim(), "1" | "true" | "yes" | "on"))
-        .unwrap_or(false);
-    if !enabled {
+    static SWEEP_ONCE: std::sync::Once = std::sync::Once::new();
+    let env_value = std::env::var("LINGOPACK_DOCKER_SWEEP_STALE").ok();
+    if !sweep_enabled(env_value.as_deref()) {
         return;
     }
+    SWEEP_ONCE.call_once(|| sweep_stale_resources(docker));
+}
+
+/// Sweep is on by default; explicit falsey values disable it.
+fn sweep_enabled(value: Option<&str>) -> bool {
+    !matches!(
+        value
+            .map(|value| value.trim().to_ascii_lowercase())
+            .as_deref(),
+        Some("0" | "false" | "no" | "off")
+    )
+}
+
+/// Minimum age before a stale managed resource may be removed (default 600s,
+/// clamped to 0..=86400s). The grace window avoids racing a build that has just
+/// created a network/container but not yet attached it, or a parent process
+/// that is collecting the result of a container that just exited.
+fn sweep_grace() -> Duration {
+    let secs = std::env::var("LINGOPACK_DOCKER_SWEEP_GRACE_SECS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .map(|value| value.clamp(0, 86_400))
+        .unwrap_or(600);
+    Duration::from_secs(secs)
+}
+
+/// True when an RFC3339 Docker timestamp (state.FinishedAt / .Created) proves
+/// the resource is at least `grace` old. Unparseable or zero timestamps return
+/// false so we never sweep a resource whose age cannot be established.
+fn timestamp_is_older_than(
+    timestamp: &str,
+    now: chrono::DateTime<chrono::Utc>,
+    grace: Duration,
+) -> bool {
+    let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(timestamp.trim()) else {
+        return false;
+    };
+    if parsed.timestamp() <= 0 {
+        return false;
+    }
+    let age = now.signed_duration_since(parsed.with_timezone(&chrono::Utc));
+    age.num_seconds() >= grace.as_secs() as i64
+}
+
+fn sweep_stale_resources(docker: &Path) {
     let timeout = docker_cleanup_timeout();
+    let grace = sweep_grace();
+    let now = chrono::Utc::now();
     let mut stale = Vec::new();
-    for status in ["exited", "dead"] {
+    for status in ["exited", "dead", "created"] {
         let filter = format!("status={status}");
         if let Some(out) = run_docker_capture_bounded(
             docker,
@@ -140,7 +194,36 @@ pub(crate) fn maybe_sweep_stale_resources(docker: &Path) {
         }
     }
     for id in stale {
-        let _ = run_docker_bounded(docker, &["rm", "-f", &id], timeout);
+        let Some(details) = run_docker_capture_bounded(
+            docker,
+            &[
+                "inspect",
+                "--format",
+                "{{.State.Status}}|{{.State.FinishedAt}}|{{.Created}}",
+                &id,
+            ],
+            timeout,
+        ) else {
+            continue;
+        };
+        let mut parts = details.trim().split('|');
+        let status = parts.next().unwrap_or_default();
+        let finished = parts.next().unwrap_or_default();
+        let created = parts.next().unwrap_or_default();
+        // For exited/dead containers the last state change is FinishedAt; for
+        // never-started ("created") containers it is Created. Docker reports a
+        // zero FinishedAt for the latter, so fall back to Created in that case.
+        let finished_usable = chrono::DateTime::parse_from_rfc3339(finished.trim())
+            .map(|parsed| parsed.timestamp() > 0)
+            .unwrap_or(false);
+        let stamp = if status == "created" || !finished_usable {
+            created
+        } else {
+            finished
+        };
+        if timestamp_is_older_than(stamp, now, grace) {
+            let _ = run_docker_bounded(docker, &["rm", "-f", &id], timeout);
+        }
     }
     if let Some(out) = run_docker_capture_bounded(
         docker,
@@ -154,18 +237,23 @@ pub(crate) fn maybe_sweep_stale_resources(docker: &Path) {
         timeout,
     ) {
         for network in out.lines().map(str::trim).filter(|line| !line.is_empty()) {
-            let attached = run_docker_capture_bounded(
+            let Some(details) = run_docker_capture_bounded(
                 docker,
                 &[
                     "network",
                     "inspect",
                     "--format",
-                    "{{len .Containers}}",
+                    "{{.Created}}|{{len .Containers}}",
                     network,
                 ],
                 timeout,
-            );
-            if attached.as_deref() == Some("0") {
+            ) else {
+                continue;
+            };
+            let Some((created, attached)) = details.trim().split_once('|') else {
+                continue;
+            };
+            if attached == "0" && timestamp_is_older_than(created, now, grace) {
                 let _ = run_docker_bounded(docker, &["network", "rm", network], timeout);
             }
         }
@@ -1062,5 +1150,49 @@ mod tests {
             Duration::from_secs(2),
         );
         assert_eq!(got.as_deref(), Some("ok"));
+    }
+
+    #[test]
+    fn stale_sweep_is_on_by_default_and_explicitly_disablable() {
+        for disabled in ["0", "false", "FALSE", "no", "off", " 0 "] {
+            assert!(!sweep_enabled(Some(disabled)), "{disabled:?}");
+        }
+        for enabled in [
+            None,
+            Some("1"),
+            Some("true"),
+            Some("yes"),
+            Some("on"),
+            Some(""),
+        ] {
+            assert!(sweep_enabled(enabled), "{enabled:?}");
+        }
+    }
+
+    #[test]
+    fn stale_sweep_requires_proven_age_beyond_grace() {
+        let now = chrono::DateTime::parse_from_rfc3339("2026-01-01T12:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let grace = Duration::from_secs(600);
+        // Older than the 10 minute grace window -> safe to sweep.
+        assert!(timestamp_is_older_than(
+            "2026-01-01T11:49:59.123456789Z",
+            now,
+            grace
+        ));
+        // At the boundary (exactly grace old) -> stale; still inside -> keep.
+        assert!(timestamp_is_older_than("2026-01-01T11:50:00Z", now, grace));
+        assert!(!timestamp_is_older_than("2026-01-01T11:50:01Z", now, grace));
+        assert!(!timestamp_is_older_than("2026-01-01T11:59:00Z", now, grace));
+        // Docker's zero FinishedAt, malformed or empty timestamps -> never sweep.
+        for bad in [
+            "0001-01-01T00:00:00Z",
+            "",
+            "not-a-timestamp",
+            "2026-01-01 11:00:00",
+        ] {
+            assert!(!timestamp_is_older_than(bad, now, grace), "{bad:?}");
+        }
     }
 }
