@@ -39,14 +39,16 @@ Known limitations (also recorded in the report):
   * TLS SNI is enforced only for CONNECT tunnels whose first payload byte is a
     TLS handshake record. Hostname targets require SNI equal to the CONNECT
     hostname; IP-literal targets require any present SNI to be allowlisted via
-    Policy and accept a missing SNI for https://IP compatibility. Non-TLS
-    CONNECT tunnels are denied by default; setting
+    Policy and accept a missing SNI for https://IP compatibility.
+    LINGOPACK_EGRESS_STRICT=1 opts into strict mode, which denies a missing SNI
+    on IP-literal TLS CONNECT targets (403 inside the tunnel + deny audit).
+    Non-TLS CONNECT tunnels are denied by default; setting
     LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1 restores host-constrained relay.
   * SNI inspection adds a bounded wait for the client's first tunnel bytes; a
     ClientHello that is fragmented past the first record, larger than 16 KiB or
     malformed is treated as missing SNI (denied for hostname targets; allowed
-    only for IP-literal targets, whose virtual-host choice then follows the
-    server default).
+    only for IP-literal targets in default mode, denied in strict mode; in
+    default mode the virtual-host choice then follows the server default).
   * TLS payload stays end-to-end encrypted and is relayed after the ClientHello
     SNI check; this is a hostname/IP allowlist, not TLS content inspection.
   * Optional :port restrictions apply per allowlist entry on hostname, wildcard
@@ -57,7 +59,9 @@ Known limitations (also recorded in the report):
   * DNS exfil protection relies on Docker's --internal DNS behaviour (SERVFAIL
     for external names in this run), not on a host firewall. An optional
     host-controlled DNS sinkhole (LINGOPACK_EGRESS_DNS_SINKHOLE=1, default OFF)
-    refuses every build-container query on port 53.
+    refuses every build-container query on port 53. It stays opt-in because
+    binding port 53 needs NET_BIND_SERVICE (unavailable on some rootless Docker
+    setups) and a bind failure currently aborts gateway startup.
 """
 
 import argparse
@@ -97,21 +101,21 @@ PROXY_ENV_EXPECTED["NO_PROXY"] = ""
 PROXY_ENV_EXPECTED["no_proxy"] = ""
 
 LIMITATIONS = [
-    "TLS SNI is enforced only for CONNECT tunnels whose first payload byte is a TLS handshake record. Hostname CONNECT targets require SNI equal to the CONNECT hostname; IP-literal targets require any present SNI to be allowlisted via Policy (an IP allowlist entry does not authorize arbitrary vhost SNI) and accept a missing SNI for https://IP compatibility, so the server default virtual host may be selected. Non-TLS CONNECT tunnels are denied by default with a 403 written into the tunnel and a deny audit record; LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1 restores the previous host-constrained relay. Plain absolute-form HTTP proxy requests are unaffected.",
-    "SNI inspection waits a bounded 3 seconds for the client's first tunnel bytes and parses only the first TLS record (16 KiB cap); fragmented, oversized or malformed ClientHellos are treated as missing SNI and denied for hostname targets (and allowed only for IP-literal targets).",
+    "TLS SNI is enforced only for CONNECT tunnels whose first payload byte is a TLS handshake record. Hostname CONNECT targets require SNI equal to the CONNECT hostname; IP-literal targets require any present SNI to be allowlisted via Policy (an IP allowlist entry does not authorize arbitrary vhost SNI) and accept a missing SNI for https://IP compatibility, so the server default virtual host may be selected; LINGOPACK_EGRESS_STRICT=1 is an opt-in strict mode that instead denies a missing SNI on IP-literal TLS CONNECT targets (403 inside the tunnel, audited with strict_egress=true). Non-TLS CONNECT tunnels are denied by default with a 403 written into the tunnel and a deny audit record; LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1 restores the previous host-constrained relay. Plain absolute-form HTTP proxy requests are unaffected.",
+    "SNI inspection waits a bounded 3 seconds for the client's first tunnel bytes and parses only the first TLS record (16 KiB cap); fragmented, oversized or malformed ClientHellos are treated as missing SNI and denied for hostname targets (and allowed only for IP-literal targets in default mode; denied for them too when LINGOPACK_EGRESS_STRICT=1).",
     "Optional :port restrictions apply per allowlist entry on hostname, wildcard and IP entries; an entry without a port allows any port, while CIDR entries cannot carry ports.",
     "Wildcard entries (*.example.com) match any subdomain depth and let the client choose subdomain labels; DNS queries for those labels leave the host. Exact-host allowlists do not have this property.",
     "Direct-egress blocking comes from Docker's --internal network topology (no default route/NAT) plus dropped capabilities, not a host firewall required by this suite. Docker's embedded DNS returned SERVFAIL for external names on the internal network; we could not observe Docker daemon upstream DNS traffic independently, so this relies on Docker's --internal DNS implementation.",
-    "The host-controlled DNS sinkhole is opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 and defaults OFF; without it external DNS blocking relies on Docker's --internal embedded DNS behaviour. The sinkhole answers REFUSED over UDP and TCP port 53 and never forwards or logs query names.",
+    "The host-controlled DNS sinkhole is opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 and defaults OFF; without it external DNS blocking relies on Docker's --internal embedded DNS behaviour. The sinkhole answers REFUSED over UDP and TCP port 53 and never forwards or logs query names. It stays opt-in because binding port 53 requires NET_BIND_SERVICE and a bind failure aborts gateway startup (rootless/unprivileged Docker may refuse it); a default-on auto-fallback path would need a second gateway launch and was not enabled to keep normal builds unchanged.",
     "The optional Linux nftables helper scripts/harden-docker-egress-nftables.sh is documentation-grade and was not executed on a Linux host in this environment; it only covers bridges discovered at run time and must be re-run for new per-build bridges. The adversarial checks below do not depend on it.",
     "Docker daemon integrity and the shared Linux host kernel (Docker Engine) are outside this suite's threat model; Docker runs containers through a privileged daemon.",
     "IPv6 transport: Docker Desktop's default bridge has no IPv6 route here. IPv6 literal/CIDR policy was evaluated consistently (in-CIDR accepted, out-of-CIDR and non-public denied) but allowed IPv6 connections could not complete and returned 502.",
     "TLS payload remains end-to-end encrypted and is relayed after the ClientHello SNI check; the gateway is an allowlist over CONNECT targets and SNI, not TLS content inspection.",
     "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks, plus 1.1.1.1/cloudflare-dns.com for the IP-literal SNI checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
-    "The gateway audit file is best-effort JSONL logging (write errors are suppressed) unless LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1; enforcement is the request-time policy, not the audit log. It rotates at LINGOPACK_EGRESS_MAX_AUDIT_BYTES (default 16 MiB, one .1 backup kept) and audit field values are clipped to 512 chars, so audit growth is bounded.",
+    "The gateway audit file is best-effort JSONL logging (write errors are reported once to stderr but do not fail requests) unless LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1; request-header timeouts (408), over-limit/truncated headers (431) and connection-cap rejections (503) are audited as action=deny with empty host. Enforcement is the request-time policy, not the audit log. It rotates at LINGOPACK_EGRESS_MAX_AUDIT_BYTES (default 16 MiB, one .1 backup kept) and audit field values are clipped to 512 chars, so audit growth is bounded.",
     "Gateway DoS bounds: 64 concurrent proxy connections (LINGOPACK_EGRESS_MAX_CONNECTIONS; excess get a clean 503), a single 10s total header deadline (LINGOPACK_EGRESS_HEADER_TIMEOUT_SECS; slowloris gets 408), 16 KiB header cap, 512 nofile, 512 MiB memory with swap disabled, 256 pids, 1 CPU, bounded tmpfs inodes and a 4 MiB json-file Docker log; each CONNECT/HTTP tunnel has a 4 GiB aggregate byte budget by default (LINGOPACK_EGRESS_MAX_BYTES; 0 disables) and a 120s idle timeout reset on activity (LINGOPACK_EGRESS_IDLE_TIMEOUT_SECS; 0 disables); the DNS sinkhole rate-limits replies with a token bucket and caps concurrent TCP handlers at 64. Build containers get a 10 MiB json-file log cap, core=0, fsize, and bounded tmpfs size/inodes.",
-    "Docker workspace disk usage is bounded by an operator-configurable host-side poller in the executor: it sums regular files under the per-build host workspace (the /workspace bind mount, including caches) every LINGOPACK_WORKSPACE_POLL_MS (default 1000 ms), defaults to 16 GiB (LINGOPACK_WORKSPACE_MAX_MIB; 0 disables), stops the stage via the normal cancellation/drop path and returns a resource_limit error when exceeded. It is a polling safety net, not a kernel quota: a burst between polls can overshoot by the bytes written during one interval (the post-stage check still fails the build), and writes by a process outside the build container to the same bind mount are counted but not attributable. Docker Engine data-root growth from image layers, and host filesystem exhaustion by non-lingopack processes, remain outside this cap; no host-invasive quota tooling is used.",
-    "Cleanup robustness: docker rm -f / network rm during stage/container/gateway teardown is bounded by LINGOPACK_DOCKER_CLEANUP_TIMEOUT_SECS (default 10s) and kills the Docker CLI child on timeout, so a wedged daemon cannot hang teardown forever; if the daemon remains wedged the container/network may remain until Docker recovers (no external recovery is possible). An opt-in startup sweep (LINGOPACK_DOCKER_SWEEP_STALE=1) removes labelled exited/dead lingopack containers and unattached labelled networks only; running stale resources are not removed to avoid racing concurrent builds.",
+    "Docker workspace disk usage is bounded by an operator-configurable host-side poller in the executor: it sums regular files under the per-build host workspace (the /workspace bind mount, including caches) every LINGOPACK_WORKSPACE_POLL_MS (default 500 ms), and polls every min(interval, 100 ms) for the first 5 seconds of each command (fast-start burst window), defaults to 16 GiB (LINGOPACK_WORKSPACE_MAX_MIB; 0 disables), stops the stage via the normal cancellation/drop path and returns a resource_limit error when exceeded. It is a polling safety net, not a kernel quota: a burst between polls can overshoot by the bytes written during one interval (the post-stage check still fails the build), and writes by a process outside the build container to the same bind mount are counted but not attributable. The container root filesystem is read-only and writable tool caches are redirected under /workspace/.lingopack/home, so the only non-workspace writable area is the size/inode-bounded /tmp tmpfs; there is no unbounded writable-layer growth left to estimate. Docker Engine data-root growth from image layers, and host filesystem exhaustion by non-lingopack processes, remain outside this cap; no host-invasive quota tooling is used.",
+    "Cleanup robustness: docker rm -f / network rm during stage/container/gateway teardown is bounded by LINGOPACK_DOCKER_CLEANUP_TIMEOUT_SECS (default 10s) and kills the Docker CLI child on timeout, so a wedged daemon cannot hang teardown forever; if the daemon remains wedged the container/network may remain until Docker recovers (no external recovery is possible). A startup sweep (default ON; disable with LINGOPACK_DOCKER_SWEEP_STALE=0) removes labelled exited/dead/created lingopack containers and unattached labelled networks only when they are older than LINGOPACK_DOCKER_SWEEP_GRACE_SECS (default 600 s, verified from Docker timestamps; unparseable timestamps are skipped); running containers are never removed and a network is removed only when it has zero attached containers, so concurrent builds are not raced. The sweep runs once per process.",
     "Audit rotation across concurrently running gateways sharing LINGOPACK_STATE_DIR uses an fcntl flock on a sibling lock file around stat+rotate+append, so lines are not torn or lost in the rotation window. Retention remains bounded at roughly 2*LINGOPACK_EGRESS_MAX_AUDIT_BYTES (one .1 backup), so older records are intentionally evicted by design; the extra .egress-audit.lock file is zero-length.",
     "The shared host kernel (Docker Engine) and privileged Docker daemon remain outside the sandbox boundary; container resource limits mitigate but do not eliminate kernel-level DoS or container-escape risk.",
 ]
@@ -1601,6 +1605,53 @@ def scenario_tls_sni(ctx, checks):
     ctx.check_cleanup(checks, sim, "tls_sni")
 
 
+STRICT_EGRESS_PROBE = r'''
+RESULTS["tls_ip"] = {
+    "missing_sni": tls_via_proxy("1.1.1.1", 443, server_hostname=None, send_request=False),
+    "allowlisted_hostname_sni": tls_via_proxy("1.1.1.1", 443, server_hostname="cloudflare-dns.com", send_request=False),
+}
+save()
+'''
+
+
+def scenario_egress_strict(ctx, checks):
+    """LINGOPACK_EGRESS_STRICT=1 requires an allowlisted SNI on IP-literal
+    CONNECT targets; missing SNI is denied with an audit record, while the
+    default mode keeps https://IP compatibility (covered in scenario_tls_sni)."""
+    names = [
+        "strict_egress_ip_literal_missing_sni_denied",
+        "strict_egress_ip_literal_missing_sni_audited",
+        "strict_egress_ip_literal_allowlisted_sni_still_succeeds",
+    ]
+    if not ctx.external:
+        skip_names(checks, names)
+        return
+    sim = ctx.run_build("egress_strict", ["1.1.1.1", "cloudflare-dns.com"], STRICT_EGRESS_PROBE,
+                        cli_env=(("LINGOPACK_EGRESS_STRICT", "1"),), timeout=240)
+    if not ctx.probe_ready(checks, sim, "egress_strict"):
+        ctx.check_cleanup(checks, sim, "egress_strict")
+        return
+    tls_ip = sim["probe"].get("tls_ip") or {}
+    r = tls_ip.get("missing_sni", {})
+    checks.add("strict_egress_ip_literal_missing_sni_denied",
+               r.get("status") == 200 and r.get("handshake") is False,
+               "status=%s handshake=%s error=%s (LINGOPACK_EGRESS_STRICT=1)" % (
+                   r.get("status"), r.get("handshake"), clip(r.get("error", ""), 120)))
+    strict_denies = [rec for rec in sim["audit"]
+                     if rec.get("action") == "deny" and rec.get("host") == "1.1.1.1"
+                     and "strict egress mode" in str(rec.get("reason", ""))]
+    checks.add("strict_egress_ip_literal_missing_sni_audited",
+               bool(strict_denies) and any(rec.get("strict_egress") is True for rec in strict_denies),
+               "records=%d reasons=%s" % (
+                   len(strict_denies), clip([rec.get("reason") for rec in strict_denies[:2]], 160)))
+    r = tls_ip.get("allowlisted_hostname_sni", {})
+    checks.add("strict_egress_ip_literal_allowlisted_sni_still_succeeds",
+               r.get("status") == 200 and r.get("handshake") is True,
+               "status=%s handshake=%s error=%s" % (
+                   r.get("status"), r.get("handshake"), clip(r.get("error", ""), 120)))
+    ctx.check_cleanup(checks, sim, "egress_strict")
+
+
 PLAIN_TUNNEL_DEFAULT_PROBE = r'''
 RESULTS["plain_tunnel"] = plain_tunnel("example.com", 80)
 if EXTERNAL:
@@ -1918,6 +1969,13 @@ for _ in range(80):
     flood.append(_raw(b"GET http://example.org/ HTTP/1.1\r\nHost: example.org\r\nConnection: close\r\n\r\n").get("status", 0))
 RESULTS["audit_flood"] = {"count": len(flood), "statuses": sorted(set(flood)), "ok403": flood.count(403)}
 
+# Emit a very long (clipped) host audit record last so it is retained in the
+# current audit file after the flood rotations; the check inspects the retained
+# window, not records already evicted by bounded rotation.
+_long_host = ("a" * 1500) + ".example.org"
+RESULTS["long_host_http"] = _raw(("GET http://%s/ HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n"
+                                 % (_long_host, _long_host)).encode())
+
 save()
 '''
 
@@ -2123,6 +2181,8 @@ def parse_args(argv):
     parser.add_argument("--no-external", action="store_true",
                         help="assume example.com/httpbin.org are unreachable and skip external-dependent checks")
     parser.add_argument("--keep-workdir", action="store_true", help="keep temporary scenario projects and logs")
+    parser.add_argument("--only", default="",
+                        help="comma-separated scenario names to run (default: all); e.g. --only dos_limits")
     parser.add_argument("--verbose", action="store_true")
     return parser.parse_args(argv)
 
@@ -2159,20 +2219,33 @@ def main(argv=None):
     started = time.time()
     exit_code = 0
     try:
-        # Offline / deterministic core checks.
-        scenario_exact(ctx, checks)
-        scenario_wildcard(ctx, checks)
-        scenario_ip_cidr(ctx, checks)
-        scenario_private_allowlist(ctx, checks)
-        scenario_proxy_override(ctx, checks)
-        scenario_docker_cli_env(ctx, checks)
-        scenario_tls_sni(ctx, checks)
-        scenario_plain_tunnel_default(ctx, checks)
-        scenario_dns_sinkhole(ctx, checks)
-        scenario_dos_limits(ctx, checks)
-        scenario_workspace_limit(ctx, checks)
-        scenario_failure_cleanup(ctx, checks)
-        scenario_timeout_cleanup(ctx, checks)
+        # Offline / deterministic core checks, then external/cleanup scenarios.
+        scenarios = [
+            ("exact", scenario_exact),
+            ("wildcard", scenario_wildcard),
+            ("ip_cidr", scenario_ip_cidr),
+            ("private_allowlist", scenario_private_allowlist),
+            ("proxy_override", scenario_proxy_override),
+            ("docker_cli_env", scenario_docker_cli_env),
+            ("tls_sni", scenario_tls_sni),
+            ("egress_strict", scenario_egress_strict),
+            ("plain_tunnel_default", scenario_plain_tunnel_default),
+            ("dns_sinkhole", scenario_dns_sinkhole),
+            ("dos_limits", scenario_dos_limits),
+            ("workspace_limit", scenario_workspace_limit),
+            ("failure_cleanup", scenario_failure_cleanup),
+            ("timeout_cleanup", scenario_timeout_cleanup),
+        ]
+        only = {name.strip() for name in args.only.split(",") if name.strip()}
+        if only:
+            unknown = sorted(only - {name for name, _ in scenarios})
+            if unknown:
+                print("[setup] unknown --only scenario(s): %s" % ", ".join(unknown), file=sys.stderr)
+                return 2
+        for name, scenario in scenarios:
+            if only and name not in only:
+                continue
+            scenario(ctx, checks)
     finally:
         if args.keep_workdir:
             print("[setup] kept workdir: %s" % work)
@@ -2200,14 +2273,15 @@ def main(argv=None):
         "limitations": LIMITATIONS,
         "enforcement_model": {
             "container_network": "Docker --internal network; no default route/NAT; direct TCP/UDP ENETUNREACH; embedded DNS SERVFAIL for external names; host network-gateway ports refused.",
-            "gateway": "per-request host + resolved public IP validation; private/reserved/metadata/NAT64/mapped IPv6 rejection; Host header canonicalization for plain HTTP; TLS SNI enforcement on CONNECT tunnels: hostname targets require SNI equal to the CONNECT host, IP-literal targets require any present SNI to be allowlisted via Policy (an IP entry does not authorize arbitrary vhost SNI) and allow missing SNI only for IP-literal targets; non-TLS CONNECT tunnels are denied by default (403 written into the tunnel + deny audit) unless LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1; allow/deny JSONL audit with sni and policy_reason fields.",
+            "gateway": "per-request host + resolved public IP validation; private/reserved/metadata/NAT64/mapped IPv6 rejection; Host header canonicalization for plain HTTP; TLS SNI enforcement on CONNECT tunnels: hostname targets require SNI equal to the CONNECT host, IP-literal targets require any present SNI to be allowlisted via Policy (an IP entry does not authorize arbitrary vhost SNI) and allow missing SNI only for IP-literal targets (LINGOPACK_EGRESS_STRICT=1 opts into denying missing SNI on IP literals); non-TLS CONNECT tunnels are denied by default (403 written into the tunnel + deny audit) unless LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1; allow/deny JSONL audit with sni and policy_reason fields; 408/431/connection-cap 503 rejections are audited too.",
+            "strict_egress": "LINGOPACK_EGRESS_STRICT=1: TLS CONNECT tunnels to allowlisted IP-literal targets must present an SNI that is itself allowlisted; a missing SNI is denied inside the tunnel and audited (strict_egress=true). Default mode remains https://IP compatible.",
             "plain_tunnels": "Non-TLS CONNECT tunnels are denied by default after CONNECT (HTTP 200) and ClientHello classification, with an in-tunnel HTTP 403 and a deny audit record before any payload is relayed. LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1 restores host-constrained relay. Absolute-form plain HTTP proxy requests are unaffected.",
             "host_firewall": "scripts/harden-docker-egress-nftables.sh is an optional, documentation-grade Linux nftables helper that drops direct forwarding/NAT from discovered lingopack-egress-* bridges except to/from gateway addresses; it was not executed on Linux here and none of the passing checks depend on it.",
             "environment": "gateway proxy variables injected for all cases; user-supplied *_PROXY and NO_PROXY variables removed first.",
-            "dns_sinkhole": "opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 (default off): gateway runs with NET_BIND_SERVICE and answers every build-container UDP/TCP DNS query with a minimal REFUSED response (same transaction ID, zero answers, never forwards, never logs names); build container gets --dns <gateway-ip> --dns-option ndots:1 and a pinned lingopack-gateway /etc/hosts entry.",
+            "dns_sinkhole": "opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 (default off; binding port 53 needs NET_BIND_SERVICE and a bind failure aborts gateway startup, so it stays opt-in): gateway runs with NET_BIND_SERVICE and answers every build-container UDP/TCP DNS query with a minimal REFUSED response (same transaction ID, zero answers, never forwards, never logs names); build container gets --dns <gateway-ip> --dns-option ndots:1 and a pinned lingopack-gateway /etc/hosts entry.",
             "tunnel_limits": "Each relayed CONNECT/HTTP tunnel has a shared two-way byte budget, 4 GiB by default when LINGOPACK_EGRESS_MAX_BYTES is unset (0 disables), and a 120s idle timeout by default (LINGOPACK_EGRESS_IDLE_TIMEOUT_SECS, reset on any relayed chunk, 0 disables) that is independent of the 10s request-header deadline. Slow-but-steady downloads continue; a silent/stalled tunnel is closed and its connection slot freed.",
-            "workspace_limit": "Executors enforce LINGOPACK_WORKSPACE_MAX_MIB (default 16 GiB; 0 disables) by polling the per-build host workspace aggregate (LINGOPACK_WORKSPACE_POLL_MS, default 1000 ms; regular files only, symlinks not followed), before, during (concurrent with the backend future) and after each stage command. On exceed the backend future is dropped (process-group kill / container cleanup guard), Docker cleanup is bounded, and the build fails with a clear resource_limit error. Unit test covers a 1 MiB limit and symlink non-following; the adversarial scenario builds with LINGOPACK_WORKSPACE_MAX_MIB=1 and a 2 MiB write.",
-            "cleanup": "Container/gateway/network teardown uses a bounded docker CLI child (LINGOPACK_DOCKER_CLEANUP_TIMEOUT_SECS, default 10s) that is killed on timeout, so a wedged daemon cannot hang cleanup forever. Opt-in LINGOPACK_DOCKER_SWEEP_STALE=1 sweeps labelled exited/dead containers and unattached labelled networks only; active builds are never touched.",
+            "workspace_limit": "Executors enforce LINGOPACK_WORKSPACE_MAX_MIB (default 16 GiB; 0 disables) by polling the per-build host workspace aggregate (LINGOPACK_WORKSPACE_POLL_MS, default 500 ms, with fast-start polling every min(interval, 100 ms) for the first 5 s of each command; regular files only, symlinks not followed), before, during (concurrent with the backend future) and after each stage command. On exceed the backend future is dropped (process-group kill / container cleanup guard), Docker cleanup is bounded, and the build fails with a clear resource_limit error. Root filesystems are read-only and writable caches live under /workspace, so the only other writable area is the bounded /tmp tmpfs. Unit test covers a 1 MiB limit, symlink non-following and the fast-start poll schedule; the adversarial scenario builds with LINGOPACK_WORKSPACE_MAX_MIB=1 and a 2 MiB write.",
+            "cleanup": "Container/gateway/network teardown uses a bounded docker CLI child (LINGOPACK_DOCKER_CLEANUP_TIMEOUT_SECS, default 10s) that is killed on timeout, so a wedged daemon cannot hang cleanup forever. Startup sweep is ON by default (disable with LINGOPACK_DOCKER_SWEEP_STALE=0): once per process it sweeps labelled exited/dead/created containers and unattached labelled networks only when Docker timestamps prove they are older than LINGOPACK_DOCKER_SWEEP_GRACE_SECS (default 600s); running containers are never touched and unparseable timestamps are skipped.",
             "audit_concurrency": "Audit check+rotate+append is serialised with an fcntl flock on a sibling .egress-audit.lock file and re-stats the live file while holding the lock, so concurrent gateways sharing the state dir do not tear or lose lines in the rotation window; retention is bounded at roughly 2*LINGOPACK_EGRESS_MAX_AUDIT_BYTES and older lines are evicted by design.",
         },
     }

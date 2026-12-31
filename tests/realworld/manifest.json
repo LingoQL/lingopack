@@ -1639,7 +1639,15 @@
           "GORM_SQLITE_PATH": "/tmp/gorm.db"
         },
         "requires_services": [],
-        "skip_reason": null
+        "skip_reason": null,
+        "offline_probe": {
+          "argv": [
+            "bash",
+            "-c",
+            "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 || exit 1; printf \"GET /api/ping/ HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n\" >&3; resp=$(cat <&3); printf \"%s\\n\" \"$resp\"; code=$(printf \"%s\\n\" \"$resp\" | head -n1 | sed -E \"s/^HTTP\\/[0-9.]+ ([0-9]+).*/\\1/\"); echo \"STATUS=$code\"; [ \"$code\" = 200 ]'"
+          ],
+          "expect_contains": "pong"
+        }
       },
       "edits": {
         "source": {
@@ -1657,7 +1665,7 @@
         "sqlite3 driver needs CGO; if the provider builds with CGO_ENABLED=0 the build fails.",
         "Runtime must allow the process to create ./data/gorm.db."
       ],
-      "notes": "Modernized Go/Gin RealWorld implementation (GORM v2, JWT v5, SQLite); small and a good runnable candidate."
+      "notes": "Modernized Go/Gin RealWorld implementation (GORM v2, JWT v5, SQLite); small and a good runnable candidate. 2026-12-31: added runtime.offline_probe (bash /dev/tcp GET /api/ping/, expects pong) so the offline_runtime phase can run; base image golang:1-bookworm has bash."
     },
     {
       "id": "kellnr",

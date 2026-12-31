@@ -8,6 +8,24 @@
 //! link-local ranges), validates every resolved address and connects only to a
 //! validated IP. This keeps destination enforcement outside the untrusted
 //! build container; package-manager configuration is not the security boundary.
+//!
+//! Operator configuration (environment variables, all optional):
+//! - `LINGOPACK_EGRESS_STRICT=1`: strict egress mode. TLS CONNECT tunnels to an
+//!   allowlisted IP-literal target must present an SNI that is itself
+//!   allowlisted. The default is https://IP compatible: a missing SNI on an
+//!   IP-literal CONNECT is accepted (a present SNI is always validated).
+//! - `LINGOPACK_EGRESS_DNS_SINKHOLE=1`: opt-in DNS sinkhole on the gateway
+//!   (binds UDP/TCP 53 and answers REFUSED). Kept opt-in because binding a
+//!   privileged port needs NET_BIND_SERVICE, which rootless/unprivileged
+//!   Docker daemons may refuse; a bind failure currently fails gateway
+//!   startup, so enabling it by default could break normal builds. Without it
+//!   external DNS is blocked by Docker's --internal embedded resolver.
+//! - `LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1`: allow non-TLS CONNECT tunnels.
+//! - `LINGOPACK_EGRESS_MAX_CONNECTIONS`, `LINGOPACK_EGRESS_HEADER_TIMEOUT_SECS`,
+//!   `LINGOPACK_EGRESS_IDLE_TIMEOUT_SECS`, `LINGOPACK_EGRESS_MAX_BYTES`,
+//!   `LINGOPACK_EGRESS_MAX_AUDIT_BYTES`: gateway DoS / audit bounds.
+//! - `LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1`: deny requests when the audit
+//!   file cannot be written. Without it the audit is best-effort JSONL.
 
 use std::fs;
 use std::net::IpAddr;
@@ -516,6 +534,18 @@ def ip_literal_sni_denial(policy, host, port, sni):
         return 'TLS SNI IP does not match CONNECT IP'
     return policy.allowed_host(candidate, port)
 
+def ip_literal_missing_sni_denial(strict_egress):
+    """Reason to deny a missing SNI on an IP-literal CONNECT target.
+
+    Default (non-strict) mode returns None so normal https://IP clients that
+    omit SNI keep working. LINGOPACK_EGRESS_STRICT=1 enables strict mode: a
+    TLS CONNECT to an allowlisted IP literal must present a server_name,
+    which is then validated by ip_literal_sni_denial above.
+    """
+    if strict_egress:
+        return 'TLS SNI is required for IP-literal CONNECT targets in strict egress mode'
+    return None
+
 async def read_client_prefix(reader, initial=b''):
     """Read the client's first tunnel bytes after CONNECT (bounded).
 
@@ -743,14 +773,17 @@ class Proxy:
                  allow_plain_tunnels=False, max_connections=MAX_CONNECTIONS,
                  header_timeout=HEADER_TOTAL_TIMEOUT,
                  audit_max_bytes=AUDIT_MAX_BYTES,
-                 idle_timeout=EGRESS_IDLE_TIMEOUT):
+                 idle_timeout=EGRESS_IDLE_TIMEOUT,
+                 strict_egress=False):
         self.policy = policy
         self.audit_path = audit_path
         self.max_bytes = max(0, int(max_bytes))
         self.idle_timeout = max(0.0, float(idle_timeout))
+        self.strict_egress = bool(strict_egress)
         self.audit_fail_closed = audit_fail_closed
         self.allow_plain_tunnels = allow_plain_tunnels
         self.audit_failed = False
+        self.audit_warned = False
         self.max_connections = max(1, int(max_connections))
         self.header_timeout = max(0.1, float(header_timeout))
         self.audit_max_bytes = max(256, int(audit_max_bytes))
@@ -822,15 +855,24 @@ class Proxy:
                         elif msvcrt is not None:
                             lock_file.seek(0)
                             msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
-            except OSError:
+            except OSError as exc:
                 if self.audit_fail_closed:
                     self.audit_failed = True
+                if not self.audit_warned:
+                    self.audit_warned = True
+                    try:
+                        print('egress audit write failed: %s' % exc,
+                              file=sys.stderr, flush=True)
+                    except Exception:
+                        pass
         print(line, end='', flush=True)
 
     async def handle(self, reader, writer):
         # Hard cap on concurrent handlers: reject excess clients immediately
         # with a clean 503 rather than growing tasks/fds without limit.
         if self.active_connections >= self.max_connections:
+            self.audit({'action':'deny','host':'','port':0,
+                         'reason':'connection cap reached'})
             try:
                 writer.write(b'HTTP/1.1 503 Service Unavailable\r\n'
                              b'Connection: close\r\nRetry-After: 1\r\n'
@@ -855,6 +897,7 @@ class Proxy:
     async def handle_request(self, reader, writer):
         host = ''
         port = 0
+        remote = None
         if self.audit_fail_closed and self.audit_failed:
             writer.write(b'HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n')
             await writer.drain()
@@ -867,6 +910,8 @@ class Proxy:
             writer.close()
             return
         if header_end == -2:
+            self.audit({'action':'deny','host':'','port':0,
+                         'reason':'request header deadline exceeded (incomplete header)'})
             try:
                 writer.write(b'HTTP/1.1 408 Request Timeout\r\nConnection: close\r\n\r\n')
                 await writer.drain()
@@ -876,6 +921,8 @@ class Proxy:
             except Exception: pass
             return
         if header_end < 0:
+            self.audit({'action':'deny','host':'','port':0,
+                         'reason':'request header block missing, truncated, or over %d bytes' % MAX_HEADER})
             try:
                 writer.write(b'HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n')
                 await writer.drain()
@@ -955,6 +1002,15 @@ class Proxy:
                                          'policy_reason':denial})
                             await self.reject_tunnel(writer, remote, deny)
                             return
+                    else:
+                        missing_denial = ip_literal_missing_sni_denial(self.strict_egress)
+                        if missing_denial is not None:
+                            deny = dict(record)
+                            deny.update({'action':'deny',
+                                         'reason':missing_denial,
+                                         'strict_egress':True})
+                            await self.reject_tunnel(writer, remote, deny)
+                            return
                 else:
                     expected = host.strip().lower().rstrip('.')
                     if sni is not None:
@@ -1013,6 +1069,9 @@ class Proxy:
                              prefix=leftover, idle_timeout=self.idle_timeout)
         except Exception as exc:
             self.audit({'action':'deny','host':host,'port':port,'reason':str(exc)})
+            if remote is not None:
+                try: remote.close()
+                except Exception: pass
             try:
                 writer.write(b'HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n')
                 await writer.drain()
@@ -1124,6 +1183,8 @@ async def main():
                         help='answer every DNS query on UDP/TCP port 53 with REFUSED')
     parser.add_argument('--allow-plain-tunnels', action='store_true',
                         help='allow non-TLS CONNECT tunnels (denied by default)')
+    parser.add_argument('--strict-egress', action='store_true',
+                        help='require TLS SNI on IP-literal CONNECT targets (default: allow missing SNI)')
     parser.add_argument('--max-connections', type=int, default=MAX_CONNECTIONS,
                         help='maximum concurrent proxy connections (default 64)')
     parser.add_argument('--header-timeout', type=float, default=HEADER_TOTAL_TIMEOUT,
@@ -1141,7 +1202,8 @@ async def main():
     proxy = Proxy(policy, args.audit, args.max_bytes, args.audit_fail_closed,
                   args.allow_plain_tunnels, args.max_connections,
                   args.header_timeout, args.audit_max_bytes,
-                  idle_timeout=args.idle_timeout)
+                  idle_timeout=args.idle_timeout,
+                  strict_egress=args.strict_egress)
     server = await asyncio.start_server(proxy.handle, '0.0.0.0', args.port,
                                         backlog=max(16, args.max_connections * 2))
     async with server:
@@ -1291,6 +1353,10 @@ pub fn start_gateway(
     // Non-TLS CONNECT tunnels are rejected unless this explicit opt-out is
     // set; plain absolute-form HTTP proxy requests are unaffected.
     let allow_plain_tunnels = env_flag("LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS");
+    // Opt-in strict egress: TLS CONNECT tunnels to IP-literal targets must
+    // present an allowlisted SNI. Default stays https://IP compatible (missing
+    // SNI on an IP literal is accepted).
+    let strict_egress = env_flag("LINGOPACK_EGRESS_STRICT");
     let suffix = uuid::Uuid::new_v4().simple().to_string();
     let suffix = &suffix[..12];
     let gateway = format!("{GATEWAY_NAME_PREFIX}{suffix}");
@@ -1412,6 +1478,9 @@ pub fn start_gateway(
     }
     if allow_plain_tunnels {
         run_args.push("--allow-plain-tunnels".into());
+    }
+    if strict_egress {
+        run_args.push("--strict-egress".into());
     }
     if let Some(value) = std::env::var("LINGOPACK_EGRESS_MAX_CONNECTIONS")
         .ok()
@@ -1726,7 +1795,7 @@ mod tests {
             .expect("run python3 driver");
         assert!(
             output.status.success(),
-            "python driver failed: {}",
+            "python driver failed for {func} {args_json}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
         String::from_utf8_lossy(&output.stdout).trim().to_string()
@@ -2007,6 +2076,37 @@ mod tests {
             };
             assert_eq!(got, want, "{entries} {host} {port} {sni:?}");
         }
+    }
+
+    #[test]
+    fn gateway_script_ip_literal_missing_sni_strict_mode() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        // Default compatibility mode: missing SNI on an IP literal is allowed.
+        assert_eq!(
+            run_gateway_script("ip_literal_missing_sni_denial", "[false]"),
+            "None"
+        );
+        // Strict egress mode: missing SNI on an IP literal is denied with an
+        // auditable reason, while an allowlisted SNI still reaches the
+        // existing ip_literal_sni_denial validation (None = accepted).
+        let strict = run_gateway_script("ip_literal_missing_sni_denial", "[true]");
+        assert!(
+            strict.contains("strict egress mode"),
+            "unexpected strict missing-SNI reason: {strict}"
+        );
+        assert_eq!(
+            run_gateway_script(
+                "ip_literal_sni_denial",
+                r#"["policy:[\"1.1.1.1\", \"cloudflare-dns.com\"]", "1.1.1.1", 443, "cloudflare-dns.com"]"#
+            ),
+            "None"
+        );
+        // The Rust launcher must expose the opt-in env switch and pass the flag.
+        assert!(GATEWAY_SCRIPT.contains("--strict-egress"));
+        assert!(GATEWAY_SCRIPT.contains("self.strict_egress"));
     }
 
     #[test]

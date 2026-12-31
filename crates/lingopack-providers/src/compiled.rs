@@ -227,6 +227,30 @@ impl Provider for CProvider {
         let files =
             ctx.files_with_extensions(root, &["c", "cpp", "cc", "cxx", "s", "S", "asm", "m", "mm"]);
         let kind = detection.kind;
+        // A plain Makefile target that does not exist in the source snapshot is
+        // the generated executable. Declare it explicitly so warm cache entries
+        // restore it and artifact assembly does not depend on post-build
+        // auto-discovery (which a cache hit cannot reproduce).
+        let make_target = if bs == "make" {
+            detection
+                .metadata
+                .get("make_target")
+                .map(|target| {
+                    target
+                        .trim()
+                        .trim_start_matches("./")
+                        .trim_end_matches('/')
+                        .to_string()
+                })
+                .filter(|target| {
+                    !target.is_empty()
+                        && target != "."
+                        && !target.contains('/')
+                        && !ctx.exists_on_disk(root, target)
+                })
+        } else {
+            None
+        };
         if matches!(bs, "cc" | "cxx" | "nasm") {
             let compiler = if language == "Assembly"
                 && ctx.files_with_extensions(root, &["asm"]).len() == files.len()
@@ -492,14 +516,22 @@ impl Provider for CProvider {
             _ => {
                 // make
                 let jobs = PARALLEL_JOBS_SHELL;
-                let build = StageDraft::new(
+                let mut build = StageDraft::new(
                     "build",
                     StageKind::Build,
                     vec![CommandDraft::shell(format!("exec make -j{jobs}"))],
                 )
                 .with_desc("Build with GNU Make")
-                .in_dir(root)
-                .no_cache();
+                .in_dir(root);
+                if let Some(target) = &make_target {
+                    build = build
+                        .outputs(&[target.as_str()])
+                        .cache_paths(&[target.as_str()]);
+                } else {
+                    // No confidently predicted output path: keep the previous
+                    // uncached behaviour rather than storing an incomplete entry.
+                    build = build.no_cache();
+                }
                 stages.push(attach_inputs(build, ctx, root));
                 plan.toolchains.push(toolchain("make", &["make"], None));
             }
@@ -510,6 +542,13 @@ impl Provider for CProvider {
             exclude: vec![ctx.global(root, ".lingopack/cache")],
             auto_discover: true,
         };
+        if let Some(target) = &make_target {
+            plan.artifact = ArtifactDraft {
+                include: vec![target.clone()],
+                exclude: vec![ctx.global(root, ".lingopack/cache")],
+                auto_discover: false,
+            };
+        }
         let _ = auto_output;
         auto_output = false;
         let _ = auto_output;
@@ -1316,5 +1355,53 @@ impl Provider for CrystalProvider {
         plan.cache_paths.sort();
         plan.cache_paths.dedup();
         Ok(plan)
+    }
+}
+
+#[cfg(test)]
+mod c_provider_tests {
+    use super::*;
+    use crate::util::collect_test_files;
+    use std::fs;
+
+    fn write(root: &std::path::Path, rel: &str, content: &str) {
+        let path = root.join(rel);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, content).unwrap();
+    }
+
+    #[test]
+    fn make_target_is_declared_as_cache_and_artifact_output() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "Makefile",
+            "CC ?= cc\nCFLAGS ?= -O0\n\nall: app\n\napp: main.c\n\t$(CC) $(CFLAGS) -o app main.c\n\nclean:\n\trm -f app\n",
+        );
+        write(
+            dir.path(),
+            "main.c",
+            "#include <stdio.h>\nint main(void) { puts(\"hello\"); return 0; }\n",
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = CProvider
+            .detect(&ctx, ".")
+            .into_iter()
+            .next()
+            .expect("c detection");
+        assert_eq!(detection.build_system.as_deref(), Some("make"));
+        let plan = CProvider.plan(&ctx, &detection).unwrap();
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert!(build.cache.enabled);
+        assert_eq!(build.cache.paths, vec!["app".to_string()]);
+        assert_eq!(build.outputs, vec!["app".to_string()]);
+        assert_eq!(plan.artifact.include, vec!["app".to_string()]);
+        assert!(!plan.artifact.auto_discover);
     }
 }
