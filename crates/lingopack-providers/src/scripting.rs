@@ -225,6 +225,12 @@ impl Provider for RubyProvider {
                 &format!("${{WORKSPACE}}/{bundle_cache}"),
             )
             .env("BUNDLE_JOBS", "4");
+            // ruby-magic 0.6.0 bundles libmagic through mini_portile, but its
+            // download host (cdn.statically.io) now serves a 404 for the pinned
+            // tarball. The default Ruby builder image (cimg/ruby:4.0-node) ships
+            // libmagic-dev, so tell ruby-magic to compile against the system
+            // library instead of going to the network for a dead archive.
+            install = install.env("MAGIC_USE_SYSTEM_LIBRARIES", "1");
             install.inputs = manifest_inputs(
                 ctx,
                 root,
@@ -348,10 +354,13 @@ pub struct PhpProvider;
 
 /// Composer release provisioned inside the build workspace for PHP projects.
 ///
-/// The default PHP builder image (`minidocks/php:8.6`, Alpine) ships the common
-/// extensions Laravel applications require (gd, zip, ldap) but has no curl CLI.
-/// It does not ship Composer either, so the provider downloads this exact
-/// release with curl or wget and verifies its SHA-256 before running it. Bump
+/// The default PHP builder image (`cimg/php:8.6-node`, Debian) ships the common
+/// extensions Laravel applications require (curl, dom, fileinfo, gd, mbstring,
+/// xml, zip) together with Node.js, npm, pnpm and yarn for frontend asset
+/// builds. Composer is still pinned to a checksum-verified release below so the
+/// build does not depend on whatever version the image happens to bundle:
+/// the provider downloads this exact release with curl or wget and verifies
+/// its SHA-256 before running it. Bump
 /// the version and checksum together; the values must match
 /// `getcomposer.org/download/<version>/composer.phar.sha256sum`.
 const COMPOSER_VERSION: &str = "2.11.4";
@@ -511,6 +520,18 @@ impl Provider for PhpProvider {
         let has_public = ctx.has(root, "public/index.php");
         let has_index = ctx.has(root, "index.php");
         let has_artisan = ctx.has(root, "artisan");
+        // A PHP project may ship a Vite/Sass/esbuild front end. The default PHP
+        // builder image bundles Node.js, npm, pnpm and yarn, so the provider can
+        // install the Node dependencies and run the project's own build script
+        // as a dedicated stage. Prefer an explicit `production` script (BookStack
+        // defines one) and otherwise use the conventional `build` script.
+        let frontend_script = ctx.read_json(root, "package.json").and_then(|package| {
+            let scripts = package.get("scripts")?.as_object()?;
+            ["production", "build"]
+                .into_iter()
+                .find(|name| scripts.get(*name).and_then(|s| s.as_str()).is_some())
+                .map(str::to_string)
+        });
         // Symfony boots its kernel during Composer's post-install scripts and
         // writes a dev container cache plus logs full of absolute workspace
         // paths and timestamps. That generated state is not part of the
@@ -611,6 +632,14 @@ impl Provider for PhpProvider {
         if symfony {
             detection.metadata.insert("symfony".into(), "true".into());
         }
+        if let Some(script) = &frontend_script {
+            detection
+                .metadata
+                .insert("frontend_assets".into(), "true".into());
+            detection
+                .metadata
+                .insert("frontend_script".into(), script.clone());
+        }
         if has_public {
             detection.metadata.insert("public".into(), "true".into());
         }
@@ -706,11 +735,93 @@ impl Provider for PhpProvider {
             plan.cache_paths.push(cache);
             deps.push("install".into());
         }
+        let frontend_script = detection
+            .metadata
+            .get("frontend_script")
+            .filter(|_| {
+                detection
+                    .metadata
+                    .get("frontend_assets")
+                    .is_some_and(|v| v == "true")
+            })
+            .cloned();
+        if let Some(script_name) = frontend_script {
+            let node_modules = ctx.global(root, "node_modules");
+            let npm_cache = ctx.global(root, ".lingopack/npm-cache");
+            // Common frontend output directories for PHP projects. Missing
+            // paths are skipped by the cache writer; a project that emits
+            // elsewhere still builds, it just is not cached.
+            let asset_outputs: Vec<String> = [
+                "public/build",
+                "public/dist",
+                "public/assets",
+                "dist",
+                "build",
+            ]
+            .iter()
+            .map(|p| ctx.global(root, p))
+            .collect();
+            let mut stage_paths: Vec<&str> = vec![node_modules.as_str()];
+            stage_paths.extend(asset_outputs.iter().map(String::as_str));
+            let mut asset_script = String::from("set -eu\n");
+            asset_script
+                .push_str("if [ -f package-lock.json ]; then\n  npm ci --no-audit --no-fund\n");
+            asset_script.push_str(
+                "elif [ -f pnpm-lock.yaml ] && command -v pnpm >/dev/null 2>&1; then\n  pnpm install --frozen-lockfile\n",
+            );
+            asset_script.push_str(
+                "elif [ -f yarn.lock ] && command -v yarn >/dev/null 2>&1; then\n  yarn install --frozen-lockfile\n",
+            );
+            asset_script.push_str("else\n  npm install --no-audit --no-fund\nfi\n");
+            asset_script.push_str(&format!("npm run {script_name}\n"));
+            let mut asset_inputs = manifest_inputs(
+                ctx,
+                root,
+                &[
+                    "package.json",
+                    "package-lock.json",
+                    "pnpm-lock.yaml",
+                    "yarn.lock",
+                    "vite.config.*",
+                    "vite.config.ts",
+                    "vite.config.js",
+                    "webpack.mix.js",
+                    "postcss.config.*",
+                    "tailwind.config.*",
+                    "tsconfig.json",
+                ],
+            );
+            // Sass/JS sources and Blade templates feed the bundle too.
+            asset_inputs.push(global_root.clone());
+            asset_inputs.sort();
+            asset_inputs.dedup();
+            let mut assets = StageDraft::new(
+                "assets",
+                StageKind::Build,
+                vec![CommandDraft::argv(["/bin/sh", "-c", asset_script.as_str()])],
+            )
+            .with_desc("Install frontend dependencies and build assets")
+            .in_dir(root)
+            .with_network(StageNetwork::Registries)
+            .outputs(&stage_paths)
+            .cache_paths(&stage_paths)
+            .env("CI", "true")
+            .env("npm_config_cache", &format!("${{WORKSPACE}}/{npm_cache}"));
+            assets.inputs = asset_inputs;
+            assets.depends_on = deps.clone();
+            plan.stages.push(assets);
+            plan.cache_paths.push(node_modules.clone());
+            for output in &asset_outputs {
+                plan.cache_paths.push(output.clone());
+            }
+            plan.cache_paths.push(npm_cache);
+            deps.push("assets".into());
+        }
         let jobs = PARALLEL_JOBS_SHELL;
         // Blade templates (*.blade.php) are not valid standalone PHP and must
         // not be passed to `php -l`; every other PHP source is linted.
         let script = format!(
-            "set -eu; find . -name '*.php' -not -name '*.blade.php' -not -path './.lingopack/*' -not -path './vendor/*' -print0 | xargs -0 -n1 -P {jobs} php -l >/dev/null"
+            "set -eu; find . -name '*.php' -not -name '*.blade.php' -not -path './.lingopack/*' -not -path './vendor/*' -not -path './node_modules/*' -print0 | xargs -0 -n1 -P {jobs} php -l >/dev/null"
         );
         let mut build = StageDraft::new(
             "build",
@@ -797,6 +908,15 @@ impl Provider for PhpProvider {
         {
             plan.artifact.exclude.push(ctx.global(root, "var/cache"));
             plan.artifact.exclude.push(ctx.global(root, "var/log"));
+        }
+        if detection
+            .metadata
+            .get("frontend_assets")
+            .is_some_and(|v| v == "true")
+        {
+            // Compiled assets are the runtime artifact; Node dependencies are
+            // build-time only and would only bloat and destabilise its digest.
+            plan.artifact.exclude.push(ctx.global(root, "node_modules"));
         }
         plan.output_directory = Some(global_root);
         plan.cache_paths.sort();
@@ -928,6 +1048,102 @@ mod tests {
     }
 
     #[test]
+    fn php_laravel_plan_builds_frontend_assets_with_node() {
+        let (_dir, plan) = php_plan(&[
+            (
+                "composer.json",
+                r#"{"require":{"laravel/framework":"^13.0","ext-gd":"*"}}"#,
+            ),
+            ("composer.lock", "{}"),
+            ("artisan", "#!/usr/bin/env php\n"),
+            ("public/index.php", "<?php echo 'hi';"),
+            (
+                "package.json",
+                r#"{"name":"bookstack","private":true,"scripts":{"build":"npm-run-all --parallel build:*:dev","production":"npm-run-all --parallel build:*:production"},"devDependencies":{"vite":"^6.0.0"}}"#,
+            ),
+            ("package-lock.json", r#"{"lockfileVersion":3}"#),
+            ("public/dist/.gitkeep", ""),
+        ]);
+        let assets = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "assets")
+            .expect("frontend asset build stage");
+        assert!(assets.depends_on.contains(&"install".to_string()));
+        assert_eq!(assets.network, StageNetwork::Registries);
+        let script = assets.commands[0].argv.join(" ");
+        assert!(script.contains("npm ci --no-audit --no-fund"), "{script}");
+        assert!(script.contains("npm run production"), "{script}");
+        assert!(!script.contains("npm run build"), "{script}");
+        assert!(assets.outputs.contains(&"node_modules".to_string()));
+        assert!(assets.outputs.contains(&"public/dist".to_string()));
+        assert!(assets.cache.paths.contains(&"public/dist".to_string()));
+        assert_eq!(
+            assets.environment.get("CI").map(String::as_str),
+            Some("true")
+        );
+        let build = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "build")
+            .expect("php lint stage");
+        assert!(build.depends_on.contains(&"assets".to_string()));
+        let lint = build.commands[0].argv.join(" ");
+        assert!(lint.contains("-not -path './node_modules/*'"), "{lint}");
+        assert!(plan.artifact.exclude.contains(&"node_modules".to_string()));
+    }
+
+    #[test]
+    fn php_plan_prefers_build_script_when_no_production_script_exists() {
+        let (_dir, plan) = php_plan(&[
+            (
+                "composer.json",
+                r#"{"require":{"laravel/framework":"^13.0"}}"#,
+            ),
+            ("composer.lock", "{}"),
+            ("artisan", "#!/usr/bin/env php\n"),
+            ("public/index.php", "<?php echo 'hi';"),
+            (
+                "package.json",
+                r#"{"name":"vite-laravel","scripts":{"build":"vite build"},"devDependencies":{"vite":"^6.0.0"}}"#,
+            ),
+            ("vite.config.js", "export default {};\n"),
+        ]);
+        let assets = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "assets")
+            .expect("frontend asset build stage");
+        let script = assets.commands[0].argv.join(" ");
+        assert!(script.contains("npm run build"), "{script}");
+        assert!(
+            script.contains("npm install --no-audit --no-fund"),
+            "{script}"
+        );
+        assert!(!script.contains("npm run production"), "{script}");
+        assert!(plan.artifact.exclude.contains(&"node_modules".to_string()));
+    }
+
+    #[test]
+    fn php_plan_without_asset_scripts_skips_assets_stage() {
+        let (_dir, plan) = php_plan(&[
+            (
+                "composer.json",
+                r#"{"require":{"laravel/framework":"^13.0"}}"#,
+            ),
+            ("composer.lock", "{}"),
+            ("artisan", "#!/usr/bin/env php\n"),
+            ("public/index.php", "<?php echo 'hi';"),
+            (
+                "package.json",
+                r#"{"name":"no-assets","scripts":{"lint":"eslint resources"}}"#,
+            ),
+        ]);
+        assert!(!plan.stages.iter().any(|s| s.id == "assets"));
+        assert!(!plan.artifact.exclude.contains(&"node_modules".to_string()));
+    }
+
+    #[test]
     fn ruby_plan_provisions_the_lockfile_bundler_version() {
         let dir = tempfile::tempdir().unwrap();
         write(
@@ -964,5 +1180,13 @@ mod tests {
             .cache
             .paths
             .contains(&".lingopack/tools".to_string()));
+        assert_eq!(
+            install
+                .environment
+                .get("MAGIC_USE_SYSTEM_LIBRARIES")
+                .map(String::as_str),
+            Some("1"),
+            "ruby-magic must compile against the image's libmagic-dev, not the dead cdn.statically.io archive"
+        );
     }
 }
