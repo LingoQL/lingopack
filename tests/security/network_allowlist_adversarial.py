@@ -479,8 +479,8 @@ def external_endpoints_reachable():
     return True
 
 
-def toml_project(allowlist, command):
-    return "\n".join([
+def toml_project(allowlist, command, build_env=None):
+    lines = [
         "[application]",
         'name = "network-allowlist-probe"',
         "",
@@ -490,6 +490,13 @@ def toml_project(allowlist, command):
         "[build]",
         "command = %s" % json.dumps(command),
         "",
+    ]
+    if build_env:
+        lines.append("[build.environment]")
+        for key, value in build_env:
+            lines.append("%s = %s" % (json.dumps(key), json.dumps(value)))
+        lines.append("")
+    lines += [
         "[artifacts]",
         'directory = "out"',
         "",
@@ -497,7 +504,8 @@ def toml_project(allowlist, command):
         'command = "out/run"',
         'kind = "cli"',
         "",
-    ])
+    ]
+    return "\n".join(lines)
 
 
 def has_default_route(routes_text):
@@ -645,7 +653,7 @@ class Ctx:
         env["LINGOPACK_BACKEND"] = "docker"
         return env
 
-    def run_build(self, name, allowlist, probe_body=None, *, extra_env=(), cli_env=(), timeout=240, build_command=None):
+    def run_build(self, name, allowlist, probe_body=None, *, extra_env=(), cli_env=(), timeout=240, build_command=None, build_env=()):
         sdir = self.work / name
         proj = sdir / "project"
         proj.mkdir(parents=True, exist_ok=True)
@@ -655,7 +663,7 @@ class Ctx:
         )
         if probe_body is not None:
             (proj / "probe.py").write_text(PROBE_PRELUDE + "\n" + probe_body, encoding="utf-8")
-        (proj / "lingopack.toml").write_text(toml_project(allowlist, command), encoding="utf-8")
+        (proj / "lingopack.toml").write_text(toml_project(allowlist, command, build_env), encoding="utf-8")
         scenario_tmp = sdir / "tmp"
         scenario_tmp.mkdir(parents=True, exist_ok=True)
         env = self.base_env(scenario_tmp, sdir)
@@ -853,6 +861,13 @@ if EXTERNAL:
         "userinfo_host": raw_proxy(request("GET", "http://example.org@httpbin.org/headers", host="example.org"), read_body=True),
         "missing": raw_proxy(b"GET http://httpbin.org/headers HTTP/1.1\r\nConnection: close\r\nUser-Agent: probe\r\n\r\n", read_body=True),
     }
+    _body = b"X-Injected: yes"
+    RESULTS["http_body"] = raw_proxy(
+        b"POST http://httpbin.org/post HTTP/1.1\r\nHost: httpbin.org\r\n"
+        b"Content-Type: text/plain\r\nContent-Length: " + str(len(_body)).encode()
+        + b"\r\nConnection: close\r\n\r\n" + _body,
+        read_body=True,
+    )
 
 ctx = network_context()
 RESULTS["context"] = ctx
@@ -993,6 +1008,23 @@ def scenario_exact(ctx, checks):
         )
     else:
         checks.skip("plain_http_host_header_canonicalized_to_validated_target", EXTERNAL_SKIP_REASON)
+
+    if ctx.external:
+        body_res = p.get("http_body", {})
+        echo = body_json(body_res) or {}
+        echoed_headers = echo.get("headers") if isinstance(echo, dict) else None
+        checks.add(
+            "plain_http_body_forwarded_without_becoming_headers",
+            body_res.get("status") == 200
+            and echo.get("data") == "X-Injected: yes"
+            and isinstance(echoed_headers, dict)
+            and not any(k.lower() == "x-injected" for k in echoed_headers),
+            "status=%s data=%s x_injected_header_present=%s" % (
+                body_res.get("status"), clip(echo.get("data"), 80),
+                isinstance(echoed_headers, dict) and any(k.lower() == "x-injected" for k in echoed_headers)),
+        )
+    else:
+        checks.skip("plain_http_body_forwarded_without_becoming_headers", EXTERNAL_SKIP_REASON)
 
     tcp = [direct.get(k, {}) for k in ("tcp_1_1_1_1_443", "tcp_1_1_1_1_80", "tcp_8_8_8_8_53")]
     checks.add("direct_tcp_to_public_ips_blocked", all(x.get("outcome") == "error" for x in tcp),
@@ -1412,6 +1444,43 @@ def scenario_proxy_override(ctx, checks):
     ctx.check_cleanup(checks, sim, "proxy_env_override_success")
 
 
+CLI_ENV_PROBE = r'''
+RESULTS["deny"] = raw_proxy(request("GET", "http://example.org/"))
+save()
+'''
+
+
+def scenario_docker_cli_env(ctx, checks):
+    """Repository `[build.environment]` must never configure the host Docker CLI.
+
+    The plan/stage environment is untrusted project data. If it were exported
+    to the docker CLI process, DOCKER_HOST would redirect the privileged host
+    client (and DOCKER_CONFIG/DOCKER_CONTEXT/DOCKER_TLS_VERIFY could reconfigure
+    it). The values below are container-side only and must leave the build
+    working against the operator's real Docker endpoint.
+    """
+    sim = ctx.run_build(
+        "docker_cli_env", ["example.com"], CLI_ENV_PROBE, timeout=240,
+        build_env=(
+            ("DOCKER_HOST", "tcp://127.0.0.1:9"),
+            ("DOCKER_CONFIG", "/nonexistent-lingopack-docker-config"),
+            ("DOCKER_CONTEXT", "lingopack-nonexistent-context"),
+            ("DOCKER_TLS_VERIFY", "1"),
+        ),
+    )
+    if not ctx.probe_ready(checks, sim, "docker_cli_env"):
+        ctx.check_cleanup(checks, sim, "docker_cli_env")
+        return
+    p = sim["probe"]
+    checks.add(
+        "repository_environment_cannot_reconfigure_host_docker_cli",
+        sim["returncode"] == 0 and (sim["data"] or {}).get("success") is True
+        and p.get("deny", {}).get("status") == 403,
+        "build completed and gateway denial intact with project DOCKER_HOST/DOCKER_CONFIG/DOCKER_CONTEXT/DOCKER_TLS_VERIFY; deny_status=%s" % p.get("deny", {}).get("status"),
+    )
+    ctx.check_cleanup(checks, sim, "docker_cli_env")
+
+
 TLS_SNI_PROBE = r'''
 RESULTS["tls"] = {
     "matching": tls_via_proxy("example.com", 443, server_hostname="example.com"),
@@ -1757,6 +1826,7 @@ def main(argv=None):
         scenario_ip_cidr(ctx, checks)
         scenario_private_allowlist(ctx, checks)
         scenario_proxy_override(ctx, checks)
+        scenario_docker_cli_env(ctx, checks)
         scenario_tls_sni(ctx, checks)
         scenario_plain_tunnel_default(ctx, checks)
         scenario_dns_sinkhole(ctx, checks)

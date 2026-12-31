@@ -783,6 +783,11 @@ pub struct ProviderPlan {
     pub output_directory: Option<String>,
     #[serde(default)]
     pub cache_paths: Vec<String>,
+    /// Optional builder container image requested by the provider from the
+    /// project's own constraints (for example a compatible Python release).
+    /// The executor uses it unless the user explicitly pinned an image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_image: Option<String>,
 }
 
 /// Explainable evidence produced by automatic detection.

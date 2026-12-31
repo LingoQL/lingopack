@@ -171,18 +171,39 @@ def canonical_authority(host, port):
         authority += ':%d' % port
     return authority
 
+def split_header_block(data, limit):
+    """Split a buffered request prefix into (header_block, leftover, header_end).
+
+    Returns header_end -1 for an incomplete or over-limit header block. Bytes
+    after the terminator are opaque request body (or pipelined payload) and are
+    never re-parsed as header lines by the caller.
+    """
+    position = data.find(b'\r\n\r\n')
+    if position < 0:
+        return data, b'', -1
+    end = position + 4
+    if end > limit:
+        return data[:end], b'', -1
+    return data[:end], data[end:], end
+
 async def read_headers_bounded(reader, limit):
     data = bytearray()
     while True:
         chunk = await asyncio.wait_for(reader.read(4096), timeout=CONNECTION_TIMEOUT)
         if not chunk:
-            return bytes(data), -1
+            return bytes(data), -1, b''
         data.extend(chunk)
         position = data.find(b'\r\n\r\n')
         if position >= 0:
-            return bytes(data), position + 4
+            head, leftover, end = split_header_block(bytes(data), limit)
+            if end < 0:
+                return head, -1, b''
+            # Return only the header block; bytes read past the header
+            # terminator are request body (or a pipelined payload) and must be
+            # forwarded as opaque bytes, never re-parsed as header lines.
+            return head, end, leftover
         if len(data) > limit:
-            return bytes(data), -1
+            return bytes(data), -1, b''
 
 def parse_server_name_list(ext_data):
     """Return the first host_name from a TLS server_name extension payload."""
@@ -290,7 +311,7 @@ def ip_literal_sni_denial(policy, host, port, sni):
         return 'TLS SNI IP does not match CONNECT IP'
     return policy.allowed_host(candidate, port)
 
-async def read_client_prefix(reader):
+async def read_client_prefix(reader, initial=b''):
     """Read the client's first tunnel bytes after CONNECT (bounded).
 
     Enough bytes to parse the first TLS record (up to SNI_MAX) are read with
@@ -298,8 +319,12 @@ async def read_client_prefix(reader):
     handler. Timeouts and EOF return whatever was buffered; callers treat an
     empty prefix as a non-TLS tunnel and a partial 0x16 record as an
     unparseable (therefore failing) ClientHello.
+
+    `initial` carries bytes that arrived in the same read as the CONNECT
+    header block; they are part of the same client byte stream and must go
+    through SNI validation and relay like any other first-tunnel bytes.
     """
-    data = bytearray()
+    data = bytearray(initial)
     deadline = time.monotonic() + SNI_TIMEOUT
     try:
         while len(data) < 5:
@@ -422,7 +447,7 @@ class Proxy:
             writer.close()
             return
         try:
-            head, header_end = await read_headers_bounded(reader, MAX_HEADER)
+            head, header_end, leftover = await read_headers_bounded(reader, MAX_HEADER)
         except Exception:
             writer.close()
             return
@@ -452,7 +477,7 @@ class Proxy:
                 record = {'action':'allow','host':host,'port':port,'resolved_ip':ip,'method':'CONNECT'}
                 writer.write(b'HTTP/1.1 200 Connection Established\r\n\r\n')
                 await writer.drain()
-                prefix = await read_client_prefix(reader)
+                prefix = await read_client_prefix(reader, leftover)
                 if prefix[:1] != b'\x16':
                     if not self.allow_plain_tunnels:
                         # Non-TLS CONNECT tunnels can carry arbitrary
@@ -538,7 +563,7 @@ class Proxy:
             request = [('%s %s %s' % (method, path, 'HTTP/1.1')).encode('latin1')] + headers
             remote.sendall(b'\r\n'.join(request) + b'\r\n\r\n')
             self.audit({'action':'allow','host':host,'port':port,'resolved_ip':ip,'method':method})
-            await self.relay(reader, writer, remote, self.max_bytes)
+            await self.relay(reader, writer, remote, self.max_bytes, prefix=leftover)
         except Exception as exc:
             self.audit({'action':'deny','host':host,'port':port,'reason':str(exc)})
             try:
@@ -1161,6 +1186,23 @@ mod tests {
         bytes.iter().map(|b| format!("{b:02x}")).collect()
     }
 
+    fn python_bytes_repr(bytes: &[u8]) -> String {
+        let mut out = String::from("b'");
+        for &byte in bytes {
+            match byte {
+                b'\\' => out.push_str("\\\\"),
+                b'\'' => out.push_str("\\'"),
+                0x20..=0x7e => out.push(byte as char),
+                b'\r' => out.push_str("\\r"),
+                b'\n' => out.push_str("\\n"),
+                b'\t' => out.push_str("\\t"),
+                other => out.push_str(&format!("\\x{other:02x}")),
+            }
+        }
+        out.push('\'');
+        out
+    }
+
     fn u16be(value: usize) -> [u8; 2] {
         [(value >> 8) as u8, (value & 0xff) as u8]
     }
@@ -1427,6 +1469,46 @@ mod tests {
         assert_eq!(
             got,
             "b'\\xca\\xfe\\x81\\x05\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00'"
+        );
+    }
+
+    #[test]
+    fn gateway_script_header_split_keeps_body_bytes_out_of_headers() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        let head = b"POST http://example.com/post HTTP/1.1\r\nHost: example.com\r\nContent-Length: 15\r\n\r\n";
+        let body = b"X-Injected: yes";
+        let mut raw = head.to_vec();
+        raw.extend_from_slice(body);
+        let got = run_gateway_script(
+            "split_header_block",
+            &format!(r#"["hex:{}", 65536]"#, hex_bytes(&raw)),
+        );
+        let want = format!(
+            "({}, {}, {})",
+            python_bytes_repr(head),
+            python_bytes_repr(body),
+            head.len()
+        );
+        assert_eq!(got, want, "body bytes must not be part of the header block");
+
+        // A terminator that only fits when the whole block exceeds the limit
+        // must be rejected (431) rather than accepted as oversized headers.
+        let small = run_gateway_script(
+            "split_header_block",
+            &format!(r#"["hex:{}", {}]"#, hex_bytes(&raw), head.len() - 1),
+        );
+        assert_eq!(small, format!("({}, b'', -1)", python_bytes_repr(head)));
+
+        let incomplete = run_gateway_script(
+            "split_header_block",
+            &format!(r#"["hex:{}", 65536]"#, hex_bytes(&raw[..20])),
+        );
+        assert_eq!(
+            incomplete,
+            format!("({}, b'', -1)", python_bytes_repr(&raw[..20]))
         );
     }
 

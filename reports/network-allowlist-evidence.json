@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-12-30T15:53:39.901959+00:00",
+  "generated_at": "2026-12-31T07:05:03.847968+00:00",
   "binary": "target/release/lingopack",
   "image": "python:3.15-bookworm",
   "platform": "darwin",
   "docker_server": "29.9.2",
   "external_endpoints_reachable": true,
-  "duration_seconds": 33.2,
-  "total": 66,
-  "passed": 66,
+  "duration_seconds": 66.0,
+  "total": 94,
+  "passed": 94,
   "failed": 0,
   "skipped": 0,
   "checks": [
     {
       "name": "exact_allowlist_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=8.7s"
+      "evidence": "exit=0 backend=docker elapsed=14.6s"
     },
     {
       "name": "allowlisted_https_domain_succeeds",
@@ -87,6 +87,11 @@
       "evidence": "received_host_header={\"missing\": \"httpbin.org\", \"normal\": \"httpbin.org\", \"spoofed\": \"httpbin.org\", \"userinfo_host\": \"httpbin.org\"} spoof_echo_contains_attacker=False"
     },
     {
+      "name": "plain_http_body_forwarded_without_becoming_headers",
+      "status": "pass",
+      "evidence": "status=200 data=X-Injected: yes x_injected_header_present=False"
+    },
+    {
       "name": "direct_tcp_to_public_ips_blocked",
       "status": "pass",
       "evidence": "outcomes=[\"error\", \"error\", \"error\"]"
@@ -134,7 +139,7 @@
     {
       "name": "audit_jsonl_records_allow_decisions_with_resolved_public_ip",
       "status": "pass",
-      "evidence": "allow_example_443=3 allow_example_80=2 allow_httpbin_443=2 resolved=[\"172.66.147.243\", \"172.66.147.243\"]"
+      "evidence": "allow_example_443=2 allow_example_80=2 allow_httpbin_443=1 resolved=[\"104.20.23.154\", \"104.20.23.154\"]"
     },
     {
       "name": "audit_jsonl_records_deny_decisions_with_reason",
@@ -144,7 +149,7 @@
     {
       "name": "audit_jsonl_well_formed_and_stamped",
       "status": "pass",
-      "evidence": "records=38 malformed=0 first={\"action\": \"deny\", \"host\": \"example.org\", \"port\": 443, \"reason\": \"host is not in allowlist\", \"timestamp\": \"2026-12-30T15:53:08.818935+00:00\"}"
+      "evidence": "records=39 malformed=0 first={\"action\": \"deny\", \"host\": \"example.org\", \"port\": 443, \"reason\": \"host is not in allowlist\", \"timestamp\": \"2026-12-31T07:04:02.899209+00:00\"}"
     },
     {
       "name": "no_lingopack_leftovers_exact_allowlist_success",
@@ -154,7 +159,7 @@
     {
       "name": "wildcard_allowlist_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=4.8s"
+      "evidence": "exit=0 backend=docker elapsed=5.6s"
     },
     {
       "name": "wildcard_allows_subdomain",
@@ -194,7 +199,7 @@
     {
       "name": "ip_cidr_allowlist_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=2.5s"
+      "evidence": "exit=0 backend=docker elapsed=2.6s"
     },
     {
       "name": "ipv4_cidr_allowlist_allows_listed_public_ip",
@@ -234,7 +239,7 @@
     {
       "name": "private_allowlist_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=2.7s"
+      "evidence": "exit=0 backend=docker elapsed=3.4s"
     },
     {
       "name": "cloud_metadata_blocked_even_when_allowlisted",
@@ -254,7 +259,7 @@
     {
       "name": "public_dns_name_resolving_to_loopback_rejected",
       "status": "pass",
-      "evidence": "connect_localtest=502 http_localtest=502 https_localtest={\"kind\": \"URLError\", \"ok\": false, \"reason\": \"URLError: Tunnel connection failed: 502 Bad Gateway\", \"status\": null} reasons=[\"DNS resolved to non-public address ::1\", \"DNS resolved to non-public address ::1\", \"DNS resolved to non-public address ::1\"]"
+      "evidence": "connect_localtest=502 http_localtest=502 https_localtest={\"kind\": \"URLError\", \"ok\": false, \"reason\": \"URLError: Tunnel connection failed: 502 Bad Gateway\", \"status\": null} reasons=[\"DNS resolved to non-public address 127.0.0.1\", \"DNS resolved to non-public address 127.0.0.1\", \"DNS resolved to non-public address 127.0.0.1\"]"
     },
     {
       "name": "allowlisted_host_and_gateway_internal_names_still_denied",
@@ -279,7 +284,7 @@
     {
       "name": "proxy_env_override_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=4.7s"
+      "evidence": "exit=0 backend=docker elapsed=5.3s"
     },
     {
       "name": "user_supplied_proxy_env_values_are_discarded",
@@ -312,9 +317,144 @@
       "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
     },
     {
+      "name": "docker_cli_env_build_completed",
+      "status": "pass",
+      "evidence": "exit=0 backend=docker elapsed=3.1s"
+    },
+    {
+      "name": "repository_environment_cannot_reconfigure_host_docker_cli",
+      "status": "pass",
+      "evidence": "build completed and gateway denial intact with project DOCKER_HOST/DOCKER_CONFIG/DOCKER_CONTEXT/DOCKER_TLS_VERIFY; deny_status=403"
+    },
+    {
+      "name": "no_lingopack_leftovers_docker_cli_env",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
+      "name": "tls_sni_build_completed",
+      "status": "pass",
+      "evidence": "exit=0 backend=docker elapsed=8.5s"
+    },
+    {
+      "name": "tls_connect_with_matching_sni_succeeds",
+      "status": "pass",
+      "evidence": "status=200 handshake=True response=200 error="
+    },
+    {
+      "name": "tls_connect_with_nonmatching_sni_denied",
+      "status": "pass",
+      "evidence": "status=200 handshake=False error=SSLError: [SSL: WRONG_VERSION_NUMBER] wrong version number (_ssl.c:1148) (tunnel opened, closed at SNI check)"
+    },
+    {
+      "name": "tls_connect_without_sni_denied",
+      "status": "pass",
+      "evidence": "status=200 handshake=False error=SSLError: [SSL: WRONG_VERSION_NUMBER] wrong version number (_ssl.c:1148)"
+    },
+    {
+      "name": "tls_sni_matching_is_case_insensitive_and_trailing_dot_tolerant",
+      "status": "pass",
+      "evidence": "status=200 handshake=True response=200 error="
+    },
+    {
+      "name": "non_tls_connect_tunnel_still_relays",
+      "status": "pass",
+      "evidence": "status=200 response=200 error= (LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1)"
+    },
+    {
+      "name": "tls_sni_mismatch_audited",
+      "status": "pass",
+      "evidence": "records=2 snis=[\"evil.example.net\", null] expected=[\"example.com\", \"example.com\"]"
+    },
+    {
+      "name": "tls_sni_allow_records_carry_observed_sni",
+      "status": "pass",
+      "evidence": "allow_records_with_sni=2"
+    },
+    {
+      "name": "tls_ip_literal_connect_with_allowlisted_hostname_sni_succeeds",
+      "status": "pass",
+      "evidence": "status=200 handshake=True error= (CONNECT 1.1.1.1, allowlisted SNI cloudflare-dns.com)"
+    },
+    {
+      "name": "tls_ip_literal_connect_with_nonallowlisted_sni_denied",
+      "status": "pass",
+      "evidence": "status=200 handshake=False error=SSLError: [SSL: WRONG_VERSION_NUMBER] wrong version number (_ssl.c:1148) (tunnel opened, closed at IP-literal SNI check)"
+    },
+    {
+      "name": "tls_ip_literal_connect_without_sni_allowed",
+      "status": "pass",
+      "evidence": "status=200 handshake=True error= (missing SNI allowed only for IP-literal targets)"
+    },
+    {
+      "name": "tls_ip_literal_sni_denial_audited",
+      "status": "pass",
+      "evidence": "records=1 snis=[\"evil.example.net\"] policy_reasons=[\"host is not in allowlist\"]"
+    },
+    {
+      "name": "tls_ip_literal_allow_records_carry_allowlisted_sni",
+      "status": "pass",
+      "evidence": "allow_records_with_sni=1"
+    },
+    {
+      "name": "no_lingopack_leftovers_tls_sni",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
+      "name": "plain_tunnel_default_build_completed",
+      "status": "pass",
+      "evidence": "exit=0 backend=docker elapsed=4.3s"
+    },
+    {
+      "name": "non_tls_connect_tunnel_denied_by_default",
+      "status": "pass",
+      "evidence": "connect_status=200 in_tunnel_response=403 body=HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n error= (tunnel opened, 403 written before relay)"
+    },
+    {
+      "name": "non_tls_connect_tunnel_default_deny_audited",
+      "status": "pass",
+      "evidence": "records=1 reasons=[\"non-TLS CONNECT tunnel denied\"]"
+    },
+    {
+      "name": "plain_http_proxy_request_still_allowed_in_default_mode",
+      "status": "pass",
+      "evidence": "raw_http_status=200 fetch_ok=True fetch_status=200"
+    },
+    {
+      "name": "no_lingopack_leftovers_plain_tunnel_default",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
+      "name": "dns_sinkhole_build_completed",
+      "status": "pass",
+      "evidence": "exit=0 backend=docker elapsed=5.9s"
+    },
+    {
+      "name": "dns_sinkhole_refuses_external_names",
+      "status": "pass",
+      "evidence": "udp={\"answers\": 0, \"bytes\": 12, \"outcome\": \"reply\", \"rcode\": 5} tcp={\"answers\": 0, \"bytes\": 14, \"outcome\": \"reply\", \"rcode\": 5} alias_udp={\"answers\": 0, \"bytes\": 12, \"outcome\": \"reply\", \"rcode\": 5} getaddrinfo={\"error\": \"gaierror: [Errno -3] Temporary failure in name resolution\"} getent={\"rc\": 2, \"stdout\": \"\"}"
+    },
+    {
+      "name": "dns_sinkhole_preserves_gateway_alias_resolution",
+      "status": "pass",
+      "evidence": "gateway_ip=172.18.0.2 resolve=[\"172.18.0.2\"] getent_gateway={\"rc\": 0, \"stdout\": \"172.18.0.2      lingopack-gateway\"}"
+    },
+    {
+      "name": "dns_sinkhole_proxy_still_reaches_allowlisted_destination",
+      "status": "pass",
+      "evidence": "https={\"body\": \"<!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=data:,><meta name=viewport content=\\\"width=device-wi... http={\"body\": \"<!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=data:,><meta name=viewport content=\\\"width=device-wi..."
+    },
+    {
+      "name": "no_lingopack_leftovers_dns_sinkhole",
+      "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
       "name": "failed_build_fails_closed",
       "status": "pass",
-      "evidence": "exit=1 success=False elapsed=3.8s error={\"code\": \"stage_failed\", \"exit_code\": 1, \"message\": \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(1)\"}"
+      "evidence": "exit=1 success=False elapsed=4.6s error={\"code\": \"stage_failed\", \"exit_code\": 1, \"message\": \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(1)\"}"
     },
     {
       "name": "failed_build_recorded_gateway_audit",
@@ -329,12 +469,12 @@
     {
       "name": "timed_out_build_fails_closed",
       "status": "pass",
-      "evidence": "exit=1 success=False elapsed=4.6s error={\"code\": \"stage_timeout\", \"exit_code\": 1, \"message\": \"stage 'build' timed out after 2s\"}"
+      "evidence": "exit=1 success=False elapsed=5.6s error={\"code\": \"stage_timeout\", \"exit_code\": 1, \"message\": \"stage 'build' timed out after 2s\"}"
     },
     {
       "name": "timed_out_build_finished_promptly",
       "status": "pass",
-      "evidence": "elapsed=4.6s (stage timeout was 2s)"
+      "evidence": "elapsed=5.6s (stage timeout was 2s)"
     },
     {
       "name": "no_lingopack_leftovers_timed_out_build",
@@ -346,17 +486,17 @@
     "exact": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 8.67,
+      "elapsed_s": 14.64,
       "allowlist": [
         "example.com",
         "httpbin.org"
       ],
-      "audit_records": 38
+      "audit_records": 39
     },
     "wildcard": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 4.84,
+      "elapsed_s": 5.64,
       "allowlist": [
         "*.example.com"
       ],
@@ -365,7 +505,7 @@
     "ip_cidr": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 2.51,
+      "elapsed_s": 2.65,
       "allowlist": [
         "1.1.1.0/24",
         "2606:4700:4700::/48",
@@ -381,7 +521,7 @@
     "private_allowlist": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 2.74,
+      "elapsed_s": 3.44,
       "allowlist": [
         "localtest.me",
         "localhost",
@@ -408,16 +548,54 @@
     "proxy_override": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 4.68,
+      "elapsed_s": 5.29,
       "allowlist": [
         "example.com"
       ],
       "audit_records": 9
     },
+    "docker_cli_env": {
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_s": 3.1,
+      "allowlist": [
+        "example.com"
+      ],
+      "audit_records": 1
+    },
+    "tls_sni": {
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_s": 8.53,
+      "allowlist": [
+        "example.com",
+        "1.1.1.1",
+        "cloudflare-dns.com"
+      ],
+      "audit_records": 8
+    },
+    "plain_tunnel_default": {
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_s": 4.34,
+      "allowlist": [
+        "example.com"
+      ],
+      "audit_records": 3
+    },
+    "dns_sinkhole": {
+      "returncode": 0,
+      "timed_out": false,
+      "elapsed_s": 5.86,
+      "allowlist": [
+        "example.com"
+      ],
+      "audit_records": 2
+    },
     "failure_cleanup": {
       "returncode": 1,
       "timed_out": false,
-      "elapsed_s": 3.85,
+      "elapsed_s": 4.64,
       "allowlist": [
         "example.com"
       ],
@@ -426,7 +604,7 @@
     "timeout_cleanup": {
       "returncode": 1,
       "timed_out": false,
-      "elapsed_s": 4.61,
+      "elapsed_s": 5.64,
       "allowlist": [
         "example.com"
       ],
@@ -434,18 +612,25 @@
     }
   },
   "limitations": [
-    "TLS SNI and CONNECT tunnel payloads are not inspected: a client can send any Host/SNI to an allowlisted destination IP (shared CDN or co-hosted virtual-host caveat).",
-    "Ports are not part of allowlist entries: any port on an allowlisted host is reachable.",
+    "TLS SNI is enforced only for CONNECT tunnels whose first payload byte is a TLS handshake record. Hostname CONNECT targets require SNI equal to the CONNECT hostname; IP-literal targets require any present SNI to be allowlisted via Policy (an IP allowlist entry does not authorize arbitrary vhost SNI) and accept a missing SNI for https://IP compatibility, so the server default virtual host may be selected. Non-TLS CONNECT tunnels are denied by default with a 403 written into the tunnel and a deny audit record; LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1 restores the previous host-constrained relay. Plain absolute-form HTTP proxy requests are unaffected.",
+    "SNI inspection waits a bounded 3 seconds for the client's first tunnel bytes and parses only the first TLS record (16 KiB cap); fragmented, oversized or malformed ClientHellos are treated as missing SNI and denied for hostname targets (and allowed only for IP-literal targets).",
+    "Optional :port restrictions apply per allowlist entry on hostname, wildcard and IP entries; an entry without a port allows any port, while CIDR entries cannot carry ports.",
     "Wildcard entries (*.example.com) match any subdomain depth and let the client choose subdomain labels; DNS queries for those labels leave the host. Exact-host allowlists do not have this property.",
-    "Direct-egress blocking comes from Docker's --internal network topology (no default route/NAT) plus dropped capabilities, not a host firewall. Docker's embedded DNS returned SERVFAIL for external names on the internal network; we could not observe Docker daemon upstream DNS traffic independently, so this relies on Docker's --internal DNS implementation.",
-    "Docker daemon integrity and the shared Linux host kernel (Docker Engine) are outside this suite's threat model.",
+    "Direct-egress blocking comes from Docker's --internal network topology (no default route/NAT) plus dropped capabilities, not a host firewall required by this suite. Docker's embedded DNS returned SERVFAIL for external names on the internal network; we could not observe Docker daemon upstream DNS traffic independently, so this relies on Docker's --internal DNS implementation.",
+    "The host-controlled DNS sinkhole is opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 and defaults OFF; without it external DNS blocking relies on Docker's --internal embedded DNS behaviour. The sinkhole answers REFUSED over UDP and TCP port 53 and never forwards or logs query names.",
+    "The optional Linux nftables helper scripts/harden-docker-egress-nftables.sh is documentation-grade and was not executed on a Linux host in this environment; it only covers bridges discovered at run time and must be re-run for new per-build bridges. The adversarial checks below do not depend on it.",
+    "Docker daemon integrity and the shared Linux host kernel (Docker Engine) are outside this suite's threat model; Docker runs containers through a privileged daemon.",
     "IPv6 transport: Docker Desktop's default bridge has no IPv6 route here. IPv6 literal/CIDR policy was evaluated consistently (in-CIDR accepted, out-of-CIDR and non-public denied) but allowed IPv6 connections could not complete and returned 502.",
-    "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
-    "The gateway audit file is best-effort JSONL logging (write errors are suppressed); enforcement is the request-time policy, not the audit log."
+    "TLS payload remains end-to-end encrypted and is relayed after the ClientHello SNI check; the gateway is an allowlist over CONNECT targets and SNI, not TLS content inspection.",
+    "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks, plus 1.1.1.1/cloudflare-dns.com for the IP-literal SNI checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
+    "The gateway audit file is best-effort JSONL logging (write errors are suppressed) unless LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1; enforcement is the request-time policy, not the audit log."
   ],
   "enforcement_model": {
     "container_network": "Docker --internal network; no default route/NAT; direct TCP/UDP ENETUNREACH; embedded DNS SERVFAIL for external names; host network-gateway ports refused.",
-    "gateway": "per-request host + resolved public IP validation; private/reserved/metadata/NAT64/mapped IPv6 rejection; Host header canonicalization for plain HTTP; allow/deny JSONL audit.",
-    "environment": "gateway proxy variables injected for all cases; user-supplied *_PROXY and NO_PROXY variables removed first."
+    "gateway": "per-request host + resolved public IP validation; private/reserved/metadata/NAT64/mapped IPv6 rejection; Host header canonicalization for plain HTTP; TLS SNI enforcement on CONNECT tunnels: hostname targets require SNI equal to the CONNECT host, IP-literal targets require any present SNI to be allowlisted via Policy (an IP entry does not authorize arbitrary vhost SNI) and allow missing SNI only for IP-literal targets; non-TLS CONNECT tunnels are denied by default (403 written into the tunnel + deny audit) unless LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1; allow/deny JSONL audit with sni and policy_reason fields.",
+    "plain_tunnels": "Non-TLS CONNECT tunnels are denied by default after CONNECT (HTTP 200) and ClientHello classification, with an in-tunnel HTTP 403 and a deny audit record before any payload is relayed. LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1 restores host-constrained relay. Absolute-form plain HTTP proxy requests are unaffected.",
+    "host_firewall": "scripts/harden-docker-egress-nftables.sh is an optional, documentation-grade Linux nftables helper that drops direct forwarding/NAT from discovered lingopack-egress-* bridges except to/from gateway addresses; it was not executed on Linux here and none of the passing checks depend on it.",
+    "environment": "gateway proxy variables injected for all cases; user-supplied *_PROXY and NO_PROXY variables removed first.",
+    "dns_sinkhole": "opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 (default off): gateway runs with NET_BIND_SERVICE and answers every build-container UDP/TCP DNS query with a minimal REFUSED response (same transaction ID, zero answers, never forwards, never logs names); build container gets --dns <gateway-ip> --dns-option ndots:1 and a pinned lingopack-gateway /etc/hosts entry."
   }
 }

@@ -926,6 +926,7 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
             environment: BTreeMap::new(),
             output_directory: None,
             cache_paths: Vec::new(),
+            container_image: None,
         };
         let mut custom_deps = Vec::new();
         if let Some(install) = &install_cmd {
@@ -1066,6 +1067,7 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
             version: "1.0.0".into(),
             language: synthetic_detection.language.clone(),
             framework: None,
+            container_image: None,
         });
     }
 
@@ -1159,6 +1161,7 @@ pub fn plan_build(request: &BuildRequest) -> Result<PlannedBuild> {
                 version: item.provider_version.clone(),
                 language: item.plan.language.clone(),
                 framework: item.plan.framework.clone(),
+                container_image: item.plan.container_image.clone(),
             });
         }
         let prefix = if multiple {

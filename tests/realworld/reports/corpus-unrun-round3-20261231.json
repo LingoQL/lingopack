@@ -1,0 +1,699 @@
+{
+  "schema_version": 1,
+  "name": "lingopack-realworld-corpus-unrun",
+  "generated_at": "2026-12-31T07:23:46Z",
+  "description": "Combined evidence for the 2026-12-31 attempt to execute the seven previously unrun real-world corpus apps, plus re-run notes for micronaut-realworld and kellnr.",
+  "binary": {
+    "path": "target/release/lingopack",
+    "version": "0.0.1"
+  },
+  "platform": {
+    "os": "darwin",
+    "machine": "arm64",
+    "python": "3.15.3"
+  },
+  "manifest_sha256": "sha256:30fee0ab4694e49d2f07e865b3c865b80b69370fa945780c67ba0d0faaf2f39d",
+  "harness_notes": {
+    "cross_worker": "skipped with --no-coordinator as directed",
+    "harbor": "fresh /tmp workdir /tmp/lp-corpus-unrun",
+    "host_services": "per-case Docker services provisioned by harness; all torn down at end of each completed run; Django leftovers removed manually after SIGTERM timebox stop"
+  },
+  "summary": {
+    "targets": [
+      "nuxt-movies",
+      "sveltejs-realworld",
+      "django-djangoproject",
+      "rails-rubygems",
+      "laravel-bookstack",
+      "t3-turbo-monorepo",
+      "audiobookshelf-native"
+    ],
+    "attempted": [
+      "nuxt-movies",
+      "sveltejs-realworld",
+      "django-djangoproject",
+      "laravel-bookstack",
+      "audiobookshelf-native"
+    ],
+    "completed_harness_reports": 4,
+    "harness_status": {
+      "passed": 0,
+      "partial": 0,
+      "failed": 4,
+      "skipped": 0
+    },
+    "timeboxed_no_report": [
+      "django-djangoproject"
+    ],
+    "not_run": [
+      "rails-rubygems",
+      "t3-turbo-monorepo",
+      "micronaut-realworld",
+      "kellnr"
+    ],
+    "counts": {
+      "attempted": 5,
+      "completed_harness_reports": 4,
+      "failed_harness_reports": 4,
+      "timeboxed": 1,
+      "not_run": 4
+    }
+  },
+  "reports": [
+    {
+      "id": "nuxt-movies",
+      "harness_report": "/tmp/corpus-unrun-nuxt-movies.json",
+      "run_id": "20261231T071231Z-f4c956",
+      "generated_at": "2026-12-31T07:14:52Z"
+    },
+    {
+      "id": "sveltejs-realworld",
+      "harness_report": "/tmp/corpus-unrun-sveltejs-realworld.json",
+      "run_id": "20261231T071944Z-8b396d",
+      "generated_at": "2026-12-31T07:19:57Z"
+    },
+    {
+      "id": "laravel-bookstack",
+      "harness_report": "/tmp/corpus-unrun-laravel-bookstack.json",
+      "run_id": "20261231T071827Z-54502d",
+      "generated_at": "2026-12-31T07:18:58Z"
+    },
+    {
+      "id": "audiobookshelf-native",
+      "harness_report": "/tmp/corpus-unrun-audiobookshelf-native.json",
+      "run_id": "20261231T071816Z-11f422",
+      "generated_at": "2026-12-31T07:19:32Z"
+    }
+  ],
+  "cases": [
+    {
+      "id": "nuxt-movies",
+      "category": "Nuxt",
+      "title": "Nuxt Movies (Nuxt 5 alpha TMDB client)",
+      "repository": "https://github.com/nuxt/movies",
+      "commit": "e4653339df48f19f0b7fe349a2d6ffd8578ec228",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "framework": "Nuxt",
+      "size_tier": "medium",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'security_violation', 'exit_code': 3, 'message': \"security violation: cache symlink 'node_modules/.bin/node' uses an unsupported absolute or backslash target\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 2988,
+        "cold_build": 137533,
+        "total": 140601
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "e4653339df48f19f0b7fe349a2d6ffd8578ec228",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 2988
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 3,
+          "duration_ms": 137533,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...e 24.24.0\\n+ nuxt 5.0.0-alpha.0\\n+ ohash 2.0.12\\n+ oxc-parser 0.148.0\\n+ playwright-core 1.63.0\\n+ typescript 6.0.3\\n+ unocss 66.14.0\\n+ vitest 4.1.11\\n+ vue 3.5.47\\n+ vue-router 5.7.1\\n+ vue-tsc 3.3.11\\n\\nproxy prepare$ nitropack prepare\\n. prepare$ nuxt prepare\\nproxy prepare: Done\\n. prepare: [info] [nuxt] Generating templates took 2129ms. Set `debug: { templates: true }` to see how long each template took.\\n. prepare: ◆ Types generated in .nuxt.\\n. prepare: Done\\nDone in 1m 30.5s using pnpm v11.1.2\\nThere are no packages awaiting approval\\nScope: all 2 workspace projects\\nAlready up to date\\nDone in 437ms using pnpm v11.1.2\\n\"}\n{\"timestamp\":\"2026-12-31T07:14:45.990Z\",\"level\":\"info\",\"event\":\"package_store_synced\",\"build_id\":\"3fa396dc-fb66-495f-a984-14dcfbdde54d\",\"stage_id\":\"install\",\"message\":\"shared package store scope 'node': 27754 new file(s), 701517328 byte(s); 0 file(s) skipped because they contained registered secret material\"}\n{\"timestamp\":\"2026-12-31T07:14:52.477Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"3fa396dc-fb66-495f-a984-14dcfbdde54d\",\"message\":\"security violation: cache symlink 'node_modules/.bin/node' uses an unsupported absolute or backslash target\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'security_violation', 'exit_code': 3, 'message': \"security violation: cache symlink 'node_modules/.bin/node' uses an unsupported absolute or backslash target\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "e4653339df48f19f0b7fe349a2d6ffd8578ec228",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    },
+    {
+      "id": "sveltejs-realworld",
+      "category": "SvelteKit",
+      "title": "SvelteKit RealWorld (Conduit) app",
+      "repository": "https://github.com/sveltejs/realworld",
+      "commit": "df796708040f5200ec572b28ab7f88ecee5794dd",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "TypeScript",
+      "framework": "SvelteKit",
+      "size_tier": "small",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('node') exited with Some(1)\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 1929,
+        "cold_build": 11283,
+        "total": 13285
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "df796708040f5200ec572b28ab7f88ecee5794dd",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 1929
+        },
+        "overlay_files": {
+          "status": "passed",
+          "files": [
+            {
+              "path": "lingopack.toml",
+              "bytes": 508,
+              "sha256": "sha256:1fa10795be8c8d7e8faca0e343a30f20638c06582bafacc219e08ce7867fb364"
+            }
+          ]
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 11283,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "... succeeded in 8386 ms (cache: miss)\"}\n{\"timestamp\":\"2026-12-31T07:19:55.919Z\",\"level\":\"debug\",\"event\":\"stage_layer_scheduled\",\"build_id\":\"542af413-9f29-4d75-a971-bf92862d083b\",\"message\":\"executing stage layer 1 with 1 stage(s) at concurrency 1\",\"fields\":{\"concurrency\":1,\"cpu_millis\":8000,\"layer_index\":1,\"memory_mib\":8192,\"stage_count\":1}}\n{\"timestamp\":\"2026-12-31T07:19:57.799Z\",\"level\":\"info\",\"event\":\"stage_output\",\"build_id\":\"542af413-9f29-4d75-a971-bf92862d083b\",\"stage_id\":\"install\",\"message\":\" ERR_PNPM_BROKEN_LOCKFILE  The lockfile at \\\"/workspace/pnpm-lock.yaml\\\" is broken: duplicated mapping key (656:3)\\n\\n 653 |   devalue@5.8.1:\\n 654 |     resolution: {integrity: sha51 ...\\n 655 | \\n 656 |   devalue@5.8.1:\\n---------^\\n 657 |     resolution: {integrity: sha51 ...\\n 658 | \\n\"}\n{\"timestamp\":\"2026-12-31T07:19:57.799Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"542af413-9f29-4d75-a971-bf92862d083b\",\"stage_id\":\"install\",\"message\":\"command 0 ('node') exited with Some(1)\"}\n{\"timestamp\":\"2026-12-31T07:19:57.906Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"542af413-9f29-4d75-a971-bf92862d083b\",\"message\":\"stage 'install' failed: command 0 ('node') exited with Some(1)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('node') exited with Some(1)\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "df796708040f5200ec572b28ab7f88ecee5794dd",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    },
+    {
+      "id": "laravel-bookstack",
+      "category": "Laravel",
+      "title": "BookStack (Laravel 13 documentation platform)",
+      "repository": "https://github.com/BookStackApp/BookStack",
+      "commit": "173fd868bc41f676d291984c444b8acca4537c36",
+      "license": "MIT",
+      "app_subpath": ".",
+      "language": "PHP",
+      "framework": "Laravel",
+      "size_tier": "large",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('/bin/sh') exited with Some(2)\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 4613,
+        "services": 13647,
+        "cold_build": 11095,
+        "total": 30525
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": false,
+          "head": "173fd868bc41f676d291984c444b8acca4537c36",
+          "head_matches_commit": true,
+          "method": "sha",
+          "duration_ms": 4613
+        },
+        "overlay_files": {
+          "status": "passed",
+          "files": [
+            {
+              "path": ".env",
+              "bytes": 320,
+              "sha256": "sha256:36ab54ecae1a1138dc750e6da8a9ebf687480ab87d838552d49552d56587c275"
+            },
+            {
+              "path": "lingopack.toml",
+              "bytes": 284,
+              "sha256": "sha256:bbf7d1fea131923fea59d41ce801df0c49dcf0116d4699da36480f6d72ed0e78"
+            }
+          ]
+        },
+        "services": {
+          "status": "passed",
+          "duration_ms": 13647,
+          "network": "lprw-bbfd199ac8-svc",
+          "offline_network": "lprw-bbfd199ac8-svc-offline",
+          "services": [
+            {
+              "name": "mysql",
+              "kind": "mysql",
+              "image": "mysql:8.4",
+              "container_port": 3306,
+              "host_port": 49985,
+              "ready_ms": 12816,
+              "ready_attempts": 20
+            }
+          ],
+          "teardown": {
+            "removed_containers": 1,
+            "removed_networks": 2,
+            "errors": []
+          }
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 11095,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...-gd * but it is missing from your system. Install or enable PHP's gd extension.\\n  Problem 2\\n    - Root composer.json requires PHP extension ext-zip * but it is missing from your system. Install or enable PHP's zip extension.\\n  Problem 3\\n    - Root composer.json requires PHP extension ext-ldap * but it is missing from your system. Install or enable PHP's ldap extension.\\n\\nTo enable extensions, verify that they are enabled in your .ini files:\\n    - /usr/local/etc/php/conf.d/docker-php-ext-sodium.ini\\nYou can also run `php --ini` in a terminal to see which files are used by PHP in CLI mode.\\nAlternatively, you can run Composer with `--ignore-platform-req=ext-gd --ignore-platform-req=ext-zip --ignore-platform-req=ext-ldap` to temporarily ignore these required extensions.\\n\"}\n{\"timestamp\":\"2026-12-31T07:18:57.851Z\",\"level\":\"error\",\"event\":\"stage_failed\",\"build_id\":\"46b3eb8e-5641-43fc-82a7-e0a994c7e020\",\"stage_id\":\"install\",\"message\":\"command 0 ('/bin/sh') exited with Some(2)\"}\n{\"timestamp\":\"2026-12-31T07:18:58.020Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"46b3eb8e-5641-43fc-82a7-e0a994c7e020\",\"message\":\"stage 'install' failed: command 0 ('/bin/sh') exited with Some(2)\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'stage_failed', 'exit_code': 1, 'message': \"stage 'install' failed: command 0 ('/bin/sh') exited with Some(2)\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "173fd868bc41f676d291984c444b8acca4537c36",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    },
+    {
+      "id": "audiobookshelf-native",
+      "category": "Native dependencies/system packages",
+      "title": "Audiobookshelf (Node server: native sqlite3, nunicode SQLite, ffmpeg)",
+      "repository": "https://github.com/audiobookshelf/audiobookshelf",
+      "commit": "c4ad87dea88cd9df437b07d5be143210dcf3d2e7",
+      "license": "GPL-3.0",
+      "app_subpath": ".",
+      "language": "JavaScript",
+      "framework": "Express + React (Next.js client)",
+      "size_tier": "large",
+      "status": "failed",
+      "skip_reason": null,
+      "failures": [
+        "cold_build: {'code': 'artifact_error', 'exit_code': 1, 'message': \"artifact error: declared artifact path 'public' was not produced by the build\"}"
+      ],
+      "skips": [
+        "artifact_verify: cold build failed",
+        "warm_build: cold build failed",
+        "reproducibility: cold build failed",
+        "docker_image: cold build failed",
+        "docker_load: cold build failed",
+        "runtime_health: cold build failed",
+        "offline_runtime: cold build failed",
+        "cross_worker: cold build failed",
+        "source_edit: cold build failed",
+        "dependency_edit: cold build failed"
+      ],
+      "digests": {},
+      "timings_ms": {
+        "checkout": 41,
+        "cold_build": 75518,
+        "total": 75609
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed",
+          "reused": true,
+          "head": "c4ad87dea88cd9df437b07d5be143210dcf3d2e7",
+          "head_matches_commit": true,
+          "method": "reuse",
+          "duration_ms": 41
+        },
+        "overlay_files": {
+          "status": "passed",
+          "files": [
+            {
+              "path": "lingopack.toml",
+              "bytes": 827,
+              "sha256": "sha256:e87571560ac8d60c1cff46ff7b41c82545abf469800ddeeefda2258b038c2606"
+            }
+          ]
+        },
+        "cold_build": {
+          "status": "failed",
+          "exit_code": 1,
+          "duration_ms": 75518,
+          "build_id": null,
+          "artifact_digest": null,
+          "plan_digest": null,
+          "backend": null,
+          "security_profile": null,
+          "network": null,
+          "stage_cache": {},
+          "stage_durations_ms": {},
+          "cache": {
+            "hits": null,
+            "misses": null,
+            "bytes_restored": null,
+            "bytes_stored": null
+          },
+          "output_artifact_present": false,
+          "timed_out": false,
+          "stderr_tail": "...9e78c2ee46c7\",\"message\":\"executing stage layer 1 with 1 stage(s) at concurrency 1\",\"fields\":{\"concurrency\":1,\"cpu_millis\":8000,\"layer_index\":1,\"memory_mib\":8192,\"stage_count\":1}}\n{\"timestamp\":\"2026-12-31T07:19:27.163Z\",\"level\":\"info\",\"event\":\"stage_output\",\"build_id\":\"94457632-2259-45a2-a516-9e78c2ee46c7\",\"stage_id\":\"build\",\"message\":\"\\n> audiobookshelf@3.0.1 build:server\\n> npm run clean && tsc -p tsconfig.server.json\\n\\n\\n> audiobookshelf@3.0.1 clean\\n> node -e \\\"require('fs').rmSync('dist-server', { recursive: true, force: true })\\\"\\n\\n\"}\n{\"timestamp\":\"2026-12-31T07:19:30.512Z\",\"level\":\"info\",\"event\":\"stage_finished\",\"build_id\":\"94457632-2259-45a2-a516-9e78c2ee46c7\",\"stage_id\":\"build\",\"message\":\"stage 'build' succeeded in 21570 ms (cache: miss)\"}\n{\"timestamp\":\"2026-12-31T07:19:30.522Z\",\"level\":\"info\",\"event\":\"artifact_export\",\"build_id\":\"94457632-2259-45a2-a516-9e78c2ee46c7\",\"message\":\"assembling artifacts, SBOMs, provenance, signatures, and deployment contract\"}\n{\"timestamp\":\"2026-12-31T07:19:32.204Z\",\"level\":\"error\",\"event\":\"build_failed\",\"build_id\":\"94457632-2259-45a2-a516-9e78c2ee46c7\",\"message\":\"artifact error: declared artifact path 'public' was not produced by the build\"}",
+          "stdout_tail": null,
+          "error": "{'code': 'artifact_error', 'exit_code': 1, 'message': \"artifact error: declared artifact path 'public' was not produced by the build\"}"
+        },
+        "artifact_verify": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "warm_build": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "reproducibility": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_image": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "docker_load": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "runtime_health": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "offline_runtime": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "cross_worker": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "source_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "dependency_edit": {
+          "status": "skipped",
+          "reason": "cold build failed"
+        },
+        "final_tree": {
+          "status": "passed",
+          "head": "c4ad87dea88cd9df437b07d5be143210dcf3d2e7",
+          "head_matches_commit": true,
+          "clean": true
+        }
+      }
+    },
+    {
+      "id": "django-djangoproject",
+      "category": "Django",
+      "title": "djangoproject.com (Django 6.1 website)",
+      "repository": "https://github.com/django/djangoproject.com",
+      "commit": "c3b014683d670f4834d68d854455e7d9bd92b52b",
+      "license": "BSD-3-Clause",
+      "app_subpath": ".",
+      "language": "Python",
+      "framework": "Django",
+      "size_tier": "large",
+      "status": "timeboxed",
+      "report_available": false,
+      "skip_reason": null,
+      "failures": [],
+      "observed_failures": [
+        "warm_build: warm artifact digest differs from cold build: .lingopack/requirements.lock exists only in the cold artifact (cold sha256:d97976ec... file_count=10422 total_bytes=181920075; warm sha256:cfa70d43... file_count=10421 total_bytes=181916650)"
+      ],
+      "skips": [],
+      "timings_ms": {
+        "checkout": "not captured",
+        "cold_build": 268026,
+        "warm_build": 2801,
+        "services": "not captured",
+        "total": "not captured (run stopped)"
+      },
+      "checks": {
+        "checkout": {
+          "status": "passed"
+        },
+        "overlay_files": {
+          "status": "passed"
+        },
+        "services": {
+          "status": "passed"
+        },
+        "cold_build": {
+          "status": "passed",
+          "duration_ms": 268026,
+          "build_id": "13ae780a-cf2b-4ab5-af14-8bdd4645ca68",
+          "plan_digest": "sha256:219871ce16f6a4eb9da6b64e2c4f4835aec36921ad807dfe4e1d102e64adc92f",
+          "artifact_digest": "sha256:d97976ec3d9395f57cb5651ce3e4bb7584fa941d051b5a07e8d3fc6aba25faca",
+          "file_count": 10422,
+          "total_bytes": 181920075
+        },
+        "warm_build": {
+          "status": "failed",
+          "duration_ms": 2801,
+          "build_id": "b7aae9b2-de52-480c-b6f8-8901d82709cd",
+          "artifact_digest": "sha256:cfa70d4378e4b7f163bc6279960d8170f00ce336ea63445995ff86a331bf0163",
+          "file_count": 10421,
+          "total_bytes": 181916650,
+          "cache": "2 hits, 0 misses"
+        },
+        "reproducibility": {
+          "status": "ended_before_capture",
+          "note": "verify-reproducibility process exited and a new full build (docker_image) was observed in progress when the timebox stopped the run; no JSON result was captured"
+        },
+        "docker_image": {
+          "status": "in_progress_when_stopped"
+        }
+      },
+      "evidence_dir": "/tmp/lp-corpus-unrun/runs/20261231T071231Z-0e3eec/cases/django-djangoproject",
+      "run_id": "20261231T071231Z-0e3eec",
+      "note": "No final run_corpus.py report exists: the run was stopped by the lead timebox during the Docker image build after the warm-build digest mismatch had already been observed. Evidence is from cold-out/warm-out metadata and the working tree; warm vs cold artifact diff: Only in cold-out/artifact/.lingopack: requirements.lock."
+    }
+  ],
+  "not_run": [
+    {
+      "id": "rails-rubygems",
+      "reason": "manifest configured (ruby:4.0.10-bookworm; postgres/redis/memcached services; config/database.yml overlay; db:prepare setup; /internal/ping health and offline probe) but not executed before the wrap-up timebox"
+    },
+    {
+      "id": "t3-turbo-monorepo",
+      "reason": "manifest configured (node:22-bookworm; postgres service; .env overlay; drizzle-kit push setup; root container command) but not executed before the wrap-up timebox"
+    },
+    {
+      "id": "micronaut-realworld",
+      "reason": "not re-run before the wrap-up timebox; prior round-2 timed out in Gradle build (manifest unchanged)"
+    },
+    {
+      "id": "kellnr",
+      "reason": "not re-run before the wrap-up timebox; prior round-2 timed out in cargo fetch (manifest unchanged)"
+    }
+  ],
+  "cleanup": {
+    "verified_no_lingopack_realworld_containers_networks_for_this_task": true,
+    "notes": "Completed runs tore down their own service containers/networks. The timeboxed Django run was SIGTERM-stopped and its lprw-c6ae582826-svc-postgres container, lingopack-904e14b49f0c build container, and lprw-c6ae582826-svc / -svc-offline networks were removed and verified absent. Containers/networks belonging to other concurrent agents (different run ids) were left untouched."
+  },
+  "files_changed": [
+    "tests/realworld/manifest.json"
+  ]
+}

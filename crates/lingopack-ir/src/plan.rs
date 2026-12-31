@@ -146,6 +146,10 @@ pub struct ProviderRef {
     pub language: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub framework: Option<String>,
+    /// Builder/runtime container image requested by the provider from the
+    /// project's constraints. User image overrides still take precedence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_image: Option<String>,
 }
 
 impl ProviderRef {
@@ -156,6 +160,7 @@ impl ProviderRef {
             version: VERSION.into(),
             language: language.into(),
             framework: framework.map(Into::into),
+            container_image: None,
         }
     }
 }
@@ -426,6 +431,17 @@ impl Default for GeneratorInfo {
 }
 
 impl BuildPlan {
+    /// Builder image explicitly requested by a non-orchestrator provider from
+    /// the project's own constraints, if any.
+    pub fn requested_container_image(&self) -> Option<&str> {
+        self.providers
+            .iter()
+            .filter(|provider| provider.id != "build-system")
+            .filter_map(|provider| provider.container_image.as_deref())
+            .map(str::trim)
+            .find(|image| !image.is_empty())
+    }
+
     /// Deterministic JSON serialization. Call `canonicalize` before hashing.
     pub fn canonical_json(&self) -> Result<Vec<u8>> {
         serde_json::to_vec(self).map_err(LingoPackError::from)

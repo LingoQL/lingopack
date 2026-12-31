@@ -76,15 +76,35 @@ pub struct BuildSystemProvider;
 /// built even when a package.json or shell script is also present.
 const PRIORITY_ADAPTERS: &[&str] = &["turborepo", "nx", "lerna", "rush", "lage", "shell-build"];
 
+/// An Nx workspace whose root package.json is itself a runnable Node
+/// application (it declares both a build and a start script) belongs to the
+/// Node provider. That plan installs dependencies, runs the package-manager
+/// build script and records a runtime, while the Nx build-system adapter is an
+/// orchestration-only fallback with no install stage and no Node toolchain
+/// image. Nx workspaces without a root application (for example the
+/// nx-build-system fixture) keep the Nx adapter.
+fn nx_root_is_node_app(ctx: &RepoContext, root: &str) -> bool {
+    let Some(package) = ctx.package_json(root) else {
+        return false;
+    };
+    let scripts = pkg_scripts(&package);
+    ["build", "start"].iter().all(|name| {
+        scripts
+            .get(*name)
+            .is_some_and(|value| !value.trim().is_empty())
+    })
+}
+
 pub fn detect_priority(ctx: &RepoContext, root: &str) -> Vec<Detection> {
+    let nx_direct_node_app = nx_root_is_node_app(ctx, root);
     let mut found: Vec<Detection> = BuildSystemProvider
         .detect(ctx, root)
         .into_iter()
         .filter(|detection| {
-            detection
-                .metadata
-                .get("adapter")
-                .is_some_and(|adapter| PRIORITY_ADAPTERS.contains(&adapter.as_str()))
+            detection.metadata.get("adapter").is_some_and(|adapter| {
+                PRIORITY_ADAPTERS.contains(&adapter.as_str())
+                    && !(adapter == "nx" && nx_direct_node_app)
+            })
         })
         .collect();
     // `detect` stops at the first matching adapter. If that first match is not
@@ -94,6 +114,9 @@ pub fn detect_priority(ctx: &RepoContext, root: &str) -> Vec<Detection> {
     if found.is_empty() {
         for (adapter, display, markers) in ADAPTERS {
             if !PRIORITY_ADAPTERS.contains(adapter) {
+                continue;
+            }
+            if *adapter == "nx" && nx_direct_node_app {
                 continue;
             }
             let present: Vec<&str> = markers
@@ -440,5 +463,70 @@ mod tests {
         assert!(build.cache.paths.is_empty());
         assert!(build.cache.incremental_paths.is_empty());
         assert!(!plan.cache_paths.iter().any(|p| p == ".lingopack/bazel"));
+    }
+
+    #[test]
+    fn nx_root_node_app_is_owned_by_node_provider() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("nx.json"), "{}\n").unwrap();
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{"name":"api","scripts":{"build":"nx build","start":"nx serve"},"dependencies":{"express":"4.18.2"},"devDependencies":{"nx":"17.2.6"}}"#,
+        )
+        .unwrap();
+        let files = crate::util::collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        assert!(detect_priority(&ctx, ".").is_empty());
+        let detections = crate::detect_at_root(&ctx, ".");
+        assert_eq!(detections.len(), 1, "{detections:?}");
+        assert_eq!(detections[0].provider_id, "node");
+        assert_eq!(detections[0].kind, RuntimeKind::Server);
+        let plan = crate::javascript::NodeProvider
+            .plan(&ctx, &detections[0])
+            .unwrap();
+        let ids: Vec<&str> = plan.stages.iter().map(|s| s.id.as_str()).collect();
+        assert!(ids.contains(&"install"), "{ids:?}");
+        assert!(ids.contains(&"build"), "{ids:?}");
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert!(
+            build.commands[0]
+                .argv
+                .windows(2)
+                .any(|w| w[0] == "npm" && w[1] == "run"),
+            "{:?}",
+            build.commands[0].argv
+        );
+        assert!(!build.commands[0].argv.iter().any(|a| a == "nx"));
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+    }
+
+    #[test]
+    fn nx_orchestration_fixture_without_start_script_keeps_nx_adapter() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("nx.json"), "{}\n").unwrap();
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{"name":"nx-fixture","scripts":{"build":"mkdir -p out && cp app.sh out/run"}}"#,
+        )
+        .unwrap();
+        let files = crate::util::collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let priority = detect_priority(&ctx, ".");
+        assert_eq!(priority.len(), 1);
+        assert_eq!(
+            priority[0].metadata.get("adapter").map(String::as_str),
+            Some("nx")
+        );
+        assert_eq!(priority[0].provider_id, "build-system");
+        let detections = crate::detect_at_root(&ctx, ".");
+        assert_eq!(detections.len(), 1);
+        assert_eq!(detections[0].provider_id, "build-system");
+        assert_eq!(detections[0].language, "Nx");
     }
 }

@@ -27,7 +27,7 @@ Run with `LINGOPACK_TEST_BACKEND=sandbox-exec` against the standalone release CL
 `python3 tests/docker_smoke.py` passes build/export/verify/load/run on the official Node image. Build containers use read-only rootfs, `--cap-drop ALL`, `no-new-privileges`, pids/memory/CPU/file limits, network `none` under the hardened profile, only the workspace bind mount read-write, and no Docker socket.
 
 The Docker host-controlled egress gateway is exercised by
-`tests/security/network_allowlist_adversarial.py`: **80/80 checks pass on the
+`tests/security/network_allowlist_adversarial.py`: **94/94 checks pass on the
 release binary** (allow/deny, direct TCP/UDP/DNS bypass, metadata/host-service
 blocking, redirects, CONNECT tricks, wildcard edges, IPv6 transition/mapped
 forms, proxy-override scrubbing, plain-HTTP `Host`-header validation, TLS SNI

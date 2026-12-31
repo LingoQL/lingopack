@@ -176,6 +176,37 @@ fn is_proxy_env_key(key: &str) -> bool {
     key.to_ascii_uppercase().ends_with("_PROXY")
 }
 
+/// Host environment variables that configure the `docker` CLI client itself.
+/// Only the operator's own process environment is eligible; repository/stage
+/// environment values are container-side data and must never be exported to
+/// the privileged host Docker client (a project-supplied `DOCKER_HOST`,
+/// `DOCKER_CONFIG` or `DOCKER_CONTEXT` could redirect or reconfigure it).
+const DOCKER_CLIENT_ENV_KEYS: &[&str] = &[
+    "HOME",
+    "USERPROFILE",
+    "PATH",
+    "DOCKER_HOST",
+    "DOCKER_CONFIG",
+    "DOCKER_CONTEXT",
+    "DOCKER_TLS_VERIFY",
+    "DOCKER_CERT_PATH",
+    "DOCKER_API_VERSION",
+    "DOCKER_DEFAULT_PLATFORM",
+    "DOCKER_AUTH_CONFIG",
+    "XDG_RUNTIME_DIR",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+];
+
+fn docker_cli_env(host_env: &[(String, std::ffi::OsString)]) -> Vec<(String, std::ffi::OsString)> {
+    host_env
+        .iter()
+        .filter(|(key, _)| DOCKER_CLIENT_ENV_KEYS.iter().any(|allowed| allowed == key))
+        .cloned()
+        .collect()
+}
+
 pub fn capabilities() -> BackendCapabilities {
     let program = docker_program();
     let server = program
@@ -491,42 +522,15 @@ impl ExecutionBackend for DockerBackend {
         let mut command = Command::new(&docker);
         command.args(&args);
         command.env_clear();
-        // Pass only Docker endpoint configuration to the docker CLI process,
-        // never into the build container environment.
-        for key in [
-            "HOME",
-            "USERPROFILE",
-            "PATH",
-            "DOCKER_HOST",
-            "DOCKER_CONFIG",
-            "DOCKER_CONTEXT",
-            "XDG_RUNTIME_DIR",
-            "TMPDIR",
-            "TEMP",
-            "TMP",
-        ] {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
-        }
-        for (key, value) in &container_env {
-            // HOME/PATH/TMPDIR etc. are container-side values and must not
-            // overwrite the Docker CLI's own client environment.
-            if matches!(
-                key.as_str(),
-                "HOME"
-                    | "PATH"
-                    | "TMPDIR"
-                    | "TMP"
-                    | "TEMP"
-                    | "LANG"
-                    | "LC_ALL"
-                    | "TZ"
-                    | "CARGO_HOME"
-                    | "RUSTUP_HOME"
-            ) {
-                continue;
-            }
+        // Pass only operator-supplied Docker endpoint configuration to the
+        // docker CLI process. Repository/stage environment values are already
+        // handled through `-e` for the container and must never reach the host
+        // Docker client (a project-controlled DOCKER_HOST/DOCKER_CONFIG would
+        // redirect or reconfigure the privileged client invocation).
+        let host_env: Vec<(String, std::ffi::OsString)> = std::env::vars_os()
+            .map(|(key, value)| (key.to_string_lossy().into_owned(), value))
+            .collect();
+        for (key, value) in docker_cli_env(&host_env) {
             command.env(key, value);
         }
         let output = run_command(
@@ -724,5 +728,41 @@ mod tests {
         ] {
             assert!(!is_proxy_env_key(key), "{key}");
         }
+    }
+
+    #[test]
+    fn docker_cli_env_is_limited_to_host_endpoint_configuration() {
+        let host_env = vec![
+            ("PATH".to_string(), std::ffi::OsString::from("/usr/bin")),
+            (
+                "DOCKER_HOST".to_string(),
+                std::ffi::OsString::from("unix:///var/run/docker.sock"),
+            ),
+            (
+                "DOCKER_CONFIG".to_string(),
+                std::ffi::OsString::from("/home/operator/.docker"),
+            ),
+            (
+                "AWS_SECRET_ACCESS_KEY".to_string(),
+                std::ffi::OsString::from("host-secret"),
+            ),
+            (
+                "HTTP_PROXY".to_string(),
+                std::ffi::OsString::from("http://127.0.0.1:9"),
+            ),
+        ];
+        let env: BTreeMap<String, std::ffi::OsString> =
+            docker_cli_env(&host_env).into_iter().collect();
+        assert_eq!(
+            env.get("DOCKER_HOST").and_then(|value| value.to_str()),
+            Some("unix:///var/run/docker.sock")
+        );
+        assert_eq!(
+            env.get("DOCKER_CONFIG").and_then(|value| value.to_str()),
+            Some("/home/operator/.docker")
+        );
+        assert!(env.contains_key("PATH"));
+        assert!(!env.contains_key("AWS_SECRET_ACCESS_KEY"));
+        assert!(!env.contains_key("HTTP_PROXY"));
     }
 }
