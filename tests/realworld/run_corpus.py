@@ -1244,6 +1244,21 @@ class CaseRun:
             self.fail('offline_runtime', last_error or 'offline runtime probe failed', **fields)
 
 
+    def _pinned_build_image(self):
+        """Return the case's build --image pin, if it declares one.
+
+        Distributed verify forwards only --reproducible to workers and does not
+        carry the build record's container image, so the harness passes the pin
+        to coordinator worker processes as LINGOPACK_CONTAINER_IMAGE.
+        """
+        extra = [str(item) for item in ((self.case.get('build') or {}).get('extra_args') or [])]
+        for index, item in enumerate(extra):
+            if item == '--image' and index + 1 < len(extra):
+                return extra[index + 1]
+            if item.startswith('--image=') and item.split('=', 1)[1]:
+                return item.split('=', 1)[1]
+        return None
+
     # ---- cross-worker coordinator reproducibility ----
     def _detect_worker_cli(self):
         binary = str(self.ctx['binary'])
@@ -1299,6 +1314,14 @@ class CaseRun:
                 wdir = coord_dir / wid
                 (wdir / 'work').mkdir(parents=True, exist_ok=True)
                 wenv = dict(self.env)
+                # Distributed verification only forwards --reproducible to the
+                # workers; the recorded request's --image pin is not part of the
+                # job request. Pass the case's pin through the documented
+                # container-image environment override so remote rebuilds use the
+                # same builder image as the cold build.
+                pinned_image = self._pinned_build_image()
+                if pinned_image:
+                    wenv['LINGOPACK_CONTAINER_IMAGE'] = pinned_image
                 wenv['LINGOPACK_CACHE_DIR'] = str(wdir / 'cache')
                 wenv['LINGOPACK_STATE_DIR'] = str(wdir / 'state')
                 wenv['LINGOPACK_SIGNING_KEY_FILE'] = str(wdir / 'signing.key')
