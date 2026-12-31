@@ -31,7 +31,11 @@ const GATEWAY_PORT: u16 = 8080;
 const GATEWAY_LOG_MAX_SIZE: &str = "4m";
 
 const GATEWAY_SCRIPT: &str = r#"#!/usr/bin/env python3
-import argparse, asyncio, datetime, fcntl, ipaddress, json, os, socket, sys, time
+import argparse, asyncio, datetime, ipaddress, json, os, socket, sys, time
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 MAX_HEADER = 65536
 CONNECTION_TIMEOUT = 15
@@ -776,7 +780,7 @@ class Proxy:
                 lock_path = os.path.join(os.path.dirname(self.audit_path),
                                          '.egress-audit.lock')
                 with open(lock_path, 'a+', encoding='utf-8') as lock_file:
-                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+                    if fcntl is not None: fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
                     try:
                         try:
                             current = os.path.getsize(self.audit_path)
@@ -796,7 +800,7 @@ class Proxy:
                             f.flush()
                         self.audit_size = current + len(encoded)
                     finally:
-                        fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+                        if fcntl is not None: fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
             except OSError:
                 if self.audit_fail_closed:
                     self.audit_failed = True
