@@ -2196,6 +2196,22 @@ impl Provider for NodeProvider {
             LingoPackError::InvalidInput(format!("Node package manager resolution failed: {error}"))
         })?;
         let pm = resolved_pm.name;
+        let pnpm_major = if pm == "pnpm" {
+            resolved_pm
+                .version
+                .split('.')
+                .next()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        // The pnpm 11 approval workaround below writes its approval state to
+        // `pnpm-workspace.yaml` when the project does not already have one. That
+        // file is provider-generated metadata, not project source: a warm
+        // install-cache hit restores only the declared cache paths and would
+        // otherwise omit it from the artifact while a cold build included it.
+        let generated_pnpm_workspace = pnpm_major >= 11 && !ctx.has(root, "pnpm-workspace.yaml");
         let yarn_pnp = yarn_berry_uses_pnp(ctx, root, &resolved_pm);
         let pm_provision = if matches!(pm, "pnpm" | "yarn") {
             Some(NodePmProvision {
@@ -2402,40 +2418,32 @@ impl Provider for NodeProvider {
             // populate the pending-approvals list, approve all pending builds
             // non-interactively, then run install again so postinstall
             // binaries (esbuild, biome, sqlite bindings, etc.) are built.
-            if pm == "pnpm" {
-                let major = resolved_pm
-                    .version
-                    .split('.')
-                    .next()
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .unwrap_or(0);
-                if major >= 11 {
-                    let shell_quote =
-                        |value: &str| -> String { format!("'{0}'", value.replace('\'', "'\\''")) };
-                    let install_cmd = install_argv
-                        .iter()
-                        .map(|arg| shell_quote(arg))
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    let approve_argv = match pm_provision.as_ref() {
-                        Some(provision) => {
-                            provision.stage_command("approve-builds", &["--all".to_string()])
-                        }
-                        None => {
-                            let mut command = node_pm_command("pnpm", "approve-builds");
-                            command.push("--all".into());
-                            command
-                        }
-                    };
-                    let approve_cmd = approve_argv
-                        .iter()
-                        .map(|arg| shell_quote(arg))
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    let script = format!("{install_cmd} || true; {approve_cmd}; {install_cmd}");
-                    stage.commands.clear();
-                    stage.commands.push(CommandDraft::shell(script));
-                }
+            if pm == "pnpm" && pnpm_major >= 11 {
+                let shell_quote =
+                    |value: &str| -> String { format!("'{0}'", value.replace('\'', "'\\''")) };
+                let install_cmd = install_argv
+                    .iter()
+                    .map(|arg| shell_quote(arg))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let approve_argv = match pm_provision.as_ref() {
+                    Some(provision) => {
+                        provision.stage_command("approve-builds", &["--all".to_string()])
+                    }
+                    None => {
+                        let mut command = node_pm_command("pnpm", "approve-builds");
+                        command.push("--all".into());
+                        command
+                    }
+                };
+                let approve_cmd = approve_argv
+                    .iter()
+                    .map(|arg| shell_quote(arg))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let script = format!("{install_cmd} || true; {approve_cmd}; {install_cmd}");
+                stage.commands.clear();
+                stage.commands.push(CommandDraft::shell(script));
             }
             apply_node_network_defaults(&mut stage, pm);
             plan.stages.push(stage);
@@ -3113,6 +3121,12 @@ impl Provider for NodeProvider {
                     artifact.include.push(ctx.global(root, "node_modules"));
                 }
                 artifact.exclude = std::mem::take(&mut exclude_generic);
+            }
+        }
+        if generated_pnpm_workspace {
+            let workspace_file = ctx.global(root, "pnpm-workspace.yaml");
+            if !artifact.exclude.contains(&workspace_file) {
+                artifact.exclude.push(workspace_file);
             }
         }
         plan.runtime_kind = runtime_kind;
@@ -5830,5 +5844,52 @@ mod tests {
                 plan.artifact.exclude
             );
         }
+    }
+
+    #[test]
+    fn generated_pnpm_workspace_state_is_excluded_from_artifacts() {
+        let (_, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"hono-app","dependencies":{"hono":"^4.11.1"},"scripts":{"start":"node server.js"}}"#,
+            ),
+            ("pnpm-lock.yaml", "lockfileVersion: '9.0'\n"),
+            ("server.js", "console.log('ok');\n"),
+        ]);
+        assert!(
+            plan.artifact
+                .exclude
+                .iter()
+                .any(|p| p == "pnpm-workspace.yaml"),
+            "expected generated pnpm workspace state to be excluded: {:?}",
+            plan.artifact.exclude
+        );
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(!install.inputs.iter().any(|p| p == "pnpm-workspace.yaml"));
+    }
+
+    #[test]
+    fn source_pnpm_workspace_file_is_kept_in_artifacts() {
+        let (_, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"hono-app","dependencies":{"hono":"^4.11.1"},"scripts":{"start":"node server.js"}}"#,
+            ),
+            ("pnpm-lock.yaml", "lockfileVersion: '9.0'\n"),
+            ("pnpm-workspace.yaml", "packages:\n  - .\n"),
+            ("server.js", "console.log('ok');\n"),
+        ]);
+        assert!(
+            !plan
+                .artifact
+                .exclude
+                .iter()
+                .any(|p| p == "pnpm-workspace.yaml"),
+            "a project-owned pnpm-workspace.yaml must not be excluded: {:?}",
+            plan.artifact.exclude
+        );
+        assert!(plan.artifact.include.iter().any(|p| p == "."));
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(install.inputs.contains(&"pnpm-workspace.yaml".to_string()));
     }
 }

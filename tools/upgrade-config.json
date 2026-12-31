@@ -129,17 +129,19 @@
     },
     {
       "const": "RUBY_IMAGE",
-      "value": "ruby:4-bookworm",
+      "value": "cimg/ruby:4.0-node",
       "registry": "dockerhub",
-      "repository": "library/ruby",
-      "candidate_regex": "^(\\d+)-bookworm$"
+      "repository": "cimg/ruby",
+      "candidate_regex": null,
+      "note": "Ruby 4.0.10 builder image with Bundler, Node.js and npm (CircleCI cimg) and libmagic-dev headers (magic.h) required to build ruby-magic against system libmagic. Pinned because the cimg tag scheme differs from the official ruby image."
     },
     {
       "const": "RUBY_OPTIMIZED_IMAGE",
-      "value": "ruby:4-slim-bookworm",
+      "value": "cimg/ruby:4.0-node",
       "registry": "dockerhub",
-      "repository": "library/ruby",
-      "candidate_regex": "^(\\d+)-slim-bookworm$"
+      "repository": "cimg/ruby",
+      "candidate_regex": null,
+      "note": "Shares the validated cimg/ruby:4.0-node image with RUBY_IMAGE: the image has no slim variant and bundled native gems such as ruby-magic link the system libmagic library."
     },
     {
       "const": "PHP_IMAGE",

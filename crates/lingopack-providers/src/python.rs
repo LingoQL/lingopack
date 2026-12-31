@@ -1018,7 +1018,14 @@ PY
                 ));
         }
         plan.runtime_kind = kind;
-        let excludes = vec![
+        // uv/poetry/pipenv export a provider-generated `requirements.lock`
+        // under `.lingopack` for the install stage. It is build metadata, not
+        // project source: warm install-cache hits restore only `.lingopack/deps`
+        // and would otherwise omit the lockfile that a cold artifact included.
+        let generates_requirements_lock = has_deps
+            && !ctx.exists_on_disk(root, ".lingopack/deps")
+            && matches!(pm, "uv" | "poetry" | "pipenv");
+        let mut excludes = vec![
             root_glob(root, "**/__pycache__"),
             root_glob(root, "**/*.pyc"),
             root_glob(root, "**/*.pyo"),
@@ -1035,6 +1042,9 @@ PY
             ctx.global(root, "lingopack-output"),
             root_glob(root, "**/.DS_Store"),
         ];
+        if generates_requirements_lock {
+            excludes.push(ctx.global(root, ".lingopack/requirements.lock"));
+        }
         plan.artifact = ArtifactDraft {
             include: vec![global_root.clone()],
             exclude: excludes,
@@ -1339,5 +1349,45 @@ mod tests {
         let script = install.commands[0].shell.as_deref().unwrap_or("");
         assert!(script.contains("uv export --frozen --no-dev --no-hashes --output-file"));
         assert!(!script.contains("--group "));
+    }
+
+    #[test]
+    fn poetry_plan_excludes_generated_requirements_lock_metadata() {
+        let plan = plan_for(&[
+            ("app/main.py", "print('hi')\n"),
+            (
+                "pyproject.toml",
+                "[tool.poetry]\nname = \"app\"\n[tool.poetry.dependencies]\npython = \"^3.9\"\nrequests = \"^2.0\"\n",
+            ),
+            (
+                "poetry.lock",
+                "[[package]]\nname = \"requests\"\nversion = \"2.31.0\"\n",
+            ),
+        ]);
+        assert!(
+            plan.artifact
+                .exclude
+                .contains(&".lingopack/requirements.lock".to_string()),
+            "expected generated requirements lock in {:?}",
+            plan.artifact.exclude
+        );
+        // The project's own lockfile remains part of the artifact.
+        assert!(!plan.artifact.exclude.iter().any(|p| p == "poetry.lock"));
+    }
+
+    #[test]
+    fn pip_artifact_keeps_existing_dot_lingopack_files() {
+        let plan = plan_for(&[
+            ("main.py", "print('hi')\n"),
+            ("requirements.txt", "six==1.17.0\n"),
+            (".lingopack/requirements.lock", "six==1.17.0\n"),
+        ]);
+        // Only uv/poetry/pipenv generate this lockfile; plain pip plans must
+        // not drop a file that already existed in the source snapshot.
+        assert!(!plan
+            .artifact
+            .exclude
+            .iter()
+            .any(|p| p == ".lingopack/requirements.lock"));
     }
 }
