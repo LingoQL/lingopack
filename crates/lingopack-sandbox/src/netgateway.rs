@@ -792,7 +792,12 @@ class Proxy:
                             lock_file.write(' ')
                             lock_file.flush()
                         lock_file.seek(0)
-                        msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+                        while True:
+                            try:
+                                msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                                break
+                            except OSError:
+                                time.sleep(0.005)
                     try:
                         try:
                             current = os.path.getsize(self.audit_path)
