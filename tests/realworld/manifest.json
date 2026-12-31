@@ -1074,7 +1074,7 @@
         "runtime": []
       },
       "build": {
-        "hint": "bundle install (Ruby 4.0.10 from .ruby-version; Gemfile.lock committed; many native extensions incl. pg). Upstream Dockerfile installs libpq, postgresql-dev, build-base, yarn/nodejs, git, yaml-dev. Runtime: bin/rails server -b 0.0.0.0 -p 3000 plus PostgreSQL, Redis, memcached and production env. The harness builds with the upstream .ruby-version exact image ruby:4.0.10-bookworm and installs without the development/test groups.",
+        "hint": "bundle install (Ruby 4.0.10 from .ruby-version; Gemfile.lock committed; many native extensions incl. pg). Upstream Dockerfile installs libpq, postgresql-dev, build-base, yarn/nodejs, git, yaml-dev. Runtime: bin/rails server -b 0.0.0.0 -p 3000 plus PostgreSQL, Redis, memcached and production env. The harness builds with the provider default cimg/ruby:4.0-node image (Ruby 4.0 + Node.js) and installs without the development/test groups.",
         "requires_env": [
           "RAILS_ENV",
           "DATABASE_URL"
@@ -1082,11 +1082,7 @@
         "env": {
           "BUNDLE_WITHOUT": "development:test",
           "RAILS_ENV": "production"
-        },
-        "extra_args": [
-          "--image",
-          "ruby:4.0.10-bookworm"
-        ]
+        }
       },
       "runtime": {
         "command": "bin/rails server -b 0.0.0.0 -p 3000",
@@ -1148,13 +1144,13 @@
         }
       },
       "blockers": [
-        "Large dependency graph with native gems (pg, ruby-magic, etc.); the harness builds with the exact ruby:4.0.10-bookworm image, which includes libpq-dev/libyaml-dev/zlib1g-dev, build-essential, git and bundler 4.0.20, but no nodejs. Gemfile.lock is BUNDLED WITH 4.1.0 (bundler auto-switch would need network).",
-        "ruby-magic 0.6.0 needs libmagic headers to compile; the image has libmagic1 runtime but no magic.h/libmagic-dev. manifest system_packages lists libpq-dev, postgresql-dev, build-essential, libyaml-dev, zlib1g-dev, git, nodejs but the harness has no provisioning mechanism for it (informational only). No provider support for apt/apk packages or a bundler version pin.",
-        "Production Rails forces HTTPS; /internal/ping is the upstream internal health route and is excluded from force_ssl/host redirects, so it is the health path. Node is not installed for asset precompile; the health route does not render assets.",
+        "Large dependency graph with native gems (pg, ruby-magic, etc.); the harness builds with the provider default cimg/ruby:4.0-node image (Ruby 4.0 + Node.js, with libpq/libyaml/zlib/build-essential/git present), after the previous ruby:4.0.10-bookworm --image override was removed on 2026-12-31. Gemfile.lock is BUNDLED WITH 4.1.0 (bundler auto-switch would need network).",
+        "ruby-magic 0.6.0 would download a dead libmagic tarball (cdn.statically.io 404) through mini_portile; the Ruby provider now sets MAGIC_USE_SYSTEM_LIBRARIES=1 and cimg/ruby:4.0-node ships libmagic-dev, so the gem compiles against the system library. manifest system_packages lists libpq-dev, postgresql-dev, build-essential, libyaml-dev, zlib1g-dev, git, nodejs; the harness has no apt/apk provisioning mechanism, so these are informational only.",
+        "Production Rails forces HTTPS; /internal/ping is the upstream internal health route and is excluded from force_ssl/host redirects, so it is the health path. The health route does not render assets; Node.js is available in the default cimg/ruby:4.0-node image for asset precompile.",
         "Runtime needs PostgreSQL, memcached (and Redis, provisioned for parity), config/database.yml from the upstream sample, and db:prepare via runtime.setup. runtime.env now also carries BUNDLE_WITHOUT=development:test (required so bin/rails/bundle does not require omitted dev/test gems) and WEB_CONCURRENCY=1 / RAILS_MAX_THREADS=3 to bound Puma workers in the corpus container.",
         "Manifest overlay .agents/skills/README.md is genuinely required: without it the planner rejects the checkpoint's committed .claude/skills symlink as broken/inaccessible (security_violation). Not executed through the harness before the lead's finalize; only plan validation (with overlay applied) was done."
       ],
-      "notes": "The real RubyGems.org production app (Rails 8.1, Ruby 4.0.10). Very large; curated tier. Corpus run provisions postgres/redis/memcached, overlays config/database.yml from the committed sample and a placeholder .agents/skills/README.md for the upstream broken .claude/skills symlink, runs bin/rails db:prepare via runtime.setup and uses the upstream /internal/ping health route. 2026-12-31: plan validated with overlays (stages: bundle install, ruby -c config.ru; runtime bundle exec rails server). Not run end-to-end; expected blocker is native gem compilation (ruby-magic needs libmagic-dev, no apt provisioning).",
+      "notes": "The real RubyGems.org production app (Rails 8.1, Ruby 4.0.10). Very large; curated tier. Corpus run provisions postgres/redis/memcached, overlays config/database.yml from the committed sample and a placeholder .agents/skills/README.md for the upstream broken .claude/skills symlink, runs bin/rails db:prepare via runtime.setup and uses the upstream /internal/ping health route. 2026-12-31: plan validated with overlays (stages: bundle install, ruby -c config.ru; runtime bundle exec rails server). 2026-12-31: manifest --image override removed so Rails builds with the provider default cimg/ruby:4.0-node; the Ruby provider sets MAGIC_USE_SYSTEM_LIBRARIES=1 for ruby-magic and the image ships libmagic-dev and Node.js. End-to-end rerun pending in this round.",
       "system_packages": [
         "libpq-dev",
         "postgresql-dev",

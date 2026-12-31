@@ -354,14 +354,13 @@ pub struct PhpProvider;
 
 /// Composer release provisioned inside the build workspace for PHP projects.
 ///
-/// The default PHP builder image (`cimg/php:8.6-node`, Debian) ships the common
-/// extensions Laravel applications require (curl, dom, fileinfo, gd, mbstring,
-/// xml, zip) together with Node.js, npm, pnpm and yarn for frontend asset
-/// builds. Composer is still pinned to a checksum-verified release below so the
-/// build does not depend on whatever version the image happens to bundle:
-/// the provider downloads this exact release with curl or wget and verifies
-/// its SHA-256 before running it. Bump
-/// the version and checksum together; the values must match
+/// The default PHP builder image (`minidocks/php:8.6`, Alpine) ships the common
+/// extensions Laravel applications require (curl, dom, fileinfo, gd, ldap,
+/// mbstring, xml, zip). Composer is still pinned to a checksum-verified release
+/// below so the build does not depend on whatever version the image happens to
+/// bundle: the provider downloads this exact release with curl or wget and
+/// verifies its SHA-256 before running it. Bump the version and checksum
+/// together; the values must match
 /// `getcomposer.org/download/<version>/composer.phar.sha256sum`.
 const COMPOSER_VERSION: &str = "2.11.4";
 const COMPOSER_SHA256: &str = "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de";
@@ -520,10 +519,10 @@ impl Provider for PhpProvider {
         let has_public = ctx.has(root, "public/index.php");
         let has_index = ctx.has(root, "index.php");
         let has_artisan = ctx.has(root, "artisan");
-        // A PHP project may ship a Vite/Sass/esbuild front end. The default PHP
-        // builder image bundles Node.js, npm, pnpm and yarn, so the provider can
-        // install the Node dependencies and run the project's own build script
-        // as a dedicated stage. Prefer an explicit `production` script (BookStack
+        // A PHP project may ship a Vite/Sass/esbuild front end. When the builder
+        // image provides Node.js/npm (or pnpm/yarn), the provider can install the
+        // Node dependencies and run the project's own build script as a
+        // dedicated stage. Prefer an explicit `production` script (BookStack
         // defines one) and otherwise use the conventional `build` script.
         let frontend_script = ctx.read_json(root, "package.json").and_then(|package| {
             let scripts = package.get("scripts")?.as_object()?;
