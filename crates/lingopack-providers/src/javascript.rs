@@ -1092,6 +1092,48 @@ fn source_entry(ctx: &RepoContext, root: &str, package: &Value) -> Option<String
     None
 }
 
+/// A package `bin`/`main` path that points into a directory produced by the
+/// build script (for example Hono's `bin: ./dist/cli.cjs` with `build: tsup`).
+/// The path does not exist in the source tree, so `source_entry` cannot see
+/// it, but it is the real runtime entry after the build. Using the source
+/// entry instead would run TypeScript or source files that import build-only
+/// paths and omit generated runtime files.
+fn built_package_entry(
+    ctx: &RepoContext,
+    root: &str,
+    package: &Value,
+    scripts: &BTreeMap<String, String>,
+    build_outputs: &[String],
+) -> Option<String> {
+    if !scripts.contains_key("build") {
+        return None;
+    }
+    let mut candidates: Vec<String> = Vec::new();
+    if let Some(bin) = pkg_bin_value(package) {
+        candidates.push(bin);
+    }
+    if let Some(main) = package.get("main").and_then(Value::as_str) {
+        candidates.push(main.to_string());
+    }
+    for candidate in candidates {
+        let candidate = candidate.trim_start_matches("./").to_string();
+        let Some((directory, _)) = candidate.rsplit_once('/') else {
+            continue;
+        };
+        if directory.is_empty() {
+            continue;
+        }
+        let directory_global = ctx.global(root, directory);
+        let built = build_outputs.iter().any(|output| {
+            output == &directory_global || directory_global.starts_with(&format!("{output}/"))
+        });
+        if built {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
 fn looks_like_server(ctx: &RepoContext, root: &str, entry: Option<&str>) -> bool {
     let Some(entry) = entry else {
         return false;
@@ -1114,6 +1156,116 @@ fn looks_like_server(ctx: &RepoContext, root: &str, entry: Option<&str>) -> bool
     ]
     .iter()
     .any(|needle| text.contains(needle))
+}
+
+/// Whether a source module imports `name` (bare specifier or a subpath such
+/// as `@faker-js/faker/locale/en`). Only import-like contexts count, so a
+/// package name mentioned in a log message or comment does not trigger.
+fn source_imports_module(text: &str, name: &str) -> bool {
+    let mut rest = text;
+    let mut offset = 0usize;
+    while let Some(found) = rest.find(name) {
+        let position = offset + found;
+        let before = text[..position].chars().next_back();
+        let after = &text[position + name.len()..];
+        let quoted_before = matches!(before, Some('"' | '\'' | '`'));
+        let boundary_after = after.starts_with('"')
+            || after.starts_with('\'')
+            || after.starts_with('`')
+            || after.starts_with('/');
+        if quoted_before && boundary_after {
+            let start = position.saturating_sub(80);
+            let prefix = &text[start..position];
+            let statement = prefix.rsplit([';', '\n']).next().unwrap_or(prefix);
+            if statement.contains("require")
+                || statement.contains("import")
+                || statement.contains("from")
+                || statement.contains("export")
+            {
+                return true;
+            }
+        }
+        offset = position + name.len();
+        rest = &text[offset..];
+    }
+    false
+}
+
+/// Runtime source files (not tests, build configs or generated output).
+fn is_runtime_source(rel: &str) -> bool {
+    let extension = rel.rsplit('.').next().unwrap_or("");
+    if !matches!(
+        extension,
+        "js" | "cjs" | "mjs" | "jsx" | "ts" | "cts" | "mts" | "tsx"
+    ) {
+        return false;
+    }
+    let parts: Vec<&str> = rel.split('/').collect();
+    if parts.iter().any(|part| {
+        matches!(
+            *part,
+            "node_modules"
+                | "test"
+                | "tests"
+                | "__tests__"
+                | "spec"
+                | "specs"
+                | "e2e"
+                | "fixtures"
+                | "coverage"
+                | "dist"
+                | "build"
+                | ".github"
+        )
+    }) {
+        return false;
+    }
+    let filename = parts.last().copied().unwrap_or("");
+    if filename.ends_with(".d.ts") || filename.contains(".test.") || filename.contains(".spec.") {
+        return false;
+    }
+    // Build/lint configuration only runs at build time, never in the runtime
+    // artifact; a devDependency imported there is safe to prune.
+    !(filename.contains(".config.")
+        || filename.starts_with("eslint")
+        || filename.starts_with("prettier")
+        || filename.starts_with("tsconfig")
+        || filename.starts_with("biome")
+        || filename.starts_with("jest")
+        || filename.starts_with("vitest")
+        || filename.starts_with("knexfile")
+        || filename.starts_with("drizzle.config"))
+}
+
+/// True when application source imports a package declared in
+/// `devDependencies` (for example a Knex seed that runs at server boot and
+/// uses `@faker-js/faker`). `npm prune --omit=dev` would delete that module
+/// and break the runtime, so the finalize prune stage must be skipped.
+fn dev_dependencies_imported_by_application(
+    ctx: &RepoContext,
+    root: &str,
+    package: &Value,
+) -> bool {
+    let Some(dev_dependencies) = package.get("devDependencies").and_then(Value::as_object) else {
+        return false;
+    };
+    let mut names: Vec<&str> = dev_dependencies.keys().map(String::as_str).collect();
+    names.sort_unstable();
+    if names.is_empty() {
+        return false;
+    }
+    for file in ctx.rel_files(root) {
+        if !is_runtime_source(&file) {
+            continue;
+        }
+        let Some(text) = ctx.read_at(root, &file) else {
+            continue;
+        };
+        if names.iter().any(|name| source_imports_module(&text, name)) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Remove JavaScript/TypeScript comments while preserving string literals so
@@ -2311,6 +2463,12 @@ impl Provider for NodeProvider {
             ctx.global(root, "lingopack-output"),
             ctx.global(root, "node_modules/.cache"),
             ctx.global(root, "node_modules/.vite"),
+            // pnpm rewrites these install-state files with timestamps and
+            // absolute paths on every install. They are not needed to run the
+            // application (the runtime disables pnpm's dependency check), and
+            // keeping them makes identical builds differ.
+            ctx.global(root, "node_modules/.modules.yaml"),
+            ctx.global(root, "node_modules/.pnpm-workspace-state-v1.json"),
             ctx.global(root, ".turbo"),
             ctx.global(root, ".parcel-cache"),
             ctx.global(root, ".astro"),
@@ -2801,6 +2959,10 @@ impl Provider for NodeProvider {
                 (server_command, RuntimeKind::Server)
             } else if scripts.contains_key("start") {
                 (pm_run_runtime_argv(pm, "start"), RuntimeKind::Server)
+            } else if let Some(entry) =
+                built_package_entry(ctx, root, &package, &scripts, &build_outputs)
+            {
+                (vec!["node".into(), entry], runtime_kind)
             } else if runtime_kind == RuntimeKind::Library && entry.is_none() {
                 (Vec::new(), RuntimeKind::Library)
             } else if let Some(entry) = &entry {
@@ -2924,6 +3086,8 @@ impl Provider for NodeProvider {
                     ctx.global(root, ".next/cache"),
                     ctx.global(root, "node_modules/.cache"),
                     ctx.global(root, "node_modules/.vite"),
+                    ctx.global(root, "node_modules/.modules.yaml"),
+                    ctx.global(root, "node_modules/.pnpm-workspace-state-v1.json"),
                     ctx.global(root, ".turbo"),
                     ctx.global(root, ".parcel-cache"),
                     ctx.global(root, ".astro"),
@@ -2956,9 +3120,16 @@ impl Provider for NodeProvider {
         plan.artifact = artifact;
         plan.artifact.exclude.retain(|p| !p.is_empty());
 
-        // Finalize stage: prune development dependencies for npm when production dependencies exist.
+        // Finalize stage: prune development dependencies for npm when
+        // production dependencies exist and application code does not import a
+        // devDependency at runtime (for example a seed that boots with the
+        // server). Pruning such a module would break the runtime artifact.
         let mut has_finalize = false;
-        if install_needed && pm == "npm" && pkg_has_runtime_deps(&package) {
+        if install_needed
+            && pm == "npm"
+            && pkg_has_runtime_deps(&package)
+            && !dev_dependencies_imported_by_application(ctx, root, &package)
+        {
             let node_modules = ctx.global(root, "node_modules");
             let stage = build_stage(
                 "finalize",
@@ -3353,6 +3524,8 @@ impl Provider for BunProvider {
                 ctx.global(root, "lingopack-output"),
                 ctx.global(root, "node_modules/.cache"),
                 ctx.global(root, "node_modules/.vite"),
+                ctx.global(root, "node_modules/.modules.yaml"),
+                ctx.global(root, "node_modules/.pnpm-workspace-state-v1.json"),
                 ctx.global(root, ".turbo"),
                 ctx.global(root, ".parcel-cache"),
                 ctx.global(root, ".astro"),
@@ -5531,5 +5704,131 @@ mod tests {
             plan.runtime.command,
             vec!["node", "dist/app/server/server.mjs"]
         );
+    }
+
+    #[test]
+    fn source_imports_module_matches_import_forms_only() {
+        assert!(source_imports_module(
+            "const { faker } = require('@faker-js/faker')\n",
+            "@faker-js/faker"
+        ));
+        assert!(source_imports_module(
+            "import locale from \"@faker-js/faker/locale/en\";\n",
+            "@faker-js/faker"
+        ));
+        assert!(!source_imports_module(
+            "console.log('@faker-js/faker')\n",
+            "@faker-js/faker"
+        ));
+        assert!(!source_imports_module(
+            "const mock = require('@faker-js/faker-mock');\n",
+            "@faker-js/faker"
+        ));
+    }
+
+    #[test]
+    fn npm_prune_is_skipped_when_runtime_source_imports_a_dev_dependency() {
+        let (_, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"fastify-seeded","main":"index.js","dependencies":{"fastify":"^4.10.2","knex":"^2.3.0","sqlite3":"^5.1.2"},"devDependencies":{"@faker-js/faker":"^7.6.0","vite":"^5.0.0"},"scripts":{"start":"node ."}}"#,
+            ),
+            ("package-lock.json", r#"{"lockfileVersion":3}"#),
+            (
+                "index.js",
+                "const fastify = require('fastify');\nfastify().listen({ port: 5000 });\n",
+            ),
+            (
+                "knex/seeds/users.js",
+                "const { faker } = require('@faker-js/faker');\nexports.seed = async () => faker.internet.email();\n",
+            ),
+            ("vite.config.js", "import { defineConfig } from 'vite';\nexport default defineConfig({});\n"),
+        ]);
+        assert_eq!(plan.runtime_kind, RuntimeKind::Server);
+        assert!(
+            !plan.stages.iter().any(|s| s.id == "finalize"),
+            "runtime imports a devDependency, so npm prune must be skipped: {:?}",
+            plan.stages.iter().map(|s| s.id.clone()).collect::<Vec<_>>()
+        );
+        assert!(plan.artifact.include.iter().any(|p| p == "node_modules"));
+    }
+
+    #[test]
+    fn npm_prune_still_runs_when_dev_dependency_is_only_used_by_tests() {
+        let (_, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"fastify-tested","main":"index.js","dependencies":{"fastify":"^4.10.2"},"devDependencies":{"@faker-js/faker":"^7.6.0"},"scripts":{"start":"node ."}}"#,
+            ),
+            ("package-lock.json", r#"{"lockfileVersion":3}"#),
+            (
+                "index.js",
+                "const fastify = require('fastify');\nfastify().listen({ port: 5000 });\n",
+            ),
+            (
+                "test/users.test.js",
+                "const { faker } = require('@faker-js/faker');\ntest('x', () => faker.internet.email());\n",
+            ),
+        ]);
+        let finalize = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "finalize")
+            .expect("devDependencies only used by tests can be pruned");
+        assert!(finalize
+            .commands
+            .iter()
+            .any(|c| c.argv.iter().any(|a| a == "--omit=dev")));
+    }
+
+    #[test]
+    fn built_package_bin_is_used_as_runtime_entry() {
+        let (_, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"hono-cli","type":"module","bin":"./dist/cli.cjs","dependencies":{"hono":"^4.11.1","@hono/node-server":"^1.19.7"},"devDependencies":{"tsup":"^8.5.1"},"scripts":{"build":"tsup"}}"#,
+            ),
+            ("pnpm-lock.yaml", "lockfileVersion: '9.0'\n"),
+            (
+                "tsup.config.ts",
+                "export default { entry: ['src/cli.ts'] };\n",
+            ),
+            (
+                "src/cli.ts",
+                "import { serve } from '@hono/node-server';\nserve({ fetch: () => new Response('ok') });\n",
+            ),
+            (
+                "src/db/migrations/0000.sql",
+                "create table t(id int);\n",
+            ),
+        ]);
+        assert_eq!(plan.runtime.command, vec!["node", "dist/cli.cjs"]);
+        // The source tree (migrations read at runtime) must stay in the artifact.
+        assert!(plan.artifact.include.iter().any(|p| p == "."));
+    }
+
+    #[test]
+    fn pnpm_install_state_files_are_excluded_from_artifacts() {
+        let (_, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"pnpm-app","dependencies":{"fastify":"^4.10.2"},"scripts":{"start":"node server.js"}}"#,
+            ),
+            ("pnpm-lock.yaml", "lockfileVersion: '9.0'\n"),
+            (
+                "server.js",
+                "const fastify = require('fastify');\nfastify().listen({ port: 3000 });\n",
+            ),
+        ]);
+        for excluded in [
+            "node_modules/.modules.yaml",
+            "node_modules/.pnpm-workspace-state-v1.json",
+        ] {
+            assert!(
+                plan.artifact.exclude.iter().any(|p| p == excluded),
+                "expected {excluded} in {:?}",
+                plan.artifact.exclude
+            );
+        }
     }
 }

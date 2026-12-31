@@ -15,6 +15,31 @@ fn root_glob(root: &str, pattern: &str) -> String {
     }
 }
 
+/// Ruby dependency install script.
+///
+/// Official Ruby images bundle whichever Bundler was current when they were
+/// published. A project whose Gemfile.lock records a different `BUNDLED WITH`
+/// version otherwise makes `bundle install` run its auto-switch path, which
+/// needs the image's gem directory (read-only in the build sandbox) or network
+/// retries outside the workspace. When the recorded version differs from the
+/// image's, install that exact version into the workspace and use it. This is
+/// deterministic, cached with the install stage, and needs only rubygems.org.
+const RUBY_BUNDLE_INSTALL_SCRIPT: &str = r#"set -eu
+locked_bundler=$(awk '/^BUNDLED WITH/{getline; gsub(/[[:space:]]/, ""); print; exit}' Gemfile.lock)
+current_bundler=$(bundle -v 2>/dev/null | awk '{print $3}') || current_bundler=""
+if [ -n "$locked_bundler" ] && [ "$locked_bundler" != "$current_bundler" ]; then
+  export GEM_HOME="$PWD/.lingopack/tools/gems"
+  export GEM_PATH="$GEM_HOME${GEM_PATH:+:$GEM_PATH}"
+  export PATH="$GEM_HOME/bin:$PATH"
+  gem install bundler -v "$locked_bundler" --no-document
+fi
+exec bundle install
+"#;
+
+fn ruby_bundle_install_script() -> &'static str {
+    RUBY_BUNDLE_INSTALL_SCRIPT
+}
+
 pub struct RubyProvider;
 
 impl Provider for RubyProvider {
@@ -171,16 +196,29 @@ impl Provider for RubyProvider {
         if has_gemfile && has_deps {
             let bundle_dir = ctx.global(root, ".lingopack/bundle");
             let bundle_cache = ctx.global(root, ".lingopack/bundler-cache");
+            let bundle_tools = ctx.global(root, ".lingopack/tools");
             let mut install = StageDraft::new(
                 "install",
                 StageKind::Install,
-                vec![CommandDraft::argv(["bundle", "install"])],
+                vec![CommandDraft::argv([
+                    "/bin/sh",
+                    "-c",
+                    ruby_bundle_install_script(),
+                ])],
             )
             .with_desc("Install Ruby gems into the workspace")
             .in_dir(root)
             .with_network(StageNetwork::Registries)
-            .outputs(&[bundle_dir.as_str(), bundle_cache.as_str()])
-            .cache_paths(&[bundle_dir.as_str(), bundle_cache.as_str()])
+            .outputs(&[
+                bundle_dir.as_str(),
+                bundle_cache.as_str(),
+                bundle_tools.as_str(),
+            ])
+            .cache_paths(&[
+                bundle_dir.as_str(),
+                bundle_cache.as_str(),
+                bundle_tools.as_str(),
+            ])
             .env("BUNDLE_PATH", &format!("${{WORKSPACE}}/{bundle_dir}"))
             .env(
                 "BUNDLE_USER_CACHE",
@@ -202,6 +240,7 @@ impl Provider for RubyProvider {
             plan.stages.push(install);
             plan.cache_paths.push(bundle_dir);
             plan.cache_paths.push(bundle_cache);
+            plan.cache_paths.push(bundle_tools);
             deps.push("install".into());
         }
         let check_target = entry.clone().unwrap_or_else(|| "config.ru".into());
@@ -472,6 +511,16 @@ impl Provider for PhpProvider {
         let has_public = ctx.has(root, "public/index.php");
         let has_index = ctx.has(root, "index.php");
         let has_artisan = ctx.has(root, "artisan");
+        // Symfony boots its kernel during Composer's post-install scripts and
+        // writes a dev container cache plus logs full of absolute workspace
+        // paths and timestamps. That generated state is not part of the
+        // application and makes otherwise identical builds differ, so the
+        // provider excludes `var/cache` and `var/log` from the artifact.
+        let symfony = ctx.has(root, "bin/console")
+            || ctx.has(root, "symfony.lock")
+            || ctx
+                .read_json(root, "composer.json")
+                .is_some_and(|v| v.pointer("/require/symfony/framework-bundle").is_some());
         let has_composer_deps = composer
             && ctx
                 .read_json(root, "composer.json")
@@ -558,6 +607,9 @@ impl Provider for PhpProvider {
         );
         if has_artisan {
             detection.metadata.insert("artisan".into(), "true".into());
+        }
+        if symfony {
+            detection.metadata.insert("symfony".into(), "true".into());
         }
         if has_public {
             detection.metadata.insert("public".into(), "true".into());
@@ -738,6 +790,14 @@ impl Provider for PhpProvider {
             ],
             auto_discover: false,
         };
+        if detection
+            .metadata
+            .get("symfony")
+            .is_some_and(|v| v == "true")
+        {
+            plan.artifact.exclude.push(ctx.global(root, "var/cache"));
+            plan.artifact.exclude.push(ctx.global(root, "var/log"));
+        }
         plan.output_directory = Some(global_root);
         plan.cache_paths.sort();
         plan.cache_paths.dedup();
@@ -843,10 +903,66 @@ mod tests {
     }
 
     #[test]
+    fn php_symfony_plan_excludes_generated_cache_and_logs() {
+        let (_dir, plan) = php_plan(&[
+            (
+                "composer.json",
+                r#"{"require":{"symfony/framework-bundle":"^8"}}"#,
+            ),
+            ("composer.lock", "{}"),
+            ("bin/console", "#!/usr/bin/env php\n"),
+            ("public/index.php", "<?php echo 'hi';"),
+            ("var/cache/.gitignore", ""),
+            ("var/log/.gitignore", ""),
+        ]);
+        assert!(plan.artifact.exclude.contains(&"var/cache".to_string()));
+        assert!(plan.artifact.exclude.contains(&"var/log".to_string()));
+    }
+
+    #[test]
     fn composer_install_script_only_uses_shim_without_native_zip() {
         let script = composer_install_script();
         assert!(script.contains("command -v unzip"));
         assert!(script.contains(r#"class_exists("ZipArchive")"#));
         assert!(script.contains(r#"PATH="$PWD/$tools:$PATH" exec php"#));
+    }
+
+    #[test]
+    fn ruby_plan_provisions_the_lockfile_bundler_version() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "Gemfile",
+            "source 'https://rubygems.org'\ngem 'rails'\n",
+        );
+        write(
+            dir.path(),
+            "Gemfile.lock",
+            "GEM\n  specs:\n\nBUNDLED WITH\n   4.1.0\n",
+        );
+        write(dir.path(), "config.ru", "run ->(_) { [200, {}, []] }\n");
+        let collected = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &collected,
+        };
+        let detection = RubyProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = RubyProvider.plan(&ctx, &detection).unwrap();
+        let install = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "install")
+            .expect("ruby install stage");
+        let argv = &install.commands[0].argv;
+        assert_eq!(argv[0], "/bin/sh");
+        let script = ruby_bundle_install_script();
+        assert!(script.contains("BUNDLED WITH"));
+        assert!(script.contains("gem install bundler -v"));
+        assert!(script.contains("exec bundle install"));
+        assert!(install.outputs.contains(&".lingopack/tools".to_string()));
+        assert!(install
+            .cache
+            .paths
+            .contains(&".lingopack/tools".to_string()));
     }
 }

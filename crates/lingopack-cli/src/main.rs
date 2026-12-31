@@ -2415,10 +2415,7 @@ async fn cmd_verify_reproducibility_distributed(
     };
     let run_id = uuid::Uuid::new_v4().to_string();
     let mut execution_ids = Vec::new();
-    let mut arguments = Vec::new();
-    if record.request.reproducible {
-        arguments.push("--reproducible".to_string());
-    }
+    let arguments = distributed_verify_arguments(record);
     for (index, worker) in workers.iter().enumerate() {
         let execution_id = format!("repro-{}-{index}", &run_id[..8]);
         post(
@@ -2523,6 +2520,32 @@ async fn cmd_verify_reproducibility_distributed(
         }
     }
     Ok(if reproducible { 0 } else { 1 })
+}
+
+/// Build the `lingopack build` arguments forwarded to remote reproducibility
+/// workers.
+///
+/// Workers are independent CLI invocations: they receive only these arguments,
+/// not the cold build's `BuildRequest`. Forward the recorded container image
+/// so each worker re-plans with the same builder image as the recorded build
+/// (for example a `--image node:22-bookworm` pin) instead of silently falling
+/// back to the provider default, which changes the plan digest and artifact.
+fn distributed_verify_arguments(record: &lingopack_executor::BuildRecord) -> Vec<String> {
+    let mut arguments = Vec::new();
+    if record.request.reproducible {
+        arguments.push("--reproducible".to_string());
+    }
+    if let Some(image) = record
+        .request
+        .container_image
+        .as_deref()
+        .map(str::trim)
+        .filter(|image| !image.is_empty())
+    {
+        arguments.push("--image".to_string());
+        arguments.push(image.to_string());
+    }
+    arguments
 }
 
 fn ascii_box_line(text: &str) -> String {
@@ -3820,5 +3843,49 @@ mod tests {
         let value = json_error(&security);
         assert_eq!(value["error"]["category"], "sandbox_violation");
         assert_eq!(value["error"]["code"], "security_violation");
+    }
+
+    #[test]
+    fn distributed_verify_forwards_recorded_container_image() {
+        let record: lingopack_executor::BuildRecord = serde_json::from_value(json!({
+            "schema_version": 1,
+            "build_id": "b",
+            "created_at": "2026-01-01T00:00:00Z",
+            "request": {
+                "source_dir": "/tmp/app",
+                "container_image": "node:22-bookworm",
+                "reproducible": true
+            },
+            "plan_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "source_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "duration_ms": 1,
+            "backend": "docker",
+            "cache": {"hits": 0, "misses": 0, "skipped_secret": 0, "bytes_restored": 0, "bytes_stored": 0},
+            "stages": []
+        }))
+        .unwrap();
+        assert_eq!(
+            distributed_verify_arguments(&record),
+            vec![
+                "--reproducible".to_string(),
+                "--image".to_string(),
+                "node:22-bookworm".to_string()
+            ]
+        );
+
+        let unpinned: lingopack_executor::BuildRecord = serde_json::from_value(json!({
+            "schema_version": 1,
+            "build_id": "b",
+            "created_at": "2026-01-01T00:00:00Z",
+            "request": {"source_dir": "/tmp/app"},
+            "plan_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "source_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "duration_ms": 1,
+            "backend": "docker",
+            "cache": {"hits": 0, "misses": 0, "skipped_secret": 0, "bytes_restored": 0, "bytes_stored": 0},
+            "stages": []
+        }))
+        .unwrap();
+        assert!(distributed_verify_arguments(&unpinned).is_empty());
     }
 }
