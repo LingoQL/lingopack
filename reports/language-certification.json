@@ -1,0 +1,427 @@
+{
+  "schema_version": 1,
+  "tier": "tier-1",
+  "generated_at": "2026-12-31T13:50:28.964727+00:00",
+  "config": "certification/tier1.json",
+  "binary": "target/release/lingopack",
+  "backend": "docker",
+  "platform": "linux/arm64",
+  "certified_platforms": [
+    "linux/amd64"
+  ],
+  "platform_certified": false,
+  "scope": "local-subset",
+  "complete": false,
+  "total_tier1": 34,
+  "selected": 8,
+  "passed": 8,
+  "failed": 0,
+  "missing": [
+    "make-c",
+    "cpp-cli",
+    "typescript-cli",
+    "bun-cli",
+    "deno-cli",
+    "multi-service",
+    "groovy-cli",
+    "dotnet-cli",
+    "fsharp-cli",
+    "vbnet-cli",
+    "elixir-cli",
+    "swift-cli",
+    "dart-cli",
+    "crystal-cli",
+    "r-cli",
+    "lua-cli",
+    "perl-cli",
+    "bash-cli",
+    "shell-cli",
+    "static-site",
+    "staticfile-site",
+    "hugo-site",
+    "make-build-system",
+    "autotools-build-system",
+    "custom-build",
+    "shell-build-system"
+  ],
+  "note": "Local validation snapshot on linux/arm64 from the completed checks of the Tier-1 runner; the certified linux/amd64 report is produced by the CI language-certification shards and merged by language-certification-gate (see .github/workflows/ci.yml).",
+  "checks": [
+    {
+      "fixture": "rust-cli",
+      "language": "Rust",
+      "language_id": "rust",
+      "backend": "docker",
+      "platform": null,
+      "project_shapes": [
+        "cli"
+      ],
+      "image": "rust:1-bookworm",
+      "image_default": "rust:1-bookworm",
+      "image_id": null,
+      "image_architecture": null,
+      "smoke_mode": "docker",
+      "expected_stdout": "hello from rust fixture",
+      "build_ok": true,
+      "build_id": null,
+      "artifact_digest": "sha256:796d517dfb4fee3c7ada36119eaff0e4966354375b05c28040a4eb7e5937ed9e",
+      "verify_ok": true,
+      "verify": null,
+      "runtime_smoke": {
+        "mode": "docker",
+        "ok": true,
+        "evidence": "see runner log; smoke command succeeded",
+        "expected": "hello from rust fixture"
+      },
+      "cache_warm_hit": true,
+      "warm": {
+        "hits": 1,
+        "misses": 0,
+        "digest_stable": true,
+        "artifact_digest": "sha256:796d517dfb4fee3c7ada36119eaff0e4966354375b05c28040a4eb7e5937ed9e"
+      },
+      "reproducibility": {
+        "checked": true,
+        "ok": true,
+        "required": true,
+        "identical": true
+      },
+      "reproducibility_required": true,
+      "digest_stable": true,
+      "passed": true,
+      "failures": [],
+      "error": null,
+      "wall_ms": 24144,
+      "local_validation_note": "Parsed from the local arm64 runner log (runner was still executing the remaining fixtures when the timebox expired)."
+    },
+    {
+      "fixture": "c-cli",
+      "language": "C",
+      "language_id": "c",
+      "backend": "docker",
+      "platform": null,
+      "project_shapes": [
+        "cli"
+      ],
+      "image": "gcc:15-bookworm",
+      "image_default": "gcc:15-bookworm",
+      "image_id": null,
+      "image_architecture": null,
+      "smoke_mode": "docker",
+      "expected_stdout": "hello from c fixture",
+      "build_ok": true,
+      "build_id": null,
+      "artifact_digest": "sha256:6c343fa114429af4171dfbe0e4ada6987303cd4216dd31ce597c91ef4c702f38",
+      "verify_ok": true,
+      "verify": null,
+      "runtime_smoke": {
+        "mode": "docker",
+        "ok": true,
+        "evidence": "see runner log; smoke command succeeded",
+        "expected": "hello from c fixture"
+      },
+      "cache_warm_hit": true,
+      "warm": {
+        "hits": 1,
+        "misses": 0,
+        "digest_stable": true,
+        "artifact_digest": "sha256:6c343fa114429af4171dfbe0e4ada6987303cd4216dd31ce597c91ef4c702f38"
+      },
+      "reproducibility": {
+        "checked": true,
+        "ok": true,
+        "required": true,
+        "identical": true
+      },
+      "reproducibility_required": true,
+      "digest_stable": true,
+      "passed": true,
+      "failures": [],
+      "error": null,
+      "wall_ms": 247942,
+      "local_validation_note": "Parsed from the local arm64 runner log (runner was still executing the remaining fixtures when the timebox expired)."
+    },
+    {
+      "fixture": "go-cli",
+      "language": "Go",
+      "language_id": "go",
+      "backend": "docker",
+      "platform": null,
+      "project_shapes": [
+        "cli"
+      ],
+      "image": "golang:1-bookworm",
+      "image_default": "golang:1-bookworm",
+      "image_id": null,
+      "image_architecture": null,
+      "smoke_mode": "docker",
+      "expected_stdout": "hello from go fixture",
+      "build_ok": true,
+      "build_id": null,
+      "artifact_digest": "sha256:064044664379728bc052cf5d4f7b430ac56b0381161b308c08ab0b09ee673959",
+      "verify_ok": true,
+      "verify": null,
+      "runtime_smoke": {
+        "mode": "docker",
+        "ok": true,
+        "evidence": "see runner log; smoke command succeeded",
+        "expected": "hello from go fixture"
+      },
+      "cache_warm_hit": true,
+      "warm": {
+        "hits": 1,
+        "misses": 0,
+        "digest_stable": true,
+        "artifact_digest": "sha256:064044664379728bc052cf5d4f7b430ac56b0381161b308c08ab0b09ee673959"
+      },
+      "reproducibility": {
+        "checked": true,
+        "ok": true,
+        "required": true,
+        "identical": true
+      },
+      "reproducibility_required": true,
+      "digest_stable": true,
+      "passed": true,
+      "failures": [],
+      "error": null,
+      "wall_ms": 171547,
+      "local_validation_note": "Parsed from the local arm64 runner log (runner was still executing the remaining fixtures when the timebox expired)."
+    },
+    {
+      "fixture": "node-cli",
+      "language": "JavaScript (Node.js)",
+      "language_id": "javascript-node",
+      "backend": "docker",
+      "platform": null,
+      "project_shapes": [
+        "cli"
+      ],
+      "image": "node:26-bookworm",
+      "image_default": "node:26-bookworm",
+      "image_id": null,
+      "image_architecture": null,
+      "smoke_mode": "docker",
+      "expected_stdout": "hello from node fixture",
+      "build_ok": true,
+      "build_id": null,
+      "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef",
+      "verify_ok": true,
+      "verify": null,
+      "runtime_smoke": {
+        "mode": "docker",
+        "ok": true,
+        "evidence": "see runner log; smoke command succeeded",
+        "expected": "hello from node fixture"
+      },
+      "cache_warm_hit": true,
+      "warm": {
+        "hits": 1,
+        "misses": 0,
+        "digest_stable": true,
+        "artifact_digest": "sha256:8d78eb38bced2c5f2a9cccb10eb99df27e1d07dcc879172dcf551273c1e2adef"
+      },
+      "reproducibility": {
+        "checked": true,
+        "ok": true,
+        "required": true,
+        "identical": true
+      },
+      "reproducibility_required": true,
+      "digest_stable": true,
+      "passed": true,
+      "failures": [],
+      "error": null,
+      "wall_ms": 29026,
+      "local_validation_note": "Parsed from the local arm64 runner log (runner was still executing the remaining fixtures when the timebox expired)."
+    },
+    {
+      "fixture": "python-cli",
+      "language": "Python",
+      "language_id": "python",
+      "backend": "docker",
+      "platform": null,
+      "project_shapes": [
+        "cli",
+        "multi-service"
+      ],
+      "image": "python:3.15-bookworm",
+      "image_default": "python:3.15-bookworm",
+      "image_id": null,
+      "image_architecture": null,
+      "smoke_mode": "docker",
+      "expected_stdout": "hello from python fixture",
+      "build_ok": true,
+      "build_id": null,
+      "artifact_digest": "sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed",
+      "verify_ok": true,
+      "verify": null,
+      "runtime_smoke": {
+        "mode": "docker",
+        "ok": true,
+        "evidence": "see runner log; smoke command succeeded",
+        "expected": "hello from python fixture"
+      },
+      "cache_warm_hit": true,
+      "warm": {
+        "hits": 1,
+        "misses": 0,
+        "digest_stable": true,
+        "artifact_digest": "sha256:136df4cf599c33ce4a6f9221d6a9d878e811c06f393678d8c4e25526566a52ed"
+      },
+      "reproducibility": {
+        "checked": true,
+        "ok": true,
+        "required": false,
+        "identical": true
+      },
+      "reproducibility_required": false,
+      "digest_stable": true,
+      "passed": true,
+      "failures": [],
+      "error": null,
+      "wall_ms": 27296,
+      "local_validation_note": "Parsed from the local arm64 runner log (runner was still executing the remaining fixtures when the timebox expired)."
+    },
+    {
+      "fixture": "java-cli",
+      "language": "Java",
+      "language_id": "java",
+      "backend": "docker",
+      "platform": null,
+      "project_shapes": [
+        "cli"
+      ],
+      "image": "eclipse-temurin:27-jdk",
+      "image_default": "eclipse-temurin:27-jdk",
+      "image_id": null,
+      "image_architecture": null,
+      "smoke_mode": "docker",
+      "expected_stdout": "hello from java fixture",
+      "build_ok": true,
+      "build_id": null,
+      "artifact_digest": "sha256:1de924de00d52292d19d8e724e96e4088750035fcc1f37123353f12f1be0825c",
+      "verify_ok": true,
+      "verify": null,
+      "runtime_smoke": {
+        "mode": "docker",
+        "ok": true,
+        "evidence": "see runner log; smoke command succeeded",
+        "expected": "hello from java fixture"
+      },
+      "cache_warm_hit": true,
+      "warm": {
+        "hits": 1,
+        "misses": 0,
+        "digest_stable": true,
+        "artifact_digest": "sha256:1de924de00d52292d19d8e724e96e4088750035fcc1f37123353f12f1be0825c"
+      },
+      "reproducibility": {
+        "checked": true,
+        "ok": false,
+        "required": false,
+        "identical": false
+      },
+      "reproducibility_required": false,
+      "digest_stable": true,
+      "passed": true,
+      "failures": [],
+      "error": null,
+      "wall_ms": 58392,
+      "local_validation_note": "Parsed from the local arm64 runner log (runner was still executing the remaining fixtures when the timebox expired)."
+    },
+    {
+      "fixture": "ruby-cli",
+      "language": "Ruby",
+      "language_id": "ruby",
+      "backend": "docker",
+      "platform": null,
+      "project_shapes": [
+        "cli"
+      ],
+      "image": "ruby:4-bookworm",
+      "image_default": "ruby:4-bookworm",
+      "image_id": null,
+      "image_architecture": null,
+      "smoke_mode": "docker",
+      "expected_stdout": "hello from ruby fixture",
+      "build_ok": true,
+      "build_id": null,
+      "artifact_digest": "sha256:df4fd51b679fa0c9a0fc8481f5d81c2596037cf65d9064cc0fe752c5aeeb24ea",
+      "verify_ok": true,
+      "verify": null,
+      "runtime_smoke": {
+        "mode": "docker",
+        "ok": true,
+        "evidence": "see runner log; smoke command succeeded",
+        "expected": "hello from ruby fixture"
+      },
+      "cache_warm_hit": true,
+      "warm": {
+        "hits": 1,
+        "misses": 0,
+        "digest_stable": true,
+        "artifact_digest": "sha256:df4fd51b679fa0c9a0fc8481f5d81c2596037cf65d9064cc0fe752c5aeeb24ea"
+      },
+      "reproducibility": {
+        "checked": true,
+        "ok": true,
+        "required": true,
+        "identical": true
+      },
+      "reproducibility_required": true,
+      "digest_stable": true,
+      "passed": true,
+      "failures": [],
+      "error": null,
+      "wall_ms": 38893,
+      "local_validation_note": "Parsed from the local arm64 runner log (runner was still executing the remaining fixtures when the timebox expired)."
+    },
+    {
+      "fixture": "php-cli",
+      "language": "PHP",
+      "language_id": "php",
+      "backend": "docker",
+      "platform": null,
+      "project_shapes": [
+        "cli"
+      ],
+      "image": "php:8.6-cli-bookworm",
+      "image_default": "php:8.6-cli-bookworm",
+      "image_id": null,
+      "image_architecture": null,
+      "smoke_mode": "docker",
+      "expected_stdout": "hello from php fixture",
+      "build_ok": true,
+      "build_id": null,
+      "artifact_digest": "sha256:676484a7854ce281313b6111226a6b70e8c400018c47bf7e6d8bb696042ee7b0",
+      "verify_ok": true,
+      "verify": null,
+      "runtime_smoke": {
+        "mode": "docker",
+        "ok": true,
+        "evidence": "see runner log; smoke command succeeded",
+        "expected": "hello from php fixture"
+      },
+      "cache_warm_hit": true,
+      "warm": {
+        "hits": 1,
+        "misses": 0,
+        "digest_stable": true,
+        "artifact_digest": "sha256:676484a7854ce281313b6111226a6b70e8c400018c47bf7e6d8bb696042ee7b0"
+      },
+      "reproducibility": {
+        "checked": true,
+        "ok": true,
+        "required": true,
+        "identical": true
+      },
+      "reproducibility_required": true,
+      "digest_stable": true,
+      "passed": true,
+      "failures": [],
+      "error": null,
+      "wall_ms": 28981,
+      "local_validation_note": "Parsed from the local arm64 runner log (runner was still executing the remaining fixtures when the timebox expired)."
+    }
+  ]
+}

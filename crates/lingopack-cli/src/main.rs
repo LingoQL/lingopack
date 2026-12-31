@@ -10,6 +10,7 @@ use std::time::Duration;
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use clap_complete::Shell;
 use lingopack_benchmark::{execute_case, load_report, report_from_samples, save_report, RunSpec};
+use lingopack_core::error::FailureCategory;
 use lingopack_core::model::{BuildRequest, RuntimeKind, SecurityProfile};
 use lingopack_core::{LingoPackError, Result, VERSION};
 use lingopack_executor::{execute_build, load_build_record, CancelToken, ExecuteOptions};
@@ -745,8 +746,40 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
     Ok(())
 }
 
+/// Structured error object used by all `--json` failure paths. The legacy
+/// `code`, `message`, and `exit_code` keys are preserved; `category`, `hint`,
+/// `summary`, and (for stage failures) `stage` are additive.
+fn error_diagnostic_value(error: &LingoPackError) -> Value {
+    let diagnostic = error.diagnostic();
+    let mut value = json!({
+        "code": diagnostic.code,
+        "category": diagnostic.category.as_str(),
+        "message": diagnostic.message,
+        "exit_code": diagnostic.exit_code,
+        "summary": diagnostic.summary,
+        "hint": diagnostic.hint,
+    });
+    if let Some(stage) = diagnostic.stage {
+        value["stage"] = json!(stage);
+    }
+    value
+}
+
 fn json_error(error: &LingoPackError) -> Value {
-    json!({"success": false, "error": {"code": error.code(), "message": error.to_string(), "exit_code": error.exit_code()}})
+    json!({
+        "success": false,
+        "category": error.category().as_str(),
+        "error": error_diagnostic_value(error),
+    })
+}
+
+fn print_failure_category(error: &LingoPackError) {
+    let category = error.category();
+    eprintln!(
+        "failure category: {} - {}",
+        category.as_str(),
+        category.summary()
+    );
 }
 
 async fn cmd_prewarm(args: PrewarmArgs) -> Result<i32> {
@@ -898,6 +931,7 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
                 print_json(&json_error(&error))?;
             } else {
                 eprintln!("error: {error}");
+                print_failure_category(&error);
             }
             return Ok(error.exit_code());
         }
@@ -913,6 +947,7 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
                 print_json(&json_error(&error))?;
             } else {
                 eprintln!("error: {error}");
+                print_failure_category(&error);
             }
             return Ok(error.exit_code());
         }
@@ -936,6 +971,7 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
                 print_json(&json_error(&error))?;
             } else {
                 eprintln!("error: {error}");
+                print_failure_category(&error);
             }
             return Ok(error.exit_code());
         }
@@ -979,6 +1015,7 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
             print_json(&json_error(&error))?;
         } else {
             eprintln!("error: {error}");
+            print_failure_category(&error);
         }
         return Ok(error.exit_code());
     }
@@ -990,6 +1027,7 @@ async fn cmd_build(args: BuildArgs) -> Result<i32> {
             print_json(&json_error(&error))?;
         } else {
             eprintln!("error: {error}");
+            print_failure_category(&error);
         }
         return Ok(error.exit_code());
     }
@@ -1260,10 +1298,11 @@ fn cmd_validate(flags: &PlanFlags) -> Result<i32> {
         Err(error) => {
             if flags.json {
                 print_json(
-                    &json!({"valid": false, "error": {"code": error.code(), "message": error.to_string()}}),
+                    &json!({"valid": false, "category": error.category().as_str(), "error": error_diagnostic_value(&error)}),
                 )?;
             } else {
                 eprintln!("Invalid: {error}");
+                print_failure_category(&error);
             }
             Ok(error.exit_code())
         }
@@ -1338,10 +1377,11 @@ async fn cmd_security(args: SecurityArgs) -> Result<i32> {
                         Err(error) => {
                             if json_mode {
                                 print_json(
-                                    &json!({"ok": false, "policy": planned.policy, "requested_backend": resolved, "backend_capabilities": capabilities, "error": {"code": error.code(), "message": error.to_string(), "exit_code": error.exit_code()}}),
+                                    &json!({"ok": false, "category": error.category().as_str(), "policy": planned.policy, "requested_backend": resolved, "backend_capabilities": capabilities, "error": error_diagnostic_value(&error)}),
                                 )?;
                             } else {
                                 eprintln!("Security check: FAILED — {error}");
+                                print_failure_category(&error);
                             }
                             Ok(error.exit_code())
                         }
@@ -1352,6 +1392,7 @@ async fn cmd_security(args: SecurityArgs) -> Result<i32> {
                         print_json(&json_error(&error))?;
                     } else {
                         eprintln!("Security check failed: {error}");
+                        print_failure_category(&error);
                     }
                     Ok(error.exit_code())
                 }
@@ -2789,9 +2830,23 @@ fn run_cosign_keyless(output_dir: &Path) -> Result<Value> {
 }
 
 fn print_failure_guidance(error: &LingoPackError, source_dir: &Path, output: &Path) {
+    let category = error.category();
+    eprintln!(
+        "\nFailure category: {} - {}",
+        category.as_str(),
+        category.summary()
+    );
+    if category.is_project_problem() {
+        eprintln!(
+            "This is most likely a project or build-environment problem, not a LingoPack bug."
+        );
+    } else {
+        eprintln!("This is a LingoPack-side or host-environment failure; see the hint and diagnostics below.");
+    }
+    eprintln!("Hint: {}", category.hint());
     eprintln!("\nSuggested next steps ({}):", error.code());
-    match error.code() {
-        "stage_failed" | "stage_timeout" => {
+    match category {
+        FailureCategory::AppBuildError => {
             eprintln!("  - Re-run with diagnostics and keep the workspace:\n      lingopack build {} --verbose --keep-workspace --output {}", source_dir.display(), output.display());
             eprintln!(
                 "  - Inspect the plan and required inputs:\n      lingopack plan {} --json",
@@ -2799,24 +2854,37 @@ fn print_failure_guidance(error: &LingoPackError, source_dir: &Path, output: &Pa
             );
             eprintln!("  - Review the failing stage command and output above; fix it, then rebuild (cache hits skip completed stages).");
         }
-        "policy" | "security" => {
+        FailureCategory::SandboxViolation => {
             eprintln!("  - Inspect the effective policy and backend preflight:\n      lingopack security check {}", source_dir.display());
             eprintln!("  - Dependency-install stages auto-select the networked profile when policy allows; explicit hardened/offline/deny overrides fail closed.");
         }
-        "toolchain_error" => {
+        FailureCategory::MissingSystemDependency => {
             eprintln!(
                 "  - List available and installed toolchains:\n      lingopack toolchain list"
             );
             eprintln!("  - Install a toolchain (for example node@22 or go@1.22) or ensure the compiler is on PATH.");
         }
-        "backend_error" | "sandbox_error" => {
-            eprintln!("  - Diagnose and apply safe fixes:\n      lingopack doctor --fix --verbose");
+        FailureCategory::ResourceLimit => {
+            eprintln!("  - Raise the configured budget or reduce build output; set LINGOPACK_WORKSPACE_MAX_MIB=0 to disable the workspace cap or raise the plan resources.");
+            eprintln!("  - Inspect the stage output above to see which step grew past the limit.");
         }
-        "unsupported" | "invalid_input" | "config" => {
+        FailureCategory::NetworkRegistryError => {
+            eprintln!("  - Check registry connectivity, credentials, and DNS, then retry.");
+            eprintln!("  - Confirm the effective network policy allows dependency downloads; a hardened/offline policy fails closed.");
+        }
+        FailureCategory::UnsupportedProjectShape => {
+            eprintln!("  - Validate the project and plan:\n      lingopack validate {}\n      lingopack plan {} --json", source_dir.display(), source_dir.display());
+            eprintln!("  - Add a lingopack.toml with a '[build] command' for a custom build, or commit a recognised project manifest.");
+        }
+        FailureCategory::ConfigurationError => {
             eprintln!("  - Validate the project and plan:\n      lingopack validate {}\n      lingopack plan {} --json", source_dir.display(), source_dir.display());
         }
-        _ => {
-            eprintln!("  - Run 'lingopack doctor --fix' or 'lingopack build {} --verbose --keep-workspace'.", source_dir.display());
+        FailureCategory::Cancelled => {
+            eprintln!("  - Re-run the build when ready; completed stages are reused from cache.");
+        }
+        FailureCategory::InternalError => {
+            eprintln!("  - Diagnose and apply safe fixes:\n      lingopack doctor --fix --verbose");
+            eprintln!("  - Re-run with '--verbose --keep-workspace' and report the diagnostics if the failure persists.");
         }
     }
 }
@@ -3683,8 +3751,74 @@ async fn main() {
         Ok(code) => code,
         Err(error) => {
             eprintln!("error: {error}");
+            print_failure_category(&error);
             error.exit_code()
         }
     };
     std::process::exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_error_adds_category_without_changing_legacy_fields() {
+        let error = LingoPackError::StageFailed {
+            stage: "build".into(),
+            message: "command 0 ('gcc') exited with Some(1)".into(),
+            category: FailureCategory::AppBuildError,
+        };
+        let value = json_error(&error);
+        assert_eq!(value["success"], json!(false));
+        assert_eq!(value["category"], "app_build_error");
+        assert_eq!(value["error"]["code"], "stage_failed");
+        assert_eq!(value["error"]["category"], "app_build_error");
+        assert_eq!(value["error"]["exit_code"], 1);
+        assert_eq!(value["error"]["stage"], "build");
+        assert_eq!(
+            value["error"]["message"],
+            "stage 'build' failed: command 0 ('gcc') exited with Some(1)"
+        );
+        assert!(value["error"]["hint"]
+            .as_str()
+            .is_some_and(|hint| !hint.is_empty()));
+    }
+
+    #[test]
+    fn json_error_classifies_resource_and_unsupported_failures() {
+        let resource = LingoPackError::Backend(
+            "resource_limit: workspace size for stage 'build' exceeded the configured limit".into(),
+        );
+        let value = json_error(&resource);
+        assert_eq!(value["error"]["category"], "resource_limit");
+        assert_eq!(value["error"]["code"], "backend_error");
+        assert_eq!(value["error"]["exit_code"], 5);
+        assert_eq!(value["error"].get("stage"), None);
+
+        let unsupported =
+            LingoPackError::Unsupported("no supported application was detected".into());
+        let value = json_error(&unsupported);
+        assert_eq!(value["error"]["category"], "unsupported_project_shape");
+        assert_eq!(value["error"]["code"], "unsupported");
+        assert_eq!(value["error"]["exit_code"], 4);
+    }
+
+    #[test]
+    fn json_error_classifies_timeout_and_security_failures() {
+        let timeout = LingoPackError::StageTimeout {
+            stage: "install".into(),
+            seconds: 120,
+            category: FailureCategory::NetworkRegistryError,
+        };
+        let value = json_error(&timeout);
+        assert_eq!(value["error"]["category"], "network_registry_error");
+        assert_eq!(value["error"]["code"], "stage_timeout");
+        assert_eq!(value["error"]["stage"], "install");
+
+        let security = LingoPackError::Security("denied".into());
+        let value = json_error(&security);
+        assert_eq!(value["error"]["category"], "sandbox_violation");
+        assert_eq!(value["error"]["code"], "security_violation");
+    }
 }

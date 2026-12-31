@@ -18,6 +18,7 @@ use lingopack_cache::{
     RemoteCache, RemoteCacheOptions, SharedPackageStore, StageFingerprint,
 };
 use lingopack_core::digest::{Digest, DigestWriter};
+use lingopack_core::error::{classify_stage_failure, StageFailureContext};
 use lingopack_core::model::{
     default_container_image, BackendKind, BuildRequest, NetworkPolicy, ResourceLimits, RuntimeKind,
 };
@@ -1473,6 +1474,12 @@ async fn execute_one_stage_inner(
             return Err(LingoPackError::StageTimeout {
                 stage: stage.id.clone(),
                 seconds: stage.timeout_secs,
+                category: classify_stage_failure(&StageFailureContext {
+                    stage: &stage.id,
+                    stage_kind: stage.kind,
+                    timed_out: true,
+                    ..StageFailureContext::default()
+                }),
             });
         }
         let remaining = stage_deadline
@@ -1554,9 +1561,18 @@ async fn execute_one_stage_inner(
             );
         }
         if output.timed_out {
+            let category = classify_stage_failure(&StageFailureContext {
+                stage: &stage.id,
+                stage_kind: stage.kind,
+                program: argv.first().map(String::as_str),
+                exit_code: output.exit_code,
+                stdio: &output.stdio,
+                timed_out: true,
+            });
             return Err(LingoPackError::StageTimeout {
                 stage: stage.id.clone(),
                 seconds: stage.timeout_secs,
+                category,
             });
         }
         if output.exit_code != Some(0) {
@@ -1565,10 +1581,26 @@ async fn execute_one_stage_inner(
                 "command {index} ('{program}') exited with {:?}",
                 output.exit_code
             );
-            ctx.logger.error("stage_failed", Some(&stage.id), &message);
+            let category = classify_stage_failure(&StageFailureContext {
+                stage: &stage.id,
+                stage_kind: stage.kind,
+                program: Some(&program),
+                exit_code: output.exit_code,
+                stdio: &output.stdio,
+                timed_out: false,
+            });
+            let mut fields = BTreeMap::new();
+            fields.insert("category".into(), serde_json::json!(category.as_str()));
+            fields.insert("program".into(), serde_json::json!(program));
+            if let Some(code) = output.exit_code {
+                fields.insert("exit_code".into(), serde_json::json!(code));
+            }
+            ctx.logger
+                .emit("error", "stage_failed", Some(&stage.id), &message, fields);
             return Err(LingoPackError::StageFailed {
                 stage: stage.id.clone(),
                 message,
+                category,
             });
         }
     }
@@ -3357,7 +3389,15 @@ pub async fn execute_build_logged(
     let result = execute_inner(canonical_plan, request, options, logger.clone(), redactor).await;
     if let Err(error) = &result {
         if !matches!(error, LingoPackError::Cancelled) {
-            logger.error("build_failed", None, &format!("{error}"));
+            let category = error.category();
+            let mut fields = BTreeMap::new();
+            fields.insert("category".into(), serde_json::json!(category.as_str()));
+            fields.insert("code".into(), serde_json::json!(error.code()));
+            fields.insert("exit_code".into(), serde_json::json!(error.exit_code()));
+            if let Some(stage) = error.stage() {
+                fields.insert("stage".into(), serde_json::json!(stage));
+            }
+            logger.emit("error", "build_failed", None, &format!("{error}"), fields);
         } else {
             logger.warn("build_cancelled", None, "build cancelled");
         }
@@ -4394,6 +4434,10 @@ mod end_to_end_tests {
         assert!(
             message.contains("LINGOPACK_WORKSPACE_MAX_MIB=1"),
             "{message}"
+        );
+        assert_eq!(
+            error.category(),
+            lingopack_core::error::FailureCategory::ResourceLimit
         );
     }
 }

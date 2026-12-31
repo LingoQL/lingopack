@@ -95,15 +95,49 @@ fn nx_root_is_node_app(ctx: &RepoContext, root: &str) -> bool {
     })
 }
 
+/// A Turborepo checkout whose root package.json declares a workspace (for
+/// example a pnpm workspace) and a root `build` script is runnable as a single
+/// Node workspace: the Node provider installs the whole workspace from the
+/// root lockfile, runs the root build script (typically `turbo run build`) and
+/// records the application runtime. The Turborepo adapter itself only runs
+/// `npx turbo run build` and has no dependency-install stage, so selecting it
+/// for a package-manager workspace leaves every workspace package unbuilt.
+/// Checkouts without a root workspace definition (such as the standalone
+/// turborepo-build-system fixture) keep the Turborepo adapter.
+fn turbo_root_is_node_workspace(ctx: &RepoContext, root: &str) -> bool {
+    let Some(package) = ctx.package_json(root) else {
+        return false;
+    };
+    let scripts = pkg_scripts(&package);
+    let has_build = scripts
+        .get("build")
+        .is_some_and(|value| !value.trim().is_empty());
+    let has_workspace = ctx.has(root, "pnpm-workspace.yaml")
+        || package.get("workspaces").is_some_and(|value| {
+            value.as_array().is_some_and(|a| !a.is_empty())
+                || value.as_object().is_some_and(|o| !o.is_empty())
+        });
+    has_build && has_workspace
+}
+
+/// Orchestrator markers that are only an orchestration fallback when the root
+/// package.json can be planned directly by the Node provider.
+fn orchestrator_is_node_owned(ctx: &RepoContext, root: &str, adapter: &str) -> bool {
+    match adapter {
+        "nx" => nx_root_is_node_app(ctx, root),
+        "turborepo" => turbo_root_is_node_workspace(ctx, root),
+        _ => false,
+    }
+}
+
 pub fn detect_priority(ctx: &RepoContext, root: &str) -> Vec<Detection> {
-    let nx_direct_node_app = nx_root_is_node_app(ctx, root);
     let mut found: Vec<Detection> = BuildSystemProvider
         .detect(ctx, root)
         .into_iter()
         .filter(|detection| {
             detection.metadata.get("adapter").is_some_and(|adapter| {
                 PRIORITY_ADAPTERS.contains(&adapter.as_str())
-                    && !(adapter == "nx" && nx_direct_node_app)
+                    && !orchestrator_is_node_owned(ctx, root, adapter)
             })
         })
         .collect();
@@ -116,7 +150,7 @@ pub fn detect_priority(ctx: &RepoContext, root: &str) -> Vec<Detection> {
             if !PRIORITY_ADAPTERS.contains(adapter) {
                 continue;
             }
-            if *adapter == "nx" && nx_direct_node_app {
+            if orchestrator_is_node_owned(ctx, root, adapter) {
                 continue;
             }
             let present: Vec<&str> = markers
@@ -528,5 +562,96 @@ mod tests {
         assert_eq!(detections.len(), 1);
         assert_eq!(detections[0].provider_id, "build-system");
         assert_eq!(detections[0].language, "Nx");
+    }
+
+    #[test]
+    fn turbo_pnpm_workspace_is_owned_by_node_provider() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("turbo.json"), "{}\n").unwrap();
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{"name":"t3-turbo","private":true,"packageManager":"pnpm@10.19.0","scripts":{"build":"turbo run build"},"devDependencies":{"turbo":"^2.5.8"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("pnpm-workspace.yaml"),
+            "packages:\n  - apps/*\n  - packages/*\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("pnpm-lock.yaml"),
+            "lockfileVersion: '9.0'\n",
+        )
+        .unwrap();
+        let web = dir.path().join("apps/web");
+        std::fs::create_dir_all(&web).unwrap();
+        std::fs::write(web.join("turbo.json"), "{}\n").unwrap();
+        std::fs::write(
+            web.join("package.json"),
+            r#"{"name":"web","scripts":{"build":"next build","start":"next start"}}"#,
+        )
+        .unwrap();
+        let files = crate::util::collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        assert!(detect_priority(&ctx, ".").is_empty());
+        let detections = crate::detect_all(&ctx);
+        assert_eq!(detections.len(), 1, "{detections:?}");
+        assert_eq!(detections[0].provider_id, "node");
+        assert_eq!(
+            detections[0]
+                .metadata
+                .get("workspace_wide")
+                .map(String::as_str),
+            Some("true")
+        );
+        let plan = crate::javascript::NodeProvider
+            .plan(&ctx, &detections[0])
+            .unwrap();
+        let ids: Vec<&str> = plan.stages.iter().map(|s| s.id.as_str()).collect();
+        assert!(ids.contains(&"install"), "{ids:?}");
+        assert!(ids.contains(&"build"), "{ids:?}");
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(
+            install.commands[0]
+                .argv
+                .windows(2)
+                .any(|w| w[0] == "install" && w[1] == "--frozen-lockfile"),
+            "{:?}",
+            install.commands[0].argv
+        );
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert!(
+            build.commands[0]
+                .argv
+                .windows(2)
+                .any(|w| w[0] == "run" && w[1] == "build"),
+            "{:?}",
+            build.commands[0].argv
+        );
+    }
+
+    #[test]
+    fn turbo_fixture_without_workspace_keeps_turbo_adapter() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("turbo.json"), "{}\n").unwrap();
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{"name":"turborepo-fixture","private":true,"packageManager":"npm@10.9.2","scripts":{"build":"mkdir -p out && cp app.sh out/run"}}"#,
+        )
+        .unwrap();
+        let files = crate::util::collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let priority = detect_priority(&ctx, ".");
+        assert_eq!(priority.len(), 1);
+        assert_eq!(
+            priority[0].metadata.get("adapter").map(String::as_str),
+            Some("turborepo")
+        );
     }
 }
