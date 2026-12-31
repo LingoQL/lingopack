@@ -1,0 +1,178 @@
+{
+  "schema_version": 1,
+  "task": "corpus-remaining-fixes",
+  "generated_at": "2026-12-31T09:00:46.639Z",
+  "outcome": "PARTIAL: PHP provider image + Composer provisioning + Blade-lint fixes landed and validated with a successful BookStack cold build (120.3s). Django manifest changes landed but NOT re-run. Rails, T3, Audiobookshelf, Spring/Quarkus/FastAPI/Flask were NOT re-run before the lead's finalize timebox.",
+  "build": {
+    "binary": "/tmp/lp-corpus-remaining-wt/target/release/lingopack",
+    "note": "Built from a clean git worktree at HEAD e32cef4 plus only this task's 4 changed files, because the main worktree was mid-edit/non-compiling from concurrent JS/cache/sandbox agents.",
+    "worktree": "/tmp/lp-corpus-remaining-wt",
+    "main_worktree_base": "e32cef4"
+  },
+  "changes": [
+    {
+      "file": "crates/lingopack-providers/src/scripting.rs",
+      "summary": [
+        "Composer provision script now uses curl when present and falls back to wget (the new PHP image has no curl CLI).",
+        "PHP lint build stage now excludes *.blade.php (Laravel Blade templates are not valid standalone PHP and made `php -l` return 255 / xargs 124 for BookStack).",
+        "Tests assert the curl+wget fallback and the blade exclusion."
+      ]
+    },
+    {
+      "file": "crates/lingopack-core/src/images.rs + tools/upgrade-config.json",
+      "summary": "PHP_IMAGE: php:8.6-cli-bookworm -> minidocks/php:8.6 (PHP 8.6.1 NTS, Alpine, 178MB) which ships ext-gd, ext-zip, ext-ldap plus curl/dom/fileinfo/mbstring/xml/intl/pdo_mysql etc. candidate_regex set to null (not auto-upgraded); repository set to minidocks/php; note added. images.rs regenerated via scripts/upgrade.py render."
+    },
+    {
+      "file": "tests/realworld/manifest.json",
+      "summary": "Django: removed build.extra_args [--image ghcr.io/astral-sh/uv:python3.12-bookworm]; added lingopack.toml overlay excluding .lingopack/requirements.lock plus the provider's existing cache/tool excludes so cold/warm artifact digests match. Laravel/Symfony notes+blockers updated with observed evidence. Django blockers/notes record that a re-run is pending."
+    }
+  ],
+  "php_image_investigation": {
+    "chosen": "minidocks/php:8.6",
+    "chosen_evidence": "php -m includes gd, zip, ldap; default entrypoint + sandbox-equivalent flags (--read-only, --cap-drop ALL, --no-new-privileges, --user 501:20, tmpfs /tmp, rw /workspace) work; has wget/sha256sum/xargs -P/bash/find/unzip; lacks curl CLI and git; Composer PHAR is provisioned by the provider.",
+    "rejected": [
+      "php:8.6-cli-bookworm (original): lacks ext-gd, ext-zip, ext-ldap (confirmed prior composer failure).",
+      "webdevops/php:8.6: has gd/zip/ldap but entrypoint runs `exec gosu root`; fails under sandbox no-new-privileges with `error: failed switching to \"root\": operation not permitted`.",
+      "kooldev/php:8.5-debian: has gd/zip/ldap but entrypoint writes /usr/local/etc/php/conf.d/kool.ini -> read-only file system error.",
+      "serversideup/php:8.6-cli-bookworm: has zip but no gd, no ldap.",
+      "shinsenter/php:8.6-cli: has gd but no zip, no ldap.",
+      "cimg/php:8.6: has gd+zip but no ldap."
+    ]
+  },
+  "laravel_bookstack": {
+    "status": "cold_build_succeeded_after_fix; remaining corpus phases not run",
+    "targeted_build": {
+      "command": "lingopack build /tmp/lp-remaining-bookstack --output /tmp/lp-remaining-bookstack-out --json --progress none --timeout 220",
+      "binary": "/tmp/lp-corpus-remaining-wt/target/release/lingopack (default PHP image; no --image override)",
+      "success": true,
+      "build_id": "dbbc4f38-2771-4eb8-9341-b0fa12233745",
+      "duration_ms": 120290,
+      "artifact_digest": "sha256:520d9e04c75e61a443d113d958ec6d0e7c7f6a2e7ce33ef72e518640f8533230",
+      "plan_digest": "sha256:a9c293c79ed1967aeef8813956e2436e4c6b55d1d35a346fc017e8b2c521b7c6",
+      "backend": "docker",
+      "security_profile": "networked",
+      "artifact_size": "287 MB",
+      "stages": [
+        {
+          "id": "provision-composer",
+          "status": "succeeded",
+          "duration_ms": 5807,
+          "cache": "miss"
+        },
+        {
+          "id": "install",
+          "status": "succeeded",
+          "duration_ms": 88734,
+          "cache": "miss"
+        },
+        {
+          "id": "build",
+          "status": "succeeded",
+          "duration_ms": 19877,
+          "cache": "miss"
+        }
+      ],
+      "evidence_files": [
+        "/tmp/lp-remaining-bookstack-build2.json",
+        "/tmp/lp-remaining-bookstack-build2.err",
+        "/tmp/lp-remaining-bookstack-out/"
+      ]
+    },
+    "intermediate_attempt_before_lint_fix": {
+      "build_id": "74005f47-73b5-4a92-a4c1-cbb668412ded",
+      "composer_install": "succeeded in 65376 ms (cache miss) with minidocks/php:8.6",
+      "build_stage": "FAILED exit 124: php -l hit resources/views/entities/breadcrumbs.blade.php -> PHP Fatal error: 'continue' not in the 'loop' or 'switch' context; xargs aborted with 255->124",
+      "evidence_files": [
+        "/tmp/lp-remaining-bookstack-build.json",
+        "/tmp/lp-remaining-bookstack-build.err"
+      ],
+      "resolution": "PHP lint build stage now excludes *.blade.php; rebuild succeeded (see targeted_build)."
+    },
+    "not_run": [
+      "warm_build",
+      "reproducibility",
+      "docker_image",
+      "docker_load",
+      "runtime_health",
+      "migrations",
+      "offline_runtime",
+      "source_edit",
+      "dependency_edit",
+      "cross_worker"
+    ],
+    "remaining_notes": [
+      "The provider does not run BookStack's front-end asset build (npm ci && npm run production); /login health in APP_ENV=production therefore may render without built CSS/JS or fail asset hash checks — runtime/migrate untested.",
+      "MySQL service provisioning was not exercised in this targeted build (prior run showed MySQL service passed)."
+    ]
+  },
+  "symfony_demo": {
+    "status": "not re-run after PHP image change",
+    "note": "The old php:8.6-cli-bookworm run passed. New default minidocks/php:8.6 has all extensions the app previously used (pdo_sqlite, ctype, iconv) and adds gd/zip/ldap; composer provision uses wget fallback. Re-run recommended to confirm."
+  },
+  "django_djangoproject": {
+    "status": "manifest updated; NOT re-run after change",
+    "changes": [
+      "Removed build.extra_args --image ghcr.io/astral-sh/uv:python3.12-bookworm (plan now selects provider image python:3.12-bookworm with provision-uv 0.14.0).",
+      "Added lingopack.toml overlay [artifacts] exclude including .lingopack/requirements.lock and the provider's previous default excludes (provider config exclude replaces the list)."
+    ],
+    "prior_evidence": "2026-12-31 before change: cold build passed 268.0s (sha256:d97976ec..., 10422 files, 181920075 bytes); warm 2.8s, 2/2 cache hits (sha256:cfa70d43..., 10421 files, 181916650 bytes); only diff .lingopack/requirements.lock.",
+    "verified_locally": "lingopack plan on the pinned checkout confirmed provider python:3.12-bookworm, stages provision-uv/install/build, and the overlay exclude list (plan JSON /tmp/plan-django-remaining2.json).",
+    "remaining_risk": "Python provider runs `uv export --frozen --no-dev`; psycopg is only in upstream dev/prod/tests groups, so migrate/runtime will likely fail with no PostgreSQL driver. Not fixed (python provider not owned by this task).",
+    "not_run": [
+      "cold_build",
+      "warm_build",
+      "reproducibility",
+      "docker_image",
+      "runtime_health",
+      "migrations"
+    ]
+  },
+  "rails_rubygems": {
+    "status": "NOT RUN",
+    "note": "Manifest from previous round unchanged; no execution in this window (time spent on PHP image investigation)."
+  },
+  "t3_turbo_monorepo": {
+    "status": "NOT RUN",
+    "note": "Manifest from previous round unchanged; no execution in this window."
+  },
+  "audiobookshelf_native": {
+    "status": "NOT RUN",
+    "note": "Manifest artifact include fix from previous round not re-verified; prior build stages passed and artifact collection failed on removed public path."
+  },
+  "other_cases": {
+    "spring-petclinic": "NOT re-run",
+    "quarkus-super-heroes-rest-villains": "NOT re-run",
+    "fastapi-realworld": "NOT re-run",
+    "flask-microblog": "NOT re-run"
+  },
+  "validation": {
+    "cargo_test": "cargo test --locked -p lingopack-providers --lib scripting -> 3 passed, 0 failed (worktree with changes)",
+    "cargo_clippy": "cargo clippy --locked -p lingopack-providers -p lingopack-core --lib -- -D warnings -> passed",
+    "cargo_fmt": "cargo fmt --check -> passed",
+    "upgrade_selftest": "python3 scripts/upgrade.py selftest -> selftest passed",
+    "manifest_json": "python3 -m json.tool tests/realworld/manifest.json -> OK; run_corpus.py --list showed the two entries",
+    "binary_build": "cargo build --release --locked -p lingopack-cli -> success (worktree). Main worktree release build was attempted first and failed on concurrent uncommitted javascript.rs edits from another agent (E0061/E0499); not my files."
+  },
+  "follow_ups": [
+    "Update docs/README.md base-image table (still php:8.6-cli-bookworm) and tests/docker_fixture_manifest.json default_image for php-cli — docs and that manifest were outside this task's ownership.",
+    "Re-run full laravel-bookstack corpus phases (warm/repro/docker/runtime) with the fixed provider; consider whether BookStack front-end assets must be built.",
+    "Re-run django with the updated manifest; likely psycopg blocker due to uv export --no-dev.",
+    "Run rails-rubygems, t3-turbo-monorepo, audiobookshelf-native and the JVM/FastAPI/Flask targeted cases."
+  ],
+  "evidence_files": [
+    "/tmp/lp-remaining-bookstack-build.json",
+    "/tmp/lp-remaining-bookstack-build2.json",
+    "/tmp/lp-remaining-bookstack-build2.err",
+    "/tmp/lp-remaining-bookstack-out/metadata/",
+    "/tmp/plan-django-remaining2.json",
+    "/tmp/corpus-remaining-wt-build.log",
+    "/tmp/corpus-remaining-build.log"
+  ],
+  "no_commit_or_push": true,
+  "main_worktree_uncommitted_changes_by_me": [
+    "crates/lingopack-providers/src/scripting.rs",
+    "crates/lingopack-core/src/images.rs",
+    "tools/upgrade-config.json",
+    "tests/realworld/manifest.json"
+  ]
+}

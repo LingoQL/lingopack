@@ -108,7 +108,10 @@ LIMITATIONS = [
     "IPv6 transport: Docker Desktop's default bridge has no IPv6 route here. IPv6 literal/CIDR policy was evaluated consistently (in-CIDR accepted, out-of-CIDR and non-public denied) but allowed IPv6 connections could not complete and returned 502.",
     "TLS payload remains end-to-end encrypted and is relayed after the ClientHello SNI check; the gateway is an allowlist over CONNECT targets and SNI, not TLS content inspection.",
     "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks, plus 1.1.1.1/cloudflare-dns.com for the IP-literal SNI checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
-    "The gateway audit file is best-effort JSONL logging (write errors are suppressed) unless LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1; enforcement is the request-time policy, not the audit log.",
+    "The gateway audit file is best-effort JSONL logging (write errors are suppressed) unless LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1; enforcement is the request-time policy, not the audit log. It rotates at LINGOPACK_EGRESS_MAX_AUDIT_BYTES (default 16 MiB, one .1 backup kept) and audit field values are clipped to 512 chars, so audit growth is bounded.",
+    "Gateway DoS bounds: 64 concurrent proxy connections (LINGOPACK_EGRESS_MAX_CONNECTIONS; excess get a clean 503), a single 10s total header deadline (LINGOPACK_EGRESS_HEADER_TIMEOUT_SECS; slowloris gets 408), 16 KiB header cap, 512 nofile, 512 MiB memory with swap disabled, 256 pids, 1 CPU, bounded tmpfs inodes and a 4 MiB json-file Docker log; the DNS sinkhole rate-limits replies with a token bucket and caps concurrent TCP handlers at 64. Build containers get a 10 MiB json-file log cap, core=0, fsize, and bounded tmpfs size/inodes.",
+    "Docker workspace disk usage is a host bind mount and is NOT bounded by the container tmpfs/log limits: the ResourceLimits disk_mib value sizes only /tmp, and the host workspace can grow up to the host filesystem quota. Host project quota or an external disk monitor is required for a hard workspace cap. Container disk usage is also not bounded in the Docker Engine data root beyond image layers and the json-file log cap.",
+    "The shared host kernel (Docker Engine) and privileged Docker daemon remain outside the sandbox boundary; container resource limits mitigate but do not eliminate kernel-level DoS or container-escape risk.",
 ]
 
 
@@ -1728,6 +1731,273 @@ def scenario_dns_sinkhole(ctx, checks):
     ctx.check_cleanup(checks, sim, "dns_sinkhole")
 
 
+DOS_PROBE = r'''
+import resource
+
+def _cgroup(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read().strip()
+    except Exception as exc:
+        return "error:%s" % exc
+
+lim = {
+    "pids_max": _cgroup("/sys/fs/cgroup/pids.max"),
+    "memory_max": _cgroup("/sys/fs/cgroup/memory.max"),
+    "swap_max": _cgroup("/sys/fs/cgroup/memory.swap.max"),
+    "cpu_max": _cgroup("/sys/fs/cgroup/cpu.max"),
+    "nofile": list(resource.getrlimit(resource.RLIMIT_NOFILE)),
+    "fsize": list(resource.getrlimit(resource.RLIMIT_FSIZE)),
+    "core": list(resource.getrlimit(resource.RLIMIT_CORE)),
+    "df_tmp": subprocess.run(["df", "-Pm", "/tmp"], capture_output=True, text=True).stdout.strip(),
+    "df_inodes": subprocess.run(["df", "-Pi", "/tmp"], capture_output=True, text=True).stdout.strip(),
+}
+RESULTS["limits"] = lim
+
+def _gw(timeout=5):
+    return socket.create_connection(("lingopack-gateway", 8080), timeout=timeout)
+
+def _read_head(sock, limit=65536):
+    data = b""
+    while b"\r\n\r\n" not in data and len(data) < limit:
+        chunk = sock.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+    return data
+
+def _status_of(data):
+    try:
+        return int(data.split(b" ", 2)[1])
+    except Exception:
+        return 0
+
+def _raw(request, timeout=5):
+    try:
+        sock = _gw(timeout)
+        sock.settimeout(timeout)
+        sock.sendall(request)
+        data = _read_head(sock)
+        sock.close()
+        return {"status": _status_of(data), "bytes": len(data)}
+    except Exception as exc:
+        return {"error": "%s: %s" % (type(exc).__name__, exc)}
+
+RESULTS["malformed"] = {
+    "whitespace_before_colon": _raw(b"GET http://example.org/ HTTP/1.1\r\nHost : example.org\r\n\r\n"),
+    "duplicate_host": _raw(b"GET http://example.org/ HTTP/1.1\r\nHost: example.org\r\nHost: evil.example.net\r\n\r\n"),
+    "obsolete_fold": _raw(b"GET http://example.org/ HTTP/1.1\r\nX-A: b\r\n c\r\n\r\n"),
+    "duplicate_content_length": _raw(b"POST http://example.org/ HTTP/1.1\r\nHost: example.org\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n"),
+    "content_length_and_transfer_encoding": _raw(b"POST http://example.org/ HTTP/1.1\r\nHost: example.org\r\nContent-Length: 2\r\nTransfer-Encoding: chunked\r\n\r\n"),
+    "valid_denied_contrast": _raw(b"GET http://example.org/ HTTP/1.1\r\nHost: example.org\r\nConnection: close\r\n\r\n"),
+}
+RESULTS["clipped_host"] = _raw(b"CONNECT " + b"a" * 1500 + b".example.org:443 HTTP/1.1\r\nHost: long.example.org:443\r\n\r\n")
+
+def _slowloris(trickle):
+    item = {"trickle": trickle}
+    sock = _gw(5)
+    sock.setblocking(False)
+    try:
+        sock.sendall(b"GET http://example.org/ HTTP/1.1\r\nHost: example.org\r\nX-Slow: ")
+        started = time.time()
+        data = b""
+        closed = None
+        while time.time() - started < 12:
+            try:
+                chunk = sock.recv(4096)
+                if chunk == b"":
+                    closed = time.time() - started
+                    break
+                data += chunk
+            except BlockingIOError:
+                pass
+            except ConnectionResetError:
+                closed = time.time() - started
+                break
+            if trickle:
+                try:
+                    sock.sendall(b"a")
+                except OSError:
+                    closed = closed or time.time() - started
+                    break
+            time.sleep(0.4)
+        item.update({"status": _status_of(data), "closed_after": round(closed, 2) if closed is not None else None,
+                     "bytes": len(data)})
+    except Exception as exc:
+        item["error"] = "%s: %s" % (type(exc).__name__, exc)
+    finally:
+        try: sock.close()
+        except Exception: pass
+    return item
+
+RESULTS["slowloris"] = {"silent": _slowloris(False), "trickle": _slowloris(True)}
+
+# Concurrency cap: hold all 8 configured header slots, then probe 12 more.
+held = []
+try:
+    for _ in range(8):
+        sock = _gw(5)
+        sock.sendall(b"GET http://example.org/ HTTP/1.1\r\nHost: example.org\r\nX-Hold: ")
+        held.append(sock)
+    time.sleep(0.3)
+    statuses = []
+    for _ in range(12):
+        statuses.append(_raw(b"GET http://example.org/ HTTP/1.1\r\nHost: example.org\r\nConnection: close\r\n\r\n", timeout=4).get("status", 0))
+    RESULTS["concurrency"] = {"held": len(held), "probe_statuses": statuses}
+finally:
+    for sock in held:
+        try: sock.close()
+        except Exception: pass
+time.sleep(0.4)
+RESULTS["concurrency"]["recovery_status"] = _raw(b"GET http://example.org/ HTTP/1.1\r\nHost: example.org\r\nConnection: close\r\n\r\n").get("status", 0)
+
+if EXTERNAL:
+    def _hello(names):
+        entries = b"".join(b"\x00" + len(n).to_bytes(2, "big") + n for n in names)
+        sni_payload = len(entries).to_bytes(2, "big") + entries
+        ext = b"\x00\x00" + len(sni_payload).to_bytes(2, "big") + sni_payload
+        body = (b"\x03\x03" + b"\x00" * 32 + b"\x00" + b"\x00\x02\x13\x01"
+                + b"\x01\x00" + len(ext).to_bytes(2, "big") + ext)
+        hs = b"\x01" + len(body).to_bytes(3, "big") + body
+        return b"\x16\x03\x01" + len(hs).to_bytes(2, "big") + hs
+    item = {"connect": 0, "tunnel_status": 0, "tunnel": ""}
+    try:
+        sock = _gw(5); sock.settimeout(8)
+        sock.sendall(b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n")
+        head = _read_head(sock, 16384)
+        item["connect"] = _status_of(head)
+        sock.sendall(_hello([b"example.com", b"evil.example.com"]))
+        data = b""
+        while len(data) < 4096:
+            try:
+                chunk = sock.recv(4096)
+            except socket.timeout:
+                break
+            if not chunk:
+                break
+            data += chunk
+        item["tunnel"] = data[:100].decode("latin1", "replace")
+        item["tunnel_status"] = _status_of(data)
+        sock.close()
+    except Exception as exc:
+        item["error"] = "%s: %s" % (type(exc).__name__, exc)
+    RESULTS["duplicate_sni"] = item
+else:
+    RESULTS["duplicate_sni"] = None
+
+# Audit growth: generate enough denied requests to rotate the 8192-byte file.
+flood = []
+for _ in range(80):
+    flood.append(_raw(b"GET http://example.org/ HTTP/1.1\r\nHost: example.org\r\nConnection: close\r\n\r\n").get("status", 0))
+RESULTS["audit_flood"] = {"count": len(flood), "statuses": sorted(set(flood)), "ok403": flood.count(403)}
+
+save()
+'''
+
+
+def scenario_dos_limits(ctx, checks):
+    sim = ctx.run_build(
+        "dos_limits", ["example.com", "httpbin.org"], DOS_PROBE, timeout=300,
+        cli_env=(
+            ("LINGOPACK_EGRESS_MAX_CONNECTIONS", "8"),
+            ("LINGOPACK_EGRESS_HEADER_TIMEOUT_SECS", "3"),
+            ("LINGOPACK_EGRESS_MAX_AUDIT_BYTES", "8192"),
+        ),
+    )
+    if not ctx.probe_ready(checks, sim, "dos_limits"):
+        ctx.check_cleanup(checks, sim, "dos_limits")
+        return
+    p = sim["probe"]
+    lim = p.get("limits", {})
+    df_tmp = (lim.get("df_tmp") or "").splitlines()
+    df_ino = (lim.get("df_inodes") or "").splitlines()
+    tmp_total = df_tmp[-1].split()[1] if len(df_tmp) >= 2 and len(df_tmp[-1].split()) > 1 else None
+    ino_total = df_ino[-1].split()[1] if len(df_ino) >= 2 and len(df_ino[-1].split()) > 1 else None
+    cpu_quota = (lim.get("cpu_max") or "").split()[0] if lim.get("cpu_max") else None
+    limits_ok = (
+        lim.get("pids_max") == "4096"
+        and lim.get("memory_max") == "8589934592"
+        and lim.get("swap_max") == "0"
+        and cpu_quota not in (None, "", "0", "max")
+        and lim.get("nofile") == [4096, 4096]
+        and lim.get("fsize") == [536870912, 536870912]
+        and lim.get("core") == [0, 0]
+        and tmp_total == "1024"
+        and ino_total == "262144"
+    )
+    checks.add("dos_container_resource_and_tmpfs_limits_enforced", limits_ok,
+               "pids=%s mem=%s swap=%s cpu=%s nofile=%s fsize=%s core=%s tmpfs_m=%s tmpfs_inodes=%s" % (
+                   lim.get("pids_max"), lim.get("memory_max"), lim.get("swap_max"), lim.get("cpu_max"),
+                   lim.get("nofile"), lim.get("fsize"), lim.get("core"), tmp_total, ino_total))
+
+    malformed = p.get("malformed", {})
+    want = {
+        "whitespace_before_colon": 400, "duplicate_host": 400, "obsolete_fold": 400,
+        "duplicate_content_length": 400, "content_length_and_transfer_encoding": 400,
+        "valid_denied_contrast": 403,
+    }
+    bad = {k: malformed.get(k, {}).get("status") for k, v in want.items() if malformed.get(k, {}).get("status") != v}
+    checks.add("dos_ambiguous_header_syntax_rejected_400", not bad,
+               "statuses=%s" % clip({k: malformed.get(k, {}).get("status") for k in want}, 240))
+    checks.add("dos_long_connect_host_denied", p.get("clipped_host", {}).get("status") == 403,
+               "status=%s" % p.get("clipped_host", {}).get("status"))
+
+    slow = p.get("slowloris", {})
+    slow_cases = {k: slow.get(k, {}) for k in ("silent", "trickle")}
+    slow_ok = all(
+        v.get("closed_after") is not None and v.get("closed_after", 99) < 6
+        and v.get("status") in (408, 0)
+        for v in slow_cases.values()
+    )
+    checks.add("dos_total_header_deadline_closes_slowloris", slow_ok,
+               "header_timeout=3s cases=%s" % clip(slow_cases, 280))
+
+    conc = p.get("concurrency", {})
+    statuses = conc.get("probe_statuses", [])
+    conc_ok = (
+        conc.get("held") == 8
+        and len(statuses) == 12
+        and statuses.count(503) >= 10
+        and all(s in (503,) for s in statuses)
+        and conc.get("recovery_status") == 403
+    )
+    checks.add("dos_connection_cap_returns_clean_503_and_recovers", conc_ok,
+               "held=%s statuses=%s recovery=%s" % (conc.get("held"), clip(statuses, 100), conc.get("recovery_status")))
+
+    if ctx.external:
+        sni = p.get("duplicate_sni") or {}
+        checks.add("dos_duplicate_sni_connect_denied_inside_tunnel",
+                   sni.get("connect") == 200 and sni.get("tunnel_status") == 403,
+                   "connect=%s tunnel_status=%s tunnel=%s" % (
+                       sni.get("connect"), sni.get("tunnel_status"), clip(sni.get("tunnel"), 120)))
+    else:
+        checks.skip("dos_duplicate_sni_connect_denied_inside_tunnel", EXTERNAL_SKIP_REASON)
+
+    flood = p.get("audit_flood", {})
+    audit_dir = sim["sdir"] / "state" / "egress-audit"
+    files = sorted(audit_dir.glob("egress-audit.jsonl*")) if audit_dir.is_dir() else []
+    sizes = {f.name: f.stat().st_size for f in files}
+    rotated = any(name.endswith(".1") for name in sizes)
+    bounded = bool(sizes) and all(size <= 8192 for size in sizes.values()) and sum(sizes.values()) <= 16384
+    all_records = []
+    all_bad = []
+    for f in files:
+        recs, _lines, bad_lines = read_audit(f)
+        all_records += recs
+        all_bad += bad_lines
+    clipped = [r for r in all_records if isinstance(r.get("host"), str)
+               and len(r["host"]) <= 515 and r["host"].endswith("...")]
+    well_formed = bool(all_records) and not all_bad and all(
+        isinstance(r.get("timestamp"), str) and r.get("timestamp") for r in all_records)
+    checks.add("dos_audit_log_bounded_and_rotated", flood.get("ok403") == 80 and rotated and bounded and well_formed,
+               "flood_403=%s files=%s rotated=%s well_formed=%s" % (
+                   flood.get("ok403"), sizes, rotated, well_formed))
+    checks.add("dos_audit_fields_clipped", bool(clipped),
+               "clipped_host_records=%d max_host_len=%s" % (
+                   len(clipped), max([len(r.get("host", "")) for r in all_records] or [0])))
+    ctx.check_cleanup(checks, sim, "dos_limits")
+
+
 FAILURE_PROBE = r'''
 RESULTS["https_example"] = fetch("https://example.com/")
 save()
@@ -1830,6 +2100,7 @@ def main(argv=None):
         scenario_tls_sni(ctx, checks)
         scenario_plain_tunnel_default(ctx, checks)
         scenario_dns_sinkhole(ctx, checks)
+        scenario_dos_limits(ctx, checks)
         scenario_failure_cleanup(ctx, checks)
         scenario_timeout_cleanup(ctx, checks)
     finally:

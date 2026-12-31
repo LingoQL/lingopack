@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{SecondsFormat, Utc};
@@ -678,6 +678,156 @@ fn validate_cache_path(path: &str) -> Result<()> {
     Ok(())
 }
 
+/// Docker builds always mount the workspace at this path. Package managers
+/// running in the container may serialize an in-workspace symlink target
+/// against the container root (pnpm's `devEngines.runtime` does this for
+/// `node_modules/.bin/node`). Cache archives are restored at an arbitrary
+/// host/workspace path, so such targets are normalized to relative links.
+const CONTAINER_WORKSPACE_ROOT: &str = "/workspace";
+
+/// Map an absolute symlink target to a workspace-relative path when it is
+/// rooted at the real workspace or at the container workspace mount. Returns
+/// `None` for absolute targets outside both roots and for any target that
+/// contains `..` or other non-normal components; callers must reject those.
+fn workspace_relative_absolute_target(workspace: &Path, target: &Path) -> Option<String> {
+    if !target.is_absolute() {
+        return None;
+    }
+    let suffix = target.strip_prefix(workspace).ok().or_else(|| {
+        target
+            .strip_prefix(Path::new(CONTAINER_WORKSPACE_ROOT))
+            .ok()
+    })?;
+    let mut parts: Vec<&str> = Vec::new();
+    for component in suffix.components() {
+        match component {
+            Component::Normal(part) => parts.push(part.to_str()?),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    Some(parts.join("/"))
+}
+
+/// Compute the relative link text that reaches `target_rel` from the parent
+/// directory of `link_rel`. Both inputs are normalized workspace-relative
+/// paths (no `.`/`..` components).
+fn relative_symlink_target(link_rel: &str, target_rel: &str) -> String {
+    let parent = link_rel
+        .rsplit_once('/')
+        .map(|(parent, _)| parent)
+        .unwrap_or("");
+    let parent_parts: Vec<&str> = parent.split('/').filter(|part| !part.is_empty()).collect();
+    let target_parts: Vec<&str> = target_rel
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
+    let common = parent_parts
+        .iter()
+        .zip(target_parts.iter())
+        .take_while(|(left, right)| left == right)
+        .count();
+    let mut out: Vec<&str> = parent_parts[common..].iter().map(|_| "..").collect();
+    out.extend_from_slice(&target_parts[common..]);
+    if out.is_empty() {
+        ".".to_string()
+    } else {
+        out.join("/")
+    }
+}
+
+/// Validate a cache symlink and return the target to store in the archive.
+/// Relative targets are preserved after proving they resolve inside the
+/// workspace. Absolute targets are accepted only when they point inside the
+/// workspace (or its `/workspace` container mount), and are rewritten as
+/// relative links so the entry remains relocatable and safe to extract.
+fn cache_symlink_target(
+    workspace: &Path,
+    link_rel: &str,
+    link_path: &Path,
+) -> Result<(String, bool)> {
+    let target = fs::read_link(link_path)?;
+    let target_text = target
+        .to_str()
+        .ok_or_else(|| security("cache symlink target is not UTF-8"))?;
+    if target_text.contains('\\') {
+        return Err(security(format!(
+            "cache symlink '{link_rel}' uses an unsupported absolute or backslash target"
+        )));
+    }
+    if target.is_absolute() {
+        let Some(target_rel) = workspace_relative_absolute_target(workspace, &target) else {
+            return Err(security(format!(
+                "cache symlink '{link_rel}' uses an unsupported absolute or backslash target"
+            )));
+        };
+        let candidate = if target_rel.is_empty() {
+            workspace.to_path_buf()
+        } else {
+            validate_cache_path(&target_rel).map_err(|error| {
+                security(format!(
+                    "cache symlink '{link_rel}' has an unsafe target: {error}"
+                ))
+            })?;
+            workspace.join(&target_rel)
+        };
+        // Resolve the mapped host path rather than the link itself: the
+        // `/workspace` mount exists only inside the build container.
+        let canonical_target = fs::canonicalize(&candidate)
+            .map_err(|error| security(format!("cache symlink '{link_rel}' is broken: {error}")))?;
+        if !lingopack_security::is_within(workspace, &canonical_target) {
+            return Err(security(format!(
+                "cache symlink '{link_rel}' escapes the workspace"
+            )));
+        }
+        let normalized = relative_symlink_target(link_rel, &target_rel);
+        let parent = link_rel
+            .rsplit_once('/')
+            .map(|(parent, _)| parent)
+            .unwrap_or("");
+        if lingopack_security::paths::normalize_relative_lexical(parent, &normalized).is_none() {
+            return Err(security(format!(
+                "cache symlink '{link_rel}' cannot be normalized safely"
+            )));
+        }
+        return Ok((normalized, true));
+    }
+    let canonical_target = fs::canonicalize(link_path)
+        .map_err(|error| security(format!("cache symlink '{link_rel}' is broken: {error}")))?;
+    if !lingopack_security::is_within(workspace, &canonical_target) {
+        return Err(security(format!(
+            "cache symlink '{link_rel}' escapes the workspace"
+        )));
+    }
+    Ok((target_text.to_string(), false))
+}
+
+/// Replace an absolute container-rooted symlink with its proven-equivalent
+/// relative target. The workspace link is rewritten as well as the archive:
+/// later artifact export and build stages then see a relocatable link instead
+/// of a container-only absolute path. The replacement is atomic.
+fn rewrite_workspace_symlink(link_path: &Path, target: &str) -> Result<()> {
+    #[cfg(unix)]
+    {
+        let parent = link_path
+            .parent()
+            .ok_or_else(|| security("cache symlink has no parent directory"))?;
+        let temporary = parent.join(format!(".lingopack-link-{}.tmp", unique_suffix()));
+        std::os::unix::fs::symlink(target, &temporary)
+            .map_err(|error| security(format!("cannot normalize cache symlink: {error}")))?;
+        if let Err(error) = fs::rename(&temporary, link_path) {
+            let _ = fs::remove_file(&temporary);
+            return Err(security(format!("cannot normalize cache symlink: {error}")));
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (link_path, target);
+        Ok(())
+    }
+}
+
 #[cfg(windows)]
 fn is_windows_reserved_component(component: &str) -> bool {
     let stem = component.split('.').next().unwrap_or(component);
@@ -1126,6 +1276,8 @@ impl CacheStore {
             validate_cache_path(path)?;
         }
         let mut entries: Vec<(String, PathBuf, fs::Metadata)> = Vec::new();
+        let mut symlink_targets: BTreeMap<String, String> = BTreeMap::new();
+        let mut symlink_rewrites: Vec<(PathBuf, String)> = Vec::new();
         for top in &normalized {
             let metadata = match fs::symlink_metadata(workspace.join(top)) {
                 Ok(m) => m,
@@ -1152,27 +1304,16 @@ impl CacheStore {
                 validate_cache_path(&rel)?;
                 let meta = fs::symlink_metadata(entry.path())?;
                 if meta.file_type().is_symlink() {
-                    let target = fs::read_link(entry.path())?;
-                    let target_text = target
-                        .to_str()
-                        .ok_or_else(|| security("cache symlink target is not UTF-8"))?
-                        .to_string();
-                    if target.is_absolute() || target_text.contains('\\') {
-                        return Err(security(format!("cache symlink '{rel}' uses an unsupported absolute or backslash target")));
+                    let (target, rewrite) = cache_symlink_target(&workspace, &rel, entry.path())?;
+                    if rewrite {
+                        symlink_rewrites.push((entry.path().to_path_buf(), target.clone()));
                     }
-                    let canonical_target = fs::canonicalize(entry.path())
-                        .map_err(|e| security(format!("cache symlink '{rel}' is broken: {e}")))?;
-                    if !lingopack_security::is_within(&workspace, &canonical_target) {
-                        return Err(security(format!(
-                            "cache symlink '{rel}' escapes the workspace"
-                        )));
-                    }
+                    symlink_targets.insert(rel.clone(), target);
                     // Internal symlinks may cross between cached stage paths
                     // (for example .next/node_modules -> ../../node_modules
                     // from a pnpm install stage). They remain confined to the
                     // workspace and are re-validated against the extraction
                     // root when the cache entry is restored.
-                    let _ = canonical_target;
                 } else if !meta.is_file() && !meta.is_dir() {
                     return Err(security(format!(
                         "cache path '{rel}' contains a special file"
@@ -1180,6 +1321,13 @@ impl CacheStore {
                 }
                 entries.push((rel, entry.path().to_path_buf(), meta));
             }
+        }
+        // Container-rooted absolute links are made relative in the workspace
+        // too, so later stages and artifact assembly do not inherit a
+        // container-only path. Validation above proved each rewrite stays
+        // inside the workspace.
+        for (link_path, target) in &symlink_rewrites {
+            rewrite_workspace_symlink(link_path, target)?;
         }
         // An empty path list is a valid cached result for no-output stages
         // (syntax checks / no-op builds). Only skip when paths were requested
@@ -1238,16 +1386,15 @@ impl CacheStore {
                 header.set_uid(0);
                 header.set_gid(0);
                 if meta.file_type().is_symlink() {
-                    let target = fs::read_link(path)?;
-                    let target = target
-                        .to_str()
-                        .ok_or_else(|| security("cache symlink target is not UTF-8"))?;
+                    let target = symlink_targets.get(rel).ok_or_else(|| {
+                        security(format!("cache symlink '{rel}' was not validated"))
+                    })?;
                     header.set_entry_type(tar::EntryType::Symlink);
                     header.set_size(0);
                     header.set_mode(0o777);
                     // append_link writes the GNU long-link extension for pnpm
                     // targets that exceed the 100-byte ustar link-name field.
-                    builder.append_link(&mut header, rel, target)?;
+                    builder.append_link(&mut header, rel, target.as_str())?;
                     entry_count += 1;
                 } else if meta.is_dir() {
                     header.set_entry_type(tar::EntryType::Directory);
@@ -2491,6 +2638,209 @@ mod tests {
         assert!(!target_ws.path().join("node_modules").exists());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn normalizes_absolute_workspace_symlinks_to_relative_targets() {
+        let root = tempfile::tempdir().unwrap();
+        let store = CacheStore::open(root.path(), identity("tenant-absolute-links"), 64).unwrap();
+        let ws = tempfile::tempdir().unwrap();
+        let canonical_ws = fs::canonicalize(ws.path()).unwrap();
+        write(ws.path(), "node_modules/node/bin/node", b"node-binary");
+        write(
+            ws.path(),
+            "node_modules/pkg/index.js",
+            b"module.exports = 1;",
+        );
+        fs::create_dir_all(ws.path().join("node_modules/.bin")).unwrap();
+        // pnpm's devEngines.runtime shim emits an absolute container path for
+        // node_modules/.bin/node. It must be accepted and made relocatable.
+        std::os::unix::fs::symlink(
+            "/workspace/node_modules/node/bin/node",
+            ws.path().join("node_modules/.bin/node"),
+        )
+        .unwrap();
+        // An absolute link rooted at the real host workspace is normalized the
+        // same way, and ordinary relative links remain unchanged.
+        std::os::unix::fs::symlink(
+            canonical_ws.join("node_modules/node/bin/node"),
+            ws.path().join("node_modules/.bin/node-host"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(
+            "../node/bin/node",
+            ws.path().join("node_modules/.bin/node-rel"),
+        )
+        .unwrap();
+
+        let key = Digest::sha256(b"absolute-workspace-symlink");
+        assert_eq!(
+            store
+                .put(
+                    &key,
+                    ws.path(),
+                    &["node_modules".into()],
+                    &SecretRedactor::new(),
+                    "toolchains-v1"
+                )
+                .unwrap(),
+            CachePutResult::Stored
+        );
+
+        // The source workspace is normalized as well, so artifact assembly
+        // and later stages do not inherit the container-only absolute target.
+        for link in ["node", "node-host"] {
+            assert_eq!(
+                fs::read_link(ws.path().join(format!("node_modules/.bin/{link}"))).unwrap(),
+                PathBuf::from("../node/bin/node"),
+                "{link} was not normalized in the workspace"
+            );
+        }
+
+        let target_ws = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            store.get(&key, target_ws.path()).unwrap(),
+            CacheGetResult::Hit { .. }
+        ));
+        for link in ["node", "node-host", "node-rel"] {
+            assert_eq!(
+                fs::read_link(target_ws.path().join(format!("node_modules/.bin/{link}"))).unwrap(),
+                PathBuf::from("../node/bin/node"),
+                "{link} was not restored as a safe relative link"
+            );
+        }
+        assert_eq!(
+            fs::read(target_ws.path().join("node_modules/.bin/node")).unwrap(),
+            b"node-binary"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_absolute_outside_traversal_and_backslash_symlink_targets() {
+        let root = tempfile::tempdir().unwrap();
+        let store = CacheStore::open(root.path(), identity("tenant-link-escape"), 64).unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        fs::write(outside.path().join("secret"), b"secret").unwrap();
+        let probe_ws = tempfile::tempdir().unwrap();
+        let canonical_probe = fs::canonicalize(probe_ws.path()).unwrap();
+        let targets: Vec<(&str, PathBuf)> = vec![
+            ("absolute-outside", outside.path().join("secret")),
+            ("prefix-lookalike", PathBuf::from("/workspace-evil/escape")),
+            (
+                "container-traversal",
+                PathBuf::from("/workspace/../outside"),
+            ),
+            (
+                "container-nested-traversal",
+                PathBuf::from("/workspace/node_modules/../../outside"),
+            ),
+            (
+                "workspace-traversal",
+                canonical_probe.join("node_modules/../../outside"),
+            ),
+            ("backslash-relative", PathBuf::from("..\\outside")),
+            ("backslash-drive", PathBuf::from("C:\\Windows")),
+        ];
+        for (index, (label, target)) in targets.iter().enumerate() {
+            let ws = tempfile::tempdir().unwrap();
+            fs::create_dir_all(ws.path().join("node_modules/.bin")).unwrap();
+            std::os::unix::fs::symlink(target, ws.path().join("node_modules/.bin/evil")).unwrap();
+            let key = Digest::sha256(format!("reject-symlink-{index}-{label}").as_bytes());
+            let error = store
+                .put(
+                    &key,
+                    ws.path(),
+                    &["node_modules".into()],
+                    &SecretRedactor::new(),
+                    "toolchains-v1",
+                )
+                .unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("unsupported absolute or backslash"),
+                "{label}: {error}"
+            );
+            assert!(
+                !store.entry_dir(&key).exists(),
+                "{label} published an entry"
+            );
+        }
+
+        // An absolute target under the container root must still resolve to an
+        // existing path inside the workspace, and must not escape through a
+        // pre-existing symlink.
+        let ws = tempfile::tempdir().unwrap();
+        fs::create_dir_all(ws.path().join("node_modules/.bin")).unwrap();
+        std::os::unix::fs::symlink(
+            "/workspace/node_modules/missing/bin/node",
+            ws.path().join("node_modules/.bin/broken"),
+        )
+        .unwrap();
+        let broken_key = Digest::sha256(b"absolute-workspace-broken");
+        let error = store
+            .put(
+                &broken_key,
+                ws.path(),
+                &["node_modules/.bin".into()],
+                &SecretRedactor::new(),
+                "toolchains-v1",
+            )
+            .unwrap_err();
+        assert!(error.to_string().contains("broken"), "{error}");
+
+        let ws = tempfile::tempdir().unwrap();
+        fs::create_dir_all(ws.path().join("node_modules/.bin")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), ws.path().join("node_modules/linkout")).unwrap();
+        std::os::unix::fs::symlink(
+            "/workspace/node_modules/linkout/secret",
+            ws.path().join("node_modules/.bin/leak"),
+        )
+        .unwrap();
+        let escape_key = Digest::sha256(b"absolute-workspace-escape");
+        let error = store
+            .put(
+                &escape_key,
+                ws.path(),
+                &["node_modules/.bin".into()],
+                &SecretRedactor::new(),
+                "toolchains-v1",
+            )
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("escapes the workspace"),
+            "{error}"
+        );
+        assert!(!store.entry_dir(&escape_key).exists());
+        assert_eq!(fs::read(outside.path().join("secret")).unwrap(), b"secret");
+
+        // Existing relative-target escape handling is unchanged.
+        let outer = tempfile::tempdir().unwrap();
+        let ws = outer.path().join("workspace");
+        fs::create_dir_all(ws.join("node_modules/.bin")).unwrap();
+        fs::create_dir_all(outer.path().join("outside")).unwrap();
+        fs::write(outer.path().join("outside/secret"), b"secret").unwrap();
+        std::os::unix::fs::symlink(
+            "../../../outside/secret",
+            ws.join("node_modules/.bin/relative-escape"),
+        )
+        .unwrap();
+        let relative_key = Digest::sha256(b"relative-workspace-escape");
+        let error = store
+            .put(
+                &relative_key,
+                &ws,
+                &["node_modules/.bin".into()],
+                &SecretRedactor::new(),
+                "toolchains-v1",
+            )
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("escapes the workspace"),
+            "{error}"
+        );
+    }
+
     #[test]
     fn preflight_entry_validation_accepts_valid_and_rejects_tampering() {
         let root = tempfile::tempdir().unwrap();
@@ -3080,6 +3430,27 @@ mod tests {
                 fs::read(outside.path().join("secret.txt")).unwrap(),
                 b"secret"
             );
+
+            // Restore must not accept an absolute link even when it names the
+            // container workspace root. Absolute targets are only normalized
+            // during cache write after containment is proven; archives remain
+            // restricted to relative, contained symlink targets.
+            let absolute_link = gzip_tar(|builder| {
+                append_tar_symlink(
+                    builder,
+                    "dist/node",
+                    "/workspace/node_modules/node/bin/node",
+                );
+            });
+            let manifest = make_manifest(&absolute_link, 1, 0);
+            install_archive_and_manifest(&store, &key, &manifest, &absolute_link);
+            match store.get(&key, &target).unwrap() {
+                CacheGetResult::Rejected { reason } => {
+                    assert!(reason.contains("escapes the extraction root"), "{reason}")
+                }
+                other => panic!("expected rejection, got {other:?}"),
+            }
+            assert_eq!(cache_tree_state(&target), before);
         }
 
         // The store is still usable once the original entry is restored.

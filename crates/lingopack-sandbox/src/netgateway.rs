@@ -25,12 +25,31 @@ const GATEWAY_NAME_PREFIX: &str = "lingopack-gateway-";
 const NETWORK_PREFIX: &str = "lingopack-egress-";
 const GATEWAY_ALIAS: &str = "lingopack-gateway";
 const GATEWAY_PORT: u16 = 8080;
+/// Gateway stdout log cap: audit JSONL is echoed to stdout and also written to
+/// the bounded host audit file, so the Docker log must not be a second
+/// unbounded copy.
+const GATEWAY_LOG_MAX_SIZE: &str = "4m";
 
 const GATEWAY_SCRIPT: &str = r#"#!/usr/bin/env python3
-import argparse, asyncio, datetime, ipaddress, json, socket, sys, time
+import argparse, asyncio, datetime, ipaddress, json, os, socket, sys, time
 
 MAX_HEADER = 65536
 CONNECTION_TIMEOUT = 15
+# Hard wall-clock deadline for the whole request header block (not per read),
+# so a slowloris client trickling one byte per read cannot hold a slot forever.
+HEADER_TOTAL_TIMEOUT = 10
+# Concurrent client connections accepted by the proxy. Excess connections get
+# an immediate clean 503 and are closed instead of growing tasks/file handles.
+MAX_CONNECTIONS = 64
+# Bounded audit trail: rotate once at the cap and clip oversized fields.
+AUDIT_MAX_BYTES = 16 * 1024 * 1024
+AUDIT_FIELD_MAX = 512
+# DNS sinkhole safeguards: concurrent TCP handlers and token-bucket reply rates.
+DNS_TCP_MAX_CONNECTIONS = 64
+DNS_UDP_RATE = 2000.0
+DNS_UDP_BURST = 4000.0
+DNS_TCP_RATE = 200.0
+DNS_TCP_BURST = 400.0
 SNI_MAX = 16384
 SNI_TIMEOUT = 3
 DNS_COUNTER_MAX = 10 ** 9
@@ -151,18 +170,38 @@ def connect_public(host, port):
 
 def parse_authority(target, default_port):
     target = target.strip()
+    if not target or any(c.isspace() or c in '/@?#\\' for c in target):
+        raise ValueError('invalid authority')
     if target.startswith('['):
         end = target.find(']')
         if end < 0:
             raise ValueError('invalid IPv6 authority')
         host = target[1:end]
         rest = target[end + 1:]
+        if rest and not rest.startswith(':'):
+            raise ValueError('invalid IPv6 authority')
         port = int(rest[1:]) if rest.startswith(':') else default_port
+        if not 0 < port <= 65535:
+            raise ValueError('invalid port')
         return host, port
     if ':' in target:
         host, raw_port = target.rsplit(':', 1)
-        return host, int(raw_port)
-    return target, default_port
+        port = int(raw_port)
+    else:
+        host, port = target, default_port
+    if not host or ':' in host or '[' in host or ']' in host:
+        raise ValueError('invalid authority')
+    if not 0 < port <= 65535:
+        raise ValueError('invalid port')
+    return host, port
+
+def validate_authority_error(target, default_port=443):
+    """Test helper: None when the CONNECT authority is accepted, else reason."""
+    try:
+        parse_authority(target, default_port)
+    except ValueError as exc:
+        return str(exc)
+    return None
 
 def canonical_authority(host, port):
     """Host header value for a validated request target (RFC 7230 5.4)."""
@@ -170,6 +209,89 @@ def canonical_authority(host, port):
     if port != 80:
         authority += ':%d' % port
     return authority
+
+_TCHAR = frozenset("!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+
+def _is_http_token(text):
+    return bool(text) and all(c in _TCHAR for c in text)
+
+def parse_request_head(head):
+    """Strictly parse an HTTP/1.x request head, raising ValueError on ambiguity.
+
+    Rejects whitespace before a header colon, obsolete line folding, bare
+    CR/LF/NUL, duplicate Host/Content-Length headers, unsupported or duplicate
+    Transfer-Encoding, and Content-Length plus Transfer-Encoding framing
+    ambiguity. A single Host header that disagrees with an absolute-form
+    request target is tolerated because the proxy never forwards it: it emits
+    a canonical Host derived from the validated target (RFC 7230 5.4).
+    """
+    if not head.endswith(b'\r\n\r\n') or b'\x00' in head:
+        raise ValueError('incomplete or NUL-containing request head')
+    without_crlf = head[:-4].replace(b'\r\n', b'')
+    if b'\r' in without_crlf or b'\n' in without_crlf:
+        raise ValueError('bare CR/LF in request head')
+    lines = head[:-4].split(b'\r\n')
+    try:
+        request_line = lines[0].decode('latin1')
+    except Exception:
+        raise ValueError('malformed request line')
+    parts = request_line.split(' ')
+    if len(parts) != 3:
+        raise ValueError('malformed request line')
+    method, target, version = parts
+    if not _is_http_token(method) or not target or version not in ('HTTP/1.1', 'HTTP/1.0'):
+        raise ValueError('malformed request line')
+    if any(ord(c) <= 0x20 or ord(c) == 0x7f for c in target):
+        raise ValueError('invalid request target')
+    headers = []
+    host_count = 0
+    content_lengths = []
+    transfer_encodings = []
+    for line in lines[1:]:
+        if not line:
+            raise ValueError('empty header line')
+        if line[:1] in (b' ', b'\t'):
+            raise ValueError('obsolete header line folding')
+        if b':' not in line:
+            raise ValueError('malformed header line')
+        raw_name, raw_value = line.split(b':', 1)
+        try:
+            name = raw_name.decode('ascii')
+        except UnicodeDecodeError:
+            raise ValueError('invalid header name')
+        if not _is_http_token(name):
+            raise ValueError('invalid header name (whitespace before colon or bad token)')
+        if any(byte < 0x20 and byte != 0x09 for byte in raw_value) or 0x7f in raw_value:
+            raise ValueError('invalid header value')
+        lower = name.lower()
+        if lower == 'host':
+            host_count += 1
+            if host_count > 1:
+                raise ValueError('duplicate Host header')
+        elif lower == 'content-length':
+            content_lengths.append(raw_value.strip())
+        elif lower == 'transfer-encoding':
+            transfer_encodings.append(raw_value.strip().lower())
+        headers.append((lower, line))
+    if len(content_lengths) > 1:
+        raise ValueError('duplicate Content-Length header')
+    if content_lengths and (not content_lengths[0].isdigit() or len(content_lengths[0]) > 19):
+        raise ValueError('invalid Content-Length header')
+    if len(transfer_encodings) > 1:
+        raise ValueError('duplicate Transfer-Encoding header')
+    if transfer_encodings and transfer_encodings[0] != b'chunked':
+        raise ValueError('unsupported Transfer-Encoding')
+    if content_lengths and transfer_encodings:
+        raise ValueError('ambiguous Content-Length and Transfer-Encoding')
+    return {'method': method, 'target': target, 'version': version, 'headers': headers}
+
+def validate_request_head_error(head):
+    """Test helper: None when the request head is accepted, else the reason."""
+    try:
+        parse_request_head(head)
+    except ValueError as exc:
+        return str(exc)
+    return None
 
 def split_header_block(data, limit):
     """Split a buffered request prefix into (header_block, leftover, header_end).
@@ -186,10 +308,24 @@ def split_header_block(data, limit):
         return data[:end], b'', -1
     return data[:end], data[end:], end
 
-async def read_headers_bounded(reader, limit):
+async def read_headers_bounded(reader, limit, total_timeout=HEADER_TOTAL_TIMEOUT):
+    """Read one request head with a single total deadline for all reads.
+
+    The old per-read timeout let a slowloris client occupy a connection until
+    the per-build gateway was torn down. Returns (head, header_end, leftover)
+    where header_end is -2 on total-deadline expiry, -1 on EOF/truncation or
+    an over-limit header block, and the header length on success.
+    """
     data = bytearray()
+    deadline = time.monotonic() + total_timeout
     while True:
-        chunk = await asyncio.wait_for(reader.read(4096), timeout=CONNECTION_TIMEOUT)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return bytes(data), -2, b''
+        try:
+            chunk = await asyncio.wait_for(reader.read(4096), timeout=remaining)
+        except asyncio.TimeoutError:
+            return bytes(data), -2, b''
         if not chunk:
             return bytes(data), -1, b''
         data.extend(chunk)
@@ -205,29 +341,114 @@ async def read_headers_bounded(reader, limit):
         if len(data) > limit:
             return bytes(data), -1, b''
 
-def parse_server_name_list(ext_data):
-    """Return the first host_name from a TLS server_name extension payload."""
+def parse_server_name_hosts(ext_data):
+    """Parse a server_name extension into (host_name list, malformed flag).
+
+    host_name entries are normalized (ASCII lower-case, trailing dot removed).
+    Any truncation, non-ASCII name, or trailing garbage sets malformed.
+    """
     if len(ext_data) < 2:
-        return None
+        return [], True
     claimed = 2 + int.from_bytes(ext_data[:2], 'big')
     if claimed > len(ext_data):
-        return None
+        return [], True
     cursor = 2
+    hosts = []
+    malformed = False
     while cursor + 3 <= claimed:
         name_type = ext_data[cursor]
         name_len = int.from_bytes(ext_data[cursor + 1:cursor + 3], 'big')
         if cursor + 3 + name_len > claimed:
-            return None
+            malformed = True
+            break
         name = ext_data[cursor + 3:cursor + 3 + name_len]
-        if name_type == 0 and name:
-            try:
-                text = name.decode('ascii')
-            except UnicodeDecodeError:
-                return None
-            if text:
-                return text.lower().rstrip('.')
+        if name_type == 0:
+            if not name:
+                malformed = True
+            else:
+                try:
+                    text = name.decode('ascii')
+                except UnicodeDecodeError:
+                    malformed = True
+                else:
+                    if text:
+                        hosts.append(text.lower().rstrip('.'))
+                    else:
+                        malformed = True
         cursor += 3 + name_len
-    return None
+    if cursor != claimed:
+        malformed = True
+    return hosts, malformed
+
+def parse_server_name_list(ext_data):
+    """Return the first host_name from a TLS server_name extension payload."""
+    hosts, _malformed = parse_server_name_hosts(ext_data)
+    return hosts[0] if hosts else None
+
+def tls_client_hello_sni_checked(data):
+    """Extract SNI and flag ambiguity in the first TLS ClientHello record.
+
+    Returns (sni, ambiguous). ambiguous is True when the ClientHello carries
+    more than one server_name extension, more than one host_name entry (even
+    duplicates of the same name), a malformed server_name list, or trailing
+    bytes after the extension block. Callers must fail closed on ambiguity
+    instead of treating it as a missing SNI, which IP-literal CONNECT targets
+    accept for compatibility.
+    """
+    if len(data) < 5 or data[0] != 0x16:
+        return None, False
+    record_len = int.from_bytes(data[3:5], 'big')
+    hello = data[5:5 + record_len]
+    if len(hello) < 4 or hello[0] != 0x01:
+        return None, False
+    handshake_len = int.from_bytes(hello[1:4], 'big')
+    body = hello[4:4 + handshake_len]
+    if len(body) < 38:  # legacy_version(2) + random(32) + session(1) + suites(2) + compression(1)
+        return None, False
+    pos = 34
+    sid_len = body[pos]
+    pos += 1 + sid_len
+    if pos + 2 > len(body):
+        return None, False
+    suites_len = int.from_bytes(body[pos:pos + 2], 'big')
+    pos += 2 + suites_len
+    if pos + 1 > len(body):
+        return None, False
+    comp_len = body[pos]
+    pos += 1 + comp_len
+    if pos + 2 > len(body):
+        return None, False
+    ext_len = int.from_bytes(body[pos:pos + 2], 'big')
+    pos += 2
+    end = min(pos + ext_len, len(body))
+    ambiguous = pos + ext_len > len(body)  # truncated extension block
+    sni = None
+    server_name_extensions = 0
+    while pos + 4 <= end:
+        ext_type = int.from_bytes(body[pos:pos + 2], 'big')
+        ext_size = int.from_bytes(body[pos + 2:pos + 4], 'big')
+        if pos + 4 + ext_size > end:
+            ambiguous = True
+            break
+        ext_data = body[pos + 4:pos + 4 + ext_size]
+        if ext_type == 0:
+            server_name_extensions += 1
+            if server_name_extensions > 1:
+                ambiguous = True
+            hosts, malformed = parse_server_name_hosts(ext_data)
+            if malformed:
+                ambiguous = True
+            if len(hosts) > 1:
+                ambiguous = True
+            for host in hosts:
+                if sni is None:
+                    sni = host
+                elif host != sni:
+                    ambiguous = True
+        pos += 4 + ext_size
+    if pos != end:
+        ambiguous = True
+    return sni, ambiguous
 
 def tls_client_hello_sni(data):
     """Extract the SNI host name from the first TLS ClientHello record.
@@ -236,43 +457,10 @@ def tls_client_hello_sni(data):
     when the data does not start with a TLS handshake record, is not a
     ClientHello, or carries no parseable host_name server_name entry.
     Malformed lengths never raise; they yield None (fail closed upstream).
+    Duplicate or malformed SNI lists are reported by tls_client_hello_sni_checked.
     """
-    if len(data) < 5 or data[0] != 0x16:
-        return None
-    record_len = int.from_bytes(data[3:5], 'big')
-    hello = data[5:5 + record_len]
-    if len(hello) < 4 or hello[0] != 0x01:
-        return None
-    handshake_len = int.from_bytes(hello[1:4], 'big')
-    body = hello[4:4 + handshake_len]
-    if len(body) < 38:  # legacy_version(2) + random(32) + session(1) + suites(2) + compression(1)
-        return None
-    pos = 34
-    sid_len = body[pos]
-    pos += 1 + sid_len
-    if pos + 2 > len(body):
-        return None
-    suites_len = int.from_bytes(body[pos:pos + 2], 'big')
-    pos += 2 + suites_len
-    if pos + 1 > len(body):
-        return None
-    comp_len = body[pos]
-    pos += 1 + comp_len
-    if pos + 2 > len(body):
-        return None
-    ext_len = int.from_bytes(body[pos:pos + 2], 'big')
-    pos += 2
-    end = min(pos + ext_len, len(body))
-    while pos + 4 <= end:
-        ext_type = int.from_bytes(body[pos:pos + 2], 'big')
-        ext_size = int.from_bytes(body[pos + 2:pos + 4], 'big')
-        ext_data = body[pos + 4:pos + 4 + ext_size]
-        if ext_type == 0:
-            sni = parse_server_name_list(ext_data)
-            if sni is not None:
-                return sni
-        pos += 4 + ext_size
-    return None
+    sni, _ambiguous = tls_client_hello_sni_checked(data)
+    return sni
 
 def sni_matches_target(sni, target_host):
     """Case-insensitive SNI-to-CONNECT-host equality with optional trailing dot."""
@@ -359,6 +547,45 @@ async def read_client_prefix(reader, initial=b''):
 SINKHOLE_STATS = {'udp': 0, 'tcp': 0}
 SINKHOLE_UDP = None
 SINKHOLE_TCP = None
+DNS_TCP_ACTIVE = 0
+
+class TokenBucket:
+    """Monotonic-clock token bucket used to cap sinkhole reply work."""
+    def __init__(self, rate, burst):
+        self.rate = float(rate)
+        self.burst = float(burst)
+        self.tokens = float(burst)
+        self.updated = time.monotonic()
+    def allow(self, cost=1.0):
+        now = time.monotonic()
+        elapsed = max(0.0, now - self.updated)
+        self.updated = now
+        self.tokens = min(self.burst, self.tokens + elapsed * self.rate)
+        if self.tokens >= cost:
+            self.tokens -= cost
+            return True
+        return False
+
+SINKHOLE_UDP_BUCKET = TokenBucket(DNS_UDP_RATE, DNS_UDP_BURST)
+SINKHOLE_TCP_BUCKET = TokenBucket(DNS_TCP_RATE, DNS_TCP_BURST)
+
+def token_bucket_probe(rate, burst, count):
+    """Test helper: how many immediate calls a fresh bucket allows."""
+    bucket = TokenBucket(rate, burst)
+    return sum(1 for _ in range(count) if bucket.allow())
+
+def gateway_limits():
+    """Test helper: expose the bounded-limit defaults to the Rust suite."""
+    return {
+        'max_header': MAX_HEADER,
+        'header_total_timeout': HEADER_TOTAL_TIMEOUT,
+        'max_connections': MAX_CONNECTIONS,
+        'audit_max_bytes': AUDIT_MAX_BYTES,
+        'audit_field_max': AUDIT_FIELD_MAX,
+        'dns_tcp_max_connections': DNS_TCP_MAX_CONNECTIONS,
+        'dns_udp_rate': DNS_UDP_RATE,
+        'dns_tcp_rate': DNS_TCP_RATE,
+    }
 
 def sinkhole_bump(kind):
     if SINKHOLE_STATS[kind] < DNS_COUNTER_MAX:
@@ -377,19 +604,32 @@ class DnsSinkholeUdp(asyncio.DatagramProtocol):
     def datagram_received(self, data, addr):
         sinkhole_bump('udp')
         try:
-            if self.transport is not None and len(data) >= 2:
+            # Rate-limit replies so a query flood cannot drive unbounded
+            # gateway CPU/socket work; excess datagrams are dropped silently.
+            if (self.transport is not None and len(data) >= 2
+                    and SINKHOLE_UDP_BUCKET.allow()):
                 self.transport.sendto(dns_refused_reply(data), addr)
         except Exception:
             pass
 
 async def dns_tcp_handle(reader, writer):
+    global DNS_TCP_ACTIVE
     sinkhole_bump('tcp')
     try:
-        head = await asyncio.wait_for(reader.read(4), timeout=5)
-        transaction_id = head[2:4] if len(head) >= 4 else b'\x00\x00'
-        reply = dns_refused_reply(transaction_id)
-        writer.write(len(reply).to_bytes(2, 'big') + reply)
-        await writer.drain()
+        # Bound concurrent TCP handlers and their accept rate: each handler
+        # waits up to 5s for a 4-byte length prefix, so unlimited handlers or
+        # slowloris connections could exhaust gateway fds/tasks.
+        if DNS_TCP_ACTIVE >= DNS_TCP_MAX_CONNECTIONS or not SINKHOLE_TCP_BUCKET.allow():
+            return
+        DNS_TCP_ACTIVE += 1
+        try:
+            head = await asyncio.wait_for(reader.read(4), timeout=5)
+            transaction_id = head[2:4] if len(head) >= 4 else b'\x00\x00'
+            reply = dns_refused_reply(transaction_id)
+            writer.write(len(reply).to_bytes(2, 'big') + reply)
+            await writer.drain()
+        finally:
+            DNS_TCP_ACTIVE -= 1
     except Exception:
         pass
     finally:
@@ -420,25 +660,84 @@ async def start_dns_sinkhole():
 
 class Proxy:
     def __init__(self, policy, audit_path, max_bytes=0, audit_fail_closed=False,
-                 allow_plain_tunnels=False):
+                 allow_plain_tunnels=False, max_connections=MAX_CONNECTIONS,
+                 header_timeout=HEADER_TOTAL_TIMEOUT,
+                 audit_max_bytes=AUDIT_MAX_BYTES):
         self.policy = policy
         self.audit_path = audit_path
         self.max_bytes = max_bytes
         self.audit_fail_closed = audit_fail_closed
         self.allow_plain_tunnels = allow_plain_tunnels
         self.audit_failed = False
+        self.max_connections = max(1, int(max_connections))
+        self.header_timeout = max(0.1, float(header_timeout))
+        self.audit_max_bytes = max(256, int(audit_max_bytes))
+        self.active_connections = 0
+        self.audit_size = 0
+        if audit_path:
+            try:
+                self.audit_size = os.path.getsize(audit_path)
+            except OSError:
+                self.audit_size = 0
+
+    @staticmethod
+    def _clip_audit_value(value):
+        if isinstance(value, str) and len(value) > AUDIT_FIELD_MAX:
+            return value[:AUDIT_FIELD_MAX] + '...'
+        return value
+
+    def _rotate_audit(self):
+        # One previous generation is kept: bounded at roughly 2 * cap.
+        try:
+            if self.audit_path and os.path.exists(self.audit_path):
+                os.replace(self.audit_path, self.audit_path + '.1')
+        except OSError:
+            pass
+        self.audit_size = 0
+
     def audit(self, record):
+        record = {key: self._clip_audit_value(value) for key, value in record.items()}
         record['timestamp'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         line = json.dumps(record, sort_keys=True) + '\n'
+        encoded = line.encode('utf-8')
         if self.audit_path:
             try:
+                if self.audit_max_bytes and self.audit_size + len(encoded) > self.audit_max_bytes:
+                    self._rotate_audit()
                 with open(self.audit_path, 'a', encoding='utf-8') as f:
                     f.write(line)
+                self.audit_size += len(encoded)
             except OSError:
                 if self.audit_fail_closed:
                     self.audit_failed = True
         print(line, end='', flush=True)
+
     async def handle(self, reader, writer):
+        # Hard cap on concurrent handlers: reject excess clients immediately
+        # with a clean 503 rather than growing tasks/fds without limit.
+        if self.active_connections >= self.max_connections:
+            try:
+                writer.write(b'HTTP/1.1 503 Service Unavailable\r\n'
+                             b'Connection: close\r\nRetry-After: 1\r\n'
+                             b'Content-Length: 0\r\n\r\n')
+                await writer.drain()
+            except Exception:
+                pass
+            finally:
+                try: writer.close()
+                except Exception: pass
+            return
+        self.active_connections += 1
+        try:
+            await self.handle_request(reader, writer)
+        except Exception:
+            pass
+        finally:
+            self.active_connections -= 1
+            try: writer.close()
+            except Exception: pass
+
+    async def handle_request(self, reader, writer):
         host = ''
         port = 0
         if self.audit_fail_closed and self.audit_failed:
@@ -447,22 +746,43 @@ class Proxy:
             writer.close()
             return
         try:
-            head, header_end, leftover = await read_headers_bounded(reader, MAX_HEADER)
+            head, header_end, leftover = await read_headers_bounded(
+                reader, MAX_HEADER, self.header_timeout)
         except Exception:
             writer.close()
             return
+        if header_end == -2:
+            try:
+                writer.write(b'HTTP/1.1 408 Request Timeout\r\nConnection: close\r\n\r\n')
+                await writer.drain()
+            except Exception:
+                pass
+            try: writer.close()
+            except Exception: pass
+            return
         if header_end < 0:
-            writer.write(b'HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n')
-            await writer.drain()
-            writer.close()
+            try:
+                writer.write(b'HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n')
+                await writer.drain()
+            except Exception:
+                pass
+            try: writer.close()
+            except Exception: pass
             return
-        lines = head.split(b'\r\n')
         try:
-            method, target, version = lines[0].decode('latin1').split(' ', 2)
-        except ValueError:
-            writer.write(b'HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
-            writer.close()
+            parsed_head = parse_request_head(head)
+        except ValueError as exc:
+            self.audit({'action':'deny','host':'','port':0,'reason':'malformed request: %s' % exc})
+            try:
+                writer.write(b'HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
+                await writer.drain()
+            except Exception:
+                pass
+            try: writer.close()
+            except Exception: pass
             return
+        method = parsed_head['method']
+        target = parsed_head['target']
         try:
             if method.upper() == 'CONNECT':
                 host, port = parse_authority(target, 443)
@@ -492,7 +812,18 @@ class Proxy:
                     self.audit(record)
                     await self.relay(reader, writer, remote, self.max_bytes, prefix=prefix)
                     return
-                sni = tls_client_hello_sni(prefix)
+                sni, sni_ambiguous = tls_client_hello_sni_checked(prefix)
+                if sni_ambiguous:
+                    # Duplicate/conflicting SNI server_name entries (or a
+                    # malformed list) are rejected for every target type.
+                    # Treating them as "missing SNI" would let an IP-literal
+                    # CONNECT select an arbitrary virtual host on the origin.
+                    await self.reject_tunnel(
+                        writer, remote,
+                        {'action':'deny','host':host,'port':port,
+                         'reason':'ambiguous TLS SNI (duplicate or malformed server_name)',
+                         'sni':sni})
+                    return
                 if is_ip_literal(host):
                     # The CONNECT IP is allowlisted above. A present SNI must
                     # itself be allowlisted as a hostname; missing SNI is
@@ -548,10 +879,8 @@ class Proxy:
             if parsed.query:
                 path += '?' + parsed.query
             headers = []
-            for line in lines[1:]:
-                if not line: continue
-                lower = line.lower()
-                if lower.startswith((b'proxy-connection:', b'proxy-authorization:', b'connection:', b'host:')):
+            for lower, line in parsed_head['headers']:
+                if lower in ('proxy-connection', 'proxy-authorization', 'connection', 'host'):
                     continue
                 headers.append(line)
             # RFC 7230 5.4: a proxy receiving an absolute-form request must
@@ -640,6 +969,12 @@ async def main():
                         help='answer every DNS query on UDP/TCP port 53 with REFUSED')
     parser.add_argument('--allow-plain-tunnels', action='store_true',
                         help='allow non-TLS CONNECT tunnels (denied by default)')
+    parser.add_argument('--max-connections', type=int, default=MAX_CONNECTIONS,
+                        help='maximum concurrent proxy connections (default 64)')
+    parser.add_argument('--header-timeout', type=float, default=HEADER_TOTAL_TIMEOUT,
+                        help='total seconds allowed for one request header block')
+    parser.add_argument('--audit-max-bytes', type=int, default=AUDIT_MAX_BYTES,
+                        help='rotate the audit JSONL at this size (one backup kept)')
     args = parser.parse_args()
     if args.dns_sinkhole:
         try:
@@ -649,8 +984,10 @@ async def main():
             raise SystemExit(1)
     policy = Policy(args.allow)
     proxy = Proxy(policy, args.audit, args.max_bytes, args.audit_fail_closed,
-                  args.allow_plain_tunnels)
-    server = await asyncio.start_server(proxy.handle, '0.0.0.0', args.port)
+                  args.allow_plain_tunnels, args.max_connections,
+                  args.header_timeout, args.audit_max_bytes)
+    server = await asyncio.start_server(proxy.handle, '0.0.0.0', args.port,
+                                        backlog=max(16, args.max_connections * 2))
     async with server:
         await server.serve_forever()
 
@@ -837,6 +1174,8 @@ pub fn start_gateway(
     }
     run_args.extend([
         "--rm".into(),
+        "--restart".into(),
+        "no".into(),
         "--name".into(),
         gateway.clone(),
         "--cap-drop".into(),
@@ -852,13 +1191,25 @@ pub fn start_gateway(
         "no-new-privileges:true".into(),
         "--read-only".into(),
         "--tmpfs".into(),
-        "/tmp:rw,nosuid,nodev,noexec,size=16m".into(),
+        "/tmp:rw,nosuid,nodev,noexec,size=16m,nr_inodes=4096,mode=1777".into(),
         "--pids-limit".into(),
         "256".into(),
         "--memory".into(),
         "512m".into(),
+        "--memory-swap".into(),
+        "512m".into(),
         "--cpus".into(),
         "1".into(),
+        "--ulimit".into(),
+        "nofile=512:512".into(),
+        "--ulimit".into(),
+        "core=0:0".into(),
+        "--log-driver".into(),
+        "json-file".into(),
+        "--log-opt".into(),
+        format!("max-size={GATEWAY_LOG_MAX_SIZE}"),
+        "--log-opt".into(),
+        "max-file=1".into(),
         "--network".into(),
         "bridge".into(),
         "--volume".into(),
@@ -899,6 +1250,28 @@ pub fn start_gateway(
     }
     if allow_plain_tunnels {
         run_args.push("--allow-plain-tunnels".into());
+    }
+    if let Some(value) = std::env::var("LINGOPACK_EGRESS_MAX_CONNECTIONS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u32>().ok())
+    {
+        run_args.push("--max-connections".into());
+        run_args.push(value.clamp(1, 4096).to_string());
+    }
+    if let Some(value) = std::env::var("LINGOPACK_EGRESS_HEADER_TIMEOUT_SECS")
+        .ok()
+        .and_then(|value| value.trim().parse::<f64>().ok())
+        .filter(|value| value.is_finite())
+    {
+        run_args.push("--header-timeout".into());
+        run_args.push(format!("{:.1}", value.clamp(0.5, 120.0)));
+    }
+    if let Some(value) = std::env::var("LINGOPACK_EGRESS_MAX_AUDIT_BYTES")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+    {
+        run_args.push("--audit-max-bytes".into());
+        run_args.push(value.clamp(4096, 1_073_741_824).to_string());
     }
     for entry in allowlist {
         run_args.push("--allow".into());
@@ -1532,5 +1905,199 @@ mod tests {
             "py_compile failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
+    }
+
+    // ------------------------------------------------------------------
+    // DoS / parser-hardening tests added by the bounded-gateway audit.
+    // ------------------------------------------------------------------
+
+    fn sni_extensions(entries: &[&str]) -> Vec<u8> {
+        let mut list = Vec::new();
+        for name in entries {
+            let mut entry = vec![0u8];
+            entry.extend_from_slice(&u16be(name.len()));
+            entry.extend_from_slice(name.as_bytes());
+            list.extend_from_slice(&entry);
+        }
+        let mut payload = Vec::new();
+        payload.extend_from_slice(&u16be(list.len()));
+        payload.extend_from_slice(&list);
+        tls_extension(0, &payload)
+    }
+
+    #[test]
+    fn gateway_script_rejects_ambiguous_request_header_syntax() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        let bad: &[(&str, &str)] = &[
+            (
+                "whitespace_before_colon",
+                "GET http://example.com/ HTTP/1.1\r\nHost : example.com\r\n\r\n",
+            ),
+            (
+                "tab_before_colon",
+                "GET http://example.com/ HTTP/1.1\r\nHost\t: example.com\r\n\r\n",
+            ),
+            (
+                "obs_fold",
+                "GET http://example.com/ HTTP/1.1\r\nX-A: b\r\n c\r\n\r\n",
+            ),
+            (
+                "duplicate_host",
+                "GET http://example.com/ HTTP/1.1\r\nHost: example.com\r\nHost: evil.example.net\r\n\r\n",
+            ),
+            (
+                "duplicate_content_length",
+                "POST http://example.com/ HTTP/1.1\r\nHost: example.com\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\n",
+            ),
+            (
+                "content_length_and_transfer_encoding",
+                "POST http://example.com/ HTTP/1.1\r\nHost: example.com\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n",
+            ),
+            (
+                "unsupported_transfer_encoding",
+                "POST http://example.com/ HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: gzip\r\n\r\n",
+            ),
+            (
+                "double_space_request_line",
+                "GET  http://example.com/ HTTP/1.1\r\nHost: example.com\r\n\r\n",
+            ),
+            (
+                "request_target_with_space",
+                "GET http://example.com/a b HTTP/1.1\r\nHost: example.com\r\n\r\n",
+            ),
+            (
+                "bare_lf_line_endings",
+                "GET http://example.com/ HTTP/1.1\nHost: example.com\n\n",
+            ),
+            (
+                "leading_whitespace_header",
+                "GET http://example.com/ HTTP/1.1\r\n Host: example.com\r\n\r\n",
+            ),
+            (
+                "nul_in_header_value",
+                "GET http://example.com/ HTTP/1.1\r\nX-Bad: a\u{0}b\r\n\r\n",
+            ),
+            (
+                "missing_colon",
+                "GET http://example.com/ HTTP/1.1\r\nHost example.com\r\n\r\n",
+            ),
+        ];
+        for (name, raw) in bad {
+            let got = run_gateway_script(
+                "validate_request_head_error",
+                &format!(r#"["hex:{}"]"#, hex_bytes(raw.as_bytes())),
+            );
+            assert_ne!(got, "None", "{name} must be rejected: {got}");
+        }
+        let good = [
+            "GET http://example.com/ HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n",
+            "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n",
+            "CONNECT www.example.com.:443 HTTP/1.1\r\n\r\n",
+            "GET http://example.com/ HTTP/1.1\r\nHost: evil.example.net\r\n\r\n",
+            "POST http://httpbin.org/post HTTP/1.1\r\nHost: httpbin.org\r\nContent-Type: text/plain\r\nContent-Length: 15\r\nConnection: close\r\n\r\n",
+            "POST http://example.com/x HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n",
+        ];
+        for raw in good {
+            let got = run_gateway_script(
+                "validate_request_head_error",
+                &format!(r#"["hex:{}"]"#, hex_bytes(raw.as_bytes())),
+            );
+            assert_eq!(got, "None", "valid request must be accepted: {raw}");
+        }
+    }
+
+    #[test]
+    fn gateway_script_rejects_ambiguous_duplicate_sni() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        // (payload, expected repr of (sni, ambiguous)).
+        let duplicate_conflicting =
+            client_hello(&sni_extensions(&["example.com", "evil.example.com"]));
+        let duplicate_identical = client_hello(&sni_extensions(&["example.com", "example.com"]));
+        let duplicate_extension =
+            client_hello(&[sni_extension("example.com"), sni_extension("example.com")].concat());
+        let non_ascii = client_hello(&server_name_with_entry(0, &[0xc3, 0xa9]));
+        let malformed_trailing = {
+            let mut list = vec![0u8, 0u8, 1u8, 0x00, 0x01, b'a'];
+            // Lying list length (claims 10 bytes, only 6 present).
+            list[0] = 0;
+            list[1] = 10;
+            client_hello(&tls_extension(0, &list))
+        };
+        let cases: Vec<(Vec<u8>, &str)> = vec![
+            (
+                client_hello(&sni_extension("example.com")),
+                "('example.com', False)",
+            ),
+            (client_hello(&[]), "(None, False)"),
+            (duplicate_conflicting, "('example.com', True)"),
+            (duplicate_identical, "('example.com', True)"),
+            (duplicate_extension, "('example.com', True)"),
+            (non_ascii, "(None, True)"),
+            (malformed_trailing, "(None, True)"),
+        ];
+        for (payload, want) in cases {
+            let got = run_gateway_script(
+                "tls_client_hello_sni_checked",
+                &format!(r#"["hex:{}"]"#, hex_bytes(&payload)),
+            );
+            assert_eq!(got, want, "payload {}", hex_bytes(&payload));
+        }
+    }
+
+    #[test]
+    fn gateway_script_rejects_malformed_connect_authority() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        for bad in [
+            "example.com:0",
+            "example.com:65536",
+            "user@example.com:443",
+            "example.com/path:443",
+            "example.com:",
+            "::1:443",
+            "[::1",
+        ] {
+            let got = run_gateway_script("validate_authority_error", &format!(r#"["{bad}"]"#));
+            assert_ne!(got, "None", "{bad} must be rejected: {got}");
+        }
+        for good in [
+            "example.com:443",
+            "example.com",
+            "[2606:4700:4700::1111]:443",
+            "[::1]:443",
+        ] {
+            let got = run_gateway_script("validate_authority_error", &format!(r#"["{good}"]"#));
+            assert_eq!(got, "None", "{good} must be accepted: {got}");
+        }
+    }
+
+    #[test]
+    fn gateway_script_bounded_limits_and_token_bucket() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        let limits = run_gateway_script("gateway_limits", "[]");
+        for expected in [
+            "'max_header': 65536",
+            "'header_total_timeout': 10",
+            "'max_connections': 64",
+            "'audit_max_bytes': 16777216",
+            "'dns_tcp_max_connections': 64",
+            "'dns_udp_rate': 2000.0",
+            "'dns_tcp_rate': 200.0",
+        ] {
+            assert!(limits.contains(expected), "missing {expected} in {limits}");
+        }
+        let got = run_gateway_script("token_bucket_probe", "[0.0, 2, 5]");
+        assert_eq!(got, "2");
     }
 }
