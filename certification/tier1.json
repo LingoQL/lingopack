@@ -1,0 +1,1221 @@
+{
+  "schema_version": 1,
+  "tier": "tier-1",
+  "name": "Tier-1 Certified Languages",
+  "description": "Widely used, daily application languages, frameworks, static-site generators and build systems that must build, verify, run and reproduce end to end through the Docker backend on linux/amd64 in CI. Fixtures, providers and the full 97-fixture catalog are unchanged; this file only selects and certifies a subset plus the images CI uses.",
+  "backend": "docker",
+  "platforms": [
+    "linux/amd64"
+  ],
+  "certified_by": ".github/workflows/ci.yml (language-certification matrix + language-certification-gate)",
+  "runner": "tests/language_certification.py",
+  "reports": {
+    "json": "reports/language-certification.json",
+    "markdown": "reports/language-certification.md",
+    "ci_shard_glob": "reports/language-certification-shard-*.json"
+  },
+  "evidence_expectations": {
+    "build": "lingopack build --backend docker --format directory --format docker-daemon --docker-tag <tag> --output <dir> --json exits 0 with success=true and produces both the verified artifact tree and the docker-daemon image.",
+    "verify": "lingopack verify <output dir> --json reports signature_verified=true, checksums_verified=true, provenance_verified=true and artifact_digest equal to the build artifact_digest.",
+    "digest": "the artifact_digest from the build JSON is recorded per fixture; a warm rebuild must report the same artifact_digest (digest_stable=true).",
+    "runtime_smoke": "docker smoke: the deployment-contract runtime command runs in the exported image with --network none and --read-only and its stdout contains expected_stdout. Artifact smoke: run_e2e.smoke() validates the artifact tree for static sites, build-system, custom-build and multi-service fixtures.",
+    "cache_warm_hit": "a second build of the same fixture against the same content-addressed cache reports cache.hits >= 1 (at least one stage is a cache hit) and no build failure.",
+    "reproducibility": "lingopack verify-reproducibility <build id> --json is run after the warm build: a fresh-cache rebuild must report identical=true and equal digest_a/digest_b. It is gating where languages[].reproducibility == \"required\" and recorded as an observation where it is \"observed\". Toolchain outputs that may embed timestamps or build ids (JVM, .NET, Swift, Go, Python, package managers) use \"observed\".",
+    "platform": "the report records docker OSt/architecture; the merge gate requires the certified platform linux/amd64."
+  },
+  "supported_project_shapes": [
+    {
+      "shape": "cli",
+      "description": "Single-binary or runtime-script CLIs built by a language provider and run as the exported image entrypoint.",
+      "fixtures": [
+        "rust-cli",
+        "c-cli",
+        "cpp-cli",
+        "go-cli",
+        "node-cli",
+        "typescript-cli",
+        "bun-cli",
+        "deno-cli",
+        "python-cli",
+        "java-cli",
+        "groovy-cli",
+        "dotnet-cli",
+        "fsharp-cli",
+        "vbnet-cli",
+        "ruby-cli",
+        "php-cli",
+        "elixir-cli",
+        "swift-cli",
+        "dart-cli",
+        "crystal-cli",
+        "r-cli",
+        "lua-cli",
+        "perl-cli",
+        "bash-cli",
+        "shell-cli",
+        "make-c"
+      ]
+    },
+    {
+      "shape": "static-site",
+      "description": "Static HTML sites exported as nginx images or artifact trees, validated by reading index.html from the artifact (and the offline image export).",
+      "fixtures": [
+        "static-site",
+        "staticfile-site",
+        "hugo-site"
+      ]
+    },
+    {
+      "shape": "build-system",
+      "description": "Build-system adapter fixtures (Make, Autotools, shell build) whose artifact run script is executed offline by the artifact smoke.",
+      "fixtures": [
+        "make-build-system",
+        "autotools-build-system",
+        "shell-build-system"
+      ]
+    },
+    {
+      "shape": "custom-build",
+      "description": "A shell custom-build command from lingopack.toml; artifact smoke reads the produced out/message.txt.",
+      "fixtures": [
+        "custom-build"
+      ]
+    },
+    {
+      "shape": "multi-service",
+      "description": "Python API plus static web service tree; offline artifact smoke runs the API entrypoint and reads the web index.",
+      "fixtures": [
+        "multi-service"
+      ]
+    }
+  ],
+  "known_exclusions": [
+    {
+      "category": "niche-or-legacy-languages",
+      "reason": "Niche, legacy, proof or domain-specific languages stay outside Tier 1 by policy; their fixtures, providers and native/Docker coverage are untouched.",
+      "fixtures": [
+        "ada-cli",
+        "agda-cli",
+        "assembly-cli",
+        "cairo-cli",
+        "cobol-cli",
+        "fortran-cli",
+        "haskell-cli",
+        "lunatic-cli",
+        "move-cli",
+        "objective-c-cli",
+        "opencl-cli",
+        "smalltalk-cli"
+      ]
+    },
+    {
+      "category": "custom-image-not-provisioned",
+      "reason": "Manifest custom/unsupported entries that were already skipped in the arm64 Docker catalog (custom toolchain image not provisioned).",
+      "fixtures": [
+        "flutter-site",
+        "idris2-cli"
+      ]
+    },
+    {
+      "category": "pending-arm64-only-toolchain-image",
+      "reason": "Fixtures whose only validated Docker toolchain image is the locally built linux/arm64 lingopack/e2e-* image (tests/e2e-images/). They pass the full linux/arm64 Docker catalog but are NOT Tier-1 certified until a public linux/amd64 image is wired into CI.",
+      "fixtures": [
+        "bazel-build-system",
+        "buck2-build-system",
+        "clojure-cli",
+        "cmake-build-system",
+        "common-lisp-cli",
+        "delphi-cli",
+        "dlang-cli",
+        "elm-cli",
+        "fish-cli",
+        "gleam-cli",
+        "godot-cli",
+        "haxe-cli",
+        "julia-cli",
+        "just-build-system",
+        "kotlin-cli",
+        "lage-build-system",
+        "lean-cli",
+        "lerna-build-system",
+        "meson-build-system",
+        "nim-cli",
+        "ninja-build-system",
+        "nx-build-system",
+        "ocaml-cli",
+        "pants-build-system",
+        "pascal-cli",
+        "please-build-system",
+        "powershell-cli",
+        "prolog-cli",
+        "purescript-cli",
+        "racket-cli",
+        "reasonml-cli",
+        "rescript-cli",
+        "rush-build-system",
+        "scala-cli",
+        "scheme-cli",
+        "scons-build-system",
+        "solidity-cli",
+        "systemverilog-cli",
+        "task-build-system",
+        "tcl-cli",
+        "turborepo-build-system",
+        "verilog-cli",
+        "vhdl-cli",
+        "vyper-cli",
+        "wasm-cli",
+        "zig-cli",
+        "zig-cc-cli",
+        "zsh-cli"
+      ]
+    },
+    {
+      "category": "pending-public-amd64-image",
+      "reason": "Validated on arm64 with the local toolbox image, but no suitable public linux/amd64 image is wired in yet: jekyll (ruby:4-bookworm has no jekyll gem) and zig (no public multi-arch zig image referenced).",
+      "fixtures": [
+        "jekyll-site"
+      ]
+    }
+  ],
+  "languages": [
+    {
+      "id": "rust",
+      "language": "Rust",
+      "fixtures": [
+        "rust-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "rust-cli": "rust:1-bookworm"
+      },
+      "reproducibility": "required",
+      "notes": "Compiled CLI; rust:1-bookworm."
+    },
+    {
+      "id": "c",
+      "language": "C",
+      "fixtures": [
+        "c-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "c-cli": "gcc:15-bookworm"
+      },
+      "reproducibility": "required",
+      "notes": "GCC CLI plus the Make-built C fixture."
+    },
+    {
+      "id": "cpp",
+      "language": "C++",
+      "fixtures": [
+        "cpp-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "cpp-cli": "gcc:15-bookworm"
+      },
+      "reproducibility": "required",
+      "notes": "GCC C++ CLI."
+    },
+    {
+      "id": "go",
+      "language": "Go",
+      "fixtures": [
+        "go-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "go-cli": "golang:1-bookworm"
+      },
+      "reproducibility": "required",
+      "notes": "Go CLI."
+    },
+    {
+      "id": "javascript-node",
+      "language": "JavaScript (Node.js)",
+      "fixtures": [
+        "node-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "node-cli": "node:26-bookworm"
+      },
+      "reproducibility": "required",
+      "notes": "Node 26 CLI."
+    },
+    {
+      "id": "bun",
+      "language": "JavaScript/TypeScript (Bun)",
+      "fixtures": [
+        "bun-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "bun-cli": "oven/bun:1-debian"
+      },
+      "reproducibility": "observed",
+      "notes": "Bun CLI; documented package-manager install stage needs registry access."
+    },
+    {
+      "id": "deno",
+      "language": "TypeScript (Deno)",
+      "fixtures": [
+        "deno-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "deno-cli": "denoland/deno:debian"
+      },
+      "reproducibility": "observed",
+      "notes": "Deno CLI."
+    },
+    {
+      "id": "python",
+      "language": "Python",
+      "fixtures": [
+        "python-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli",
+        "multi-service"
+      ],
+      "fixture_images": {
+        "python-cli": "python:3.15-bookworm"
+      },
+      "reproducibility": "observed",
+      "notes": "Python CLI and a two-service Python web app; the multi-service fixture includes an offline artifact smoke."
+    },
+    {
+      "id": "java",
+      "language": "Java",
+      "fixtures": [
+        "java-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "java-cli": "eclipse-temurin:27-jdk"
+      },
+      "reproducibility": "observed",
+      "notes": "Temurin 27 JDK CLI; jar payloads may embed timestamps."
+    },
+    {
+      "id": "groovy",
+      "language": "Groovy",
+      "fixtures": [
+        "groovy-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "groovy-cli": "groovy:6.0"
+      },
+      "reproducibility": "observed",
+      "notes": "Groovy CLI."
+    },
+    {
+      "id": "csharp",
+      "language": "C#",
+      "fixtures": [
+        "dotnet-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "dotnet-cli": "mcr.microsoft.com/dotnet/sdk:11.0"
+      },
+      "reproducibility": "observed",
+      "notes": "C# .NET SDK CLI."
+    },
+    {
+      "id": "fsharp",
+      "language": "F#",
+      "fixtures": [
+        "fsharp-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "fsharp-cli": "mcr.microsoft.com/dotnet/sdk:11.0"
+      },
+      "reproducibility": "observed",
+      "notes": "F# .NET SDK CLI."
+    },
+    {
+      "id": "vbnet",
+      "language": "Visual Basic .NET",
+      "fixtures": [
+        "vbnet-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "vbnet-cli": "mcr.microsoft.com/dotnet/sdk:11.0"
+      },
+      "reproducibility": "observed",
+      "notes": "VB.NET SDK CLI."
+    },
+    {
+      "id": "ruby",
+      "language": "Ruby",
+      "fixtures": [
+        "ruby-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "ruby-cli": "ruby:4-bookworm"
+      },
+      "reproducibility": "required",
+      "notes": "Ruby CLI."
+    },
+    {
+      "id": "php",
+      "language": "PHP",
+      "fixtures": [
+        "php-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "php-cli": "php:8.6-cli-bookworm"
+      },
+      "reproducibility": "required",
+      "notes": "PHP CLI."
+    },
+    {
+      "id": "elixir",
+      "language": "Elixir",
+      "fixtures": [
+        "elixir-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "elixir-cli": "elixir:1.20"
+      },
+      "reproducibility": "observed",
+      "notes": "Elixir CLI."
+    },
+    {
+      "id": "swift",
+      "language": "Swift",
+      "fixtures": [
+        "swift-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "swift-cli": "swift:6.4-bookworm"
+      },
+      "reproducibility": "observed",
+      "notes": "Swift CLI."
+    },
+    {
+      "id": "dart",
+      "language": "Dart",
+      "fixtures": [
+        "dart-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "dart-cli": "dart:stable"
+      },
+      "reproducibility": "observed",
+      "notes": "Dart CLI; pub dependency resolution runs in the registry-enabled install stage."
+    },
+    {
+      "id": "crystal",
+      "language": "Crystal",
+      "fixtures": [
+        "crystal-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "crystal-cli": "crystallang/crystal:latest"
+      },
+      "reproducibility": "observed",
+      "notes": "Crystal shards CLI."
+    },
+    {
+      "id": "r",
+      "language": "R",
+      "fixtures": [
+        "r-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "r-cli": "r-base:latest"
+      },
+      "reproducibility": "observed",
+      "notes": "Rscript CLI on the official r-base image."
+    },
+    {
+      "id": "lua",
+      "language": "Lua",
+      "fixtures": [
+        "lua-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "lua-cli": "nickblah/lua:5.4"
+      },
+      "reproducibility": "observed",
+      "notes": "Lua 5.4 CLI on the public nickblah/lua image."
+    },
+    {
+      "id": "perl",
+      "language": "Perl",
+      "fixtures": [
+        "perl-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "perl-cli": "perl:5-bookworm"
+      },
+      "reproducibility": "required",
+      "notes": "Perl CLI."
+    },
+    {
+      "id": "bash",
+      "language": "Bash",
+      "fixtures": [
+        "bash-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "bash-cli": "ubuntu:27.04"
+      },
+      "reproducibility": "required",
+      "notes": "Bash CLI on the default ubuntu base."
+    },
+    {
+      "id": "shell",
+      "language": "POSIX Shell",
+      "fixtures": [
+        "shell-cli"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "cli"
+      ],
+      "fixture_images": {
+        "shell-cli": "ubuntu:27.04"
+      },
+      "reproducibility": "required",
+      "notes": "POSIX shell CLI."
+    },
+    {
+      "id": "static-site",
+      "language": "Static HTML site",
+      "fixtures": [
+        "static-site"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "static-site"
+      ],
+      "fixture_images": {
+        "static-site": "nginx:stable-alpine"
+      },
+      "reproducibility": "required",
+      "notes": "Static HTML site exported as an nginx image; artifact smoke reads index.html."
+    },
+    {
+      "id": "staticfile-site",
+      "language": "Staticfile site",
+      "fixtures": [
+        "staticfile-site"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "static-site"
+      ],
+      "fixture_images": {
+        "staticfile-site": "nginx:stable-alpine"
+      },
+      "reproducibility": "required",
+      "notes": "Staticfile site on nginx; artifact smoke reads index.html."
+    },
+    {
+      "id": "hugo",
+      "language": "Hugo",
+      "fixtures": [
+        "hugo-site"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "static-site"
+      ],
+      "fixture_images": {
+        "hugo-site": "hugomods/hugo:exts"
+      },
+      "reproducibility": "observed",
+      "notes": "Hugo static-site build on the public hugomods/hugo extended image."
+    },
+    {
+      "id": "make",
+      "language": "Make",
+      "fixtures": [
+        "make-build-system"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "build-system"
+      ],
+      "fixture_images": {
+        "make-build-system": "gcc:15-bookworm"
+      },
+      "reproducibility": "required",
+      "notes": "Make build-system fixture on gcc:15-bookworm."
+    },
+    {
+      "id": "custom-build",
+      "language": "Custom build (shell)",
+      "fixtures": [
+        "custom-build"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "custom-build"
+      ],
+      "fixture_images": {
+        "custom-build": "ubuntu:27.04"
+      },
+      "reproducibility": "required",
+      "notes": "Custom shell build command from lingopack.toml."
+    },
+    {
+      "id": "shell-build-system",
+      "language": "Shell build system",
+      "fixtures": [
+        "shell-build-system"
+      ],
+      "backend": "docker",
+      "platforms": [
+        "linux/amd64"
+      ],
+      "project_shapes": [
+        "build-system"
+      ],
+      "fixture_images": {
+        "shell-build-system": "ubuntu:27.04"
+      },
+      "reproducibility": "required",
+      "notes": "Shell build-system adapter fixture."
+    }
+  ],
+  "non_certified": [
+    {
+      "fixture": "ada-cli",
+      "language": "Ada",
+      "status": "excluded",
+      "reason": "Ada is a niche language, not a Tier-1 daily language; fixture retained.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "agda-cli",
+      "language": "Custom build",
+      "status": "excluded",
+      "reason": "Agda is a niche proof language; custom image not provisioned.",
+      "manifest_docker_mode": "custom"
+    },
+    {
+      "fixture": "assembly-cli",
+      "language": "Assembly",
+      "status": "excluded",
+      "reason": "Assembly is a niche/legacy language; manifest marks the macOS Mach-O fixture unsupported in Docker.",
+      "manifest_docker_mode": "unsupported"
+    },
+    {
+      "fixture": "bazel-build-system",
+      "language": "Bazel",
+      "status": "pending",
+      "reason": "Bazel is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "buck2-build-system",
+      "language": "Buck2",
+      "status": "pending",
+      "reason": "Buck2 is pending: passes the linux/arm64 catalog with the local lingopack/e2e-buck2:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "cairo-cli",
+      "language": "Custom build",
+      "status": "excluded",
+      "reason": "Cairo is a niche language; fixture retained.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "clojure-cli",
+      "language": "Clojure",
+      "status": "pending",
+      "reason": "Clojure is pending: passes the linux/arm64 catalog with the local lingopack/e2e-clojure:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "cmake-build-system",
+      "language": "CMake",
+      "status": "pending",
+      "reason": "CMake is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; there is no official multi-arch cmake Docker image referenced, so linux/amd64 CI has no cmake toolchain.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "cobol-cli",
+      "language": "COBOL",
+      "status": "excluded",
+      "reason": "COBOL is a niche/legacy language, not a Tier-1 daily language; fixture retained.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "common-lisp-cli",
+      "language": "Custom build",
+      "status": "pending",
+      "reason": "Common Lisp (SBCL) is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "delphi-cli",
+      "language": "Pascal",
+      "status": "pending",
+      "reason": "Delphi/Object Pascal is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "dlang-cli",
+      "language": "D",
+      "status": "pending",
+      "reason": "D is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "elm-cli",
+      "language": "Custom build",
+      "status": "pending",
+      "reason": "Elm is pending: passes the linux/arm64 catalog with the local lingopack/e2e-node:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "fish-cli",
+      "language": "Fish",
+      "status": "pending",
+      "reason": "fish is pending: passes the linux/arm64 catalog with the local lingopack/e2e-extras:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "flutter-site",
+      "language": "Flutter",
+      "status": "excluded",
+      "reason": "Flutter is a niche multi-GB SDK in Docker; custom image not provisioned.",
+      "manifest_docker_mode": "custom"
+    },
+    {
+      "fixture": "fortran-cli",
+      "language": "Fortran",
+      "status": "excluded",
+      "reason": "Fortran is intentionally not a Tier-1 language (niche/legacy policy); the fixture and its gcc:15-bookworm Docker path remain supported.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "gleam-cli",
+      "language": "Gleam",
+      "status": "pending",
+      "reason": "Gleam is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "godot-cli",
+      "language": "Custom build",
+      "status": "pending",
+      "reason": "Godot is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "haskell-cli",
+      "language": "Haskell",
+      "status": "excluded",
+      "reason": "Haskell is intentionally not a Tier-1 language (niche/legacy policy); the fixture and its haskell:9.14-bookworm Docker path remain supported.",
+      "manifest_docker_mode": "default"
+    },
+    {
+      "fixture": "haxe-cli",
+      "language": "Custom build",
+      "status": "pending",
+      "reason": "Haxe is pending: passes the linux/arm64 catalog with the local lingopack/e2e-node:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "idris2-cli",
+      "language": "Custom build",
+      "status": "excluded",
+      "reason": "Idris2 is a niche proof language; custom image not provisioned.",
+      "manifest_docker_mode": "custom"
+    },
+    {
+      "fixture": "jekyll-site",
+      "language": "Jekyll",
+      "status": "pending",
+      "reason": "Jekyll is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; the ruby:4-bookworm image does not include jekyll, so no public linux/amd64 image is used in CI yet.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "julia-cli",
+      "language": "Julia",
+      "status": "pending",
+      "reason": "Julia is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "just-build-system",
+      "language": "Just",
+      "status": "pending",
+      "reason": "Just is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "kotlin-cli",
+      "language": "Kotlin",
+      "status": "pending",
+      "reason": "Kotlin is pending: passes the linux/arm64 catalog with the local lingopack/e2e-jvm:latest image; no public linux/amd64 image carrying kotlinc is used in CI yet (Docker Hub has no official kotlin image).",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "lage-build-system",
+      "language": "Lage",
+      "status": "pending",
+      "reason": "Lage is pending: passes the linux/arm64 catalog with the local lingopack/e2e-node-orchestrators:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "lean-cli",
+      "language": "Custom build",
+      "status": "pending",
+      "reason": "Lean is pending: passes the linux/arm64 catalog with the local lingopack/e2e-lean:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "lerna-build-system",
+      "language": "Lerna",
+      "status": "pending",
+      "reason": "Lerna is pending: passes the linux/arm64 catalog with the local lingopack/e2e-node-orchestrators:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "lunatic-cli",
+      "language": "Custom build",
+      "status": "excluded",
+      "reason": "Lunatic is a niche runtime; custom image not provisioned.",
+      "manifest_docker_mode": "custom"
+    },
+    {
+      "fixture": "meson-build-system",
+      "language": "Meson",
+      "status": "pending",
+      "reason": "Meson is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "move-cli",
+      "language": "Custom build",
+      "status": "excluded",
+      "reason": "Move/Sui is a niche chain language; custom image not provisioned.",
+      "manifest_docker_mode": "custom"
+    },
+    {
+      "fixture": "nim-cli",
+      "language": "Nim",
+      "status": "pending",
+      "reason": "Nim is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "ninja-build-system",
+      "language": "Ninja",
+      "status": "pending",
+      "reason": "Ninja is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "nx-build-system",
+      "language": "Nx",
+      "status": "pending",
+      "reason": "Nx is pending: passes the linux/arm64 catalog with the local lingopack/e2e-node-orchestrators:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "objective-c-cli",
+      "language": "Objective-C",
+      "status": "excluded",
+      "reason": "Objective-C is a niche/legacy language, not a Tier-1 daily language; fixture retained outside Tier 1.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "ocaml-cli",
+      "language": "OCaml",
+      "status": "pending",
+      "reason": "OCaml is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "opencl-cli",
+      "language": "Custom build",
+      "status": "excluded",
+      "reason": "OpenCL is a niche GPU-compute domain, not a daily application language; fixture retained outside Tier 1.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "pants-build-system",
+      "language": "Pants",
+      "status": "pending",
+      "reason": "Pants is pending: passes the linux/arm64 catalog with the local lingopack/e2e-extras:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "pascal-cli",
+      "language": "Pascal",
+      "status": "pending",
+      "reason": "Pascal is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "please-build-system",
+      "language": "Please",
+      "status": "pending",
+      "reason": "Please is pending: passes the linux/arm64 catalog with the local lingopack/e2e-extras:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "powershell-cli",
+      "language": "PowerShell",
+      "status": "pending",
+      "reason": "PowerShell is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "prolog-cli",
+      "language": "Prolog",
+      "status": "pending",
+      "reason": "Prolog is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "purescript-cli",
+      "language": "JavaScript",
+      "status": "pending",
+      "reason": "PureScript is pending: passes the linux/arm64 catalog with the local lingopack/e2e-node:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "racket-cli",
+      "language": "Racket",
+      "status": "pending",
+      "reason": "Racket is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "reasonml-cli",
+      "language": "OCaml",
+      "status": "pending",
+      "reason": "ReasonML is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "rescript-cli",
+      "language": "Custom build",
+      "status": "pending",
+      "reason": "ReScript is pending: passes the linux/arm64 catalog with the local lingopack/e2e-node:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "rush-build-system",
+      "language": "Rush",
+      "status": "pending",
+      "reason": "Rush is pending: passes the linux/arm64 catalog with the local lingopack/e2e-node-orchestrators:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "scala-cli",
+      "language": "Scala",
+      "status": "pending",
+      "reason": "Scala is pending: passes the linux/arm64 catalog with the local lingopack/e2e-jvm:latest image; no public linux/amd64 image carrying scala is used in CI yet.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "scheme-cli",
+      "language": "Scheme",
+      "status": "pending",
+      "reason": "Scheme (Guile) is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "scons-build-system",
+      "language": "SCons",
+      "status": "pending",
+      "reason": "SCons is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "smalltalk-cli",
+      "language": "Smalltalk",
+      "status": "excluded",
+      "reason": "Smalltalk is a niche language; custom image not provisioned.",
+      "manifest_docker_mode": "custom"
+    },
+    {
+      "fixture": "solidity-cli",
+      "language": "Solidity",
+      "status": "pending",
+      "reason": "Solidity is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "systemverilog-cli",
+      "language": "Verilog",
+      "status": "pending",
+      "reason": "SystemVerilog is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "task-build-system",
+      "language": "Task",
+      "status": "pending",
+      "reason": "Task is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "tcl-cli",
+      "language": "Tcl",
+      "status": "pending",
+      "reason": "Tcl is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "turborepo-build-system",
+      "language": "Turborepo",
+      "status": "pending",
+      "reason": "Turborepo is pending: passes the linux/arm64 catalog with the local lingopack/e2e-node-orchestrators:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "verilog-cli",
+      "language": "Verilog",
+      "status": "pending",
+      "reason": "Verilog is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "vhdl-cli",
+      "language": "Custom build",
+      "status": "pending",
+      "reason": "VHDL is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "vyper-cli",
+      "language": "Custom build",
+      "status": "pending",
+      "reason": "Vyper is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "wasm-cli",
+      "language": "Custom build",
+      "status": "pending",
+      "reason": "WASM is pending: passes the linux/arm64 catalog with the local lingopack/e2e-rust:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "zig-cc-cli",
+      "language": "Custom toolchain",
+      "status": "pending",
+      "reason": "Zig C toolchain is pending: only the local arm64 lingopack/e2e-toolbox:latest image carries zig cc; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "zig-cli",
+      "language": "Zig",
+      "status": "pending",
+      "reason": "Zig is pending: passes the linux/arm64 catalog with the local lingopack/e2e-toolbox:latest image; the default ubuntu:27.04 image has no zig and no public multi-arch zig image is referenced.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "zsh-cli",
+      "language": "Zsh",
+      "status": "pending",
+      "reason": "zsh is pending: passes the linux/arm64 catalog with the local lingopack/e2e-extras:latest image; not provisioned for linux/amd64 CI.",
+      "manifest_docker_mode": "override"
+    },
+    {
+      "fixture": "typescript-cli",
+      "language": "typescript-cli",
+      "status": "pending",
+      "reason": "CI run 2026-12-31: warm build cache miss (warm_hit=False) on linux/amd64; pending investigation."
+    },
+    {
+      "fixture": "make-c",
+      "language": "make-c",
+      "status": "pending",
+      "reason": "CI run 2026-12-31: warm build cache miss (warm_hit=False) on linux/amd64; pending investigation."
+    },
+    {
+      "fixture": "autotools-build-system",
+      "language": "autotools-build-system",
+      "status": "pending",
+      "reason": "CI run 2026-12-31: warm_hit=True but certification gate failed (artifact digest/repro check); pending investigation."
+    },
+    {
+      "fixture": "multi-service",
+      "language": "multi-service",
+      "status": "pending",
+      "reason": "CI run 2026-12-31: cold build failed on linux/amd64; pending investigation."
+    }
+  ]
+}

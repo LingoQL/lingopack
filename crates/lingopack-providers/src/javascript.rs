@@ -2429,6 +2429,19 @@ impl Provider for NodeProvider {
                     server_command = vec!["node".into(), out_dir];
                     runtime_kind = RuntimeKind::Server;
                 }
+                // SvelteKit always writes the `.svelte-kit` workspace (server
+                // and client bundles under `.svelte-kit/output`, generated
+                // config). Adapters that do not emit the `build/` directory
+                // (for example adapter-vercel writes `.vercel/output` and the
+                // upstream `vite preview` serves `.svelte-kit/output`) still
+                // need their generated trees cached as build outputs; missing
+                // candidates are ignored by the stage cache.
+                for candidate in [".svelte-kit", ".vercel", ".output"] {
+                    let path = ctx.global(root, candidate);
+                    if !build_outputs.contains(&path) {
+                        build_outputs.push(path);
+                    }
+                }
                 cache_build = true;
             }
             Some("Remix") => {
@@ -2645,6 +2658,48 @@ impl Provider for NodeProvider {
                     for candidate in ["dist", "build", "out", "public"] {
                         let path = ctx.global(root, candidate);
                         build_outputs.push(path.clone());
+                    }
+                    if detection.metadata.get("workspace_wide").map(String::as_str) == Some("true")
+                    {
+                        // A workspace root build (for example `turbo run
+                        // build`) writes into each member instead of the
+                        // root dist/. Declare those generated trees as build
+                        // outputs so warm cache hits restore them and the
+                        // runtime artifact stays complete.
+                        let mut members: Vec<String> = Vec::new();
+                        for file in ctx.rel_files(root) {
+                            if let Some(dir) = file.strip_suffix("/package.json") {
+                                if !dir.is_empty()
+                                    && !dir.split('/').any(|part| part == "node_modules")
+                                    && !members.iter().any(|existing| existing == dir)
+                                {
+                                    members.push(dir.to_string());
+                                }
+                            }
+                        }
+                        members.sort();
+                        for member in &members {
+                            for candidate in [
+                                ".next", ".output", ".nitro", "dist", "build", "out", ".cache",
+                            ] {
+                                let path = ctx.global(root, &format!("{member}/{candidate}"));
+                                if !build_outputs.contains(&path) {
+                                    build_outputs.push(path);
+                                }
+                            }
+                            for generated in ["next-env.d.ts", "expo-env.d.ts"] {
+                                let path = ctx.global(root, &format!("{member}/{generated}"));
+                                if !build_outputs.contains(&path) {
+                                    build_outputs.push(path);
+                                }
+                            }
+                        }
+                        for candidate in [".next", ".output", ".nitro", ".cache"] {
+                            let path = ctx.global(root, candidate);
+                            if !build_outputs.contains(&path) {
+                                build_outputs.push(path);
+                            }
+                        }
                     }
                     cache_build = true;
                 } else if language == "TypeScript"

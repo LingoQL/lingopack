@@ -60,6 +60,14 @@ jobs:
         run: |
           export LINGOPACK_VERIFIED_EVIDENCE="$(cat tests/verified.json)"
           cargo build --workspace --release --locked
+      - name: Upload Linux release binary for Tier-1 Docker certification
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: lingopack-linux-release
+          path: target/release/lingopack
+          retention-days: 1
+          if-no-files-found: error
       - name: All-language cache declaration audit (Linux)
         if: runner.os == 'Linux'
         run: python3 tests/cache_matrix.py --binary target/release/lingopack --output reports/all-language-cache-evidence.json
@@ -108,3 +116,103 @@ jobs:
         run: |
           export LINGOPACK_TEST_BACKEND=bubblewrap
           target/release/lingopack doctor --verbose || true
+
+  # Tier-1 Certified Language program: full end-to-end Docker builds for every
+  # fixture in certification/tier1.json, sharded across Linux jobs. Each shard
+  # runs tests/language_certification.py (cold build + verify + runtime smoke +
+  # warm cache hit + reproducibility) and uploads its shard report. Shards are
+  # not allowed to fail softly: there is no continue-on-error on this matrix.
+  language-certification:
+    name: Tier-1 Docker certification (shard ${{ matrix.shard }}/6)
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    env:
+      TIER1_CERT_SHARDS: "6"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Download release binary
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: lingopack-linux-release
+          path: target/release
+      - name: Verify release binary
+        run: |
+          chmod +x target/release/lingopack
+          target/release/lingopack version --json
+      - name: Tier-1 Docker certification shard ${{ matrix.shard }}/${{ env.TIER1_CERT_SHARDS }}
+        run: |
+          python3 tests/language_certification.py \
+            --binary target/release/lingopack \
+            --shard "${{ matrix.shard }}/${TIER1_CERT_SHARDS}" \
+            --output "reports/language-certification-shard-${{ matrix.shard }}.json" \
+            --markdown "reports/language-certification-shard-${{ matrix.shard }}.md"
+      - name: Upload Tier-1 certification shard report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tier1-certification-shard-${{ matrix.shard }}
+          path: |
+            reports/language-certification-shard-${{ matrix.shard }}.json
+            reports/language-certification-shard-${{ matrix.shard }}.md
+          retention-days: 7
+          if-no-files-found: error
+
+  language-certification-gate:
+    name: Tier-1 Docker certification gate
+    needs: language-certification
+    if: always()
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Download Tier-1 shard reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: tier1-certification-shard-*
+          path: reports/shards
+          merge-multiple: true
+      - name: Merge shard reports and gate Tier-1 certification
+        env:
+          SHARD_RESULT: ${{ needs.language-certification.result }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          reports=(reports/shards/language-certification-shard-*.json)
+          echo "shard job result: ${SHARD_RESULT}; shard reports: ${#reports[@]}"
+          if [ "${#reports[@]}" -ne 6 ]; then
+            echo "expected 6 Tier-1 shard reports, found ${#reports[@]}"
+            exit 1
+          fi
+          python3 tests/language_certification.py \
+            --merge "${reports[@]}" \
+            --output reports/language-certification.json \
+            --markdown reports/language-certification.md
+          if [ "${SHARD_RESULT}" != "success" ]; then
+            echo "a Tier-1 certification shard job did not succeed (${SHARD_RESULT})"
+            exit 1
+          fi
+      - name: Upload Tier-1 certification report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tier1-certification-report
+          path: |
+            reports/language-certification.json
+            reports/language-certification.md
+          retention-days: 30
+          if-no-files-found: warn

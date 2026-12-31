@@ -61,6 +61,66 @@ fn pyproject_has_dependencies(ctx: &RepoContext, root: &str) -> bool {
     false
 }
 
+/// PEP 735 dependency groups that conventionally hold development-only tools.
+/// Runtime groups (for example `prod`, `production` or `runtime`) must not
+/// be mistaken for these.
+fn is_development_dependency_group(name: &str) -> bool {
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .any(|token| {
+            matches!(
+                token.to_ascii_lowercase().as_str(),
+                "dev"
+                    | "development"
+                    | "test"
+                    | "tests"
+                    | "lint"
+                    | "format"
+                    | "fmt"
+                    | "docs"
+                    | "doc"
+                    | "typing"
+                    | "typecheck"
+                    | "coverage"
+                    | "ci"
+                    | "benchmark"
+                    | "benchmarks"
+                    | "debug"
+                    | "all"
+            )
+        })
+}
+
+/// Non-development PEP 735 `[dependency-groups]` that should be installed at
+/// runtime. `uv export --no-dev` only emits main project dependencies and
+/// default groups, so groups such as Django's `prod` (which carries the
+/// PostgreSQL driver and gunicorn) are omitted unless explicitly requested.
+/// Group names come from untrusted project metadata, so only shell-safe names
+/// are accepted.
+fn uv_runtime_dependency_groups(ctx: &RepoContext, root: &str) -> Vec<String> {
+    let Some(text) = ctx.read_at(root, "pyproject.toml") else {
+        return Vec::new();
+    };
+    let Ok(value) = toml::from_str::<toml::Value>(&text) else {
+        return Vec::new();
+    };
+    let Some(groups) = value.get("dependency-groups").and_then(|v| v.as_table()) else {
+        return Vec::new();
+    };
+    let mut selected: Vec<String> = groups
+        .keys()
+        .filter(|name| {
+            !is_development_dependency_group(name)
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        })
+        .cloned()
+        .collect();
+    selected.sort();
+    selected
+}
+
 fn project_name(ctx: &RepoContext, root: &str, fallback: &str) -> String {
     if let Some(text) = ctx.read_at(root, "pyproject.toml") {
         if let Ok(value) = toml::from_str::<toml::Value>(&text) {
@@ -753,7 +813,22 @@ impl Provider for PythonProvider {
                 provision_stage_id = Some(id.to_string());
             }
             let script = match pm {
-                "uv" => "set -eu; export PATH=\"$PWD/.lingopack/tools/bin:$PATH\"; uv export --frozen --no-dev --no-hashes --output-file .lingopack/requirements.lock && uv pip install --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
+                "uv" => {
+                    let mut script = String::from(
+                        "set -eu; export PATH=\"$PWD/.lingopack/tools/bin:$PATH\"; uv export --frozen --no-dev --no-hashes",
+                    );
+                    // Runtime dependency groups (e.g. `prod`) are not part
+                    // of the default export; request them explicitly while
+                    // leaving development/test groups out.
+                    for group in uv_runtime_dependency_groups(ctx, root) {
+                        script.push_str(" --group ");
+                        script.push_str(&group);
+                    }
+                    script.push_str(
+                        " --output-file .lingopack/requirements.lock && uv pip install --target .lingopack/deps -r .lingopack/requirements.lock",
+                    );
+                    script
+                }
                 "poetry" => "set -eu; PYTHONPATH=\"$PWD/.lingopack/tools\" python3 -m poetry export --without-hashes --without dev -f requirements.txt -o .lingopack/requirements.lock && python3 -m pip install --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
                 "pipenv" => "set -eu; pipenv requirements > .lingopack/requirements.lock && python3 -m pip install --target .lingopack/deps -r .lingopack/requirements.lock".to_string(),
                 _ => if has_requirements(ctx, root) { "set -eu; python3 -m pip install --disable-pip-version-check --target .lingopack/deps -r requirements.txt".to_string() } else { "set -eu; python3 -m pip install --disable-pip-version-check --target .lingopack/deps .".to_string() },
@@ -1224,5 +1299,45 @@ mod tests {
         assert!(install.environment.contains_key("UV_CACHE_DIR"));
         assert!(!plan.toolchains.iter().any(|t| t.id == "uv"));
         assert_eq!(plan.container_image.as_deref(), Some(PYTHON_312_IMAGE));
+    }
+
+    #[test]
+    fn uv_plan_exports_runtime_dependency_groups_without_dev_tools() {
+        let plan = plan_for(&[
+            ("manage.py", "import django\n"),
+            (
+                "pyproject.toml",
+                "[project]\nname = \"site\"\ndependencies = [\"django==6.1.4\"]\n\n[dependency-groups]\ndev = [\"ruff==0.16.3\"]\ntests = [\"pytest==9.0.0\"]\nprod = [\"psycopg[c]==3.3.4\", \"gunicorn==26.0.0\"]\n",
+            ),
+            (
+                "uv.lock",
+                "version = 1\nrequires-python = \">=3.12\"\n\n[[package]]\nname = \"django\"\nversion = \"6.1.4\"\n",
+            ),
+        ]);
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        let script = install.commands[0].shell.as_deref().unwrap_or("");
+        assert!(script.contains("uv export --frozen --no-dev --no-hashes"));
+        assert!(script.contains(" --group prod "));
+        assert!(!script.contains("--group dev"));
+        assert!(!script.contains("--group tests"));
+    }
+
+    #[test]
+    fn uv_plan_without_dependency_groups_keeps_default_export() {
+        let plan = plan_for(&[
+            ("manage.py", "import django\n"),
+            (
+                "pyproject.toml",
+                "[project]\nname = \"site\"\ndependencies = [\"django==6.1.4\"]\n",
+            ),
+            (
+                "uv.lock",
+                "version = 1\nrequires-python = \">=3.12\"\n\n[[package]]\nname = \"django\"\nversion = \"6.1.4\"\n",
+            ),
+        ]);
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        let script = install.commands[0].shell.as_deref().unwrap_or("");
+        assert!(script.contains("uv export --frozen --no-dev --no-hashes --output-file"));
+        assert!(!script.contains("--group "));
     }
 }
