@@ -642,6 +642,374 @@ fn collect_dir(
     Ok(())
 }
 
+/// pnpm keeps some packages in its content-addressable store under the
+/// workspace staging directory and links them into `node_modules` (notably the
+/// `devEngines.runtime` Node distribution: `node_modules/node` and
+/// `node_modules/.bin/node`). The staging tree is deliberately excluded from
+/// artifacts, so those links would dangle after export. Materialize only the
+/// referenced pnpm-store payloads reachable from included paths at the link
+/// location, keeping the artifact self-contained without exporting the whole
+/// download store.
+const PNPM_STORE_STAGING_PREFIX: &str = ".lingopack/home/.cache/pnpm/store";
+
+#[derive(Clone, Debug)]
+struct MaterializedArtifactTarget {
+    canonical: PathBuf,
+    artifact_rel: String,
+}
+
+fn is_pnpm_store_target(ws: &Path, canonical: &Path) -> bool {
+    let Ok(rel) = canonical.strip_prefix(ws) else {
+        return false;
+    };
+    let rel = rel.to_string_lossy().replace('\\', "/");
+    rel == PNPM_STORE_STAGING_PREFIX || rel.starts_with(&format!("{PNPM_STORE_STAGING_PREFIX}/"))
+}
+
+/// Resolve where a canonical workspace path lives in the staged artifact.
+/// Materialized subtrees take precedence over their original (excluded)
+/// workspace location; everything else keeps its workspace-relative path.
+fn artifact_target_for_canonical(
+    ws: &Path,
+    canonical: &Path,
+    materialized: &[MaterializedArtifactTarget],
+) -> Option<String> {
+    let mut best: Option<&MaterializedArtifactTarget> = None;
+    for target in materialized {
+        if canonical == target.canonical || canonical.starts_with(&target.canonical) {
+            let length = target.canonical.as_os_str().len();
+            if best.is_none_or(|current| length > current.canonical.as_os_str().len()) {
+                best = Some(target);
+            }
+        }
+    }
+    if let Some(target) = best {
+        let suffix = canonical
+            .strip_prefix(&target.canonical)
+            .ok()?
+            .to_str()?
+            .replace('\\', "/");
+        return Some(if suffix.is_empty() {
+            target.artifact_rel.clone()
+        } else {
+            format!("{}/{suffix}", target.artifact_rel)
+        });
+    }
+    let rel = canonical
+        .strip_prefix(ws)
+        .ok()?
+        .to_str()?
+        .replace('\\', "/");
+    if rel.is_empty() {
+        None
+    } else {
+        Some(rel)
+    }
+}
+
+/// True when every entry the symlink points at is already present in the
+/// staged artifact. A directory link only resolves after export when the
+/// artifact carries its complete subtree; a partial copy still dangles.
+fn symlink_target_is_contained(
+    ws: &Path,
+    canonical: &Path,
+    materialized: &[MaterializedArtifactTarget],
+    map: &BTreeMap<String, ArtifactSource>,
+) -> Result<bool> {
+    if materialized
+        .iter()
+        .any(|target| canonical == target.canonical || canonical.starts_with(&target.canonical))
+    {
+        return Ok(true);
+    }
+    let Ok(rel) = canonical.strip_prefix(ws) else {
+        return Ok(false);
+    };
+    let Some(rel) = rel.to_str() else {
+        return Ok(false);
+    };
+    let rel = rel.replace('\\', "/");
+    if map.contains_key(&rel) {
+        return Ok(true);
+    }
+    let Ok(metadata) = fs::metadata(canonical) else {
+        return Ok(false);
+    };
+    if !metadata.is_dir() {
+        return Ok(false);
+    }
+    let mut has_entries = false;
+    for entry in WalkDir::new(canonical).follow_links(false) {
+        let entry = entry.map_err(|error| {
+            artifact_error(format!("artifact symlink target walk failed: {error}"))
+        })?;
+        if entry.path() == canonical || entry.file_type().is_dir() {
+            continue;
+        }
+        has_entries = true;
+        let Ok(entry_rel) = entry.path().strip_prefix(ws) else {
+            return Ok(false);
+        };
+        let Some(entry_rel) = entry_rel.to_str() else {
+            return Ok(false);
+        };
+        if !map.contains_key(&entry_rel.replace('\\', "/")) {
+            return Ok(false);
+        }
+    }
+    Ok(has_entries)
+}
+
+/// Replace a symlink that reaches into the excluded pnpm store with a real
+/// copy of the referenced payload at the link's location. Nested symlinks are
+/// re-validated against the workspace and staged as links; their targets are
+/// rewritten after all materialization rounds have produced their mappings.
+fn materialize_symlink_target(
+    ws: &Path,
+    rel: &str,
+    canonical: &Path,
+    excluded: &GlobSet,
+    map: &mut BTreeMap<String, ArtifactSource>,
+    materialized: &mut Vec<MaterializedArtifactTarget>,
+    added_symlinks: &mut Vec<String>,
+) -> Result<()> {
+    let metadata = fs::metadata(canonical).map_err(|error| {
+        artifact_error(format!(
+            "cannot inspect artifact symlink target for '{rel}': {error}"
+        ))
+    })?;
+    if metadata.is_file() {
+        map.remove(rel);
+        map.insert(
+            rel.to_string(),
+            ArtifactSource {
+                source: canonical.to_path_buf(),
+                rel: rel.to_string(),
+                kind: ArtifactSourceKind::File,
+                executable: metadata_is_executable(&metadata),
+            },
+        );
+        materialized.push(MaterializedArtifactTarget {
+            canonical: canonical.to_path_buf(),
+            artifact_rel: rel.to_string(),
+        });
+        return Ok(());
+    }
+    if !metadata.is_dir() {
+        return Err(artifact_error(format!(
+            "artifact symlink '{rel}' targets a special file"
+        )));
+    }
+    // Expand the referenced directory at the link location. Pushing the root
+    // first lets nested links resolve against the materialized subtree.
+    map.remove(rel);
+    materialized.push(MaterializedArtifactTarget {
+        canonical: canonical.to_path_buf(),
+        artifact_rel: rel.to_string(),
+    });
+    let walker = WalkDir::new(canonical)
+        .follow_links(false)
+        .sort_by_file_name()
+        .into_iter()
+        .filter_entry(|entry| {
+            if entry.path() == canonical {
+                return true;
+            }
+            let Ok(suffix) = entry.path().strip_prefix(canonical) else {
+                return false;
+            };
+            let Some(suffix) = suffix.to_str() else {
+                return false;
+            };
+            let virtual_rel = if suffix.is_empty() {
+                rel.to_string()
+            } else {
+                format!("{rel}/{}", suffix.replace('\\', "/"))
+            };
+            if entry.file_type().is_dir() && excluded.is_match(&virtual_rel) {
+                return false;
+            }
+            !excluded.is_match(&virtual_rel)
+        });
+    for entry in walker {
+        let entry = entry.map_err(|error| {
+            artifact_error(format!("artifact symlink target walk failed: {error}"))
+        })?;
+        if entry.path() == canonical {
+            continue;
+        }
+        let suffix = entry
+            .path()
+            .strip_prefix(canonical)
+            .map_err(|_| artifact_error("artifact symlink target escaped its directory"))?
+            .to_str()
+            .ok_or_else(|| artifact_error("artifact path is not UTF-8"))?
+            .replace('\\', "/");
+        let virtual_rel = format!("{rel}/{suffix}");
+        validate_relative_path(&virtual_rel, false)?;
+        let file_type = entry.file_type();
+        if file_type.is_dir() {
+            continue;
+        }
+        if file_type.is_symlink() {
+            let canonical_target = fs::canonicalize(entry.path()).map_err(|error| {
+                artifact_error(format!(
+                    "artifact symlink '{virtual_rel}' is broken: {error}"
+                ))
+            })?;
+            if !is_within(ws, &canonical_target) {
+                return Err(artifact_error(format!(
+                    "artifact symlink '{virtual_rel}' escapes the workspace"
+                )));
+            }
+            map.insert(
+                virtual_rel.clone(),
+                ArtifactSource {
+                    source: entry.path().to_path_buf(),
+                    rel: virtual_rel.clone(),
+                    kind: ArtifactSourceKind::Symlink(String::new()),
+                    executable: false,
+                },
+            );
+            added_symlinks.push(virtual_rel);
+        } else if file_type.is_file() {
+            let entry_metadata = fs::symlink_metadata(entry.path())?;
+            map.insert(
+                virtual_rel.clone(),
+                ArtifactSource {
+                    source: entry.path().to_path_buf(),
+                    rel: virtual_rel,
+                    kind: ArtifactSourceKind::File,
+                    executable: metadata_is_executable(&entry_metadata),
+                },
+            );
+        } else {
+            return Err(artifact_error(format!(
+                "artifact symlink target '{virtual_rel}' is a special file"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn rewrite_artifact_symlink_targets(
+    ws: &Path,
+    map: &mut BTreeMap<String, ArtifactSource>,
+    materialized: &[MaterializedArtifactTarget],
+) -> Result<()> {
+    for source in map.values_mut() {
+        let ArtifactSourceKind::Symlink(target) = &mut source.kind else {
+            continue;
+        };
+        let canonical = fs::canonicalize(&source.source).map_err(|error| {
+            artifact_error(format!(
+                "artifact symlink '{}' is broken: {error}",
+                source.rel
+            ))
+        })?;
+        if !is_within(ws, &canonical) {
+            return Err(artifact_error(format!(
+                "artifact symlink '{}' escapes the workspace",
+                source.rel
+            )));
+        }
+        let target_rel =
+            artifact_target_for_canonical(ws, &canonical, materialized).ok_or_else(|| {
+                artifact_error(format!(
+                    "artifact symlink '{}' target is not UTF-8",
+                    source.rel
+                ))
+            })?;
+        let parent = source
+            .rel
+            .rsplit_once('/')
+            .map(|(parent, _)| parent)
+            .unwrap_or(".");
+        *target = relative_between(parent, &target_rel);
+    }
+    Ok(())
+}
+
+/// Make pnpm store links self-contained before copying the artifact tree.
+/// Only links reachable from included artifact paths are visited; the store
+/// itself stays excluded, and every resolved target must remain inside the
+/// canonical workspace.
+fn resolve_pnpm_store_symlinks(
+    ws: &Path,
+    excluded: &GlobSet,
+    map: &mut BTreeMap<String, ArtifactSource>,
+) -> Result<()> {
+    let ws = canonical_root(ws)?;
+    let mut materialized: Vec<MaterializedArtifactTarget> = Vec::new();
+    let mut pending: Vec<String> = map
+        .iter()
+        .filter(|(_, source)| matches!(source.kind, ArtifactSourceKind::Symlink(_)))
+        .map(|(rel, _)| rel.clone())
+        .collect();
+    let mut rounds = 0usize;
+    loop {
+        let mut candidates: Vec<(usize, String, PathBuf)> = Vec::new();
+        for rel in pending.drain(..) {
+            let Some(source) = map.get(&rel) else {
+                continue;
+            };
+            if !matches!(source.kind, ArtifactSourceKind::Symlink(_)) {
+                continue;
+            }
+            let canonical = fs::canonicalize(&source.source).map_err(|error| {
+                artifact_error(format!("artifact symlink '{rel}' is broken: {error}"))
+            })?;
+            if !is_within(&ws, &canonical) {
+                return Err(artifact_error(format!(
+                    "artifact symlink '{rel}' escapes the workspace"
+                )));
+            }
+            if symlink_target_is_contained(&ws, &canonical, &materialized, map)? {
+                continue;
+            }
+            if !is_pnpm_store_target(&ws, &canonical) {
+                continue;
+            }
+            candidates.push((canonical.as_os_str().len(), rel, canonical));
+        }
+        if candidates.is_empty() {
+            break;
+        }
+        // Shortest canonical targets first: a linked directory is materialized
+        // before file links nested inside it, so the payload is copied once.
+        candidates.sort();
+        let mut added = Vec::new();
+        for (_, rel, canonical) in candidates {
+            let Some(source) = map.get(&rel) else {
+                continue;
+            };
+            if !matches!(source.kind, ArtifactSourceKind::Symlink(_)) {
+                continue;
+            }
+            if symlink_target_is_contained(&ws, &canonical, &materialized, map)? {
+                continue;
+            }
+            materialize_symlink_target(
+                &ws,
+                &rel,
+                &canonical,
+                excluded,
+                map,
+                &mut materialized,
+                &mut added,
+            )?;
+        }
+        pending = added;
+        rounds += 1;
+        if rounds > 32 {
+            return Err(artifact_error(
+                "artifact pnpm-store symlink materialization did not converge",
+            ));
+        }
+    }
+    rewrite_artifact_symlink_targets(&ws, map, &materialized)
+}
+
 fn collect_artifact_sources(
     ws: &Path,
     plan: &BuildPlan,
@@ -858,6 +1226,7 @@ fn collect_artifact_sources(
     if map.is_empty() {
         return Err(artifact_error("artifact collection produced no files; check artifact include/exclude patterns and build outputs"));
     }
+    resolve_pnpm_store_symlinks(&ws, &excluded, &mut map)?;
     Ok(map)
 }
 
@@ -2533,6 +2902,7 @@ pub fn verify_artifacts(
         .and_then(|s| {
             Digest::from_hex(s).map_err(|_| artifact_error("invalid artifact digest in build.json"))
         })?;
+    verify_artifact_symlinks(&output.join("artifact"))?;
     let actual_artifact_digest = artifact_tree_digest(&output.join("artifact"))?;
     if build_artifact_digest != actual_artifact_digest {
         return Err(LingoPackError::Verification(
@@ -2800,6 +3170,213 @@ mod tests {
             map.get("internal-link").map(|entry| &entry.kind),
             Some(ArtifactSourceKind::Symlink(target)) if target == "real.txt"
         ));
+    }
+
+    #[cfg(unix)]
+    fn pnpm_store_symlink_fixture(ws: &Path, node_payload: &[u8]) -> PathBuf {
+        let node_dir = ws.join(
+            ".lingopack/home/.cache/pnpm/store/v11/links/@/node/24.24.0/\
+             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/node_modules/node",
+        );
+        fs::create_dir_all(node_dir.join("bin")).unwrap();
+        fs::write(node_dir.join("bin/node"), node_payload).unwrap();
+        fs::set_permissions(node_dir.join("bin/node"), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(
+            node_dir.join("package.json"),
+            b"{\"name\":\"node\",\"version\":\"24.24.0\"}",
+        )
+        .unwrap();
+        // An unreferenced store payload must stay excluded from the artifact.
+        let unrelated = ws.join(".lingopack/home/.cache/pnpm/store/v11/files/ab/unrelated");
+        fs::create_dir_all(unrelated.parent().unwrap()).unwrap();
+        fs::write(&unrelated, b"not referenced").unwrap();
+        fs::create_dir_all(ws.join("node_modules/.bin")).unwrap();
+        fs::create_dir_all(ws.join("node_modules/pkg")).unwrap();
+        fs::write(
+            ws.join("node_modules/pkg/index.js"),
+            b"module.exports = 1;\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(
+            "../.lingopack/home/.cache/pnpm/store/v11/links/@/node/24.24.0/\
+             aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/node_modules/node",
+            ws.join("node_modules/node"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink("../node/bin/node", ws.join("node_modules/.bin/node")).unwrap();
+        node_dir
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pnpm_store_symlinks_are_materialized_for_export_and_verify() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().join("project");
+        fs::create_dir_all(&ws).unwrap();
+        let payload = b"#!/bin/sh\necho node 24.24.0\n";
+        pnpm_store_symlink_fixture(&ws, payload);
+        let manifest = scan_source_tree(&ws, &SourceSnapshotOptions::default()).unwrap();
+        let p = plan(
+            &["directory"],
+            &["./node_modules/pkg/index.js"],
+            &["node_modules"],
+            false,
+        );
+        let sources = collect_artifact_sources(&ws, &p, None).unwrap();
+        assert!(!sources.contains_key("node_modules/node"));
+        assert!(matches!(
+            sources
+                .get("node_modules/node/bin/node")
+                .map(|entry| &entry.kind),
+            Some(ArtifactSourceKind::File)
+        ));
+        assert!(matches!(
+            sources.get("node_modules/.bin/node").map(|entry| &entry.kind),
+            Some(ArtifactSourceKind::Symlink(target)) if target == "../node/bin/node"
+        ));
+        let out = dir.path().join("output");
+        let options = ExportOptions {
+            build_id: "build-pnpm-1".into(),
+            output_dir: out.clone(),
+            started_at: "2026-01-01T00:00:00Z".into(),
+            finished_at: "2026-01-01T00:00:01Z".into(),
+            backend: BackendKind::SandboxExec,
+            source_manifest: Some(manifest),
+            signing_key_path: Some(dir.path().join("signing.key")),
+            ..ExportOptions::default()
+        };
+        let exported = export_artifacts(&p, &ws, &options).unwrap();
+        let artifact = out.join("artifact");
+        let node = artifact.join("node_modules/node/bin/node");
+        assert!(node.is_file());
+        assert!(!fs::symlink_metadata(&node)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(fs::read(&node).unwrap(), payload);
+        assert!(metadata_is_executable(
+            &fs::symlink_metadata(&node).unwrap()
+        ));
+        assert!(artifact.join("node_modules/node/package.json").is_file());
+        let bin = artifact.join("node_modules/.bin/node");
+        assert!(fs::symlink_metadata(&bin).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read_link(&bin).unwrap(), Path::new("../node/bin/node"));
+        assert_eq!(
+            fs::canonicalize(&bin).unwrap(),
+            fs::canonicalize(&node).unwrap()
+        );
+        assert!(is_within(
+            &canonical_root(&artifact).unwrap(),
+            &fs::canonicalize(&bin).unwrap()
+        ));
+        assert!(!artifact.join(".lingopack").exists());
+        assert!(!artifact.join("node_modules/node/unrelated").exists());
+        // The exported tree stays functional after the builder drops staging.
+        fs::remove_dir_all(ws.join(".lingopack")).unwrap();
+        assert_eq!(fs::read(fs::canonicalize(&bin).unwrap()).unwrap(), payload);
+        let key_hex = fs::read_to_string(out.join("metadata/public-key.hex")).unwrap();
+        let verified = verify_artifacts(&out, Some(key_hex.trim())).unwrap();
+        assert_eq!(verified.artifact_digest, exported.artifact_digest.unwrap());
+        assert!(
+            verified.checksums_verified
+                && verified.signature_verified
+                && verified.provenance_verified
+        );
+        // A dangling link introduced after export must fail artifact verify.
+        fs::remove_file(&bin).unwrap();
+        std::os::unix::fs::symlink("../node/bin/missing", &bin).unwrap();
+        let error = verify_artifacts(&out, None).unwrap_err().to_string();
+        assert!(
+            error.contains("dangling") || error.contains("broken") || error.contains("symlink"),
+            "{error}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn pnpm_store_symlinks_still_reject_workspace_escapes() {
+        // A nested link inside the referenced store payload escaping the
+        // workspace is rejected during materialization.
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().join("project");
+        let outside = dir.path().join("outside-secret.txt");
+        fs::write(&outside, b"secret").unwrap();
+        let node_dir =
+            ws.join(".lingopack/home/.cache/pnpm/store/v11/links/@/node/1/node_modules/node");
+        fs::create_dir_all(node_dir.join("bin")).unwrap();
+        std::os::unix::fs::symlink(&outside, node_dir.join("bin/node")).unwrap();
+        fs::create_dir_all(ws.join("node_modules")).unwrap();
+        std::os::unix::fs::symlink(
+            "../.lingopack/home/.cache/pnpm/store/v11/links/@/node/1/node_modules/node",
+            ws.join("node_modules/node"),
+        )
+        .unwrap();
+        let p = plan(
+            &["directory"],
+            &["./node_modules/node"],
+            &["node_modules"],
+            false,
+        );
+        let error = collect_artifact_sources(&ws, &p, None)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("escapes the workspace"), "{error}");
+        assert!(!error.contains("outside-secret"));
+
+        // A store link whose target directory itself escapes the workspace is
+        // rejected by the existing symlink-escape check as well.
+        let dir2 = tempfile::tempdir().unwrap();
+        let ws2 = dir2.path().join("project");
+        let outside_dir = dir2.path().join("outside-store");
+        fs::create_dir_all(&outside_dir).unwrap();
+        fs::write(outside_dir.join("bin"), b"secret").unwrap();
+        let store_node =
+            ws2.join(".lingopack/home/.cache/pnpm/store/v11/links/@/node/1/node_modules/node");
+        fs::create_dir_all(store_node.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&outside_dir, &store_node).unwrap();
+        fs::create_dir_all(ws2.join("node_modules")).unwrap();
+        std::os::unix::fs::symlink(
+            "../.lingopack/home/.cache/pnpm/store/v11/links/@/node/1/node_modules/node",
+            ws2.join("node_modules/node"),
+        )
+        .unwrap();
+        let p2 = plan(
+            &["directory"],
+            &["./node_modules/node"],
+            &["node_modules"],
+            false,
+        );
+        let error = collect_artifact_sources(&ws2, &p2, None)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("escapes the workspace"), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn artifact_symlink_verification_rejects_dangling_and_escaping_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let artifact = dir.path().join("artifact");
+        fs::create_dir_all(&artifact).unwrap();
+        fs::write(artifact.join("real.txt"), b"payload").unwrap();
+        std::os::unix::fs::symlink("real.txt", artifact.join("link")).unwrap();
+        verify_artifact_symlinks(&artifact).unwrap();
+
+        std::os::unix::fs::symlink("missing.txt", artifact.join("dangling")).unwrap();
+        let error = verify_artifact_symlinks(&artifact).unwrap_err().to_string();
+        assert!(error.contains("dangling"), "{error}");
+        fs::remove_file(artifact.join("dangling")).unwrap();
+
+        let outside = dir.path().join("outside.txt");
+        fs::write(&outside, b"secret").unwrap();
+        std::os::unix::fs::symlink("../outside.txt", artifact.join("escape")).unwrap();
+        let error = verify_artifact_symlinks(&artifact).unwrap_err().to_string();
+        assert!(error.contains("escapes the artifact"), "{error}");
+        fs::remove_file(artifact.join("escape")).unwrap();
+
+        std::os::unix::fs::symlink(&outside, artifact.join("absolute")).unwrap();
+        let error = verify_artifact_symlinks(&artifact).unwrap_err().to_string();
+        assert!(error.contains("absolute target"), "{error}");
     }
 
     fn plan(

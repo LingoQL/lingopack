@@ -1156,6 +1156,10 @@
         {
           "path": "config/database.yml",
           "content": "default: &default\n  adapter: postgresql\n  encoding: utf8\n  username: postgres\n  prepared_statements: false\n\ndevelopment:\n  primary:\n    <<: *default\n    database: rubygems_development\n    host: <%= ENV.fetch(\"DB_HOST\", \"localhost\") %>\n    password: devpassword\n    pool: 5\n    timeout: 5000\n\ntest:\n  primary:\n    <<: *default\n    database: rubygems_test\n    host: <%= ENV.fetch(\"DB_HOST\", \"localhost\") %>\n    min_messages: warning\n    password: testpassword\n    pool: 5\n    timeout: 5000\n    gssencmode: disable\n\nstaging:\n  primary:\n    <<: *default\n    database: rubygems_staging\n    min_messages: error\n    pool: 30\n    reconnect: true\n\nproduction:\n  primary:\n    <<: *default\n    database: rubygems_production\n    min_messages: error\n    pool: 30\n    reconnect: true\n"
+        },
+        {
+          "path": ".agents/skills/README.md",
+          "content": "Corpus overlay: the pinned upstream tree commits a .claude/skills symlink to .agents/skills, but that target directory is not in git (only .agents/resume and .agents/setup are). This untracked placeholder makes the committed symlink resolve inside the workspace for LingoPack's source-snapshot symlink policy.\n"
         }
       ]
     },

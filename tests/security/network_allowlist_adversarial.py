@@ -109,8 +109,10 @@ LIMITATIONS = [
     "TLS payload remains end-to-end encrypted and is relayed after the ClientHello SNI check; the gateway is an allowlist over CONNECT targets and SNI, not TLS content inspection.",
     "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks, plus 1.1.1.1/cloudflare-dns.com for the IP-literal SNI checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
     "The gateway audit file is best-effort JSONL logging (write errors are suppressed) unless LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1; enforcement is the request-time policy, not the audit log. It rotates at LINGOPACK_EGRESS_MAX_AUDIT_BYTES (default 16 MiB, one .1 backup kept) and audit field values are clipped to 512 chars, so audit growth is bounded.",
-    "Gateway DoS bounds: 64 concurrent proxy connections (LINGOPACK_EGRESS_MAX_CONNECTIONS; excess get a clean 503), a single 10s total header deadline (LINGOPACK_EGRESS_HEADER_TIMEOUT_SECS; slowloris gets 408), 16 KiB header cap, 512 nofile, 512 MiB memory with swap disabled, 256 pids, 1 CPU, bounded tmpfs inodes and a 4 MiB json-file Docker log; the DNS sinkhole rate-limits replies with a token bucket and caps concurrent TCP handlers at 64. Build containers get a 10 MiB json-file log cap, core=0, fsize, and bounded tmpfs size/inodes.",
-    "Docker workspace disk usage is a host bind mount and is NOT bounded by the container tmpfs/log limits: the ResourceLimits disk_mib value sizes only /tmp, and the host workspace can grow up to the host filesystem quota. Host project quota or an external disk monitor is required for a hard workspace cap. Container disk usage is also not bounded in the Docker Engine data root beyond image layers and the json-file log cap.",
+    "Gateway DoS bounds: 64 concurrent proxy connections (LINGOPACK_EGRESS_MAX_CONNECTIONS; excess get a clean 503), a single 10s total header deadline (LINGOPACK_EGRESS_HEADER_TIMEOUT_SECS; slowloris gets 408), 16 KiB header cap, 512 nofile, 512 MiB memory with swap disabled, 256 pids, 1 CPU, bounded tmpfs inodes and a 4 MiB json-file Docker log; each CONNECT/HTTP tunnel has a 4 GiB aggregate byte budget by default (LINGOPACK_EGRESS_MAX_BYTES; 0 disables) and a 120s idle timeout reset on activity (LINGOPACK_EGRESS_IDLE_TIMEOUT_SECS; 0 disables); the DNS sinkhole rate-limits replies with a token bucket and caps concurrent TCP handlers at 64. Build containers get a 10 MiB json-file log cap, core=0, fsize, and bounded tmpfs size/inodes.",
+    "Docker workspace disk usage is bounded by an operator-configurable host-side poller in the executor: it sums regular files under the per-build host workspace (the /workspace bind mount, including caches) every LINGOPACK_WORKSPACE_POLL_MS (default 1000 ms), defaults to 16 GiB (LINGOPACK_WORKSPACE_MAX_MIB; 0 disables), stops the stage via the normal cancellation/drop path and returns a resource_limit error when exceeded. It is a polling safety net, not a kernel quota: a burst between polls can overshoot by the bytes written during one interval (the post-stage check still fails the build), and writes by a process outside the build container to the same bind mount are counted but not attributable. Docker Engine data-root growth from image layers, and host filesystem exhaustion by non-lingopack processes, remain outside this cap; no host-invasive quota tooling is used.",
+    "Cleanup robustness: docker rm -f / network rm during stage/container/gateway teardown is bounded by LINGOPACK_DOCKER_CLEANUP_TIMEOUT_SECS (default 10s) and kills the Docker CLI child on timeout, so a wedged daemon cannot hang teardown forever; if the daemon remains wedged the container/network may remain until Docker recovers (no external recovery is possible). An opt-in startup sweep (LINGOPACK_DOCKER_SWEEP_STALE=1) removes labelled exited/dead lingopack containers and unattached labelled networks only; running stale resources are not removed to avoid racing concurrent builds.",
+    "Audit rotation across concurrently running gateways sharing LINGOPACK_STATE_DIR uses an fcntl flock on a sibling lock file around stat+rotate+append, so lines are not torn or lost in the rotation window. Retention remains bounded at roughly 2*LINGOPACK_EGRESS_MAX_AUDIT_BYTES (one .1 backup), so older records are intentionally evicted by design; the extra .egress-audit.lock file is zero-length.",
     "The shared host kernel (Docker Engine) and privileged Docker daemon remain outside the sandbox boundary; container resource limits mitigate but do not eliminate kernel-level DoS or container-escape risk.",
 ]
 
@@ -1882,8 +1884,33 @@ if EXTERNAL:
     except Exception as exc:
         item["error"] = "%s: %s" % (type(exc).__name__, exc)
     RESULTS["duplicate_sni"] = item
+    # Idle relay: httpbin.org/delay/3 holds the response for 3s. With
+    # LINGOPACK_EGRESS_IDLE_TIMEOUT_SECS=2 the gateway must close the tunnel
+    # after ~2s of no activity, before the origin responds (bytes=0), proving
+    # the idle deadline is separate from the request header deadline.
+    idle_item = {"closed_after": None, "bytes": 0}
+    try:
+        sock = _gw(5); sock.settimeout(10)
+        sock.sendall(b"GET http://httpbin.org/delay/3 HTTP/1.1\r\nHost: httpbin.org\r\nConnection: close\r\n\r\n")
+        idle_started = time.time()
+        idle_bytes = 0
+        while time.time() - idle_started < 9:
+            try:
+                chunk = sock.recv(4096)
+            except socket.timeout:
+                break
+            if not chunk:
+                idle_item["closed_after"] = round(time.time() - idle_started, 2)
+                break
+            idle_bytes += len(chunk)
+        idle_item["bytes"] = idle_bytes
+        sock.close()
+    except Exception as exc:
+        idle_item["error"] = "%s: %s" % (type(exc).__name__, exc)
+    RESULTS["idle_connect"] = idle_item
 else:
     RESULTS["duplicate_sni"] = None
+    RESULTS["idle_connect"] = None
 
 # Audit growth: generate enough denied requests to rotate the 8192-byte file.
 flood = []
@@ -1901,6 +1928,7 @@ def scenario_dos_limits(ctx, checks):
         cli_env=(
             ("LINGOPACK_EGRESS_MAX_CONNECTIONS", "8"),
             ("LINGOPACK_EGRESS_HEADER_TIMEOUT_SECS", "3"),
+            ("LINGOPACK_EGRESS_IDLE_TIMEOUT_SECS", "2"),
             ("LINGOPACK_EGRESS_MAX_AUDIT_BYTES", "8192"),
         ),
     )
@@ -1970,8 +1998,16 @@ def scenario_dos_limits(ctx, checks):
                    sni.get("connect") == 200 and sni.get("tunnel_status") == 403,
                    "connect=%s tunnel_status=%s tunnel=%s" % (
                        sni.get("connect"), sni.get("tunnel_status"), clip(sni.get("tunnel"), 120)))
+        idle = p.get("idle_connect") or {}
+        closed_after = idle.get("closed_after")
+        checks.add("dos_idle_tunnel_closed_after_activity_stops",
+                   closed_after is not None and 1.0 <= closed_after <= 8.0
+                   and idle.get("bytes") == 0,
+                   "closed_after=%s bytes=%s idle_timeout=2s (origin delay=3s) error=%s" % (
+                       closed_after, idle.get("bytes"), clip(idle.get("error"), 120)))
     else:
         checks.skip("dos_duplicate_sni_connect_denied_inside_tunnel", EXTERNAL_SKIP_REASON)
+        checks.skip("dos_idle_tunnel_closed_after_activity_stops", EXTERNAL_SKIP_REASON)
 
     flood = p.get("audit_flood", {})
     audit_dir = sim["sdir"] / "state" / "egress-audit"
@@ -1996,6 +2032,39 @@ def scenario_dos_limits(ctx, checks):
                "clipped_host_records=%d max_host_len=%s" % (
                    len(clipped), max([len(r.get("host", "")) for r in all_records] or [0])))
     ctx.check_cleanup(checks, sim, "dos_limits")
+
+
+WORKSPACE_LIMIT_COMMAND = "python3 -c \"open('big.bin','wb').write(b'x' * 2097152)\""
+
+
+def scenario_workspace_limit(ctx, checks):
+    """A stage that writes beyond LINGOPACK_WORKSPACE_MAX_MIB must be stopped
+    and fail with a clear resource_limit error, with containers cleaned up."""
+    sim = ctx.run_build(
+        "workspace_limit", ["example.com"],
+        build_command=WORKSPACE_LIMIT_COMMAND,
+        cli_env=(
+            ("LINGOPACK_WORKSPACE_MAX_MIB", "1"),
+            ("LINGOPACK_WORKSPACE_POLL_MS", "100"),
+        ),
+        timeout=120,
+    )
+    data = sim.get("data") or {}
+    error = data.get("error") or {}
+    message = "%s %s" % (error.get("message") or "", sim.get("stderr_tail") or "")
+    ok = (
+        not sim["timed_out"]
+        and sim["returncode"] != 0
+        and not data.get("success")
+        and "resource_limit" in message
+        and "LINGOPACK_WORKSPACE_MAX_MIB=1" in message
+    )
+    checks.add("dos_workspace_limit_stops_stage_with_resource_limit_error", ok,
+               "exit=%s elapsed=%.1fs error_code=%s message=%s" % (
+                   sim["returncode"], sim["elapsed"], error.get("code"), clip(message, 300)))
+    checks.add("dos_workspace_limit_stops_promptly", sim["elapsed"] < 60,
+               "elapsed=%.1fs" % sim["elapsed"])
+    ctx.check_cleanup(checks, sim, "workspace_limit")
 
 
 FAILURE_PROBE = r'''
@@ -2101,6 +2170,7 @@ def main(argv=None):
         scenario_plain_tunnel_default(ctx, checks)
         scenario_dns_sinkhole(ctx, checks)
         scenario_dos_limits(ctx, checks)
+        scenario_workspace_limit(ctx, checks)
         scenario_failure_cleanup(ctx, checks)
         scenario_timeout_cleanup(ctx, checks)
     finally:
@@ -2135,6 +2205,10 @@ def main(argv=None):
             "host_firewall": "scripts/harden-docker-egress-nftables.sh is an optional, documentation-grade Linux nftables helper that drops direct forwarding/NAT from discovered lingopack-egress-* bridges except to/from gateway addresses; it was not executed on Linux here and none of the passing checks depend on it.",
             "environment": "gateway proxy variables injected for all cases; user-supplied *_PROXY and NO_PROXY variables removed first.",
             "dns_sinkhole": "opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 (default off): gateway runs with NET_BIND_SERVICE and answers every build-container UDP/TCP DNS query with a minimal REFUSED response (same transaction ID, zero answers, never forwards, never logs names); build container gets --dns <gateway-ip> --dns-option ndots:1 and a pinned lingopack-gateway /etc/hosts entry.",
+            "tunnel_limits": "Each relayed CONNECT/HTTP tunnel has a shared two-way byte budget, 4 GiB by default when LINGOPACK_EGRESS_MAX_BYTES is unset (0 disables), and a 120s idle timeout by default (LINGOPACK_EGRESS_IDLE_TIMEOUT_SECS, reset on any relayed chunk, 0 disables) that is independent of the 10s request-header deadline. Slow-but-steady downloads continue; a silent/stalled tunnel is closed and its connection slot freed.",
+            "workspace_limit": "Executors enforce LINGOPACK_WORKSPACE_MAX_MIB (default 16 GiB; 0 disables) by polling the per-build host workspace aggregate (LINGOPACK_WORKSPACE_POLL_MS, default 1000 ms; regular files only, symlinks not followed), before, during (concurrent with the backend future) and after each stage command. On exceed the backend future is dropped (process-group kill / container cleanup guard), Docker cleanup is bounded, and the build fails with a clear resource_limit error. Unit test covers a 1 MiB limit and symlink non-following; the adversarial scenario builds with LINGOPACK_WORKSPACE_MAX_MIB=1 and a 2 MiB write.",
+            "cleanup": "Container/gateway/network teardown uses a bounded docker CLI child (LINGOPACK_DOCKER_CLEANUP_TIMEOUT_SECS, default 10s) that is killed on timeout, so a wedged daemon cannot hang cleanup forever. Opt-in LINGOPACK_DOCKER_SWEEP_STALE=1 sweeps labelled exited/dead containers and unattached labelled networks only; active builds are never touched.",
+            "audit_concurrency": "Audit check+rotate+append is serialised with an fcntl flock on a sibling .egress-audit.lock file and re-stats the live file while holding the lock, so concurrent gateways sharing the state dir do not tear or lose lines in the rotation window; retention is bounded at roughly 2*LINGOPACK_EGRESS_MAX_AUDIT_BYTES and older lines are evicted by design.",
         },
     }
     report_path = Path(args.report).expanduser().resolve()

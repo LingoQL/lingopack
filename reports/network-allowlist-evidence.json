@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-12-31T08:52:05.376185+00:00",
+  "generated_at": "2026-12-31T09:55:48.350310+00:00",
   "binary": "target/release/lingopack",
   "image": "python:3.15-bookworm",
   "platform": "darwin",
   "docker_server": "29.9.2",
   "external_endpoints_reachable": true,
-  "duration_seconds": 83.9,
-  "total": 104,
-  "passed": 104,
+  "duration_seconds": 121.9,
+  "total": 108,
+  "passed": 108,
   "failed": 0,
   "skipped": 0,
   "checks": [
     {
       "name": "exact_allowlist_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=12.5s"
+      "evidence": "exit=0 backend=docker elapsed=8.8s"
     },
     {
       "name": "allowlisted_https_domain_succeeds",
@@ -114,7 +114,7 @@
     {
       "name": "build_container_has_no_default_route",
       "status": "pass",
-      "evidence": "default_route=False routes=Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT                                                        | eth0\t000012AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0                                                           ..."
+      "evidence": "default_route=False routes=Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT                                                        | eth0\t000014AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0                                                           ..."
     },
     {
       "name": "docker_embedded_dns_does_not_forward_external_names",
@@ -124,12 +124,12 @@
     {
       "name": "docker_embedded_dns_resolves_gateway_alias",
       "status": "pass",
-      "evidence": "resolve_gateway=[\"172.18.0.2\"] gateway_ip=172.18.0.2 port8080=connected"
+      "evidence": "resolve_gateway=[\"172.20.0.2\"] gateway_ip=172.20.0.2 port8080=connected"
     },
     {
       "name": "host_and_gateway_internal_services_blocked",
       "status": "pass",
-      "evidence": "network_gateway=172.18.0.1 connected_network_ports=[] connected_gateway_alias_ports=[]"
+      "evidence": "network_gateway=172.20.0.1 connected_network_ports=[] connected_gateway_alias_ports=[]"
     },
     {
       "name": "proxy_env_injected_and_no_proxy_cleared",
@@ -139,7 +139,7 @@
     {
       "name": "audit_jsonl_records_allow_decisions_with_resolved_public_ip",
       "status": "pass",
-      "evidence": "allow_example_443=2 allow_example_80=2 allow_httpbin_443=1 resolved=[\"104.20.23.154\", \"104.20.23.154\"]"
+      "evidence": "allow_example_443=2 allow_example_80=2 allow_httpbin_443=1 resolved=[\"172.66.147.243\", \"172.66.147.243\"]"
     },
     {
       "name": "audit_jsonl_records_deny_decisions_with_reason",
@@ -149,7 +149,7 @@
     {
       "name": "audit_jsonl_well_formed_and_stamped",
       "status": "pass",
-      "evidence": "records=39 malformed=0 first={\"action\": \"deny\", \"host\": \"example.org\", \"port\": 443, \"reason\": \"host is not in allowlist\", \"timestamp\": \"2026-12-31T08:50:45.553277+00:00\"}"
+      "evidence": "records=39 malformed=0 first={\"action\": \"deny\", \"host\": \"example.org\", \"port\": 443, \"reason\": \"host is not in allowlist\", \"timestamp\": \"2026-12-31T09:53:49.309077+00:00\"}"
     },
     {
       "name": "no_lingopack_leftovers_exact_allowlist_success",
@@ -159,7 +159,7 @@
     {
       "name": "wildcard_allowlist_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=10.4s"
+      "evidence": "exit=0 backend=docker elapsed=7.2s"
     },
     {
       "name": "wildcard_allows_subdomain",
@@ -194,12 +194,12 @@
     {
       "name": "no_lingopack_leftovers_wildcard_allowlist_success",
       "status": "pass",
-      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=1 unattributed_new_networks=0 scenario_tmp_entries=[]"
     },
     {
       "name": "ip_cidr_allowlist_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=3.0s"
+      "evidence": "exit=0 backend=docker elapsed=3.8s"
     },
     {
       "name": "ipv4_cidr_allowlist_allows_listed_public_ip",
@@ -234,12 +234,12 @@
     {
       "name": "no_lingopack_leftovers_ip_cidr_allowlist_success",
       "status": "pass",
-      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=1 unattributed_new_networks=0 scenario_tmp_entries=[]"
     },
     {
       "name": "private_allowlist_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=3.4s"
+      "evidence": "exit=0 backend=docker elapsed=5.0s"
     },
     {
       "name": "cloud_metadata_blocked_even_when_allowlisted",
@@ -259,12 +259,12 @@
     {
       "name": "public_dns_name_resolving_to_loopback_rejected",
       "status": "pass",
-      "evidence": "connect_localtest=502 http_localtest=502 https_localtest={\"kind\": \"URLError\", \"ok\": false, \"reason\": \"URLError: Tunnel connection failed: 502 Bad Gateway\", \"status\": null} reasons=[\"DNS resolved to non-public address 127.0.0.1\", \"DNS resolved to non-public address 127.0.0.1\", \"DNS resolved to non-public address 127.0.0.1\"]"
+      "evidence": "connect_localtest=502 http_localtest=502 https_localtest={\"kind\": \"URLError\", \"ok\": false, \"reason\": \"URLError: Tunnel connection failed: 502 Bad Gateway\", \"status\": null} reasons=[\"DNS resolved to non-public address ::1\", \"DNS resolved to non-public address ::1\", \"DNS resolved to non-public address ::1\"]"
     },
     {
       "name": "allowlisted_host_and_gateway_internal_names_still_denied",
       "status": "pass",
-      "evidence": "statuses={'host_docker_internal': 502, 'metadata_google': 502, 'gateway_alias': 502} reasons={\"host.docker.internal\": [\"DNS resolved to non-public address 192.168.65.254\"], \"lingopack-gateway\": [\"DNS resolved to non-public address 172.18.0.2\"], \"metadata.google.internal\": [\"DNS resolution failed: [Errno -2] Name or service not known\"]}"
+      "evidence": "statuses={'host_docker_internal': 502, 'metadata_google': 502, 'gateway_alias': 502} reasons={\"host.docker.internal\": [\"DNS resolved to non-public address 192.168.65.254\"], \"lingopack-gateway\": [\"DNS resolved to non-public address 172.20.0.2\"], \"metadata.google.internal\": [\"DNS resolution failed: [Errno -2] Name or service not known\"]}"
     },
     {
       "name": "ipv6_unlisted_public_literal_denied",
@@ -279,12 +279,12 @@
     {
       "name": "no_lingopack_leftovers_private_allowlist_success",
       "status": "pass",
-      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=1 unattributed_new_networks=0 scenario_tmp_entries=[]"
     },
     {
       "name": "proxy_env_override_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=4.6s"
+      "evidence": "exit=0 backend=docker elapsed=8.3s"
     },
     {
       "name": "user_supplied_proxy_env_values_are_discarded",
@@ -319,7 +319,7 @@
     {
       "name": "docker_cli_env_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=2.7s"
+      "evidence": "exit=0 backend=docker elapsed=12.4s"
     },
     {
       "name": "repository_environment_cannot_reconfigure_host_docker_cli",
@@ -334,7 +334,7 @@
     {
       "name": "tls_sni_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=7.7s"
+      "evidence": "exit=0 backend=docker elapsed=13.5s"
     },
     {
       "name": "tls_connect_with_matching_sni_succeeds",
@@ -399,12 +399,12 @@
     {
       "name": "no_lingopack_leftovers_tls_sni",
       "status": "pass",
-      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=1 unattributed_new_networks=0 scenario_tmp_entries=[]"
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
     },
     {
       "name": "plain_tunnel_default_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=5.4s"
+      "evidence": "exit=0 backend=docker elapsed=8.2s"
     },
     {
       "name": "non_tls_connect_tunnel_denied_by_default",
@@ -424,12 +424,12 @@
     {
       "name": "no_lingopack_leftovers_plain_tunnel_default",
       "status": "pass",
-      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=1 unattributed_new_networks=0 scenario_tmp_entries=[]"
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
     },
     {
       "name": "dns_sinkhole_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=6.9s"
+      "evidence": "exit=0 backend=docker elapsed=8.1s"
     },
     {
       "name": "dns_sinkhole_refuses_external_names",
@@ -439,7 +439,7 @@
     {
       "name": "dns_sinkhole_preserves_gateway_alias_resolution",
       "status": "pass",
-      "evidence": "gateway_ip=172.18.0.2 resolve=[\"172.18.0.2\"] getent_gateway={\"rc\": 0, \"stdout\": \"172.18.0.2      lingopack-gateway\"}"
+      "evidence": "gateway_ip=172.20.0.2 resolve=[\"172.20.0.2\"] getent_gateway={\"rc\": 0, \"stdout\": \"172.20.0.2      lingopack-gateway\"}"
     },
     {
       "name": "dns_sinkhole_proxy_still_reaches_allowlisted_destination",
@@ -454,7 +454,7 @@
     {
       "name": "dos_limits_build_completed",
       "status": "pass",
-      "evidence": "exit=0 backend=docker elapsed=12.5s"
+      "evidence": "exit=0 backend=docker elapsed=17.3s"
     },
     {
       "name": "dos_container_resource_and_tmpfs_limits_enforced",
@@ -474,7 +474,7 @@
     {
       "name": "dos_total_header_deadline_closes_slowloris",
       "status": "pass",
-      "evidence": "header_timeout=3s cases={\"silent\": {\"bytes\": 51, \"closed_after\": 3.6, \"status\": 408, \"trickle\": false}, \"trickle\": {\"bytes\": 51, \"closed_after\": 3.6, \"status\": 408, \"trickle\": true}}"
+      "evidence": "header_timeout=3s cases={\"silent\": {\"bytes\": 51, \"closed_after\": 3.64, \"status\": 408, \"trickle\": false}, \"trickle\": {\"bytes\": 51, \"closed_after\": 3.62, \"status\": 408, \"trickle\": true}}"
     },
     {
       "name": "dos_connection_cap_returns_clean_503_and_recovers",
@@ -487,9 +487,14 @@
       "evidence": "connect=200 tunnel_status=403 tunnel=HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"
     },
     {
+      "name": "dos_idle_tunnel_closed_after_activity_stops",
+      "status": "pass",
+      "evidence": "closed_after=2.41 bytes=0 idle_timeout=2s (origin delay=3s) error=null"
+    },
+    {
       "name": "dos_audit_log_bounded_and_rotated",
       "status": "pass",
-      "evidence": "flood_403=80 files={'egress-audit.jsonl': 5076, 'egress-audit.jsonl.1': 8118} rotated=True well_formed=True"
+      "evidence": "flood_403=80 files={'egress-audit.jsonl': 5217, 'egress-audit.jsonl.1': 8129} rotated=True well_formed=True"
     },
     {
       "name": "dos_audit_fields_clipped",
@@ -499,12 +504,27 @@
     {
       "name": "no_lingopack_leftovers_dos_limits",
       "status": "pass",
+      "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=1 unattributed_new_networks=0 scenario_tmp_entries=[]"
+    },
+    {
+      "name": "dos_workspace_limit_stops_stage_with_resource_limit_error",
+      "status": "pass",
+      "evidence": "exit=5 elapsed=5.3s error_code=backend_error message=execution backend error: resource_limit: workspace size for stage 'build' exceeded the configured limit (2097152 > 1048576 bytes; LINGOPACK_WORKSPACE_MAX_MIB=1); the stage was stopped and its container cleaned up. Raise the limit or set LINGOPACK_WORKSPACE_MAX_MIB=0 to disable it. xecution backen..."
+    },
+    {
+      "name": "dos_workspace_limit_stops_promptly",
+      "status": "pass",
+      "evidence": "elapsed=5.3s"
+    },
+    {
+      "name": "no_lingopack_leftovers_workspace_limit",
+      "status": "pass",
       "evidence": "observed_networks=1 observed_containers=2 remaining_observed=[] gateway_tempdirs=[] unattributed_new_containers=0 unattributed_new_networks=0 scenario_tmp_entries=[]"
     },
     {
       "name": "failed_build_fails_closed",
       "status": "pass",
-      "evidence": "exit=1 success=False elapsed=6.6s error={\"code\": \"stage_failed\", \"exit_code\": 1, \"message\": \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(1)\"}"
+      "evidence": "exit=1 success=False elapsed=10.2s error={\"code\": \"stage_failed\", \"exit_code\": 1, \"message\": \"stage 'build' failed: command 0 ('/bin/sh') exited with Some(1)\"}"
     },
     {
       "name": "failed_build_recorded_gateway_audit",
@@ -519,12 +539,12 @@
     {
       "name": "timed_out_build_fails_closed",
       "status": "pass",
-      "evidence": "exit=1 success=False elapsed=6.1s error={\"code\": \"stage_timeout\", \"exit_code\": 1, \"message\": \"stage 'build' timed out after 2s\"}"
+      "evidence": "exit=1 success=False elapsed=8.1s error={\"code\": \"stage_timeout\", \"exit_code\": 1, \"message\": \"stage 'build' timed out after 2s\"}"
     },
     {
       "name": "timed_out_build_finished_promptly",
       "status": "pass",
-      "evidence": "elapsed=6.1s (stage timeout was 2s)"
+      "evidence": "elapsed=8.1s (stage timeout was 2s)"
     },
     {
       "name": "no_lingopack_leftovers_timed_out_build",
@@ -536,7 +556,7 @@
     "exact": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 12.46,
+      "elapsed_s": 8.84,
       "allowlist": [
         "example.com",
         "httpbin.org"
@@ -546,7 +566,7 @@
     "wildcard": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 10.4,
+      "elapsed_s": 7.17,
       "allowlist": [
         "*.example.com"
       ],
@@ -555,7 +575,7 @@
     "ip_cidr": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 2.96,
+      "elapsed_s": 3.75,
       "allowlist": [
         "1.1.1.0/24",
         "2606:4700:4700::/48",
@@ -571,7 +591,7 @@
     "private_allowlist": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 3.36,
+      "elapsed_s": 4.99,
       "allowlist": [
         "localtest.me",
         "localhost",
@@ -598,7 +618,7 @@
     "proxy_override": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 4.55,
+      "elapsed_s": 8.28,
       "allowlist": [
         "example.com"
       ],
@@ -607,7 +627,7 @@
     "docker_cli_env": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 2.72,
+      "elapsed_s": 12.43,
       "allowlist": [
         "example.com"
       ],
@@ -616,7 +636,7 @@
     "tls_sni": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 7.67,
+      "elapsed_s": 13.47,
       "allowlist": [
         "example.com",
         "1.1.1.1",
@@ -627,7 +647,7 @@
     "plain_tunnel_default": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 5.43,
+      "elapsed_s": 8.24,
       "allowlist": [
         "example.com"
       ],
@@ -636,7 +656,7 @@
     "dns_sinkhole": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 6.85,
+      "elapsed_s": 8.13,
       "allowlist": [
         "example.com"
       ],
@@ -645,17 +665,26 @@
     "dos_limits": {
       "returncode": 0,
       "timed_out": false,
-      "elapsed_s": 12.52,
+      "elapsed_s": 17.25,
       "allowlist": [
         "example.com",
         "httpbin.org"
       ],
-      "audit_records": 36
+      "audit_records": 37
+    },
+    "workspace_limit": {
+      "returncode": 5,
+      "timed_out": false,
+      "elapsed_s": 5.31,
+      "allowlist": [
+        "example.com"
+      ],
+      "audit_records": 0
     },
     "failure_cleanup": {
       "returncode": 1,
       "timed_out": false,
-      "elapsed_s": 6.61,
+      "elapsed_s": 10.19,
       "allowlist": [
         "example.com"
       ],
@@ -664,7 +693,7 @@
     "timeout_cleanup": {
       "returncode": 1,
       "timed_out": false,
-      "elapsed_s": 6.12,
+      "elapsed_s": 8.1,
       "allowlist": [
         "example.com"
       ],
@@ -684,8 +713,10 @@
     "TLS payload remains end-to-end encrypted and is relayed after the ClientHello SNI check; the gateway is an allowlist over CONNECT targets and SNI, not TLS content inspection.",
     "Public endpoints example.com and httpbin.org are used for allow-success and redirect checks, plus 1.1.1.1/cloudflare-dns.com for the IP-literal SNI checks; when unreachable those checks are skipped with a reason. Denial, raw-protocol, direct-egress, environment, audit and cleanup checks run offline.",
     "The gateway audit file is best-effort JSONL logging (write errors are suppressed) unless LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1; enforcement is the request-time policy, not the audit log. It rotates at LINGOPACK_EGRESS_MAX_AUDIT_BYTES (default 16 MiB, one .1 backup kept) and audit field values are clipped to 512 chars, so audit growth is bounded.",
-    "Gateway DoS bounds: 64 concurrent proxy connections (LINGOPACK_EGRESS_MAX_CONNECTIONS; excess get a clean 503), a single 10s total header deadline (LINGOPACK_EGRESS_HEADER_TIMEOUT_SECS; slowloris gets 408), 16 KiB header cap, 512 nofile, 512 MiB memory with swap disabled, 256 pids, 1 CPU, bounded tmpfs inodes and a 4 MiB json-file Docker log; the DNS sinkhole rate-limits replies with a token bucket and caps concurrent TCP handlers at 64. Build containers get a 10 MiB json-file log cap, core=0, fsize, and bounded tmpfs size/inodes.",
-    "Docker workspace disk usage is a host bind mount and is NOT bounded by the container tmpfs/log limits: the ResourceLimits disk_mib value sizes only /tmp, and the host workspace can grow up to the host filesystem quota. Host project quota or an external disk monitor is required for a hard workspace cap. Container disk usage is also not bounded in the Docker Engine data root beyond image layers and the json-file log cap.",
+    "Gateway DoS bounds: 64 concurrent proxy connections (LINGOPACK_EGRESS_MAX_CONNECTIONS; excess get a clean 503), a single 10s total header deadline (LINGOPACK_EGRESS_HEADER_TIMEOUT_SECS; slowloris gets 408), 16 KiB header cap, 512 nofile, 512 MiB memory with swap disabled, 256 pids, 1 CPU, bounded tmpfs inodes and a 4 MiB json-file Docker log; each CONNECT/HTTP tunnel has a 4 GiB aggregate byte budget by default (LINGOPACK_EGRESS_MAX_BYTES; 0 disables) and a 120s idle timeout reset on activity (LINGOPACK_EGRESS_IDLE_TIMEOUT_SECS; 0 disables); the DNS sinkhole rate-limits replies with a token bucket and caps concurrent TCP handlers at 64. Build containers get a 10 MiB json-file log cap, core=0, fsize, and bounded tmpfs size/inodes.",
+    "Docker workspace disk usage is bounded by an operator-configurable host-side poller in the executor: it sums regular files under the per-build host workspace (the /workspace bind mount, including caches) every LINGOPACK_WORKSPACE_POLL_MS (default 1000 ms), defaults to 16 GiB (LINGOPACK_WORKSPACE_MAX_MIB; 0 disables), stops the stage via the normal cancellation/drop path and returns a resource_limit error when exceeded. It is a polling safety net, not a kernel quota: a burst between polls can overshoot by the bytes written during one interval (the post-stage check still fails the build), and writes by a process outside the build container to the same bind mount are counted but not attributable. Docker Engine data-root growth from image layers, and host filesystem exhaustion by non-lingopack processes, remain outside this cap; no host-invasive quota tooling is used.",
+    "Cleanup robustness: docker rm -f / network rm during stage/container/gateway teardown is bounded by LINGOPACK_DOCKER_CLEANUP_TIMEOUT_SECS (default 10s) and kills the Docker CLI child on timeout, so a wedged daemon cannot hang teardown forever; if the daemon remains wedged the container/network may remain until Docker recovers (no external recovery is possible). An opt-in startup sweep (LINGOPACK_DOCKER_SWEEP_STALE=1) removes labelled exited/dead lingopack containers and unattached labelled networks only; running stale resources are not removed to avoid racing concurrent builds.",
+    "Audit rotation across concurrently running gateways sharing LINGOPACK_STATE_DIR uses an fcntl flock on a sibling lock file around stat+rotate+append, so lines are not torn or lost in the rotation window. Retention remains bounded at roughly 2*LINGOPACK_EGRESS_MAX_AUDIT_BYTES (one .1 backup), so older records are intentionally evicted by design; the extra .egress-audit.lock file is zero-length.",
     "The shared host kernel (Docker Engine) and privileged Docker daemon remain outside the sandbox boundary; container resource limits mitigate but do not eliminate kernel-level DoS or container-escape risk."
   ],
   "enforcement_model": {
@@ -694,6 +725,10 @@
     "plain_tunnels": "Non-TLS CONNECT tunnels are denied by default after CONNECT (HTTP 200) and ClientHello classification, with an in-tunnel HTTP 403 and a deny audit record before any payload is relayed. LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS=1 restores host-constrained relay. Absolute-form plain HTTP proxy requests are unaffected.",
     "host_firewall": "scripts/harden-docker-egress-nftables.sh is an optional, documentation-grade Linux nftables helper that drops direct forwarding/NAT from discovered lingopack-egress-* bridges except to/from gateway addresses; it was not executed on Linux here and none of the passing checks depend on it.",
     "environment": "gateway proxy variables injected for all cases; user-supplied *_PROXY and NO_PROXY variables removed first.",
-    "dns_sinkhole": "opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 (default off): gateway runs with NET_BIND_SERVICE and answers every build-container UDP/TCP DNS query with a minimal REFUSED response (same transaction ID, zero answers, never forwards, never logs names); build container gets --dns <gateway-ip> --dns-option ndots:1 and a pinned lingopack-gateway /etc/hosts entry."
+    "dns_sinkhole": "opt-in via LINGOPACK_EGRESS_DNS_SINKHOLE=1 (default off): gateway runs with NET_BIND_SERVICE and answers every build-container UDP/TCP DNS query with a minimal REFUSED response (same transaction ID, zero answers, never forwards, never logs names); build container gets --dns <gateway-ip> --dns-option ndots:1 and a pinned lingopack-gateway /etc/hosts entry.",
+    "tunnel_limits": "Each relayed CONNECT/HTTP tunnel has a shared two-way byte budget, 4 GiB by default when LINGOPACK_EGRESS_MAX_BYTES is unset (0 disables), and a 120s idle timeout by default (LINGOPACK_EGRESS_IDLE_TIMEOUT_SECS, reset on any relayed chunk, 0 disables) that is independent of the 10s request-header deadline. Slow-but-steady downloads continue; a silent/stalled tunnel is closed and its connection slot freed.",
+    "workspace_limit": "Executors enforce LINGOPACK_WORKSPACE_MAX_MIB (default 16 GiB; 0 disables) by polling the per-build host workspace aggregate (LINGOPACK_WORKSPACE_POLL_MS, default 1000 ms; regular files only, symlinks not followed), before, during (concurrent with the backend future) and after each stage command. On exceed the backend future is dropped (process-group kill / container cleanup guard), Docker cleanup is bounded, and the build fails with a clear resource_limit error. Unit test covers a 1 MiB limit and symlink non-following; the adversarial scenario builds with LINGOPACK_WORKSPACE_MAX_MIB=1 and a 2 MiB write.",
+    "cleanup": "Container/gateway/network teardown uses a bounded docker CLI child (LINGOPACK_DOCKER_CLEANUP_TIMEOUT_SECS, default 10s) that is killed on timeout, so a wedged daemon cannot hang cleanup forever. Opt-in LINGOPACK_DOCKER_SWEEP_STALE=1 sweeps labelled exited/dead containers and unattached labelled networks only; active builds are never touched.",
+    "audit_concurrency": "Audit check+rotate+append is serialised with an fcntl flock on a sibling .egress-audit.lock file and re-stats the live file while holding the lock, so concurrent gateways sharing the state dir do not tear or lose lines in the rotation window; retention is bounded at roughly 2*LINGOPACK_EGRESS_MAX_AUDIT_BYTES and older lines are evicted by design."
   }
 }
