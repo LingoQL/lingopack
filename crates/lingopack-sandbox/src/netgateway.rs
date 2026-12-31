@@ -36,6 +36,10 @@ try:
     import fcntl
 except ImportError:  # Windows
     fcntl = None
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 MAX_HEADER = 65536
 CONNECTION_TIMEOUT = 15
@@ -780,7 +784,15 @@ class Proxy:
                 lock_path = os.path.join(os.path.dirname(self.audit_path),
                                          '.egress-audit.lock')
                 with open(lock_path, 'a+', encoding='utf-8') as lock_file:
-                    if fcntl is not None: fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+                    if fcntl is not None:
+                        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+                    elif msvcrt is not None:
+                        lock_file.seek(0, os.SEEK_END)
+                        if lock_file.tell() == 0:
+                            lock_file.write(' ')
+                            lock_file.flush()
+                        lock_file.seek(0)
+                        msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
                     try:
                         try:
                             current = os.path.getsize(self.audit_path)
@@ -800,7 +812,11 @@ class Proxy:
                             f.flush()
                         self.audit_size = current + len(encoded)
                     finally:
-                        if fcntl is not None: fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+                        if fcntl is not None:
+                            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+                        elif msvcrt is not None:
+                            lock_file.seek(0)
+                            msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
             except OSError:
                 if self.audit_fail_closed:
                     self.audit_failed = True
