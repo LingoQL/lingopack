@@ -2310,6 +2310,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(windows))] // the gateway runs in a Linux container; Windows Python lacks flock semantics
     fn gateway_script_audit_rotation_is_locked_across_processes() {
         if !python3_available() {
             eprintln!("python3 not found; skipping gateway script test");
