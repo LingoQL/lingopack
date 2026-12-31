@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use lingopack_core::model::{BackendKind, NetworkPolicy, ResourceLimits};
@@ -29,11 +30,145 @@ struct ContainerCleanup {
 
 impl Drop for ContainerCleanup {
     fn drop(&mut self) {
-        let _ = StdCommand::new(&self.docker)
-            .args(["rm", "-f", &self.name])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
+        // Never let a wedged Docker daemon hang cancellation/timeout cleanup:
+        // wait at most LINGOPACK_DOCKER_CLEANUP_TIMEOUT_SECS (default 10s) and
+        // kill the CLI child if it does not return in time.
+        let _ = run_docker_bounded(
+            &self.docker,
+            &["rm", "-f", &self.name],
+            docker_cleanup_timeout(),
+        );
+    }
+}
+
+/// Bounded cleanup timeout for `docker rm -f` / `docker network rm`.
+pub(crate) fn docker_cleanup_timeout() -> Duration {
+    let secs = std::env::var("LINGOPACK_DOCKER_CLEANUP_TIMEOUT_SECS")
+        .ok()
+        .and_then(|value| value.trim().parse::<f64>().ok())
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .map(|value| value.clamp(0.2, 300.0))
+        .unwrap_or(10.0);
+    Duration::from_secs_f64(secs)
+}
+
+/// Run a Docker CLI command with a hard timeout, killing the child (and thus
+/// closing the daemon request) when the deadline passes. Returns trimmed
+/// stdout on success and None on spawn failure, non-zero exit, or timeout.
+pub(crate) fn run_docker_capture_bounded(
+    docker: &Path,
+    args: &[&str],
+    timeout: Duration,
+) -> Option<String> {
+    let mut child = StdCommand::new(docker)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let mut out = String::new();
+                if let Some(mut stdout) = child.stdout.take() {
+                    use std::io::Read as _;
+                    let _ = stdout.read_to_string(&mut out);
+                }
+                return if status.success() {
+                    Some(out.trim().to_string())
+                } else {
+                    None
+                };
+            }
+            Ok(None) => {}
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+pub(crate) fn run_docker_bounded(docker: &Path, args: &[&str], timeout: Duration) -> bool {
+    run_docker_capture_bounded(docker, args, timeout).is_some()
+}
+
+/// Opt-in startup sweep (`LINGOPACK_DOCKER_SWEEP_STALE=1`) for resources left
+/// behind by a crashed/killed lingopack process. Only *managed* resources
+/// (labelled by this version) are considered, only exited/dead containers are
+/// removed, and networks are removed only when no container is attached, so a
+/// concurrently running build is never affected.
+pub(crate) fn maybe_sweep_stale_resources(docker: &Path) {
+    let enabled = std::env::var("LINGOPACK_DOCKER_SWEEP_STALE")
+        .ok()
+        .map(|value| matches!(value.trim(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false);
+    if !enabled {
+        return;
+    }
+    let timeout = docker_cleanup_timeout();
+    let mut stale = Vec::new();
+    for status in ["exited", "dead"] {
+        let filter = format!("status={status}");
+        if let Some(out) = run_docker_capture_bounded(
+            docker,
+            &[
+                "ps",
+                "-aq",
+                "--filter",
+                "label=lingopack.managed=true",
+                "--filter",
+                &filter,
+            ],
+            timeout,
+        ) {
+            stale.extend(
+                out.lines()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_string),
+            );
+        }
+    }
+    for id in stale {
+        let _ = run_docker_bounded(docker, &["rm", "-f", &id], timeout);
+    }
+    if let Some(out) = run_docker_capture_bounded(
+        docker,
+        &[
+            "network",
+            "ls",
+            "-q",
+            "--filter",
+            "label=lingopack.managed=true",
+        ],
+        timeout,
+    ) {
+        for network in out.lines().map(str::trim).filter(|line| !line.is_empty()) {
+            let attached = run_docker_capture_bounded(
+                docker,
+                &[
+                    "network",
+                    "inspect",
+                    "--format",
+                    "{{len .Containers}}",
+                    network,
+                ],
+                timeout,
+            );
+            if attached.as_deref() == Some("0") {
+                let _ = run_docker_bounded(docker, &["network", "rm", network], timeout);
+            }
+        }
     }
 }
 
@@ -472,6 +607,7 @@ impl ExecutionBackend for DockerBackend {
         let docker = docker_program().ok_or_else(|| {
             LingoPackError::Backend("docker CLI disappeared during preflight".into())
         })?;
+        maybe_sweep_stale_resources(&docker);
         let workspace = lingopack_security::canonical_root(&spec.workspace)?;
         lingopack_core::path::validate_relative_path(&spec.working_directory, true)?;
         let image = image_name(spec);
@@ -499,6 +635,10 @@ impl ExecutionBackend for DockerBackend {
             "--pull=never".into(),
             "--name".into(),
             name.clone(),
+            "--label".into(),
+            "lingopack.managed=true".into(),
+            "--label".into(),
+            "lingopack.kind=build".into(),
         ];
         args.extend(container_hardening_args(&spec.resources, host_cpus));
         #[cfg(unix)]
@@ -899,5 +1039,28 @@ mod tests {
                 assert!(tmpfs.contains("mode=1777"), "tmpfs mode missing: {tmpfs}");
             }
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bounded_cleanup_kills_child_on_timeout_and_returns_quickly() {
+        let started = Instant::now();
+        let ok = run_docker_bounded(
+            Path::new("/bin/sh"),
+            &["-c", "exec sleep 5"],
+            Duration::from_millis(300),
+        );
+        assert!(!ok, "timed-out cleanup must report failure");
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "cleanup blocked for {:?}",
+            started.elapsed()
+        );
+        let got = run_docker_capture_bounded(
+            Path::new("/bin/sh"),
+            &["-c", "printf ok"],
+            Duration::from_secs(2),
+        );
+        assert_eq!(got.as_deref(), Some("ok"));
     }
 }

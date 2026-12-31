@@ -31,13 +31,22 @@ const GATEWAY_PORT: u16 = 8080;
 const GATEWAY_LOG_MAX_SIZE: &str = "4m";
 
 const GATEWAY_SCRIPT: &str = r#"#!/usr/bin/env python3
-import argparse, asyncio, datetime, ipaddress, json, os, socket, sys, time
+import argparse, asyncio, datetime, fcntl, ipaddress, json, os, socket, sys, time
 
 MAX_HEADER = 65536
 CONNECTION_TIMEOUT = 15
 # Hard wall-clock deadline for the whole request header block (not per read),
 # so a slowloris client trickling one byte per read cannot hold a slot forever.
 HEADER_TOTAL_TIMEOUT = 10
+# Per-CONNECT-tunnel byte budget when the operator does not configure one.
+# Generous enough for normal package downloads; an explicit --max-bytes 0
+# (LINGOPACK_EGRESS_MAX_BYTES=0) disables the cap. The budget is shared by
+# both relay directions so one tunnel cannot move more than this many bytes.
+DEFAULT_MAX_BYTES = 4 * 1024 * 1024 * 1024
+# Idle timeout for an established tunnel after the request header deadline
+# has been met. Reset on every relayed chunk, so slow-but-steady downloads
+# keep working while a silent/stalled tunnel is closed and its slot freed.
+EGRESS_IDLE_TIMEOUT = 120.0
 # Concurrent client connections accepted by the proxy. Excess connections get
 # an immediate clean 503 and are closed instead of growing tasks/file handles.
 MAX_CONNECTIONS = 64
@@ -585,7 +594,69 @@ def gateway_limits():
         'dns_tcp_max_connections': DNS_TCP_MAX_CONNECTIONS,
         'dns_udp_rate': DNS_UDP_RATE,
         'dns_tcp_rate': DNS_TCP_RATE,
+        'default_max_bytes': DEFAULT_MAX_BYTES,
+        'idle_timeout': EGRESS_IDLE_TIMEOUT,
     }
+
+def audit_concurrency_writer(audit_path, worker, count, audit_max_bytes=8192):
+    """Test helper: write audit records through the locked rotation path."""
+    proxy = Proxy(Policy([]), audit_path, audit_max_bytes=audit_max_bytes)
+    for i in range(int(count)):
+        proxy.audit({'action': 'deny', 'host': 'rotation-probe-%s-%s' % (worker, i),
+                     'port': 443, 'reason': 'concurrent rotation probe'})
+    return int(count)
+
+async def relay_probe(max_bytes, idle_timeout):
+    """Test helper: exercise relay() against a local socketpair (no network)."""
+    holder = {}
+    connected = asyncio.Event()
+    async def handler(reader, writer):
+        holder['reader'] = reader
+        holder['writer'] = writer
+        connected.set()
+        try:
+            await writer.wait_closed()
+        except Exception:
+            pass
+    server = await asyncio.start_server(handler, '127.0.0.1', 0)
+    port = server.sockets[0].getsockname()[1]
+    client_reader, client_writer = await asyncio.open_connection('127.0.0.1', port)
+    await asyncio.wait_for(connected.wait(), timeout=3)
+    remote_sock, peer_sock = socket.socketpair()
+    proxy = Proxy(Policy([]), '', max_bytes=max_bytes, idle_timeout=idle_timeout)
+    peer_sock.sendall(b'0123456789')
+    started = time.monotonic()
+    task = asyncio.create_task(proxy.relay(
+        holder['reader'], holder['writer'], remote_sock, max_bytes, b'', idle_timeout))
+    received = bytearray()
+    eof = False
+    try:
+        while True:
+            chunk = await asyncio.wait_for(client_reader.read(4096), timeout=6)
+            if not chunk:
+                eof = True
+                break
+            received.extend(chunk)
+    except Exception:
+        pass
+    elapsed = time.monotonic() - started
+    try:
+        await asyncio.wait_for(task, timeout=3)
+    except Exception:
+        pass
+    for obj in (client_writer, peer_sock):
+        try: obj.close()
+        except Exception: pass
+    try:
+        server.close()
+        await server.wait_closed()
+    except Exception:
+        pass
+    return {'received': received.decode('latin1'), 'eof': eof,
+            'elapsed': round(elapsed, 2), 'bytes': len(received)}
+
+def relay_probe_sync(max_bytes, idle_timeout):
+    return asyncio.run(relay_probe(max_bytes, idle_timeout))
 
 def sinkhole_bump(kind):
     if SINKHOLE_STATS[kind] < DNS_COUNTER_MAX:
@@ -659,13 +730,16 @@ async def start_dns_sinkhole():
                      sort_keys=True), flush=True)
 
 class Proxy:
-    def __init__(self, policy, audit_path, max_bytes=0, audit_fail_closed=False,
+    def __init__(self, policy, audit_path, max_bytes=DEFAULT_MAX_BYTES,
+                 audit_fail_closed=False,
                  allow_plain_tunnels=False, max_connections=MAX_CONNECTIONS,
                  header_timeout=HEADER_TOTAL_TIMEOUT,
-                 audit_max_bytes=AUDIT_MAX_BYTES):
+                 audit_max_bytes=AUDIT_MAX_BYTES,
+                 idle_timeout=EGRESS_IDLE_TIMEOUT):
         self.policy = policy
         self.audit_path = audit_path
-        self.max_bytes = max_bytes
+        self.max_bytes = max(0, int(max_bytes))
+        self.idle_timeout = max(0.0, float(idle_timeout))
         self.audit_fail_closed = audit_fail_closed
         self.allow_plain_tunnels = allow_plain_tunnels
         self.audit_failed = False
@@ -686,15 +760,6 @@ class Proxy:
             return value[:AUDIT_FIELD_MAX] + '...'
         return value
 
-    def _rotate_audit(self):
-        # One previous generation is kept: bounded at roughly 2 * cap.
-        try:
-            if self.audit_path and os.path.exists(self.audit_path):
-                os.replace(self.audit_path, self.audit_path + '.1')
-        except OSError:
-            pass
-        self.audit_size = 0
-
     def audit(self, record):
         record = {key: self._clip_audit_value(value) for key, value in record.items()}
         record['timestamp'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -702,11 +767,36 @@ class Proxy:
         encoded = line.encode('utf-8')
         if self.audit_path:
             try:
-                if self.audit_max_bytes and self.audit_size + len(encoded) > self.audit_max_bytes:
-                    self._rotate_audit()
-                with open(self.audit_path, 'a', encoding='utf-8') as f:
-                    f.write(line)
-                self.audit_size += len(encoded)
+                # Multiple gateways in different containers can share the
+                # bind-mounted audit directory. Serialise check+rotate+append
+                # with an advisory flock on a sibling lock file, and re-stat
+                # the live file while holding the lock: without this a second
+                # gateway could overwrite/rotate based on a stale size and
+                # drop lines from the other gateway's rotation window.
+                lock_path = os.path.join(os.path.dirname(self.audit_path),
+                                         '.egress-audit.lock')
+                with open(lock_path, 'a+', encoding='utf-8') as lock_file:
+                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+                    try:
+                        try:
+                            current = os.path.getsize(self.audit_path)
+                        except OSError:
+                            current = 0
+                        if (self.audit_max_bytes
+                                and current + len(encoded) > self.audit_max_bytes):
+                            # One previous generation is kept: bounded at
+                            # roughly 2 * cap. Rotation is only performed while
+                            # the exclusive lock is held, so no append can be
+                            # lost or split across the rename.
+                            if os.path.exists(self.audit_path):
+                                os.replace(self.audit_path, self.audit_path + '.1')
+                            current = 0
+                        with open(self.audit_path, 'a', encoding='utf-8') as f:
+                            f.write(line)
+                            f.flush()
+                        self.audit_size = current + len(encoded)
+                    finally:
+                        fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
             except OSError:
                 if self.audit_fail_closed:
                     self.audit_failed = True
@@ -810,7 +900,8 @@ class Proxy:
                         await self.reject_tunnel(writer, remote, record)
                         return
                     self.audit(record)
-                    await self.relay(reader, writer, remote, self.max_bytes, prefix=prefix)
+                    await self.relay(reader, writer, remote, self.max_bytes,
+                                     prefix=prefix, idle_timeout=self.idle_timeout)
                     return
                 sni, sni_ambiguous = tls_client_hello_sni_checked(prefix)
                 if sni_ambiguous:
@@ -858,7 +949,8 @@ class Proxy:
                              'policy_reason':denial})
                         return
                 self.audit(record)
-                await self.relay(reader, writer, remote, self.max_bytes, prefix=prefix)
+                await self.relay(reader, writer, remote, self.max_bytes,
+                                 prefix=prefix, idle_timeout=self.idle_timeout)
                 return
             # Plain HTTP proxy request with absolute-form URI.
             from urllib.parse import urlsplit
@@ -892,7 +984,8 @@ class Proxy:
             request = [('%s %s %s' % (method, path, 'HTTP/1.1')).encode('latin1')] + headers
             remote.sendall(b'\r\n'.join(request) + b'\r\n\r\n')
             self.audit({'action':'allow','host':host,'port':port,'resolved_ip':ip,'method':method})
-            await self.relay(reader, writer, remote, self.max_bytes, prefix=leftover)
+            await self.relay(reader, writer, remote, self.max_bytes,
+                             prefix=leftover, idle_timeout=self.idle_timeout)
         except Exception as exc:
             self.audit({'action':'deny','host':host,'port':port,'reason':str(exc)})
             try:
@@ -913,22 +1006,51 @@ class Proxy:
         except Exception: pass
         try: writer.close()
         except Exception: pass
-    async def relay(self, reader, writer, remote, max_bytes=0, prefix=b''):
+    async def relay(self, reader, writer, remote, max_bytes=DEFAULT_MAX_BYTES,
+                    prefix=b'', idle_timeout=EGRESS_IDLE_TIMEOUT):
+        """Relay a tunnel with a shared byte budget and activity-reset idle deadline.
+
+        The byte budget is aggregate across both directions (a connection may
+        move at most max_bytes total). The idle deadline is reset whenever any
+        chunk moves in either direction, so slow-but-steady uploads/downloads
+        are not cut off; a tunnel that stays silent for idle_timeout is closed.
+        """
+        loop = asyncio.get_running_loop()
+        last_activity = loop.time()
+        used = 0
+        idle = max(0.0, float(idle_timeout))
+
+        async def with_idle(awaitable):
+            nonlocal last_activity
+            if not idle:
+                return await awaitable
+            remaining = max(0.05, idle - (loop.time() - last_activity))
+            return await asyncio.wait_for(awaitable, timeout=remaining)
+
+        def mark_activity():
+            nonlocal last_activity
+            last_activity = loop.time()
+
         async def from_socket(remote_sock):
-            total = 0
+            nonlocal used
             try:
                 while True:
-                    data = await asyncio.to_thread(remote_sock.recv, 65536)
+                    data = await with_idle(asyncio.to_thread(remote_sock.recv, 65536))
                     if not data: break
-                    total += len(data)
-                    if max_bytes and total > max_bytes:
-                        break
+                    if max_bytes:
+                        room = max_bytes - used
+                        if room <= 0: break
+                        if len(data) > room:
+                            data = data[:room]
+                    used += len(data)
+                    mark_activity()
                     writer.write(data)
-                    await writer.drain()
+                    await with_idle(writer.drain())
+                    if max_bytes and used >= max_bytes: break
             except Exception:
                 pass
         async def to_socket(remote_sock):
-            total = 0
+            nonlocal used
             pending = prefix
             try:
                 while True:
@@ -936,12 +1058,17 @@ class Proxy:
                         data = pending
                         pending = b''
                     else:
-                        data = await reader.read(65536)
+                        data = await with_idle(reader.read(65536))
                         if not data: break
-                    total += len(data)
-                    if max_bytes and total > max_bytes:
-                        break
-                    await asyncio.to_thread(remote_sock.sendall, data)
+                    if max_bytes:
+                        room = max_bytes - used
+                        if room <= 0: break
+                        if len(data) > room:
+                            data = data[:room]
+                    used += len(data)
+                    mark_activity()
+                    await with_idle(asyncio.to_thread(remote_sock.sendall, data))
+                    if max_bytes and used >= max_bytes: break
             except Exception:
                 pass
         tasks = [asyncio.create_task(to_socket(remote)), asyncio.create_task(from_socket(remote))]
@@ -963,7 +1090,10 @@ async def main():
     parser.add_argument('--port', type=int, default=8080)
     parser.add_argument('--audit', default='')
     parser.add_argument('--allow', action='append', default=[])
-    parser.add_argument('--max-bytes', type=int, default=0)
+    parser.add_argument('--max-bytes', type=int, default=DEFAULT_MAX_BYTES,
+                        help='per-tunnel relay byte budget (0 disables)')
+    parser.add_argument('--idle-timeout', type=float, default=EGRESS_IDLE_TIMEOUT,
+                        help='seconds a silent established tunnel may stay open')
     parser.add_argument('--audit-fail-closed', action='store_true')
     parser.add_argument('--dns-sinkhole', action='store_true',
                         help='answer every DNS query on UDP/TCP port 53 with REFUSED')
@@ -985,7 +1115,8 @@ async def main():
     policy = Policy(args.allow)
     proxy = Proxy(policy, args.audit, args.max_bytes, args.audit_fail_closed,
                   args.allow_plain_tunnels, args.max_connections,
-                  args.header_timeout, args.audit_max_bytes)
+                  args.header_timeout, args.audit_max_bytes,
+                  idle_timeout=args.idle_timeout)
     server = await asyncio.start_server(proxy.handle, '0.0.0.0', args.port,
                                         backlog=max(16, args.max_connections * 2))
     async with server:
@@ -1004,16 +1135,16 @@ struct CleanupGuard {
 
 impl Drop for CleanupGuard {
     fn drop(&mut self) {
-        let _ = Command::new(&self.docker)
-            .args(["rm", "-f", &self.gateway])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-        let _ = Command::new(&self.docker)
-            .args(["network", "rm", &self.network])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        // Bounded, kill-on-timeout cleanup: a wedged Docker daemon must never
+        // block cancellation/timeout cleanup forever.
+        let timeout = crate::docker::docker_cleanup_timeout();
+        let _ =
+            crate::docker::run_docker_bounded(&self.docker, &["rm", "-f", &self.gateway], timeout);
+        let _ = crate::docker::run_docker_bounded(
+            &self.docker,
+            &["network", "rm", &self.network],
+            timeout,
+        );
         if let Some(temp) = self.temp.take() {
             let _ = temp.close();
         }
@@ -1161,6 +1292,8 @@ pub fn start_gateway(
         "--internal".into(),
         "--label".into(),
         "lingopack.egress=gateway".into(),
+        "--label".into(),
+        "lingopack.managed=true".into(),
         network.clone(),
     ];
     run_docker(docker, &net_args, "network create")?;
@@ -1178,6 +1311,10 @@ pub fn start_gateway(
         "no".into(),
         "--name".into(),
         gateway.clone(),
+        "--label".into(),
+        "lingopack.managed=true".into(),
+        "--label".into(),
+        "lingopack.kind=gateway".into(),
         "--cap-drop".into(),
         "ALL".into(),
     ]);
@@ -1265,6 +1402,21 @@ pub fn start_gateway(
     {
         run_args.push("--header-timeout".into());
         run_args.push(format!("{:.1}", value.clamp(0.5, 120.0)));
+    }
+    if let Some(value) = std::env::var("LINGOPACK_EGRESS_IDLE_TIMEOUT_SECS")
+        .ok()
+        .and_then(|value| value.trim().parse::<f64>().ok())
+        .filter(|value| value.is_finite())
+    {
+        // 0 disables the idle watchdog; otherwise 0.2s..1h keeps tests fast
+        // and production tunnels bounded.
+        let clamped = if value <= 0.0 {
+            0.0
+        } else {
+            value.clamp(0.2, 3600.0)
+        };
+        run_args.push("--idle-timeout".into());
+        run_args.push(format!("{clamped:.2}"));
     }
     if let Some(value) = std::env::var("LINGOPACK_EGRESS_MAX_AUDIT_BYTES")
         .ok()
@@ -2094,10 +2246,147 @@ mod tests {
             "'dns_tcp_max_connections': 64",
             "'dns_udp_rate': 2000.0",
             "'dns_tcp_rate': 200.0",
+            "'default_max_bytes': 4294967296",
+            "'idle_timeout': 120.0",
         ] {
             assert!(limits.contains(expected), "missing {expected} in {limits}");
         }
         let got = run_gateway_script("token_bucket_probe", "[0.0, 2, 5]");
         assert_eq!(got, "2");
+    }
+
+    #[test]
+    fn gateway_script_relay_enforces_shared_budget_and_idle_timeout() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        // 10 bytes offered, budget 4: only 4 bytes may cross the tunnel.
+        let budget = run_gateway_script("relay_probe_sync", "[4, 30.0]");
+        assert!(budget.contains("'received': '0123'"), "{budget}");
+        assert!(budget.contains("'bytes': 4"), "{budget}");
+        assert!(budget.contains("'eof': True"), "{budget}");
+
+        // No data after the initial chunk: relay must close after ~0.5s idle,
+        // not wait for the peer to close.
+        let idle = run_gateway_script("relay_probe_sync", "[0, 0.5]");
+        assert!(idle.contains("'received': '0123456789'"), "{idle}");
+        assert!(idle.contains("'eof': True"), "{idle}");
+        let elapsed = idle
+            .split("'elapsed': ")
+            .nth(1)
+            .and_then(|rest| rest.split([',', '}']).next())
+            .and_then(|raw| raw.trim().parse::<f64>().ok())
+            .expect("elapsed in relay probe output");
+        assert!(
+            (0.3..3.0).contains(&elapsed),
+            "idle relay closed after {elapsed}s: {idle}"
+        );
+    }
+
+    #[test]
+    fn gateway_script_audit_rotation_is_locked_across_processes() {
+        if !python3_available() {
+            eprintln!("python3 not found; skipping gateway script test");
+            return;
+        }
+        let temp = tempfile::tempdir().expect("tempdir");
+        let script = temp.path().join("gateway.py");
+        std::fs::write(&script, GATEWAY_SCRIPT).expect("write script");
+
+        let run_workers = |audit: &std::path::Path, cap: u64, count: usize, workers: usize| {
+            let mut children = Vec::new();
+            for worker in 0..workers {
+                let args = format!(
+                    "[{:?}, {}, {}, {}]",
+                    audit.to_string_lossy(),
+                    worker,
+                    count,
+                    cap
+                );
+                children.push(
+                    Command::new("python3")
+                        .arg("-c")
+                        .arg(PY_DRIVER)
+                        .arg(&script)
+                        .arg("audit_concurrency_writer")
+                        .arg(args)
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::piped())
+                        .spawn()
+                        .expect("spawn audit writer"),
+                );
+            }
+            for child in children {
+                let output = child.wait_with_output().expect("wait audit writer");
+                assert!(
+                    output.status.success(),
+                    "audit writer failed: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            }
+        };
+        let read_records = |audit: &std::path::Path| -> Vec<serde_json::Value> {
+            let mut records = Vec::new();
+            let mut backup = audit.as_os_str().to_os_string();
+            backup.push(".1");
+            // Older generation first so a worker's sequence stays ordered.
+            for path in [std::path::PathBuf::from(backup), audit.to_path_buf()] {
+                let Ok(text) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                for line in text.lines().filter(|line| !line.trim().is_empty()) {
+                    let record: serde_json::Value = serde_json::from_str(line)
+                        .expect("every rotated audit line is complete JSON");
+                    assert!(record["timestamp"].is_string(), "record missing timestamp");
+                    records.push(record);
+                }
+            }
+            records
+        };
+
+        // Phase 1: large cap (no rotation). Every line from every concurrent
+        // writer must survive exactly once - the lock must not lose appends.
+        let audit = temp.path().join("phase1.jsonl");
+        run_workers(&audit, 1_048_576, 25, 4);
+        let records = read_records(&audit);
+        assert_eq!(records.len(), 100, "concurrent appends lost lines");
+        let mut hosts: Vec<String> = records
+            .iter()
+            .map(|record| record["host"].as_str().unwrap_or_default().to_string())
+            .collect();
+        hosts.sort();
+        hosts.dedup();
+        assert_eq!(hosts.len(), 100, "concurrent writers duplicated lines");
+
+        // Phase 2: small cap forces rotation while four writers race. The
+        // audit stays bounded at ~2*cap, every retained line is complete JSON,
+        // and a worker's records remain in sequence (no torn/interleaved bytes).
+        let audit = temp.path().join("phase2.jsonl");
+        run_workers(&audit, 2048, 30, 4);
+        let main = std::fs::metadata(&audit).expect("main audit").len();
+        let backup = std::fs::metadata(audit.with_file_name("phase2.jsonl.1"))
+            .expect("rotated backup")
+            .len();
+        assert!(main <= 2048, "main audit unbounded: {main}");
+        assert!(backup <= 2048, "rotated audit unbounded: {backup}");
+        let records = read_records(&audit);
+        assert!(!records.is_empty(), "rotation dropped everything");
+        for worker in 0..4 {
+            let mut seqs: Vec<u64> = records
+                .iter()
+                .filter_map(|record| {
+                    let host = record["host"].as_str()?;
+                    let suffix = host.strip_prefix(&format!("rotation-probe-{worker}-"))?;
+                    suffix.parse::<u64>().ok()
+                })
+                .collect();
+            let original = seqs.clone();
+            seqs.sort_unstable();
+            assert_eq!(
+                seqs, original,
+                "worker {worker} records were reordered or torn"
+            );
+        }
     }
 }

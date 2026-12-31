@@ -567,6 +567,96 @@ fn directory_size(path: &Path) -> u64 {
         .sum()
 }
 
+/// Default aggregate workspace cap (16 GiB) applied when
+/// `LINGOPACK_WORKSPACE_MAX_MIB` is unset. `0` explicitly disables the cap so
+/// operators can opt out; a huge monorepo can raise it. The cap covers every
+/// byte under the build's private host workspace (the `/workspace` bind mount),
+/// including caches and build outputs written by the container.
+const DEFAULT_WORKSPACE_MAX_MIB: u64 = 16 * 1024;
+const DEFAULT_WORKSPACE_POLL_MS: u64 = 1000;
+
+/// Parse `LINGOPACK_WORKSPACE_MAX_MIB`. Returns Ok(None) when disabled via 0,
+/// Ok(Some(bytes)) for a valid MiB value, and Err for malformed input (never
+/// silently disables the cap on a typo).
+fn workspace_max_bytes_from_env() -> std::result::Result<Option<u64>, String> {
+    let raw = match std::env::var("LINGOPACK_WORKSPACE_MAX_MIB") {
+        Ok(value) => value,
+        Err(_) => return Ok(Some(DEFAULT_WORKSPACE_MAX_MIB * 1024 * 1024)),
+    };
+    let trimmed = raw.trim();
+    let mib: u64 = trimmed.parse().map_err(|_| {
+        format!(
+            "LINGOPACK_WORKSPACE_MAX_MIB must be a non-negative integer number of MiB, got '{raw}'"
+        )
+    })?;
+    if mib == 0 {
+        Ok(None)
+    } else {
+        Ok(Some(mib.saturating_mul(1024 * 1024)))
+    }
+}
+
+fn workspace_poll_interval() -> Duration {
+    let ms = std::env::var("LINGOPACK_WORKSPACE_POLL_MS")
+        .ok()
+        .and_then(|value| value.trim().parse::<u64>().ok())
+        .filter(|value| *value > 0)
+        .map(|value| value.clamp(50, 60_000))
+        .unwrap_or(DEFAULT_WORKSPACE_POLL_MS);
+    Duration::from_millis(ms)
+}
+
+/// Walk the host workspace without following symlinks and stop as soon as the
+/// aggregate logical byte size exceeds `limit`. Returns Some(size) on exceed.
+/// Symlinks are not followed so a hostile build cannot make the host-side
+/// monitor walk arbitrary host paths; only file bytes inside `/workspace`
+/// count. Early exit keeps the per-poll cost proportional to the cap.
+fn workspace_size_over_limit(path: &Path, limit: u64) -> Option<u64> {
+    if limit == 0 {
+        return None;
+    }
+    let mut total = 0u64;
+    if path.is_file() {
+        let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        return (size > limit).then_some(size);
+    }
+    for entry in WalkDir::new(path)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(|entry| entry.ok())
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        if let Ok(metadata) = entry.metadata() {
+            total = total.saturating_add(metadata.len());
+            if total > limit {
+                return Some(total);
+            }
+        }
+    }
+    None
+}
+
+fn workspace_limit_error(stage: &str, size: u64, limit: u64) -> LingoPackError {
+    LingoPackError::Backend(format!(
+        "resource_limit: workspace size for stage '{stage}' exceeded the configured limit ({size} > {limit} bytes; LINGOPACK_WORKSPACE_MAX_MIB={}); the stage was stopped and its container cleaned up. Raise the limit or set LINGOPACK_WORKSPACE_MAX_MIB=0 to disable it.",
+        limit / (1024 * 1024)
+    ))
+}
+
+async fn wait_for_workspace_limit(workspace: PathBuf, limit: u64, interval: Duration) -> u64 {
+    loop {
+        tokio::time::sleep(interval).await;
+        let root = workspace.clone();
+        if let Ok(Some(size)) =
+            tokio::task::spawn_blocking(move || workspace_size_over_limit(&root, limit)).await
+        {
+            return size;
+        }
+    }
+}
+
 fn update_cache_summary(summary: &Arc<Mutex<CacheSummary>>, f: impl FnOnce(&mut CacheSummary)) {
     if let Ok(mut guard) = summary.lock() {
         f(&mut guard);
@@ -1357,9 +1447,26 @@ async fn execute_one_stage_inner(
         }
     }
     let stage_deadline = Duration::from_secs(stage.timeout_secs);
+    // Aggregate host-side workspace budget. Checked before each command,
+    // polled while the stage backend runs, and re-checked after it exits so a
+    // burst between polls is still caught. On exceed the backend future is
+    // dropped (killing the process group / container cleanup guard) and a
+    // clear resource_limit error is returned.
+    let workspace_limit = workspace_max_bytes_from_env().map_err(LingoPackError::InvalidInput)?;
+    let workspace_poll = workspace_poll_interval();
     for (index, command) in stage.commands.iter().enumerate() {
         if ctx.cancel.is_cancelled() {
             return Err(LingoPackError::Cancelled);
+        }
+        if let Some(limit) = workspace_limit {
+            let root = ctx.workspace.clone();
+            if let Some(size) =
+                tokio::task::spawn_blocking(move || workspace_size_over_limit(&root, limit))
+                    .await
+                    .unwrap_or(None)
+            {
+                return Err(workspace_limit_error(&stage.id, size, limit));
+            }
         }
         let elapsed = started.elapsed();
         if elapsed >= stage_deadline {
@@ -1389,19 +1496,52 @@ async fn execute_one_stage_inner(
             allowed_read_paths: ctx.allowed_read_paths.clone(),
             image: ctx.container_image.clone(),
         };
-        let output = {
-            let backend_future = lingopack_sandbox::execute_stage(
-                ctx.actual_backend,
-                ctx.plan.security.profile,
-                &spec,
-            );
-            tokio::pin!(backend_future);
-            tokio::select! {
-                biased;
-                _ = ctx.cancel.cancelled() => return Err(LingoPackError::Cancelled),
-                result = &mut backend_future => result?,
+        let output = match workspace_limit {
+            Some(limit) => {
+                let backend_future = lingopack_sandbox::execute_stage(
+                    ctx.actual_backend,
+                    ctx.plan.security.profile,
+                    &spec,
+                );
+                tokio::pin!(backend_future);
+                let monitor =
+                    wait_for_workspace_limit(ctx.workspace.clone(), limit, workspace_poll);
+                tokio::pin!(monitor);
+                tokio::select! {
+                    biased;
+                    _ = ctx.cancel.cancelled() => return Err(LingoPackError::Cancelled),
+                    result = &mut backend_future => result?,
+                    size = &mut monitor => {
+                        // Dropping backend_future here runs its cleanup guard
+                        // (kill process group / docker rm -f, bounded).
+                        return Err(workspace_limit_error(&stage.id, size, limit));
+                    }
+                }
+            }
+            None => {
+                let backend_future = lingopack_sandbox::execute_stage(
+                    ctx.actual_backend,
+                    ctx.plan.security.profile,
+                    &spec,
+                );
+                tokio::pin!(backend_future);
+                tokio::select! {
+                    biased;
+                    _ = ctx.cancel.cancelled() => return Err(LingoPackError::Cancelled),
+                    result = &mut backend_future => result?,
+                }
             }
         };
+        if let Some(limit) = workspace_limit {
+            let root = ctx.workspace.clone();
+            if let Some(size) =
+                tokio::task::spawn_blocking(move || workspace_size_over_limit(&root, limit))
+                    .await
+                    .unwrap_or(None)
+            {
+                return Err(workspace_limit_error(&stage.id, size, limit));
+            }
+        }
         let redacted = ctx.logger.redact(&output.stdio);
         let live_streamed = std::env::var("LINGOPACK_LIVE_OUTPUT").ok().as_deref() == Some("1");
         if !redacted.trim().is_empty() && !live_streamed {
@@ -4220,6 +4360,40 @@ mod end_to_end_tests {
         assert_eq!(
             selected_runtime_image(&planned.plan, &custom),
             "registry.example/python:3.12"
+        );
+    }
+
+    #[test]
+    fn workspace_limit_detects_aggregate_growth_without_following_symlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("nested")).unwrap();
+        fs::write(dir.path().join("nested/a.bin"), vec![0u8; 40]).unwrap();
+        fs::write(dir.path().join("b.bin"), vec![0u8; 30]).unwrap();
+        assert_eq!(workspace_size_over_limit(dir.path(), 1000), None);
+        assert!(workspace_size_over_limit(dir.path(), 69).is_some());
+        assert!(workspace_size_over_limit(dir.path(), 70).is_none());
+        // A small cap is detected while walking (aggregate includes caches).
+        fs::write(dir.path().join(".lingopack-cache.bin"), vec![0u8; 500]).unwrap();
+        assert!(workspace_size_over_limit(dir.path(), 100).is_some());
+
+        // Symlinks must not be followed: a hostile build cannot point the
+        // host-side monitor at a large host directory.
+        #[cfg(unix)]
+        {
+            let outside = tempfile::tempdir().unwrap();
+            fs::write(outside.path().join("big.bin"), vec![0u8; 4096]).unwrap();
+            let workspace = tempfile::tempdir().unwrap();
+            fs::write(workspace.path().join("small.bin"), vec![0u8; 10]).unwrap();
+            std::os::unix::fs::symlink(outside.path(), workspace.path().join("link")).unwrap();
+            assert_eq!(workspace_size_over_limit(workspace.path(), 100), None);
+        }
+
+        let error = workspace_limit_error("build", 4096, 1024 * 1024);
+        let message = error.to_string();
+        assert!(message.contains("resource_limit"), "{message}");
+        assert!(
+            message.contains("LINGOPACK_WORKSPACE_MAX_MIB=1"),
+            "{message}"
         );
     }
 }

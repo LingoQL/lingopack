@@ -417,6 +417,7 @@ class CaseRun:
         self.failures = []
         self.skips = []
         self.skip_case_reason = None
+        self.tracked_overlays = []
         self.start = time.monotonic()
         self.cold = None
         self.warm = None
@@ -462,6 +463,26 @@ class CaseRun:
     def _git_clean(self):
         result = self._git('status', '--porcelain', timeout=60)
         return result['exit_code'] == 0 and not result['stdout'].strip()
+
+    def _git_clean_ignoring_tracked_overlays(self):
+        """Clean check that tolerates harness overlays of tracked files.
+
+        A tracked overlay is a documented, temporary repair of a broken pinned
+        input (for example an invalid lockfile). It is restored to the pinned
+        blob by finalize() before the final tree check. Until then, edit-phase
+        restore checks must not treat that deliberate harness modification as
+        an un-restored source edit.
+        """
+        result = self._git('status', '--porcelain', timeout=60)
+        if result['exit_code'] != 0:
+            return False
+        allowed = set(self.tracked_overlays)
+        for line in result['stdout'].splitlines():
+            path = line[3:].strip()
+            if path in allowed:
+                continue
+            return False
+        return True
 
     def _fresh_checkout(self, clone_url, commit, ref):
         if self.checkout.exists():
@@ -578,11 +599,21 @@ class CaseRun:
             if not safe_relative(self.checkout, target):
                 raise RuntimeError('overlay file path escapes the checkout: %s' % rel)
             data = content.encode('utf-8')
+            restore_tracked = spec.get('restore_tracked') is True
+            if restore_tracked:
+                tracked_check = self._git('ls-files', '--error-unmatch', '--', rel, timeout=30)
+                if tracked_check['exit_code'] != 0:
+                    raise RuntimeError(
+                        'overlay file %s is marked restore_tracked but is not tracked in the pinned checkout' % rel)
+                if rel not in self.tracked_overlays:
+                    self.tracked_overlays.append(rel)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
             applied.append({'path': rel, 'bytes': len(data),
-                            'sha256': 'sha256:' + hashlib.sha256(data).hexdigest()})
-            exclude_lines.append(rel)
+                            'sha256': 'sha256:' + hashlib.sha256(data).hexdigest(),
+                            'restore_tracked': restore_tracked})
+            if not restore_tracked:
+                exclude_lines.append(rel)
         # Overlay files are untracked build inputs (for example a config file
         # copied from a committed .example); mark them ignored so the pinned
         # tree check still verifies that no tracked file changed.
@@ -1420,7 +1451,7 @@ class CaseRun:
 
     def _restore_edit(self, edit):
         restore = self._git('checkout', '--', edit['file'], timeout=90)
-        clean = self._git_clean()
+        clean = self._git_clean_ignoring_tracked_overlays()
         return {'restore_exit_code': restore['exit_code'], 'restored_clean': clean and restore['exit_code'] == 0,
                 'restore_stderr_tail': tail_text(restore['stderr'], 500) if restore['exit_code'] != 0 else None}
 
@@ -1461,9 +1492,19 @@ class CaseRun:
     def finalize(self):
         if not self.checkout:
             return
+        restored_tracked = []
+        if self.tracked_overlays:
+            restore = self._git('checkout', '--', *self.tracked_overlays, timeout=90)
+            restored_tracked = list(self.tracked_overlays)
+            self.add('tracked_overlay_restore', 'passed' if restore['exit_code'] == 0 else 'failed',
+                     files=restored_tracked, exit_code=restore['exit_code'],
+                     stderr_tail=tail_text(restore['stderr'], 500) if restore['exit_code'] != 0 else None)
+            if restore['exit_code'] != 0:
+                self.failures.append('tracked_overlay_restore: could not restore tracked overlay files')
         head = self._checkout_head()
         clean = self._git_clean()
-        fields = {'head': head, 'head_matches_commit': head == self.case['commit'], 'clean': clean}
+        fields = {'head': head, 'head_matches_commit': head == self.case['commit'], 'clean': clean,
+                  'restored_tracked_overlays': restored_tracked}
         if fields['head_matches_commit'] and clean:
             self.add('final_tree', 'passed', **fields)
         else:
