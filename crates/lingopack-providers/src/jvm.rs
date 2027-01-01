@@ -490,8 +490,19 @@ impl Provider for JvmProvider {
                 } else {
                     "mvn"
                 };
+                // Pin the archive timestamp for every Maven build: Maven
+                // Archiver and the Spring Boot repackage plugin both honour
+                // `project.build.outputTimestamp`, and otherwise fresh builds
+                // at different wall-clock times produce different jars.
+                // 1980-01-02 (not 1980-01-01T00:00:00Z) is inside Spring
+                // Boot's build-info range, which starts at 1980-01-01T00:00:02Z.
+                // `maven.gitcommitid.skip` matters too: the git-commit-id
+                // plugin records `git.build.host` from the (random) Docker
+                // container hostname into git.properties, which makes the jar
+                // differ across otherwise identical builds even when the
+                // timestamp is pinned.
                 let script = format!(
-                    "set -eu\nexec {runner} -B -T 1C -DskipTests \"-Dmaven.repo.local=$MAVEN_USER_HOME\" package\n"
+                    "set -eu\nexec {runner} -B -T 1C -DskipTests \"-Dmaven.repo.local=$MAVEN_USER_HOME\" -Dproject.build.outputTimestamp=1980-01-02T00:00:00Z -Dmaven.gitcommitid.skip=true package\n"
                 );
                 let root_target = ctx.global(root, "target");
                 let includes = vec![ctx.global(root, "target/*.jar")];
@@ -753,6 +764,14 @@ mod tests {
         assert_eq!(build.commands[0].argv[0], "/bin/sh");
         let script = build.commands[0].argv.join(" ");
         assert!(script.contains("-Dmaven.repo.local=$MAVEN_USER_HOME"));
+        assert!(
+            script.contains("-Dproject.build.outputTimestamp=1980-01-02T00:00:00Z"),
+            "Maven archives must be reproducible: {script}"
+        );
+        assert!(
+            script.contains("-Dmaven.gitcommitid.skip=true"),
+            "git-commit-id embeds the random container hostname: {script}"
+        );
         assert!(!script.contains(".lingopack/m2"));
         assert!(!script.contains("/tmp/"));
         assert!(!build.environment.contains_key("MAVEN_OPTS"));

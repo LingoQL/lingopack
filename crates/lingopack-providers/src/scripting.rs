@@ -523,6 +523,31 @@ fn composer_install_script() -> String {
     COMPOSER_INSTALL_TEMPLATE.to_string()
 }
 
+/// Files and directories that Symfony Flex's Composer auto-scripts generate
+/// next to `vendor/` during `composer install` (`cache:clear`,
+/// `assets:install`, `importmap:install`, `sass:build`). Symfony Demo, for
+/// example, materializes `assets/vendor` (AssetMapper bundle assets),
+/// `var/sass/*.output.css` plus the downloaded `var/dart-sass` compiler, and
+/// the generated config reference/schema. They are outputs of the install
+/// stage: declaring them as outputs and cache paths makes a warm cache hit
+/// restore exactly the same files as a cold install instead of only `vendor/`.
+const SYMFONY_COMPOSER_GENERATED_PATHS: &[&str] = &[
+    ".env.local",
+    "assets/vendor",
+    "config/reference.php",
+    "config/schema.json",
+    "var/sass",
+    "var/dart-sass",
+];
+
+/// Symfony Demo's committed `.env.local.demo` is renamed to `.env.local` by
+/// its Composer auto-script. A cold install therefore leaves no
+/// `.env.local.demo` behind, while a warm cache hit skips the install stage
+/// and still has the committed file in the checkout. Declare it as a consumed
+/// output (so the source-integrity check accepts the rename) and exclude it
+/// from the artifact so cold and warm artifact trees are identical.
+const SYMFONY_ENV_LOCAL_DEMO: &str = ".env.local.demo";
+
 /// Node.js release provisioned for PHP frontend asset builds.
 ///
 /// The default PHP builder image (`minidocks/php:8.6`, Alpine) ships the PHP
@@ -816,6 +841,10 @@ impl Provider for PhpProvider {
             .metadata
             .get("has_dependencies")
             .is_some_and(|v| v == "true");
+        let symfony = detection
+            .metadata
+            .get("symfony")
+            .is_some_and(|v| v == "true");
         let mut plan = base_plan(detection);
         // PHP is the only system toolchain requirement: Composer is provisioned
         // as a checksum-pinned PHAR inside the workspace, so builder images and
@@ -863,6 +892,32 @@ impl Provider for PhpProvider {
             if ctx.exists_on_disk(root, "bootstrap/cache") {
                 install_outputs.push(bootstrap_cache.as_str());
                 install_cache_paths.push(bootstrap_cache.as_str());
+            }
+            // Symfony Flex's Composer auto-scripts generate files outside
+            // vendor/: installed AssetMapper assets, compiled Sass output, the
+            // downloaded Dart Sass compiler, the generated config
+            // reference/schema and .env.local. They are install outputs, so a
+            // warm install cache hit must restore them exactly like the cold
+            // install that populated the cache.
+            let mut symfony_generated: Vec<String> = Vec::new();
+            let mut symfony_env_demo: Option<String> = None;
+            if symfony {
+                symfony_generated.extend(
+                    SYMFONY_COMPOSER_GENERATED_PATHS
+                        .iter()
+                        .map(|path| ctx.global(root, path)),
+                );
+                for path in &symfony_generated {
+                    install_outputs.push(path.as_str());
+                    install_cache_paths.push(path.as_str());
+                }
+                // Composer renames the committed .env.local.demo to
+                // .env.local. Declare the consumed source path as an output so
+                // the source-integrity check accepts the removal.
+                symfony_env_demo = Some(ctx.global(root, SYMFONY_ENV_LOCAL_DEMO));
+            }
+            if let Some(env_demo) = &symfony_env_demo {
+                install_outputs.push(env_demo.as_str());
             }
             let mut install = StageDraft::new(
                 "install",
@@ -1091,13 +1146,23 @@ impl Provider for PhpProvider {
             ],
             auto_discover: false,
         };
-        if detection
-            .metadata
-            .get("symfony")
-            .is_some_and(|v| v == "true")
-        {
+        if symfony {
             plan.artifact.exclude.push(ctx.global(root, "var/cache"));
             plan.artifact.exclude.push(ctx.global(root, "var/log"));
+            // A warm install cache hit skips the Composer script that renames
+            // .env.local.demo -> .env.local, so the committed demo file would
+            // otherwise linger in warm artifacts only. The runtime uses
+            // .env.local, which the install cache restores; exclude the demo
+            // file so cold and warm artifact trees are identical.
+            plan.artifact
+                .exclude
+                .push(ctx.global(root, SYMFONY_ENV_LOCAL_DEMO));
+            // The Dart Sass compiler under var/dart-sass is only needed by
+            // sass:build at install time; the compiled CSS in var/sass is what
+            // the application serves.
+            plan.artifact
+                .exclude
+                .push(ctx.global(root, "var/dart-sass"));
         }
         if detection
             .metadata
@@ -1226,6 +1291,89 @@ mod tests {
         ]);
         assert!(plan.artifact.exclude.contains(&"var/cache".to_string()));
         assert!(plan.artifact.exclude.contains(&"var/log".to_string()));
+    }
+
+    #[test]
+    fn php_symfony_install_cache_covers_composer_generated_outputs() {
+        let (_dir, plan) = php_plan(&[
+            (
+                "composer.json",
+                r#"{"require":{"symfony/framework-bundle":"^8"}}"#,
+            ),
+            ("composer.lock", "{}"),
+            ("bin/console", "#!/usr/bin/env php\n"),
+            ("public/index.php", "<?php echo 'hi';"),
+            (".env.local.demo", "APP_SECRET=demo\n"),
+            ("assets/app.js", "console.log('hi');\n"),
+            ("var/cache/.gitignore", ""),
+            ("var/log/.gitignore", ""),
+        ]);
+        let install = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "install")
+            .expect("composer install stage");
+        for generated in SYMFONY_COMPOSER_GENERATED_PATHS {
+            assert!(
+                install.outputs.contains(&generated.to_string()),
+                "install outputs must declare Symfony generated path {generated}: {:?}",
+                install.outputs
+            );
+            assert!(
+                install.cache.paths.contains(&generated.to_string()),
+                "install cache must restore Symfony generated path {generated}: {:?}",
+                install.cache.paths
+            );
+        }
+        // Composer renames the committed .env.local.demo to .env.local. The
+        // consumed source path is an output so source-integrity checks accept
+        // the rename, but it must not be restored from cache or reach the
+        // artifact (a warm cache hit skips the rename).
+        assert!(install
+            .outputs
+            .contains(&SYMFONY_ENV_LOCAL_DEMO.to_string()));
+        assert!(!install
+            .cache
+            .paths
+            .contains(&SYMFONY_ENV_LOCAL_DEMO.to_string()));
+        assert!(plan
+            .artifact
+            .exclude
+            .contains(&SYMFONY_ENV_LOCAL_DEMO.to_string()));
+        // Build-only Dart Sass compiler is not part of the runtime artifact.
+        assert!(plan.artifact.exclude.contains(&"var/dart-sass".to_string()));
+        assert!(plan.artifact.exclude.contains(&"var/cache".to_string()));
+        assert!(plan.artifact.exclude.contains(&"var/log".to_string()));
+    }
+
+    #[test]
+    fn php_non_symfony_composer_plan_does_not_add_symfony_generated_paths() {
+        let (_dir, plan) = php_plan(&[
+            ("composer.json", r#"{"require":{"monolog/monolog":"^3"}}"#),
+            ("composer.lock", "{}"),
+            ("public/index.php", "<?php echo 'hi';"),
+        ]);
+        let install = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "install")
+            .expect("composer install stage");
+        assert_eq!(install.outputs, vec!["vendor".to_string()]);
+        assert_eq!(
+            install.cache.paths,
+            vec![
+                "vendor".to_string(),
+                ".lingopack/composer-cache".to_string()
+            ]
+        );
+        for generated in SYMFONY_COMPOSER_GENERATED_PATHS {
+            assert!(!install.cache.paths.contains(&generated.to_string()));
+        }
+        assert!(!plan
+            .artifact
+            .exclude
+            .contains(&SYMFONY_ENV_LOCAL_DEMO.to_string()));
+        assert!(!plan.artifact.exclude.contains(&"var/dart-sass".to_string()));
     }
 
     #[test]

@@ -1133,7 +1133,8 @@
           "RAILS_SERVE_STATIC_FILES": "true",
           "BUNDLE_WITHOUT": "development:test",
           "WEB_CONCURRENCY": "1",
-          "RAILS_MAX_THREADS": "3"
+          "RAILS_MAX_THREADS": "3",
+          "MAGIC": "/usr/share/misc/magic.mgc"
         },
         "requires_services": [
           "PostgreSQL, Redis and memcached (provisioned locally by the case services)",
@@ -1144,9 +1145,9 @@
           {
             "argv": [
               "bin/rails",
-              "db:prepare"
+              "db:schema:load"
             ],
-            "description": "Apply the Rails database schema to the provisioned PostgreSQL service",
+            "description": "Load Rails schema into the provisioned database (skip production seed requiring S3 credentials)",
             "timeout_seconds": 300
           }
         ],
@@ -1467,7 +1468,15 @@
         },
         "env": {},
         "requires_services": [],
-        "skip_reason": null
+        "skip_reason": null,
+        "offline_probe": {
+          "argv": [
+            "bash",
+            "-c",
+            "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 || exit 1; printf \"GET /actuator/health HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n\" >&3; resp=$(cat <&3); printf \"%s\\n\" \"$resp\"; code=$(printf \"%s\\n\" \"$resp\" | head -n1 | sed -E \"s/^HTTP\\/[0-9.]+ ([0-9]+).*/\\1/\"); echo \"STATUS=$code\"; [ \"$code\" = 200 ]'"
+          ],
+          "expect_contains": "UP"
+        }
       },
       "edits": {
         "source": {
