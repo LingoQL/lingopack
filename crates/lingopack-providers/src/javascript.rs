@@ -2061,6 +2061,217 @@ fn pm_exec_runtime_argv(pm: &str, tool: &str, args: &[&str]) -> Vec<String> {
         .collect()
 }
 
+/// True when the package at `root` declares a Node workspace (npm/yarn
+/// `workspaces` or a pnpm workspace file). Only workspace plans need member
+/// package paths; single-package plans keep their existing cache surface.
+fn node_workspace_wide(ctx: &RepoContext, root: &str, package: &Value) -> bool {
+    package.get("workspaces").is_some_and(|workspaces| {
+        workspaces.as_array().is_some_and(|items| !items.is_empty())
+            || workspaces
+                .as_object()
+                .is_some_and(|object| !object.is_empty())
+    }) || ctx.has(root, "pnpm-workspace.yaml")
+}
+
+fn node_glob_segment_matches(pattern: &str, value: &str) -> bool {
+    fn rec(pattern: &[char], value: &[char]) -> bool {
+        match (pattern.first(), value.first()) {
+            (None, None) => true,
+            (Some('*'), _) => {
+                rec(&pattern[1..], value) || (!value.is_empty() && rec(pattern, &value[1..]))
+            }
+            (Some('?'), Some(_)) => rec(&pattern[1..], &value[1..]),
+            (Some(p), Some(v)) if p == v => rec(&pattern[1..], &value[1..]),
+            _ => false,
+        }
+    }
+    let pattern: Vec<char> = pattern.chars().collect();
+    let value: Vec<char> = value.chars().collect();
+    rec(&pattern, &value)
+}
+
+/// Match a workspace package directory against a pnpm/npm workspace glob.
+/// `*`/`?` stay within one path segment and `**` matches any number of
+/// segments (including none).
+fn node_workspace_glob_matches(pattern: &str, directory: &str) -> bool {
+    fn rec(pattern: &[&str], directory: &[&str]) -> bool {
+        match (pattern.first(), directory.first()) {
+            (None, None) => true,
+            (Some(&"**"), _) => {
+                rec(&pattern[1..], directory)
+                    || (!directory.is_empty() && rec(pattern, &directory[1..]))
+            }
+            (Some(segment), Some(value)) => {
+                node_glob_segment_matches(segment, value) && rec(&pattern[1..], &directory[1..])
+            }
+            _ => false,
+        }
+    }
+    let pattern = pattern.trim().trim_start_matches("./").trim_matches('/');
+    let directory = directory.trim().trim_start_matches("./").trim_matches('/');
+    let pattern: Vec<&str> = pattern.split('/').filter(|part| !part.is_empty()).collect();
+    let directory: Vec<&str> = directory
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
+    rec(&pattern, &directory)
+}
+
+fn node_workspace_yaml_scalar(raw: &str) -> String {
+    let raw = raw.trim();
+    if let Some(rest) = raw.strip_prefix('"') {
+        return rest.split('"').next().unwrap_or("").trim().to_string();
+    }
+    if let Some(rest) = raw.strip_prefix('\'') {
+        return rest.split('\'').next().unwrap_or("").trim().to_string();
+    }
+    raw.split(" #").next().unwrap_or(raw).trim().to_string()
+}
+
+/// Parse the `packages:` list from a pnpm-workspace.yaml document without
+/// pulling in a YAML dependency. Supports block lists, inline arrays, and
+/// quoted entries; unrelated top-level keys (catalogs, overrides) are ignored.
+fn pnpm_workspace_patterns(text: &str) -> Vec<String> {
+    let mut patterns = Vec::new();
+    let mut in_packages = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if indent == 0 {
+            in_packages = false;
+            let Some((key, rest)) = trimmed.split_once(':') else {
+                continue;
+            };
+            if key.trim() != "packages" {
+                continue;
+            }
+            let rest = rest.trim();
+            if rest.starts_with('[') && rest.ends_with(']') {
+                for entry in rest[1..rest.len() - 1].split(',') {
+                    let value = node_workspace_yaml_scalar(entry);
+                    if !value.is_empty() {
+                        patterns.push(value);
+                    }
+                }
+            } else if rest.is_empty() || rest.starts_with('#') {
+                in_packages = true;
+            }
+            continue;
+        }
+        if !in_packages {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix('-') {
+            let value = node_workspace_yaml_scalar(rest);
+            if !value.is_empty() {
+                patterns.push(value);
+            }
+        } else if trimmed.contains(':') {
+            in_packages = false;
+        }
+    }
+    patterns
+}
+
+fn node_workspace_patterns(ctx: &RepoContext, root: &str, package: &Value) -> Vec<String> {
+    let mut patterns = Vec::new();
+    if let Some(text) = ctx.read_at(root, "pnpm-workspace.yaml") {
+        patterns.extend(pnpm_workspace_patterns(&text));
+    }
+    if let Some(workspaces) = package.get("workspaces") {
+        let entries = workspaces
+            .as_array()
+            .or_else(|| workspaces.get("packages").and_then(Value::as_array));
+        if let Some(entries) = entries {
+            for entry in entries {
+                if let Some(value) = entry.as_str() {
+                    let value = value.trim();
+                    if !value.is_empty() {
+                        patterns.push(value.to_string());
+                    }
+                }
+            }
+        }
+    }
+    patterns
+}
+
+/// Package directories that belong to the workspace at `root`. Returns an
+/// empty list for single-package projects so their install/build cache paths
+/// remain unchanged. Workspace members come from package.json manifests and
+/// match the pnpm-workspace.yaml / package.json workspaces globs; when those
+/// patterns cannot be parsed (or are absent) all package.json directories are
+/// used as a conservative fallback.
+fn node_workspace_member_dirs(ctx: &RepoContext, root: &str, package: &Value) -> Vec<String> {
+    if !node_workspace_wide(ctx, root, package) {
+        return Vec::new();
+    }
+    let patterns = node_workspace_patterns(ctx, root, package);
+    let positive: Vec<&str> = patterns
+        .iter()
+        .filter(|pattern| !pattern.trim_start().starts_with('!'))
+        .map(String::as_str)
+        .collect();
+    let negative: Vec<&str> = patterns
+        .iter()
+        .filter_map(|pattern| pattern.trim_start().strip_prefix('!'))
+        .collect();
+    let mut manifests: Vec<String> = Vec::new();
+    for file in ctx.rel_files(root) {
+        let Some(directory) = file.strip_suffix("/package.json") else {
+            continue;
+        };
+        if directory.is_empty()
+            || directory
+                .split('/')
+                .any(|part| part == "node_modules" || part.starts_with('.'))
+            || manifests.iter().any(|existing| existing == directory)
+        {
+            continue;
+        }
+        manifests.push(directory.to_string());
+    }
+    manifests.sort();
+    let mut members: Vec<String> = Vec::new();
+    let mut any_positive_match = false;
+    for directory in &manifests {
+        if !positive.is_empty() {
+            let matched = positive
+                .iter()
+                .any(|pattern| node_workspace_glob_matches(pattern, directory));
+            if !matched {
+                continue;
+            }
+            any_positive_match = true;
+        }
+        if negative
+            .iter()
+            .any(|pattern| node_workspace_glob_matches(pattern, directory))
+        {
+            continue;
+        }
+        members.push(directory.clone());
+    }
+    if !positive.is_empty() && !any_positive_match {
+        // Unsupported glob syntax or an out-of-snapshot member manifest: fall
+        // back to every package directory so cache coverage stays complete.
+        members = manifests
+            .into_iter()
+            .filter(|directory| {
+                !negative
+                    .iter()
+                    .any(|pattern| node_workspace_glob_matches(pattern, directory))
+            })
+            .collect();
+    }
+    members.sort();
+    members.dedup();
+    members
+}
+
 pub struct NodeProvider;
 
 impl Provider for NodeProvider {
@@ -2222,10 +2433,7 @@ impl Provider for NodeProvider {
         detection.kind = kind;
         detection.package_manager = Some(pm.into());
         detection.toolchains = vec!["node".into()];
-        let workspace_wide = package.get("workspaces").is_some_and(|w| {
-            w.as_array().is_some_and(|a| !a.is_empty())
-                || w.as_object().is_some_and(|o| !o.is_empty())
-        }) || ctx.has(root, "pnpm-workspace.yaml");
+        let workspace_wide = node_workspace_wide(ctx, root, &package);
         if workspace_wide {
             detection
                 .metadata
@@ -2282,6 +2490,8 @@ impl Provider for NodeProvider {
         let framework_mode =
             framework.map(|name| framework_build_mode(ctx, root, &package, name, &scripts));
         let framework_is_static = framework_mode.as_ref().is_some_and(|mode| mode.is_static());
+        let workspace_wide = node_workspace_wide(ctx, root, &package);
+        let workspace_members = node_workspace_member_dirs(ctx, root, &package);
         let next_static = framework == Some("Next.js") && framework_is_static;
         let mut plan = base_plan(detection);
         plan.runtime_kind = detection.kind;
@@ -2354,6 +2564,19 @@ impl Provider for NodeProvider {
             } else {
                 vec![node_modules.clone()]
             };
+            // pnpm/yarn workspaces create a `node_modules` tree (and its
+            // `.bin` shims) inside every workspace package, not only at the
+            // repository root. Without these paths a warm install-cache hit
+            // would restore the root tree alone and leave workspace package
+            // shims/dependencies missing for the build stage.
+            if !yarn_pnp {
+                for member in &workspace_members {
+                    let path = ctx.global(root, &format!("{member}/node_modules"));
+                    if !install_outputs.contains(&path) {
+                        install_outputs.push(path);
+                    }
+                }
+            }
             let mut install_cache_paths = install_outputs.clone();
             if pm == "yarn" && resolved_pm.yarn_berry {
                 for global in [
@@ -2524,6 +2747,32 @@ impl Provider for NodeProvider {
         let mut server_command: Vec<String> = Vec::new();
         let mut runtime_kind = detection.kind;
         let mut artifact = ArtifactDraft::default();
+        // Workspace members accumulate build-tool state under their own
+        // directories (notably turborepo `.turbo` logs and Next's
+        // `.next/cache`). Those trees are stage cache/output paths so a warm
+        // cache hit restores the same workspace, but they are not runtime
+        // inputs and must stay out of the exported artifact so cold and warm
+        // artifacts agree.
+        let mut workspace_artifact_excludes: Vec<String> = Vec::new();
+        for member in &workspace_members {
+            for candidate in [
+                ".turbo",
+                ".parcel-cache",
+                ".astro",
+                ".svelte-kit",
+                ".nuxt",
+                ".angular",
+                ".nx",
+                ".next/cache",
+                "node_modules/.cache",
+                "node_modules/.vite",
+                "node_modules/.modules.yaml",
+                "node_modules/.pnpm-workspace-state-v1.json",
+            ] {
+                workspace_artifact_excludes
+                    .push(ctx.global(root, &format!("{member}/{candidate}")));
+            }
+        }
         let mut exclude_generic = vec![
             ctx.global(root, ".lingopack"),
             ctx.global(root, "lingopack-output"),
@@ -2543,6 +2792,7 @@ impl Provider for NodeProvider {
             ctx.global(root, ".angular"),
             ctx.global(root, ".nx"),
         ];
+        exclude_generic.extend(workspace_artifact_excludes.iter().cloned());
 
         let has_install_output = install_needed || ctx.exists_on_disk(root, "node_modules");
         let mut framework_includes: Vec<String> = Vec::new();
@@ -2902,9 +3152,6 @@ impl Provider for NodeProvider {
                     let build_argv = pm_run_argv(pm, pm_provision.as_ref(), "build");
                     let refs: Vec<&str> = build_argv.iter().map(String::as_str).collect();
                     build_commands.push(CommandDraft::argv(refs));
-                    let workspace_wide =
-                        detection.metadata.get("workspace_wide").map(String::as_str)
-                            == Some("true");
                     let runs_source_entry = !workspace_wide
                         && entry
                             .as_deref()
@@ -2921,21 +3168,18 @@ impl Provider for NodeProvider {
                         // root dist/. Declare those generated trees as build
                         // outputs so warm cache hits restore them and the
                         // runtime artifact stays complete.
-                        let mut members: Vec<String> = Vec::new();
-                        for file in ctx.rel_files(root) {
-                            if let Some(dir) = file.strip_suffix("/package.json") {
-                                if !dir.is_empty()
-                                    && !dir.split('/').any(|part| part == "node_modules")
-                                    && !members.iter().any(|existing| existing == dir)
-                                {
-                                    members.push(dir.to_string());
-                                }
-                            }
-                        }
-                        members.sort();
-                        for member in &members {
+                        for member in &workspace_members {
                             for candidate in [
-                                ".next", ".output", ".nitro", "dist", "build", "out", ".cache",
+                                ".next",
+                                ".output",
+                                ".nitro",
+                                ".tanstack",
+                                ".turbo",
+                                "node_modules/.nitro",
+                                "dist",
+                                "build",
+                                "out",
+                                ".cache",
                             ] {
                                 let path = ctx.global(root, &format!("{member}/{candidate}"));
                                 if !build_outputs.contains(&path) {
@@ -2949,7 +3193,15 @@ impl Provider for NodeProvider {
                                 }
                             }
                         }
-                        for candidate in [".next", ".output", ".nitro", ".cache"] {
+                        for candidate in [
+                            ".next",
+                            ".output",
+                            ".nitro",
+                            ".tanstack",
+                            ".turbo",
+                            "node_modules/.nitro",
+                            ".cache",
+                        ] {
                             let path = ctx.global(root, candidate);
                             if !build_outputs.contains(&path) {
                                 build_outputs.push(path);
@@ -3162,6 +3414,9 @@ impl Provider for NodeProvider {
                     ctx.global(root, ".angular"),
                     ctx.global(root, ".nx"),
                 ];
+                artifact
+                    .exclude
+                    .extend(workspace_artifact_excludes.iter().cloned());
             } else {
                 artifact.include = vec![global_root.clone()];
                 // Dependency directories are pruned from generic payloads as
@@ -3276,6 +3531,19 @@ impl Provider for NodeProvider {
                 // full stage cache; only the filesystem build cache is
                 // preserved across source edits.
                 incremental.push(ctx.global(root, ".next/cache"));
+            }
+            // Workspace member build-tool caches survive source edits just
+            // like their root counterparts; Next apps nested in a workspace
+            // also keep their `.next/cache` across source-only edits.
+            for member in &workspace_members {
+                for candidate in [
+                    ".turbo",
+                    ".next/cache",
+                    "node_modules/.cache",
+                    "node_modules/.vite",
+                ] {
+                    incremental.push(ctx.global(root, &format!("{member}/{candidate}")));
+                }
             }
             incremental.sort();
             incremental.dedup();
@@ -4438,6 +4706,192 @@ mod tests {
             .windows(2)
             .any(|window| window[0] == "run" && window[1] == "build"));
         assert!(!build_script.contains("corepack"));
+    }
+
+    #[test]
+    fn pnpm_workspace_member_node_modules_and_turbo_outputs_are_cached() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            r#"{"name":"t3-root","private":true,"packageManager":"pnpm@10.19.0","scripts":{"build":"turbo run build"},"devDependencies":{"turbo":"2.5.9"}}"#,
+        );
+        write(dir.path(), "pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+        write(
+            dir.path(),
+            "pnpm-workspace.yaml",
+            "packages:\n  - 'apps/*'\n  - \"packages/*\"\n",
+        );
+        write(
+            dir.path(),
+            "apps/nextjs/package.json",
+            r#"{"name":"@acme/nextjs","scripts":{"build":"next build","start":"next start"}}"#,
+        );
+        write(
+            dir.path(),
+            "apps/tanstack-start/package.json",
+            r#"{"name":"@acme/tanstack-start","scripts":{"build":"vite build"}}"#,
+        );
+        write(
+            dir.path(),
+            "packages/ui/package.json",
+            r#"{"name":"@acme/ui","scripts":{"build":"tsc"}}"#,
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(
+            detection.metadata.get("workspace_wide").map(String::as_str),
+            Some("true")
+        );
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        for path in [
+            "node_modules",
+            "apps/nextjs/node_modules",
+            "apps/tanstack-start/node_modules",
+            "packages/ui/node_modules",
+        ] {
+            assert!(
+                install.outputs.iter().any(|p| p == path),
+                "install outputs missing {path}: {:?}",
+                install.outputs
+            );
+            assert!(
+                install.cache.paths.iter().any(|p| p == path),
+                "install cache paths missing {path}: {:?}",
+                install.cache.paths
+            );
+            assert!(
+                plan.cache_paths.iter().any(|p| p == path),
+                "plan cache paths missing {path}: {:?}",
+                plan.cache_paths
+            );
+        }
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        for path in [
+            "apps/nextjs/.turbo",
+            "apps/tanstack-start/.turbo",
+            "apps/tanstack-start/.nitro",
+            "apps/tanstack-start/node_modules/.nitro",
+            "apps/tanstack-start/.output",
+            "apps/tanstack-start/.tanstack",
+        ] {
+            assert!(
+                build.outputs.iter().any(|p| p == path),
+                "build outputs missing {path}: {:?}",
+                build.outputs
+            );
+            assert!(
+                build.cache.paths.iter().any(|p| p == path),
+                "build cache paths missing {path}: {:?}",
+                build.cache.paths
+            );
+            assert!(
+                plan.cache_paths.iter().any(|p| p == path),
+                "plan cache paths missing {path}: {:?}",
+                plan.cache_paths
+            );
+        }
+        for path in [
+            "apps/nextjs/.turbo",
+            "apps/tanstack-start/.turbo",
+            "apps/tanstack-start/node_modules/.cache",
+            "apps/nextjs/.next/cache",
+        ] {
+            assert!(
+                build.cache.incremental_paths.iter().any(|p| p == path),
+                "incremental cache missing {path}: {:?}",
+                build.cache.incremental_paths
+            );
+        }
+        // The generic workspace artifact keeps the whole tree plus both root
+        // and member node_modules, but drops per-member build-tool caches and
+        // turborepo logs so warm and cold artifacts match.
+        assert!(plan.artifact.include.iter().any(|p| p == "."));
+        assert!(plan.artifact.include.iter().any(|p| p == "node_modules"));
+        for excluded in [
+            "apps/nextjs/.turbo",
+            "apps/tanstack-start/.turbo",
+            "apps/nextjs/.next/cache",
+            "apps/tanstack-start/node_modules/.cache",
+        ] {
+            assert!(
+                plan.artifact.exclude.iter().any(|p| p == excluded),
+                "artifact exclude missing {excluded}: {:?}",
+                plan.artifact.exclude
+            );
+        }
+        assert!(!plan
+            .artifact
+            .exclude
+            .iter()
+            .any(|p| p == "apps/nextjs/node_modules"));
+        assert!(!plan
+            .artifact
+            .exclude
+            .iter()
+            .any(|p| p == "apps/tanstack-start/node_modules/.nitro"));
+    }
+
+    #[test]
+    fn package_json_workspaces_member_node_modules_are_cached() {
+        let (detection, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"npm-workspace-root","private":true,"workspaces":["apps/*"],"dependencies":{"left-pad":"1.3.0"},"scripts":{"build":"npm run build --workspaces"}}"#,
+            ),
+            ("package-lock.json", "{\"lockfileVersion\":3}\n"),
+            (
+                "apps/web/package.json",
+                r#"{"name":"web","scripts":{"build":"vite build"}}"#,
+            ),
+        ]);
+        assert_eq!(
+            detection.metadata.get("workspace_wide").map(String::as_str),
+            Some("true")
+        );
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert!(
+            install.outputs.iter().any(|p| p == "apps/web/node_modules"),
+            "{:?}",
+            install.outputs
+        );
+        assert!(install
+            .cache
+            .paths
+            .iter()
+            .any(|p| p == "apps/web/node_modules"));
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        for path in ["apps/web/.turbo", "apps/web/.nitro"] {
+            assert!(
+                build.outputs.iter().any(|p| p == path),
+                "build outputs missing {path}: {:?}",
+                build.outputs
+            );
+            assert!(build.cache.paths.iter().any(|p| p == path));
+        }
+    }
+
+    #[test]
+    fn single_package_plan_has_no_workspace_member_cache_paths() {
+        let (_, plan) = node_plan(&[
+            (
+                "package.json",
+                r#"{"name":"single-package","dependencies":{"left-pad":"1.3.0"},"scripts":{"build":"node build.js"}}"#,
+            ),
+            ("package-lock.json", "{\"lockfileVersion\":3}\n"),
+        ]);
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert_eq!(install.outputs, vec!["node_modules".to_string()]);
+        assert_eq!(install.cache.paths, vec!["node_modules".to_string()]);
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert!(!build.outputs.iter().any(|p| p.ends_with(".turbo")));
+        assert!(!build.outputs.iter().any(|p| p.ends_with(".nitro")));
+        assert!(!plan.artifact.exclude.iter().any(|p| p.contains("apps/")));
     }
 
     #[test]
