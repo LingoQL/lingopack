@@ -2545,6 +2545,17 @@ fn distributed_verify_arguments(record: &lingopack_executor::BuildRecord) -> Vec
         arguments.push("--image".to_string());
         arguments.push(image.to_string());
     }
+    // Plan-affecting request options must be replayed on remote workers or
+    // their plan digest differs from the original build (for example a
+    // project's BUNDLE_WITHOUT/RAILS_ENV environment changing installed gems).
+    for (key, value) in &record.request.environment {
+        arguments.push("--env".to_string());
+        arguments.push(format!("{key}={value}"));
+    }
+    if let Some(timeout) = record.request.timeout_secs {
+        arguments.push("--timeout".to_string());
+        arguments.push(timeout.to_string());
+    }
     arguments
 }
 
@@ -3854,7 +3865,9 @@ mod tests {
             "request": {
                 "source_dir": "/tmp/app",
                 "container_image": "node:22-bookworm",
-                "reproducible": true
+                "reproducible": true,
+                "timeout_secs": 900,
+                "environment": {"RAILS_ENV": "production", "BUNDLE_WITHOUT": "development:test"}
             },
             "plan_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
             "source_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
@@ -3869,7 +3882,13 @@ mod tests {
             vec![
                 "--reproducible".to_string(),
                 "--image".to_string(),
-                "node:22-bookworm".to_string()
+                "node:22-bookworm".to_string(),
+                "--env".to_string(),
+                "BUNDLE_WITHOUT=development:test".to_string(),
+                "--env".to_string(),
+                "RAILS_ENV=production".to_string(),
+                "--timeout".to_string(),
+                "900".to_string()
             ]
         );
 
