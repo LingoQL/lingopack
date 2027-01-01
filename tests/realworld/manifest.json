@@ -1467,7 +1467,15 @@
         },
         "env": {},
         "requires_services": [],
-        "skip_reason": null
+        "skip_reason": null,
+        "offline_probe": {
+          "argv": [
+            "bash",
+            "-c",
+            "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 || exit 1; printf \"GET /actuator/health HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n\" >&3; resp=$(cat <&3); printf \"%s\\n\" \"$resp\"; code=$(printf \"%s\\n\" \"$resp\" | head -n1 | sed -E \"s/^HTTP\\/[0-9.]+ ([0-9]+).*/\\1/\"); echo \"STATUS=$code\"; [ \"$code\" = 200 ]'"
+          ],
+          "expect_contains": "UP"
+        }
       },
       "edits": {
         "source": {
