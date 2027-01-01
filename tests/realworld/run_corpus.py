@@ -719,10 +719,21 @@ class CaseRun:
         self._wait_service_ready(defn, info)
         for index, command in enumerate(defn.get('init') or []):
             argv = shlex.split(command) if isinstance(command, str) else [str(x) for x in command]
-            result = run_process(['docker', 'exec', container] + argv, timeout=120)
-            if result['exit_code'] != 0:
-                raise RuntimeError('service %s init step %d failed: %s' % (name, index, tail_text(
-                    (result['stderr'] or '') + (result['stdout'] or ''), 500)))
+            # postgres:16-alpine briefly accepts connections on its temporary
+            # init server before restarting the real server, so pg_isready can
+            # succeed while an immediate init command still races "the
+            # database system is starting up" (psql exit 2). Retry transient
+            # init failures; every step must still eventually exit 0.
+            attempts = 0
+            while True:
+                attempts += 1
+                result = run_process(['docker', 'exec', container] + argv, timeout=120)
+                if result['exit_code'] == 0:
+                    break
+                if attempts >= 5:
+                    raise RuntimeError('service %s init step %d failed after %d attempts: %s' % (name, index, attempts, tail_text(
+                        (result['stderr'] or '') + (result['stdout'] or ''), 500)))
+                time.sleep(2.0)
         return info
 
     def _wait_service_ready(self, defn, info):

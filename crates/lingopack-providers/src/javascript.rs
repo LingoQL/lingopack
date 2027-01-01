@@ -111,6 +111,59 @@ fn workspace_relative_to_root(root: &str, path: &str) -> String {
     }
 }
 
+/// Workspace-local bin directory created by `npm install --global --prefix`.
+/// Both the build workspace and the generated runtime image (which copies
+/// `.lingopack/home/node-pm` to `/home/lingopack/node-pm`) expose `pnpm` and
+/// `yarn` shims here.
+fn node_pm_bin_path(provision: &NodePmProvision) -> String {
+    workspace_relative_to_root(&provision.root, &format!("{NODE_PM_HOME}/bin"))
+}
+
+fn shell_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+/// Run a provisioned package-manager command with the manager's bin directory
+/// on PATH, so lifecycle scripts and nested tooling (for example a workspace
+/// root `postinstall: pnpm lint:ws`) invoke the same pnpm/Yarn release instead
+/// of depending on a global installation or Corepack.
+///
+/// The PATH export has to happen inside the command shell: Docker appends the
+/// image PATH after an explicit stage `PATH`, while native backends replace
+/// `PATH` with the host/toolchain path, so a stage environment value alone
+/// would not reach either backend reliably. `$PWD` is the stage working
+/// directory, which lets the workspace-relative bin path work for subdirectory
+/// roots and when a lifecycle script changes into a workspace package.
+fn with_provisioned_pm_path(command: CommandDraft, provision: &NodePmProvision) -> CommandDraft {
+    let export = format!("export PATH=\"$PWD/{}:$PATH\"", node_pm_bin_path(provision));
+    let CommandDraft { argv, shell, env } = command;
+    if let Some(script) = shell {
+        let mut wrapped = CommandDraft::shell(format!("{export}\n{script}"));
+        wrapped.env = env;
+        return wrapped;
+    }
+    // `true` is the explicit no-op build command; wrapping it would hide the
+    // no-op from the build-stage cache handling.
+    if argv.len() == 1 && argv[0] == "true" {
+        return CommandDraft {
+            argv,
+            shell: None,
+            env,
+        };
+    }
+    // Keep the original argv verbatim after the shell so tests and audit
+    // tooling can still inspect the exact package-manager command being run.
+    let mut wrapped = CommandDraft::argv([
+        "/bin/sh".to_string(),
+        "-c".to_string(),
+        format!("{export}\nexec \"$@\""),
+        "sh".to_string(),
+    ]);
+    wrapped.argv.extend(argv);
+    wrapped.env = env;
+    wrapped
+}
+
 fn package_manager_name(name: &str) -> std::result::Result<&'static str, String> {
     match name {
         "npm" => Ok("npm"),
@@ -2419,11 +2472,9 @@ impl Provider for NodeProvider {
             // non-interactively, then run install again so postinstall
             // binaries (esbuild, biome, sqlite bindings, etc.) are built.
             if pm == "pnpm" && pnpm_major >= 11 {
-                let shell_quote =
-                    |value: &str| -> String { format!("'{0}'", value.replace('\'', "'\\''")) };
                 let install_cmd = install_argv
                     .iter()
-                    .map(|arg| shell_quote(arg))
+                    .map(|arg| shell_single_quote(arg))
                     .collect::<Vec<_>>()
                     .join(" ");
                 let approve_argv = match pm_provision.as_ref() {
@@ -2438,12 +2489,19 @@ impl Provider for NodeProvider {
                 };
                 let approve_cmd = approve_argv
                     .iter()
-                    .map(|arg| shell_quote(arg))
+                    .map(|arg| shell_single_quote(arg))
                     .collect::<Vec<_>>()
                     .join(" ");
                 let script = format!("{install_cmd} || true; {approve_cmd}; {install_cmd}");
                 stage.commands.clear();
                 stage.commands.push(CommandDraft::shell(script));
+            }
+            if let Some(provision) = pm_provision.as_ref() {
+                stage.commands = stage
+                    .commands
+                    .drain(..)
+                    .map(|command| with_provisioned_pm_path(command, provision))
+                    .collect();
             }
             apply_node_network_defaults(&mut stage, pm);
             plan.stages.push(stage);
@@ -3164,6 +3222,12 @@ impl Provider for NodeProvider {
             && build_commands
                 .iter()
                 .all(|c| c.argv.len() == 1 && c.argv[0] == "true");
+        if let Some(provision) = pm_provision.as_ref() {
+            build_commands = build_commands
+                .drain(..)
+                .map(|command| with_provisioned_pm_path(command, provision))
+                .collect();
+        }
         let mut build_stage_draft = StageDraft::new("build", StageKind::Build, build_commands)
             .with_desc("Build the Node.js application");
         build_stage_draft.working_directory = root.into();
@@ -4106,6 +4170,16 @@ mod tests {
         fs::write(path, content).unwrap();
     }
 
+    /// Decompose a provisioned package-manager command wrapper into the PATH
+    /// export script and the original argv it executes via `"$@"`.
+    fn provisioned_pm_argv(command: &CommandDraft) -> (&str, &[String]) {
+        assert!(command.shell.is_none(), "expected an argv wrapper");
+        assert_eq!(command.argv[0], "/bin/sh");
+        assert_eq!(command.argv[1], "-c");
+        assert_eq!(command.argv[3], "sh");
+        (&command.argv[2], &command.argv[4..])
+    }
+
     #[test]
     fn next_plan_declares_incremental_caches_and_package_store() {
         let dir = tempfile::tempdir().unwrap();
@@ -4176,10 +4250,16 @@ mod tests {
         );
         assert!(install_shell.contains("approve-builds"));
         assert!(!install_shell.contains("corepack"));
+        assert!(install_shell.contains(r#"export PATH="$PWD/.lingopack/home/node-pm/bin:$PATH""#));
 
         let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
-        assert_eq!(build.commands[0].argv[0], "node");
-        assert!(build.commands[0].argv[1].contains("pnpm.cjs"));
+        let (build_script, build_argv) = provisioned_pm_argv(&build.commands[0]);
+        assert!(build_script.contains(r#"export PATH="$PWD/.lingopack/home/node-pm/bin:$PATH""#));
+        assert_eq!(build_argv[0], "node");
+        assert!(build_argv[1].contains("pnpm.cjs"));
+        assert!(build_argv
+            .windows(2)
+            .any(|window| window[0] == "run" && window[1] == "build"));
         assert_eq!(
             build.depends_on,
             vec![
@@ -4305,6 +4385,97 @@ mod tests {
     }
 
     #[test]
+    fn pnpm_turbo_root_postinstall_sees_provisioned_pnpm_on_path() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            r#"{"name":"t3-root","private":true,"packageManager":"pnpm@10.19.0","scripts":{"build":"turbo run build","postinstall":"pnpm lint:ws"},"devDependencies":{"turbo":"2.5.9"}}"#,
+        );
+        write(dir.path(), "pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+        write(
+            dir.path(),
+            "pnpm-workspace.yaml",
+            "packages:\n  - 'apps/*'\n  - 'packages/*'\n",
+        );
+        write(
+            dir.path(),
+            "apps/nextjs/package.json",
+            r#"{"name":"@acme/nextjs","scripts":{"build":"next build","start":"next start"}}"#,
+        );
+        write(
+            dir.path(),
+            "packages/ui/package.json",
+            r#"{"name":"@acme/ui","scripts":{"build":"tsc"}}"#,
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert_eq!(detection.package_manager.as_deref(), Some("pnpm"));
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        let (install_script, install_argv) = provisioned_pm_argv(&install.commands[0]);
+        assert!(
+            install_script.starts_with("export PATH=\"$PWD/.lingopack/home/node-pm/bin:$PATH\"\n")
+        );
+        assert_eq!(install_argv[0], "node");
+        assert!(install_argv[1].contains("pnpm.cjs"));
+        assert!(install_argv
+            .windows(2)
+            .any(|window| window[0] == "install" && window[1] == "--frozen-lockfile"));
+        assert!(!install_script.contains("approve-builds"));
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        let (build_script, build_argv) = provisioned_pm_argv(&build.commands[0]);
+        assert!(
+            build_script.starts_with("export PATH=\"$PWD/.lingopack/home/node-pm/bin:$PATH\"\n")
+        );
+        assert_eq!(build_argv[0], "node");
+        assert!(build_argv[1].contains("pnpm.cjs"));
+        assert!(build_argv
+            .windows(2)
+            .any(|window| window[0] == "run" && window[1] == "build"));
+        assert!(!build_script.contains("corepack"));
+    }
+
+    #[test]
+    fn provisioned_pm_path_is_relative_to_a_subdirectory_stage() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "frontend/package.json",
+            r#"{"name":"subdir-pnpm","packageManager":"pnpm@10.19.0","dependencies":{"picocolors":"1.1.1"},"scripts":{"build":"node build.js"}}"#,
+        );
+        write(
+            dir.path(),
+            "frontend/pnpm-lock.yaml",
+            "lockfileVersion: '9.0'\n",
+        );
+        let files = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &files,
+        };
+        let detection = NodeProvider
+            .detect(&ctx, "frontend")
+            .into_iter()
+            .next()
+            .unwrap();
+        let plan = NodeProvider.plan(&ctx, &detection).unwrap();
+        let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
+        assert_eq!(install.working_directory, "frontend");
+        let (install_script, _) = provisioned_pm_argv(&install.commands[0]);
+        assert!(
+            install_script.contains("export PATH=\"$PWD/../.lingopack/home/node-pm/bin:$PATH\"")
+        );
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        let (build_script, _) = provisioned_pm_argv(&build.commands[0]);
+        assert!(build_script.contains("export PATH=\"$PWD/../.lingopack/home/node-pm/bin:$PATH\""));
+    }
+
+    #[test]
     fn yarn_classic_and_berry_select_direct_distributions() {
         let classic = tempfile::tempdir().unwrap();
         write(
@@ -4329,10 +4500,18 @@ mod tests {
             .argv
             .contains(&"yarn@1.22.22".to_string()));
         let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
-        assert!(install.commands[0].argv[1].contains("lib/node_modules/yarn/bin/yarn.js"));
-        assert!(install.commands[0]
-            .argv
-            .contains(&"--frozen-lockfile".to_string()));
+        let (install_script, install_argv) = provisioned_pm_argv(&install.commands[0]);
+        assert!(install_argv
+            .iter()
+            .any(|arg| arg.contains("lib/node_modules/yarn/bin/yarn.js")));
+        assert!(install_argv.iter().any(|arg| arg == "--frozen-lockfile"));
+        assert!(install_script.contains(r#"export PATH="$PWD/.lingopack/home/node-pm/bin:$PATH""#));
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        let (build_script, build_argv) = provisioned_pm_argv(&build.commands[0]);
+        assert!(build_argv
+            .iter()
+            .any(|arg| arg.contains("lib/node_modules/yarn/bin/yarn.js")));
+        assert!(build_script.contains(r#"export PATH="$PWD/.lingopack/home/node-pm/bin:$PATH""#));
 
         let berry = tempfile::tempdir().unwrap();
         write(
@@ -4358,10 +4537,12 @@ mod tests {
             .argv
             .contains(&"@yarnpkg/cli-dist@4.19.0".to_string()));
         let install = plan.stages.iter().find(|s| s.id == "install").unwrap();
-        assert!(install.commands[0].argv[1].contains("@yarnpkg/cli-dist/bin/yarn.js"));
-        assert!(install.commands[0]
-            .argv
-            .contains(&"--immutable".to_string()));
+        let (install_script, install_argv) = provisioned_pm_argv(&install.commands[0]);
+        assert!(install_argv
+            .iter()
+            .any(|arg| arg.contains("@yarnpkg/cli-dist/bin/yarn.js")));
+        assert!(install_argv.iter().any(|arg| arg == "--immutable"));
+        assert!(install_script.contains(r#"export PATH="$PWD/.lingopack/home/node-pm/bin:$PATH""#));
         assert!(plan.artifact.include.iter().any(|p| p == "."));
         assert!(!plan
             .artifact

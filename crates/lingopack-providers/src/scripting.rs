@@ -40,6 +40,25 @@ fn ruby_bundle_install_script() -> &'static str {
     RUBY_BUNDLE_INSTALL_SCRIPT
 }
 
+/// Rails expects its runtime `tmp` directory to exist. The generated image
+/// runs as uid 65532 and only artifact contents are chowned to that user, so a
+/// missing `/app/tmp` cannot be created at boot (EACCES). Create the standard
+/// Rails temp directories during the build, with deterministic marker files
+/// so artifact collection includes them, and with ordinary 0755 permissions
+/// (no world-writable directory and no root runtime are required). The image
+/// copies the resulting entries owned by the runtime user.
+const RUBY_RAILS_TMP_PREPARE_SCRIPT: &str = "umask 022 && mkdir -p tmp/cache tmp/pids tmp/storage && chmod 755 tmp tmp/cache tmp/pids tmp/storage && touch tmp/cache/.keep tmp/pids/.keep tmp/storage/.keep";
+
+/// Non-deterministic native-extension build metadata under the provider-managed
+/// bundle. `config.log`, `mkmf.log`, and `gem_make.out` record compiler
+/// probes and `libtool` embeds build paths/timestamps; none is read at runtime.
+const RUBY_EXTENSION_BUILD_EXCLUDES: &[&str] = &[
+    ".lingopack/bundle/**/ext/**/config.log",
+    ".lingopack/bundle/**/ext/**/libtool",
+    ".lingopack/bundle/**/ext/**/mkmf.log",
+    ".lingopack/bundle/**/ext/**/gem_make.out",
+];
+
 pub struct RubyProvider;
 
 impl Provider for RubyProvider {
@@ -187,6 +206,7 @@ impl Provider for RubyProvider {
             .metadata
             .get("has_dependencies")
             .is_some_and(|v| v == "true");
+        let rails = detection.metadata.contains_key("rails");
         let entry = detection.metadata.get("entry").cloned();
         let mut plan = base_plan(detection);
         plan.toolchains = vec![toolchain("ruby", &["ruby", "bundle"], None)];
@@ -250,26 +270,35 @@ impl Provider for RubyProvider {
             deps.push("install".into());
         }
         let check_target = entry.clone().unwrap_or_else(|| "config.ru".into());
-        let mut build = StageDraft::new(
-            "build",
-            StageKind::Build,
-            vec![CommandDraft::argv(["ruby", "-c", check_target.as_str()])],
-        )
-        .with_desc("Validate Ruby syntax")
-        .in_dir(root)
-        .env(
-            "BUNDLE_PATH",
-            &format!("${{WORKSPACE}}/{}", ctx.global(root, ".lingopack/bundle")),
-        );
+        let mut build_commands = vec![CommandDraft::argv(["ruby", "-c", check_target.as_str()])];
+        if rails {
+            build_commands.insert(0, CommandDraft::shell(RUBY_RAILS_TMP_PREPARE_SCRIPT));
+        }
+        let mut build = StageDraft::new("build", StageKind::Build, build_commands)
+            .with_desc("Validate Ruby syntax")
+            .in_dir(root)
+            .env(
+                "BUNDLE_PATH",
+                &format!("${{WORKSPACE}}/{}", ctx.global(root, ".lingopack/bundle")),
+            );
         build.inputs = vec![global_root.clone()];
         build.depends_on = deps;
+        if rails {
+            // A warm build skips an unchanged build stage. Declare the Rails
+            // tmp tree as a stage output/cache path so a cache hit restores
+            // the writable directory markers instead of omitting them from
+            // the warm artifact.
+            let tmp_dir = ctx.global(root, "tmp");
+            build.outputs = vec![tmp_dir.clone()];
+            build.cache.paths = vec![tmp_dir];
+        }
         plan.stages.push(build);
         let kind = detection.kind;
         let use_bundle = has_gemfile && has_deps;
         let mut runtime_command: Vec<String> = Vec::new();
         if kind == RuntimeKind::Library {
             plan.runtime = runtime_draft(RuntimeKind::Library, &[], &global_root);
-        } else if detection.metadata.contains_key("rails") {
+        } else if rails {
             let script = if use_bundle {
                 "exec bundle exec rails server -b 0.0.0.0 -p ${PORT:-3000}"
             } else {
@@ -336,11 +365,22 @@ impl Provider for RubyProvider {
         plan.runtime_kind = kind;
         plan.artifact = ArtifactDraft {
             include: vec![global_root.clone()],
-            exclude: vec![
-                ctx.global(root, ".lingopack/cache"),
-                ctx.global(root, "lingopack-output"),
-                root_glob(root, "**/__pycache__"),
-            ],
+            exclude: {
+                let mut exclude = vec![
+                    ctx.global(root, ".lingopack/cache"),
+                    // BUNDLE_USER_CACHE is build-only: the installed gems live
+                    // under .lingopack/bundle and runtime Bundler never reads
+                    // this download/compact-index cache. Its compact_index
+                    // metadata changes between otherwise identical builds.
+                    ctx.global(root, ".lingopack/bundler-cache"),
+                    ctx.global(root, "lingopack-output"),
+                    root_glob(root, "**/__pycache__"),
+                ];
+                for pattern in RUBY_EXTENSION_BUILD_EXCLUDES {
+                    exclude.push(root_glob(root, pattern));
+                }
+                exclude
+            },
             auto_discover: false,
         };
         plan.output_directory = Some(global_root);
@@ -1406,5 +1446,83 @@ mod tests {
             Some("1"),
             "ruby-magic must compile against the image's libmagic-dev, not the dead cdn.statically.io archive"
         );
+    }
+
+    #[test]
+    fn rails_plan_prepares_writable_tmp_and_prunes_non_deterministic_artifacts() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "Gemfile",
+            "source 'https://rubygems.org'\ngem 'rails'\n",
+        );
+        write(
+            dir.path(),
+            "Gemfile.lock",
+            "GEM\n  specs:\n\nBUNDLED WITH\n   4.1.0\n",
+        );
+        write(dir.path(), "config.ru", "run ->(_) { [200, {}, []] }\n");
+        let collected = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &collected,
+        };
+        let detection = RubyProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        let plan = RubyProvider.plan(&ctx, &detection).unwrap();
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert_eq!(build.commands.len(), 2);
+        let prepare = build.commands[0]
+            .shell
+            .as_deref()
+            .expect("rails build must prepare writable tmp directories");
+        for path in ["tmp/cache", "tmp/pids", "tmp/storage"] {
+            assert!(prepare.contains(path), "missing {path}: {prepare}");
+        }
+        assert!(prepare.contains("umask 022"), "{prepare}");
+        assert!(prepare.contains(".keep"), "{prepare}");
+        assert!(
+            !prepare.contains("777"),
+            "tmp directories must not be world-writable: {prepare}"
+        );
+        assert_eq!(build.commands[1].argv, vec!["ruby", "-c", "config.ru"]);
+        assert!(build.cache.enabled);
+        assert_eq!(build.outputs, vec!["tmp".to_string()]);
+        assert_eq!(build.cache.paths, vec!["tmp".to_string()]);
+        for expected in [
+            ".lingopack/bundler-cache",
+            ".lingopack/bundle/**/ext/**/config.log",
+            ".lingopack/bundle/**/ext/**/libtool",
+            ".lingopack/bundle/**/ext/**/mkmf.log",
+            ".lingopack/bundle/**/ext/**/gem_make.out",
+        ] {
+            assert!(
+                plan.artifact.exclude.iter().any(|entry| entry == expected),
+                "missing artifact exclusion {expected}: {:?}",
+                plan.artifact.exclude
+            );
+        }
+    }
+
+    #[test]
+    fn non_rails_ruby_build_does_not_add_rails_tmp_preparation() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "Gemfile",
+            "source 'https://rubygems.org'\ngem 'rack'\n",
+        );
+        write(dir.path(), "Gemfile.lock", "GEM\n  specs:\n");
+        write(dir.path(), "config.ru", "run ->(_) { [200, {}, []] }\n");
+        let collected = collect_test_files(dir.path());
+        let ctx = RepoContext {
+            root: dir.path(),
+            files: &collected,
+        };
+        let detection = RubyProvider.detect(&ctx, ".").into_iter().next().unwrap();
+        assert!(!detection.metadata.contains_key("rails"));
+        let plan = RubyProvider.plan(&ctx, &detection).unwrap();
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert_eq!(build.commands.len(), 1);
+        assert_eq!(build.commands[0].argv, vec!["ruby", "-c", "config.ru"]);
     }
 }
