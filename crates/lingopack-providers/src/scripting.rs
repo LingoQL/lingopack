@@ -483,6 +483,122 @@ fn composer_install_script() -> String {
     COMPOSER_INSTALL_TEMPLATE.to_string()
 }
 
+/// Node.js release provisioned for PHP frontend asset builds.
+///
+/// The default PHP builder image (`minidocks/php:8.6`, Alpine) ships the PHP
+/// extensions Laravel needs (gd, zip, ldap, ...) but has no Node.js or npm.
+/// The `assets` stage therefore provisions this exact Node.js release into
+/// `.lingopack/tools/node` before running the project's frontend build,
+/// instead of depending on whatever the builder image happens to contain.
+/// The downloaded archive is verified against the release's SHA-256 before
+/// extraction, and the provisioned directory is cached with the stage.
+///
+/// The official `linux-x64`/`linux-arm64` archives are published on
+/// nodejs.org. For musl images, nodejs.org publishes `linux-x64-musl`, but
+/// no `linux-arm64-musl`; that archive comes from the Node.js project's
+/// unofficial-builds service and is pinned by SHA-256 here exactly like the
+/// official archives. Bump the version and all four checksums together from
+/// the release's SHASUMS256.txt files.
+const NODE_VERSION: &str = "26.15.1";
+const NODE_DIST_URL: &str = "https://nodejs.org/dist/v26.15.1";
+const NODE_UNOFFICIAL_DIST_URL: &str =
+    "https://unofficial-builds.nodejs.org/download/release/v26.15.1";
+const NODE_SHA256_LINUX_X64: &str =
+    "1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd";
+const NODE_SHA256_LINUX_ARM64: &str =
+    "445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5";
+const NODE_SHA256_LINUX_X64_MUSL: &str =
+    "c73d3bc92ade871b5d7a1f325deb7ea411503b3b7094b71833f7562a5b7bf0dd";
+const NODE_SHA256_LINUX_ARM64_MUSL: &str =
+    "27d40f7d5b93efedd7af56fc00ee1e4646ff0a33f6593d627c1c3b1ea6bfd28f";
+
+/// Provisioning script for the pinned Node.js used by PHP frontend asset
+/// builds. Idempotent: a verified Node.js of the pinned version already in
+/// the workspace is reused; otherwise the matching archive for this machine's
+/// architecture and libc is downloaded, checksum-verified and extracted.
+const NODE_PROVISION_TEMPLATE: &str = r#"set -eu
+tools='.lingopack/tools'
+version='__NODE_VERSION__'
+target="$tools/node"
+if [ -x "$target/bin/node" ] && [ -x "$target/bin/npm" ] && [ "$("$target/bin/node" --version 2>/dev/null || true)" = "v$version" ]; then
+  exit 0
+fi
+case "$(uname -s)" in
+  Linux) ;;
+  *) echo "PHP frontend asset builds require Linux; got $(uname -s)" >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) arch='x64' ;;
+  aarch64|arm64) arch='arm64' ;;
+  *) echo "no pinned Node.js build for machine $(uname -m)" >&2; exit 1 ;;
+esac
+libc='gnu'
+if ls /lib/ld-musl-*.so.1 >/dev/null 2>&1 || ldd --version 2>&1 | grep -qi musl; then
+  libc='musl'
+fi
+case "$arch/$libc" in
+  x64/gnu)
+    sha='__NODE_SHA256_LINUX_X64__'
+    url='__NODE_DIST_URL__/node-v__NODE_VERSION__-linux-x64.tar.gz'
+    ;;
+  arm64/gnu)
+    sha='__NODE_SHA256_LINUX_ARM64__'
+    url='__NODE_DIST_URL__/node-v__NODE_VERSION__-linux-arm64.tar.gz'
+    ;;
+  x64/musl)
+    sha='__NODE_SHA256_LINUX_X64_MUSL__'
+    url='__NODE_DIST_URL__/node-v__NODE_VERSION__-linux-x64-musl.tar.gz'
+    ;;
+  arm64/musl)
+    sha='__NODE_SHA256_LINUX_ARM64_MUSL__'
+    url='__NODE_UNOFFICIAL_DIST_URL__/node-v__NODE_VERSION__-linux-arm64-musl.tar.gz'
+    ;;
+esac
+archive="$tools/node.tar.gz.part"
+rm -rf "$target" "$tools/node.part"
+mkdir -p "$tools"
+fetch_url() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 3 --connect-timeout 20 -o "$archive" "$1" && return 0
+  fi
+  if command -v wget >/dev/null 2>&1; then
+    wget -q -O "$archive" "$1" && return 0
+  fi
+  return 1
+}
+if ! fetch_url "$url"; then
+  echo "failed to download pinned Node.js archive: $url" >&2
+  exit 1
+fi
+printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+mkdir -p "$tools/node.part"
+tar -xzf "$archive" -C "$tools/node.part"
+inner=$(find "$tools/node.part" -mindepth 1 -maxdepth 1 -type d -name 'node-v*' | head -n 1)
+if [ -z "$inner" ] || [ ! -x "$inner/bin/node" ] || [ ! -x "$inner/bin/npm" ]; then
+  echo "pinned Node.js archive did not contain bin/node and bin/npm" >&2
+  exit 1
+fi
+mv "$inner" "$target"
+rm -rf "$tools/node.part" "$archive"
+export PATH="$target/bin:$PATH"
+node --version
+npm --version
+"#;
+
+fn node_provision_script() -> String {
+    NODE_PROVISION_TEMPLATE
+        .replace("__NODE_VERSION__", NODE_VERSION)
+        .replace("__NODE_DIST_URL__", NODE_DIST_URL)
+        .replace("__NODE_UNOFFICIAL_DIST_URL__", NODE_UNOFFICIAL_DIST_URL)
+        .replace("__NODE_SHA256_LINUX_X64__", NODE_SHA256_LINUX_X64)
+        .replace("__NODE_SHA256_LINUX_ARM64__", NODE_SHA256_LINUX_ARM64)
+        .replace("__NODE_SHA256_LINUX_X64_MUSL__", NODE_SHA256_LINUX_X64_MUSL)
+        .replace(
+            "__NODE_SHA256_LINUX_ARM64_MUSL__",
+            NODE_SHA256_LINUX_ARM64_MUSL,
+        )
+}
+
 impl Provider for PhpProvider {
     fn id(&self) -> &'static str {
         "php"
@@ -519,11 +635,12 @@ impl Provider for PhpProvider {
         let has_public = ctx.has(root, "public/index.php");
         let has_index = ctx.has(root, "index.php");
         let has_artisan = ctx.has(root, "artisan");
-        // A PHP project may ship a Vite/Sass/esbuild front end. When the builder
-        // image provides Node.js/npm (or pnpm/yarn), the provider can install the
-        // Node dependencies and run the project's own build script as a
-        // dedicated stage. Prefer an explicit `production` script (BookStack
-        // defines one) and otherwise use the conventional `build` script.
+        // A PHP project may ship a Vite/Sass/esbuild front end. The provider
+        // provisions a checksum-pinned Node.js and runs the project's own
+        // build script as a dedicated stage, so this does not depend on the
+        // PHP builder image shipping Node.js/npm. Prefer an explicit
+        // `production` script (BookStack defines one) and otherwise use the
+        // conventional `build` script.
         let frontend_script = ctx.read_json(root, "package.json").and_then(|package| {
             let scripts = package.get("scripts")?.as_object()?;
             ["production", "build"]
@@ -747,6 +864,34 @@ impl Provider for PhpProvider {
         if let Some(script_name) = frontend_script {
             let node_modules = ctx.global(root, "node_modules");
             let npm_cache = ctx.global(root, ".lingopack/npm-cache");
+            let node_tools = ctx.global(root, ".lingopack/tools/node");
+            // The default PHP image has the extensions Laravel needs but no
+            // Node.js/npm. Provision a checksum-pinned Node.js into the
+            // workspace so the asset build is independent of the image. The
+            // provisioned directory is cached with the stage and excluded
+            // from the runtime artifact with the rest of `.lingopack`.
+            let node_script = node_provision_script();
+            let mut provision_node = StageDraft::new(
+                "provision-node",
+                StageKind::Install,
+                vec![CommandDraft::argv(["/bin/sh", "-c", node_script.as_str()])],
+            )
+            .with_desc("Provision a checksum-pinned Node.js for frontend asset builds")
+            .in_dir(root)
+            .with_network(StageNetwork::Registries)
+            .outputs(&[node_tools.as_str()])
+            .cache_paths(&[node_tools.as_str()]);
+            // The pinned version and checksums fully define this stage.
+            provision_node.inputs.clear();
+            // Run after Composer's provisioning stage when present so both
+            // stages do not snapshot/write `.lingopack/tools` concurrently;
+            // it can then overlap with the long Composer install stage.
+            if plan.stages.iter().any(|s| s.id == "provision-composer") {
+                provision_node.depends_on.push("provision-composer".into());
+            }
+            plan.stages.push(provision_node);
+            plan.cache_paths.push(node_tools);
+            deps.push("provision-node".into());
             // Common frontend output directories for PHP projects. Missing
             // paths are skipped by the cache writer; a project that emits
             // elsewhere still builds, it just is not cached.
@@ -756,6 +901,10 @@ impl Provider for PhpProvider {
                 "public/assets",
                 "dist",
                 "build",
+                // esbuild-based Laravel asset builds (BookStack) write their
+                // metafile at the repository root; caching it keeps warm
+                // artifact digests equal to the cold build.
+                "esbuild-meta.json",
             ]
             .iter()
             .map(|p| ctx.global(root, p))
@@ -763,6 +912,8 @@ impl Provider for PhpProvider {
             let mut stage_paths: Vec<&str> = vec![node_modules.as_str()];
             stage_paths.extend(asset_outputs.iter().map(String::as_str));
             let mut asset_script = String::from("set -eu\n");
+            asset_script.push_str("export PATH=\"$PWD/.lingopack/tools/node/bin:$PATH\"\n");
+            asset_script.push_str("node --version && npm --version\n");
             asset_script
                 .push_str("if [ -f package-lock.json ]; then\n  npm ci --no-audit --no-fund\n");
             asset_script.push_str(
@@ -1006,10 +1157,9 @@ mod tests {
     #[test]
     fn php_non_composer_plan_keeps_lint_only_build() {
         let (_dir, plan) = php_plan(&[("index.php", "<?php echo 'hi';")]);
-        assert!(!plan
-            .stages
-            .iter()
-            .any(|s| s.id == "provision-composer" || s.id == "install"));
+        assert!(!plan.stages.iter().any(|s| s.id == "provision-composer"
+            || s.id == "install"
+            || s.id == "provision-node"));
         assert_eq!(plan.toolchains.len(), 1);
         assert_eq!(plan.toolchains[0].id, "php");
         let build = plan
@@ -1068,15 +1218,83 @@ mod tests {
             .iter()
             .find(|s| s.id == "assets")
             .expect("frontend asset build stage");
+        let provision = plan
+            .stages
+            .iter()
+            .find(|s| s.id == "provision-node")
+            .expect("node provision stage");
+        assert!(provision.inputs.is_empty());
+        assert_eq!(
+            provision.cache.paths,
+            vec![".lingopack/tools/node".to_string()]
+        );
+        assert!(provision
+            .outputs
+            .contains(&".lingopack/tools/node".to_string()));
+        assert!(provision
+            .depends_on
+            .contains(&"provision-composer".to_string()));
+        let node_script = provision.commands[0].argv.join(" ");
+        assert!(node_script.contains(NODE_VERSION), "{node_script}");
+        assert!(node_script.contains(NODE_SHA256_LINUX_X64), "{node_script}");
+        assert!(
+            node_script.contains(NODE_SHA256_LINUX_ARM64),
+            "{node_script}"
+        );
+        assert!(
+            node_script.contains(NODE_SHA256_LINUX_X64_MUSL),
+            "{node_script}"
+        );
+        assert!(
+            node_script.contains(NODE_SHA256_LINUX_ARM64_MUSL),
+            "{node_script}"
+        );
+        assert!(node_script.contains("sha256sum -c"), "{node_script}");
+        assert!(node_script.contains("command -v curl"), "{node_script}");
+        assert!(node_script.contains("command -v wget"), "{node_script}");
+        assert!(node_script.contains("uname -m"), "{node_script}");
+        assert!(node_script.contains("ld-musl"), "{node_script}");
+        assert!(
+            node_script.contains("export PATH=\"$target/bin:$PATH\""),
+            "{node_script}"
+        );
+        assert!(
+            node_script.contains("nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.gz"),
+            "{node_script}"
+        );
+        assert!(
+            node_script.contains("nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.gz"),
+            "{node_script}"
+        );
+        assert!(
+            node_script.contains("nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64-musl.tar.gz"),
+            "{node_script}"
+        );
+        assert!(
+            node_script.contains(
+                "unofficial-builds.nodejs.org/download/release/v26.15.1/node-v26.15.1-linux-arm64-musl.tar.gz"
+            ),
+            "{node_script}"
+        );
+        assert!(!node_script.contains("__NODE_"), "{node_script}");
         assert!(assets.depends_on.contains(&"install".to_string()));
+        assert!(assets.depends_on.contains(&"provision-node".to_string()));
         assert_eq!(assets.network, StageNetwork::Registries);
         let script = assets.commands[0].argv.join(" ");
+        assert!(
+            script.contains("PATH=\"$PWD/.lingopack/tools/node/bin:$PATH\""),
+            "{script}"
+        );
         assert!(script.contains("npm ci --no-audit --no-fund"), "{script}");
         assert!(script.contains("npm run production"), "{script}");
         assert!(!script.contains("npm run build"), "{script}");
         assert!(assets.outputs.contains(&"node_modules".to_string()));
         assert!(assets.outputs.contains(&"public/dist".to_string()));
         assert!(assets.cache.paths.contains(&"public/dist".to_string()));
+        assert!(assets
+            .cache
+            .paths
+            .contains(&"esbuild-meta.json".to_string()));
         assert_eq!(
             assets.environment.get("CI").map(String::as_str),
             Some("true")
@@ -1139,6 +1357,7 @@ mod tests {
             ),
         ]);
         assert!(!plan.stages.iter().any(|s| s.id == "assets"));
+        assert!(!plan.stages.iter().any(|s| s.id == "provision-node"));
         assert!(!plan.artifact.exclude.contains(&"node_modules".to_string()));
     }
 
