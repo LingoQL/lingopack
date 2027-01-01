@@ -79,9 +79,13 @@
         "env": {
           "POSTGRES_URL": "{postgres.url}",
           "AUTH_SECRET": "realworld-corpus-dummy-auth-secret",
-          "STRIPE_SECRET_KEY": "sk_test_realworld_corpus_dummy",
           "STRIPE_WEBHOOK_SECRET": "whsec_realworld_corpus_dummy",
-          "BASE_URL": "http://localhost:3000"
+          "BASE_URL": "http://localhost:3000",
+          "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY": "e6SAkmfQsXvaA0BteKH9Q+Om8W5Ot3+AYpnH22gqq78=",
+          "pnpm_config_verify_deps_before_run": "false"
+        },
+        "secret_env_from_host": {
+          "STRIPE_SECRET_KEY": "STRIPE_SECRET_KEY"
         }
       },
       "runtime": {
@@ -130,10 +134,23 @@
         }
       },
       "blockers": [
-        "PostgreSQL is provisioned locally (Drizzle migrate via runtime.setup). The build pre-renders /pricing and calls the Stripe API; with a dummy STRIPE_SECRET_KEY it fails with StripeAuthenticationError 401, so real Stripe test credentials are required at build time \u2014 blocked, not faked.",
-        "next/font/google fetches at build time, so an offline build is not expected to pass."
+        "PostgreSQL is provisioned locally (Drizzle migrate via runtime.setup). Supply a valid Stripe TEST secret key in the host environment as STRIPE_SECRET_KEY: build.secret_env_from_host delivers it to build stages only through the CLI's ephemeral LINGOPACK_SECRET_* channel (never the manifest, argv, reports or logs); a missing host env fails the case before checkout. A dummy key fails the /pricing prerender with StripeAuthenticationError 401.",
+        "next/font/google fetches at build time, so an offline build is not expected to pass.",
+        "Next.js generates a random BUILD_ID and a random Server Actions encryption key on every build, and writes .next/trace + .next/trace-build timing spans; without pins the artifact digest differs on every rebuild. The tracked next.config.ts overlay pins generateBuildId, build.env pins NEXT_SERVER_ACTIONS_ENCRYPTION_KEY, and the lingopack.toml artifact overlay excludes the trace files (diagnostics only).",
+        "The Next runtime artifact carries only .next/next.config.ts/node_modules/package.json/pnpm-lock.yaml, so runtime.setup needs drizzle.config.ts, lib/db/schema.ts and lib/db/migrations added through the lingopack.toml artifact include. When the install stage is restored from cache, the restored lockfile mtime is newer than pnpm's cached workspace-state timestamp and pnpm 11 verify-deps-before-run would auto-install during the build stage; build.env sets pnpm_config_verify_deps_before_run=false (the install stage still runs pnpm install --frozen-lockfile)."
       ],
-      "notes": "Next.js App Router SaaS starter (Drizzle + PostgreSQL + Stripe). Corpus run provisions postgres:16-alpine and applies Drizzle migrations via runtime.setup; health check covers the unauthenticated landing page only."
+      "notes": "Next.js App Router SaaS starter (Drizzle + PostgreSQL + Stripe). Corpus run provisions postgres:16-alpine and applies Drizzle migrations via runtime.setup; health check covers the unauthenticated landing page only. Build-time Stripe credentials come from the host STRIPE_SECRET_KEY environment variable via build.secret_env_from_host (LINGOPACK_SECRET_STRIPE_SECRET_KEY); the manifest stores no secret value. Runtime keeps an inert dummy STRIPE_SECRET_KEY because the health-checked landing page does not call the Stripe API; STRIPE_WEBHOOK_SECRET, AUTH_SECRET, BASE_URL and POSTGRES_URL are the other env values required by the app. 2027-01-01: manifest overlays pin the Next build id + Server Actions encryption key and exclude .next trace files; the lingopack.toml artifact overlay adds the drizzle migration inputs to the runtime image; build.env disables pnpm verify-deps-before-run auto-install after cache-restored installs.",
+      "overlay_files": [
+        {
+          "path": "lingopack.toml",
+          "content": "schema_version = 1\n\n# Corpus overlay (lingopack-realworld): the Next.js provider's default artifact\n# carries only the Next runtime files. `drizzle-kit migrate` runs at runtime\n# (runtime.setup) and needs its config, schema module and committed migrations\n# inside the image. Keep the provider's default include list and add those\n# runtime-required files; drop the build-diagnostic trace files (wall-clock\n# spans) that make every Next build differ.\n[artifacts]\ninclude = [\".next\", \"next.config.ts\", \"node_modules\", \"package.json\", \"pnpm-lock.yaml\", \"drizzle.config.ts\", \"lib/db/schema.ts\", \"lib/db/migrations\"]\nexclude = [\".angular\", \".astro\", \".lingopack\", \".next/cache\", \".next/trace\", \".next/trace-build\", \".nuxt\", \".nx\", \".parcel-cache\", \".svelte-kit\", \".turbo\", \"lingopack-output\", \"node_modules/.cache\", \"node_modules/.modules.yaml\", \"node_modules/.pnpm-workspace-state-v1.json\", \"node_modules/.vite\", \"pnpm-workspace.yaml\"]\nauto_discover = false\n"
+        },
+        {
+          "path": "next.config.ts",
+          "content": "import type { NextConfig } from 'next';\n\n// Corpus overlay (lingopack-realworld): Next.js otherwise generates a random\n// BUILD_ID on every build. Pin it so the build output is reproducible.\nconst nextConfig: NextConfig = {\n  generateBuildId: async () => 'lingopack-realworld-6e33e58b1e55',\n  experimental: {\n    ppr: true,\n    clientSegmentCache: true\n  }\n};\n\nexport default nextConfig;\n",
+          "restore_tracked": true
+        }
+      ]
     },
     {
       "id": "nuxt-movies",
