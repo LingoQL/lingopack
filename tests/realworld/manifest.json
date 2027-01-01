@@ -1133,7 +1133,8 @@
           "RAILS_SERVE_STATIC_FILES": "true",
           "BUNDLE_WITHOUT": "development:test",
           "WEB_CONCURRENCY": "1",
-          "RAILS_MAX_THREADS": "3"
+          "RAILS_MAX_THREADS": "3",
+          "MAGIC": "/usr/share/misc/magic.mgc"
         },
         "requires_services": [
           "PostgreSQL, Redis and memcached (provisioned locally by the case services)",
@@ -1144,9 +1145,9 @@
           {
             "argv": [
               "bin/rails",
-              "db:prepare"
+              "db:schema:load"
             ],
-            "description": "Apply the Rails database schema to the provisioned PostgreSQL service",
+            "description": "Load Rails schema into the provisioned database (skip production seed requiring S3 credentials)",
             "timeout_seconds": 300
           }
         ],

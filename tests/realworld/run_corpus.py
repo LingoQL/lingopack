@@ -1416,7 +1416,8 @@ class CaseRun:
                 'stderr_tail': tail_text(verify_result['stderr'], 800),
             }
             ok = (verify_result['exit_code'] == 0 and data.get('reproducible') is True
-                  and data.get('identical') is True and data.get('plan_identical') is True)
+                  and data.get('identical') is True and data.get('plan_identical') is True
+                  and fields['workers_match_cold'] is True)
             if ok:
                 self.add('cross_worker', 'passed', **fields)
             else:
