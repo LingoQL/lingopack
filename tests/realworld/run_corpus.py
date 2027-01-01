@@ -1175,7 +1175,9 @@ class CaseRun:
             elif ecosystem == 'python':
                 py = ('import sys,urllib.request; r=urllib.request.urlopen(%s, timeout=10); t=r.read().decode("utf-8","replace"); '
                       'print("STATUS=%%d" %% r.status); print(t[:300]); sys.exit(0 if r.status in %s and (%s is None or %s in t) else 1)')
-                script = py % (json.dumps(url), json.dumps(expected), json.dumps(contains), json.dumps(contains))
+                # json.dumps(None) is 'null', which is not valid Python; emit None.
+                contains_py = 'None' if contains is None else json.dumps(contains)
+                script = py % (json.dumps(url), json.dumps(expected), contains_py, contains_py)
                 argv = ['python3', '-c', script]
                 probe_desc = 'python3-urllib'
             else:

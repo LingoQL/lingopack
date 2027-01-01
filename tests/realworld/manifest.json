@@ -130,7 +130,7 @@
         }
       },
       "blockers": [
-        "PostgreSQL is provisioned locally (Drizzle migrate via runtime.setup). The build pre-renders /pricing and calls the Stripe API; with a dummy STRIPE_SECRET_KEY it fails with StripeAuthenticationError 401, so real Stripe test credentials are required at build time — blocked, not faked.",
+        "PostgreSQL is provisioned locally (Drizzle migrate via runtime.setup). The build pre-renders /pricing and calls the Stripe API; with a dummy STRIPE_SECRET_KEY it fails with StripeAuthenticationError 401, so real Stripe test credentials are required at build time \u2014 blocked, not faked.",
         "next/font/google fetches at build time, so an offline build is not expected to pass."
       ],
       "notes": "Next.js App Router SaaS starter (Drizzle + PostgreSQL + Stripe). Corpus run provisions postgres:16-alpine and applies Drizzle migrations via runtime.setup; health check covers the unauthenticated landing page only."
@@ -402,7 +402,7 @@
       },
       "blockers": [
         "No package-lock.json; wildcard Remix deps are unpinned.",
-        "Observed 2026-12-30: cold_build passes (332.6s) and warm_build completes (8.9s, cache 3/3) but artifact digests differ (cold sha256:a6996ce2... vs warm sha256:dc63c025...): cold artifact contains public/build while the warm artifact omits it — the build stage outputs/cache declare build but not public/build. Run was timebox-terminated during reproducibility."
+        "Observed 2026-12-30: cold_build passes (332.6s) and warm_build completes (8.9s, cache 3/3) but artifact digests differ (cold sha256:a6996ce2... vs warm sha256:dc63c025...): cold artifact contains public/build while the warm artifact omits it \u2014 the build stage outputs/cache declare build but not public/build. Run was timebox-terminated during reproducibility."
       ],
       "notes": "Official Remix Indie Stack; archived upstream 2025-04-28; Prisma 5 + SQLite + Fly/Docker config. Runtime setup applies migrations to the SQLite file in the runtime container; the offline container re-runs them because its filesystem is fresh."
     },
@@ -801,6 +801,17 @@
             "description": "Load the upstream dev_sites fixture used by django-hosts",
             "timeout_seconds": 120,
             "optional": true
+          },
+          {
+            "argv": [
+              "python3",
+              "-m",
+              "manage",
+              "loaddata",
+              "doc_releases"
+            ],
+            "description": "Load upstream DocumentRelease fixture required by docs.current()",
+            "timeout_seconds": 120
           }
         ]
       },
@@ -858,7 +869,7 @@
         },
         {
           "path": "lingopack.toml",
-          "content": "schema_version = 1\n\n# The Python provider creates .lingopack/requirements.lock only on a cold uv\n# install; a warm build restores .lingopack/deps from the stage cache without\n# recreating the lock export. Exclude that build-generated metadata (and the\n# provider's other cache/tool paths) so cold and warm artifact digests match.\n[artifacts]\nexclude = [\n  \"**/__pycache__\",\n  \"**/*.pyc\",\n  \"**/*.pyo\",\n  \"**/.DS_Store\",\n  \".lingopack/cache\",\n  \".lingopack/pycache\",\n  \".lingopack/toolchains\",\n  \".lingopack/tools\",\n  \".lingopack/requirements.lock\",\n  \".lingopack-build-check\",\n  \".venv\",\n  \".pytest_cache\",\n  \".mypy_cache\",\n  \".ruff_cache\",\n  \"lingopack-output\",\n]\n"
+          "content": "schema_version = 1\n\n# The Python provider creates .lingopack/requirements.lock only on a cold uv\n# install; a warm build restores .lingopack/deps from the stage cache without\n# recreating the lock export. Exclude that build-generated metadata (and the\n# provider's other cache/tool paths) so cold and warm artifact digests match.\n[artifacts]\nexclude = [\n  \".lingopack/deps/tests\",\n  \"**/__pycache__\",\n  \"**/*.pyc\",\n  \"**/*.pyo\",\n  \"**/.DS_Store\",\n  \".lingopack/cache\",\n  \".lingopack/pycache\",\n  \".lingopack/toolchains\",\n  \".lingopack/tools\",\n  \".lingopack/requirements.lock\",\n  \".lingopack-build-check\",\n  \".venv\",\n  \".pytest_cache\",\n  \".mypy_cache\",\n  \".ruff_cache\",\n  \"lingopack-output\",\n]\n"
         }
       ]
     },
@@ -1004,7 +1015,8 @@
         },
         "env": {
           "FLASK_APP": "microblog.py",
-          "PYTHONPATH": ".lingopack/deps"
+          "PYTHONPATH": ".lingopack/deps",
+          "DATABASE_URL": "sqlite:////tmp/microblog.db"
         },
         "requires_services": [],
         "skip_reason": null,
@@ -1052,9 +1064,10 @@
       "blockers": [
         "Observed 2026-12-30: cold_build install fails building pinned greenlet==3.0.1 on Python 3.15 (C++ compile error in greenlet.cpp).",
         "Runtime needs flask db upgrade; the harness runs it via runtime.setup (and offline_setup). container_command supplies the Flask entry because the Python provider does not detect microblog.py.",
-        "Pinned commit marks both / (index) and /explore with @login_required; unauthenticated GET /explore returns 302 to /auth/login (which returns 200). 2027-01-01: the manifest health path was corrected from /explore to the public /auth/login page after a full run failed runtime_health on that redirect."
+        "Pinned commit marks both / (index) and /explore with @login_required; unauthenticated GET /explore returns 302 to /auth/login (which returns 200). 2027-01-01: the manifest health path was corrected from /explore to the public /auth/login page after a full run failed runtime_health on that redirect.",
+        "2027-01-01 full rerun: the built runtime image runs as uid 65532 and /app is root-owned, so the default SQLite file /app/app.db is not writable; flask db upgrade failed with sqlite3.OperationalError 'unable to open database file' in runtime_setup and offline setup. runtime.env now sets DATABASE_URL=sqlite:////tmp/microblog.db (writable in both containers); setup and the offline probe were re-validated directly against the loaded image."
       ],
-      "notes": "Complete Flask Mega-Tutorial app (2024 edition): Flask 3, SQLAlchemy 2, Flask-Login, Babel, migration tree, tests. Corpus run uses a SQLite database created by runtime.setup; container_command supplies the Flask entry because the Python provider does not detect microblog.py. Health probes the public /auth/login page (all post feeds are login-gated)."
+      "notes": "Complete Flask Mega-Tutorial app (2024 edition): Flask 3, SQLAlchemy 2, Flask-Login, Babel, migration tree, tests. Corpus run uses a SQLite database created by runtime.setup; container_command supplies the Flask entry because the Python provider does not detect microblog.py. Health probes the public /auth/login page (all post feeds are login-gated). 2027-01-01: runtime.env sets DATABASE_URL=sqlite:////tmp/microblog.db because the runtime image runs as uid 65532 and /app is read-only for that user; the runtime_setup and offline_runtime probe issues from the full run were fixed in run_corpus.py (Python probe emitted JSON null) and this env override."
     },
     {
       "id": "rails-rubygems",
@@ -1248,7 +1261,7 @@
         "env": {
           "APP_ENV": "production",
           "APP_DEBUG": "false",
-          "APP_KEY": "base64:bGluZ29wYWNrLWNvcnB1cy1ib29rc3RhY2sta2V5",
+          "APP_KEY": "base64:bGluZ29wYWNrLWNvcnB1cy1ib29rc3RhY2sta2V5MTI=",
           "APP_URL": "http://127.0.0.1:8000",
           "DB_CONNECTION": "mysql",
           "DB_HOST": "mysql",
@@ -1295,9 +1308,10 @@
         "LingoPack also detects a Node CLI plan from the front-end package.json; the harness adds a gitignored lingopack.toml selecting toolchain.provider = \"php\" so the PHP Composer plan runs in the PHP builder image.",
         "The PHP provider's default builder image is now minidocks/php:8.6 (Alpine), which ships ext-gd, ext-zip, ext-ldap plus curl/dom/fileinfo/mbstring/xml. Composer is still provisioned as a checksum-pinned PHAR; the image has no curl CLI, so the provision script accepts curl or wget.",
         "Runtime needs MySQL (provisioned mysql:8.4), APP_KEY/APP_URL/DB_* env (.env copied from upstream docs is overlaid) and php artisan migrate via runtime.setup; the development branch has no prebuilt CSS/JS assets, and the health route /login does not require SHA-1 asset hashing because APP_ENV=production.",
-        "Observed 2026-12-31 after the image change: cold build succeeds in 120.3s with the default minidocks/php:8.6 image (provision-composer 5.8s, composer install 88.7s, PHP lint 19.9s), build_id dbbc4f38-2771-4eb8-9341-b0fa12233745, artifact digest sha256:520d9e04c75e61a443d113d958ec6d0e7c7f6a2e7ce33ef72e518640f8533230 (287 MB artifact). An intermediate attempt exposed a second provider defect: the lint stage ran php -l on *.blade.php templates (fatal error); the provider now excludes *.blade.php. Warm build, reproducibility, Docker image, runtime health and migrations have not been re-run yet."
+        "Observed 2026-12-31 after the image change: cold build succeeds in 120.3s with the default minidocks/php:8.6 image (provision-composer 5.8s, composer install 88.7s, PHP lint 19.9s), build_id dbbc4f38-2771-4eb8-9341-b0fa12233745, artifact digest sha256:520d9e04c75e61a443d113d958ec6d0e7c7f6a2e7ce33ef72e518640f8533230 (287 MB artifact). An intermediate attempt exposed a second provider defect: the lint stage ran php -l on *.blade.php templates (fatal error); the provider now excludes *.blade.php. Warm build, reproducibility, Docker image, runtime health and migrations have not been re-run yet.",
+        "2027-01-01 pre-run manifest check: APP_KEY base64-decoded to 30 bytes; Laravel Encrypter rejects that for AES-256-CBC (RuntimeException: Unsupported cipher or incorrect key length, confirmed against the artifact vendor), so runtime.env APP_KEY and the .env overlay now use a 32-byte key. The PHP provider now runs provision-node + assets (npm ci, esbuild/sass) and build stages; targeted cold builds produced a stable artifact digest (sha256:f612d411...). Full warm/reproducibility/docker/runtime/migrations phases were not re-run before the timebox stop."
       ],
-      "notes": "Mature Laravel documentation platform (Laravel 13.35, PHP 8.3+); development branch pinned. Corpus run provisions mysql:8.4, overlays a .env from the upstream .env.example and applies migrations via runtime.setup. Observed 2026-12-31: with php:8.6-cli-bookworm, composer install failed on missing ext-gd/ext-zip/ext-ldap. The default PHP image is now minidocks/php:8.6 (ships gd, zip, ldap; composer provision script supports wget for images without curl) and the lint stage skips *.blade.php templates. After those fixes, a targeted cold build succeeded in 120.3s (artifact digest sha256:520d9e04...). The full corpus phases (warm/reproducibility/docker/runtime) have not been re-run.",
+      "notes": "Mature Laravel documentation platform (Laravel 13.35, PHP 8.3+); development branch pinned. Corpus run provisions mysql:8.4, overlays a .env from the upstream .env.example and applies migrations via runtime.setup. Observed 2026-12-31: with php:8.6-cli-bookworm, composer install failed on missing ext-gd/ext-zip/ext-ldap. The default PHP image is now minidocks/php:8.6 (ships gd, zip, ldap; composer provision script supports wget for images without curl) and the lint stage skips *.blade.php templates. After those fixes, a targeted cold build succeeded in 120.3s (artifact digest sha256:520d9e04...). The full corpus phases (warm/reproducibility/docker/runtime) have not been re-run. 2027-01-01: the provider's Node asset stage (provision-node, assets, build) completed in targeted builds; bootstrap/cache and esbuild-meta outputs compared equal across three artifact snapshots. APP_KEY was fixed from 30-byte to 32-byte base64 for AES-256-CBC (runtime.env + .env overlay). The full harness run (warm parity, reproducibility, docker, runtime, migrations, offline) was stopped by the lead's wrap-up request and remains pending.",
       "system_packages": [
         "php 8.3+ (curl, dom, fileinfo, gd, mbstring, xml, zip)",
         "composer",
@@ -1322,7 +1336,7 @@
       "overlay_files": [
         {
           "path": ".env",
-          "content": "APP_ENV=production\nAPP_DEBUG=false\nAPP_KEY=base64:bGluZ29wYWNrLWNvcnB1cy1ib29rc3RhY2sta2V5\nAPP_URL=http://127.0.0.1:8000\nDB_CONNECTION=mysql\nDB_HOST=mysql\nDB_PORT=3306\nDB_DATABASE=bookstack\nDB_USERNAME=lingopack\nDB_PASSWORD=lingopack-corpus\nSESSION_DRIVER=file\nCACHE_DRIVER=file\nQUEUE_CONNECTION=sync\nLOG_CHANNEL=stderr\n"
+          "content": "APP_ENV=production\nAPP_DEBUG=false\nAPP_KEY=base64:bGluZ29wYWNrLWNvcnB1cy1ib29rc3RhY2sta2V5MTI=\nAPP_URL=http://127.0.0.1:8000\nDB_CONNECTION=mysql\nDB_HOST=mysql\nDB_PORT=3306\nDB_DATABASE=bookstack\nDB_USERNAME=lingopack\nDB_PASSWORD=lingopack-corpus\nSESSION_DRIVER=file\nCACHE_DRIVER=file\nQUEUE_CONNECTION=sync\nLOG_CHANNEL=stderr\n"
         },
         {
           "path": "lingopack.toml",
