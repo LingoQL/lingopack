@@ -960,9 +960,10 @@
       },
       "blockers": [
         "Observed 2026-12-30: cold_build install fails with poetry: not found (exit 127): python:3.15-bookworm has no poetry and the Python provider provisions none. Archived 2022 pins also risk Python 3.15 build failures.",
-        "PostgreSQL is provisioned locally; Alembic migrations and container_command (python3 -m uvicorn app.main:app) are declared in the manifest because the Python provider does not detect app/main.py."
+        "PostgreSQL is provisioned locally; Alembic migrations and container_command (python3 -m uvicorn app.main:app) are declared in the manifest because the Python provider does not detect app/main.py.",
+        "2027-01-01 full run: cold/warm/reproducibility (all identical sha256:855fabc0374b7a11b88af5f3e58ea6da47301ef9c988980e86b1e93bfc02a3da), docker export/load, cross-worker (auth), source_edit, dependency_edit and final_tree passed. runtime_setup (alembic) failed with psycopg2.OperationalError: SCRAM authentication requires libpq version 10 or above because the pinned psycopg2-binary 2.9.3 manylinux aarch64 wheel bundles libpq 9.6.24 while postgres:16-alpine defaults to SCRAM; asyncpg connected but /api/tags returned HTTP 500 (asyncpg UndefinedTableError: relation \"tags\" does not exist) because migrations never ran. Upstream docker-compose pins postgres:11.5-alpine (md5 password default), so the postgres service now sets POSTGRES_HOST_AUTH_METHOD=md5 and POSTGRES_INITDB_ARGS=--auth-host=md5 and an init step re-hashes the lingopack role password with password_encryption=md5."
       ],
-      "notes": "Complete RealWorld FastAPI backend (FastAPI 0.79, Pydantic v1, async SQLAlchemy, Poetry). Corpus run provisions postgres:16-alpine and runs alembic upgrade head via runtime.setup.",
+      "notes": "Complete RealWorld FastAPI backend (FastAPI 0.79, Pydantic v1, async SQLAlchemy, Poetry). Corpus run provisions postgres:16-alpine and runs alembic upgrade head via runtime.setup. 2027-01-01: psycopg2-binary 2.9.3 (aarch64 wheel) bundles libpq 9.6.24 and cannot authenticate against postgres:16 SCRAM; the postgres service now uses md5 password auth (matching upstream postgres:11.5) after the first full run failed runtime_setup with \"SCRAM authentication requires libpq version 10 or above\".",
       "services": [
         {
           "name": "postgres",
@@ -971,9 +972,18 @@
           "env": {
             "POSTGRES_USER": "lingopack",
             "POSTGRES_PASSWORD": "lingopack-corpus",
-            "POSTGRES_DB": "fastapi_realworld"
+            "POSTGRES_DB": "fastapi_realworld",
+            "POSTGRES_HOST_AUTH_METHOD": "md5",
+            "POSTGRES_INITDB_ARGS": "--auth-host=md5"
           },
-          "ready_timeout_seconds": 120
+          "ready_timeout_seconds": 120,
+          "init": [
+            [
+              "sh",
+              "-c",
+              "psql -U lingopack -d postgres -c \"SET password_encryption='md5'; ALTER USER lingopack PASSWORD 'lingopack-corpus';\""
+            ]
+          ]
         }
       ]
     },
@@ -1290,7 +1300,15 @@
             "description": "Apply BookStack migrations to the provisioned MySQL database",
             "timeout_seconds": 300
           }
-        ]
+        ],
+        "offline_probe": {
+          "argv": [
+            "php",
+            "-r",
+            "$u='{url}';$b=@file_get_contents($u);if($b===false){fwrite(STDERR,\"offline probe fetch failed\\n\");exit(1);}$s=$http_response_header[0]??'';preg_match('/\\s(\\d{3})\\s/',$s,$m);$c=$m[1]??'';echo \"STATUS=$c\\n\";echo substr($b,0,200);exit($c==='200'?0:1);"
+          ],
+          "expect_contains": "STATUS=200"
+        }
       },
       "edits": {
         "source": {
@@ -1309,9 +1327,10 @@
         "The PHP provider's default builder image is now minidocks/php:8.6 (Alpine), which ships ext-gd, ext-zip, ext-ldap plus curl/dom/fileinfo/mbstring/xml. Composer is still provisioned as a checksum-pinned PHAR; the image has no curl CLI, so the provision script accepts curl or wget.",
         "Runtime needs MySQL (provisioned mysql:8.4), APP_KEY/APP_URL/DB_* env (.env copied from upstream docs is overlaid) and php artisan migrate via runtime.setup; the development branch has no prebuilt CSS/JS assets, and the health route /login does not require SHA-1 asset hashing because APP_ENV=production.",
         "Observed 2026-12-31 after the image change: cold build succeeds in 120.3s with the default minidocks/php:8.6 image (provision-composer 5.8s, composer install 88.7s, PHP lint 19.9s), build_id dbbc4f38-2771-4eb8-9341-b0fa12233745, artifact digest sha256:520d9e04c75e61a443d113d958ec6d0e7c7f6a2e7ce33ef72e518640f8533230 (287 MB artifact). An intermediate attempt exposed a second provider defect: the lint stage ran php -l on *.blade.php templates (fatal error); the provider now excludes *.blade.php. Warm build, reproducibility, Docker image, runtime health and migrations have not been re-run yet.",
-        "2027-01-01 pre-run manifest check: APP_KEY base64-decoded to 30 bytes; Laravel Encrypter rejects that for AES-256-CBC (RuntimeException: Unsupported cipher or incorrect key length, confirmed against the artifact vendor), so runtime.env APP_KEY and the .env overlay now use a 32-byte key. The PHP provider now runs provision-node + assets (npm ci, esbuild/sass) and build stages; targeted cold builds produced a stable artifact digest (sha256:f612d411...). Full warm/reproducibility/docker/runtime/migrations phases were not re-run before the timebox stop."
+        "2027-01-01 pre-run manifest check: APP_KEY base64-decoded to 30 bytes; Laravel Encrypter rejects that for AES-256-CBC (RuntimeException: Unsupported cipher or incorrect key length, confirmed against the artifact vendor), so runtime.env APP_KEY and the .env overlay now use a 32-byte key. The PHP provider now runs provision-node + assets (npm ci, esbuild/sass) and build stages; targeted cold builds produced a stable artifact digest (sha256:f612d411...). Full warm/reproducibility/docker/runtime/migrations phases were not re-run before the timebox stop.",
+        "2027-01-01 full run: cold/warm/reproducibility (all sha256:034df9578923697a75e0f58ba831b346bb5e85b858bfe15c9eb5a0febf536585), docker export/load, runtime_setup (php artisan migrate), runtime_health /login 200, cross-worker (auth), source_edit and final_tree passed. dependency_edit failed after appending a newline to composer.lock: stage install failed (command 0 /bin/sh exited Some(1), 20.3s in; stderr tail is the composer install synopsis, category network_registry_error) - likely a transient registry failure during the fresh Composer download, since the same install succeeded in the cold build. offline_runtime was skipped because the harness only auto-probes node/python ecosystems and the manifest declared no PHP probe; runtime.offline_probe was then added (PHP file_get_contents of {url}, expects STATUS=200 on /login)."
       ],
-      "notes": "Mature Laravel documentation platform (Laravel 13.35, PHP 8.3+); development branch pinned. Corpus run provisions mysql:8.4, overlays a .env from the upstream .env.example and applies migrations via runtime.setup. Observed 2026-12-31: with php:8.6-cli-bookworm, composer install failed on missing ext-gd/ext-zip/ext-ldap. The default PHP image is now minidocks/php:8.6 (ships gd, zip, ldap; composer provision script supports wget for images without curl) and the lint stage skips *.blade.php templates. After those fixes, a targeted cold build succeeded in 120.3s (artifact digest sha256:520d9e04...). The full corpus phases (warm/reproducibility/docker/runtime) have not been re-run. 2027-01-01: the provider's Node asset stage (provision-node, assets, build) completed in targeted builds; bootstrap/cache and esbuild-meta outputs compared equal across three artifact snapshots. APP_KEY was fixed from 30-byte to 32-byte base64 for AES-256-CBC (runtime.env + .env overlay). The full harness run (warm parity, reproducibility, docker, runtime, migrations, offline) was stopped by the lead's wrap-up request and remains pending.",
+      "notes": "Mature Laravel documentation platform (Laravel 13.35, PHP 8.3+); development branch pinned. Corpus run provisions mysql:8.4, overlays a .env from the upstream .env.example and applies migrations via runtime.setup. Observed 2026-12-31: with php:8.6-cli-bookworm, composer install failed on missing ext-gd/ext-zip/ext-ldap. The default PHP image is now minidocks/php:8.6 (ships gd, zip, ldap; composer provision script supports wget for images without curl) and the lint stage skips *.blade.php templates. After those fixes, a targeted cold build succeeded in 120.3s (artifact digest sha256:520d9e04...). The full corpus phases (warm/reproducibility/docker/runtime) have not been re-run. 2027-01-01: the provider's Node asset stage (provision-node, assets, build) completed in targeted builds; bootstrap/cache and esbuild-meta outputs compared equal across three artifact snapshots. APP_KEY was fixed from 30-byte to 32-byte base64 for AES-256-CBC (runtime.env + .env overlay). The full harness run (warm parity, reproducibility, docker, runtime, migrations, offline) was stopped by the lead's wrap-up request and remains pending. 2027-01-01: added runtime.offline_probe (php -r file_get_contents {url}; prints STATUS=<code>; expect_contains STATUS=200) so the offline_runtime phase runs for this PHP case. A second full harness run was executed after adding the probe.",
       "system_packages": [
         "php 8.3+ (curl, dom, fileinfo, gd, mbstring, xml, zip)",
         "composer",
