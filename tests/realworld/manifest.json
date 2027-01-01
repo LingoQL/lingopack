@@ -988,7 +988,7 @@
         "runtime": []
       },
       "build": {
-        "hint": "pip install -r requirements.txt. The default database is SQLite (instance/app.db); flask db upgrade initializes it. Optional Elasticsearch/Redis are not needed for /explore. FLASK_APP=microblog.py is in .flaskenv. Upstream production run is gunicorn -b :8000 -w 4 microblog:app.",
+        "hint": "pip install -r requirements.txt. The default database is SQLite (instance/app.db); flask db upgrade initializes it. Optional Elasticsearch/Redis are not needed for /auth/login. FLASK_APP=microblog.py is in .flaskenv. Upstream production run is gunicorn -b :8000 -w 4 microblog:app.",
         "requires_env": [],
         "env": {}
       },
@@ -996,7 +996,7 @@
         "command": "flask --app microblog run --host 0.0.0.0 --port 5000",
         "port": 5000,
         "health": {
-          "path": "/explore",
+          "path": "/auth/login",
           "expect_status": [
             200
           ],
@@ -1051,9 +1051,10 @@
       },
       "blockers": [
         "Observed 2026-12-30: cold_build install fails building pinned greenlet==3.0.1 on Python 3.15 (C++ compile error in greenlet.cpp).",
-        "Runtime needs flask db upgrade; the harness runs it via runtime.setup (and offline_setup). container_command supplies the Flask entry because the Python provider does not detect microblog.py."
+        "Runtime needs flask db upgrade; the harness runs it via runtime.setup (and offline_setup). container_command supplies the Flask entry because the Python provider does not detect microblog.py.",
+        "Pinned commit marks both / (index) and /explore with @login_required; unauthenticated GET /explore returns 302 to /auth/login (which returns 200). 2027-01-01: the manifest health path was corrected from /explore to the public /auth/login page after a full run failed runtime_health on that redirect."
       ],
-      "notes": "Complete Flask Mega-Tutorial app (2024 edition): Flask 3, SQLAlchemy 2, Flask-Login, Babel, migration tree, tests. Corpus run uses a SQLite database created by runtime.setup; container_command supplies the Flask entry because the Python provider does not detect microblog.py."
+      "notes": "Complete Flask Mega-Tutorial app (2024 edition): Flask 3, SQLAlchemy 2, Flask-Login, Babel, migration tree, tests. Corpus run uses a SQLite database created by runtime.setup; container_command supplies the Flask entry because the Python provider does not detect microblog.py. Health probes the public /auth/login page (all post feeds are login-gated)."
     },
     {
       "id": "rails-rubygems",
