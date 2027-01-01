@@ -7,6 +7,93 @@ use lingopack_core::Result;
 use crate::util::*;
 use crate::Provider;
 
+/// Gradle init script injected by LingoPack for deterministic archives.
+///
+/// Regular archive tasks get Gradle's reproducible timestamps and file order.
+/// ShadowJar (used by Micronaut and many JVM services) writes duplicate zip
+/// entries through its own copy action and does not produce stable central
+/// directory offsets even when Gradle's reproducible flags are set. The
+/// normalizer rewrites the shadow jar once after the task finishes: entries
+/// are deduplicated keeping the first occurrence, sorted by name, given a
+/// fixed timestamp and directory entries preserved, then compressed in a
+/// deterministic order. It runs inside the build container's JDK/Groovy, so
+/// no extra toolchain is required.
+const GRADLE_INIT_SCRIPT: &str = r#"import groovy.transform.CompileStatic
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipEntry
+import java.io.BufferedInputStream
+import java.io.FileInputStream
+import java.io.ByteArrayOutputStream
+import java.time.LocalDateTime
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+@CompileStatic
+class LingopackJarNormalizer {
+    static void normalize(File jar) {
+        List<String> names = new ArrayList<String>()
+        List<byte[]> contents = new ArrayList<byte[]>()
+        Set<String> seen = new HashSet<String>()
+        ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(jar)))
+        try {
+            ZipEntry e
+            byte[] buf = new byte[16384]
+            while ((e = zis.getNextEntry()) != null) {
+                if (!seen.add(e.getName())) continue
+                ByteArrayOutputStream baos = new ByteArrayOutputStream()
+                int n
+                while ((n = zis.read(buf)) > 0) baos.write(buf, 0, n)
+                names.add(e.getName())
+                contents.add(baos.toByteArray())
+            }
+        } finally {
+            zis.close()
+        }
+        List<Integer> order = new ArrayList<Integer>()
+        for (int i = 0; i < names.size(); i++) order.add(i)
+        order.sort(new Comparator<Integer>() {
+            int compare(Integer a, Integer b) {
+                return names.get(a).compareTo(names.get(b))
+            }
+        })
+        File tmp = new File(jar.getParentFile(), jar.getName() + ".lingopack-tmp")
+        ZipOutputStream zos = new ZipOutputStream(new java.io.BufferedOutputStream(new FileOutputStream(tmp)))
+        try {
+            for (Integer idx : order) {
+                ZipEntry ne = new ZipEntry(names.get(idx))
+                ne.setTimeLocal(LocalDateTime.of(1980, 1, 1, 0, 0, 0))
+                if (names.get(idx).endsWith("/")) {
+                    ne.setMethod(ZipEntry.STORED)
+                    ne.setSize(0)
+                    ne.setCompressedSize(0)
+                    ne.setCrc(0)
+                } else {
+                    ne.setMethod(ZipEntry.DEFLATED)
+                }
+                zos.putNextEntry(ne)
+                zos.write(contents.get(idx))
+                zos.closeEntry()
+            }
+        } finally {
+            zos.close()
+        }
+        Files.move(tmp.toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+allprojects {
+    tasks.configureEach { t ->
+        if (t instanceof org.gradle.api.tasks.bundling.AbstractArchiveTask) {
+            t.preserveFileTimestamps = false
+            t.reproducibleFileOrder = true
+        }
+        if (t.class.name.contains('ShadowJar')) {
+            t.doLast { LingopackJarNormalizer.normalize(t.archiveFile.get().asFile) }
+        }
+    }
+}"#;
+
 fn java_main_class(ctx: &RepoContext, root: &str) -> Option<(String, String, String)> {
     // Returns (fqcn, relative file, source text).
     let mut files = ctx.files_with_extensions(root, &["java"]);
@@ -526,8 +613,9 @@ impl Provider for JvmProvider {
                 } else {
                     "gradle"
                 };
+                let init_script = "build/.lingopack-gradle-init.gradle";
                 let script = format!(
-                    "set -eu\nexec {runner} build -x test --no-daemon --parallel --project-cache-dir \"$LINGOPACK_JVM_GRADLE_PROJECT_CACHE\"\n"
+                    "set -eu\nmkdir -p build\ncat > {init_script} <<'LINGOPACK_GRADLE_INIT'\n{GRADLE_INIT_SCRIPT}\nLINGOPACK_GRADLE_INIT\nexec {runner} build -x test --no-daemon --parallel --project-cache-dir \"$LINGOPACK_JVM_GRADLE_PROJECT_CACHE\" --init-script {init_script}\n"
                 );
                 let includes = vec![ctx.global(root, "build/libs/*.jar")];
                 let excludes = vec![
@@ -858,6 +946,9 @@ mod tests {
         let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
         let script = build.commands[0].argv.join(" ");
         assert!(script.contains("--project-cache-dir \"$LINGOPACK_JVM_GRADLE_PROJECT_CACHE\""));
+        assert!(script.contains("--init-script build/.lingopack-gradle-init.gradle"));
+        assert!(script.contains("class LingopackJarNormalizer"));
+        assert!(script.contains("contains('ShadowJar')"));
         assert_eq!(
             build
                 .environment
