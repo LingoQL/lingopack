@@ -535,9 +535,18 @@ impl Provider for JvmProvider {
                     ctx.global(root, "build/libs/*-javadoc.jar"),
                     ctx.global(root, "build/libs/*-plain.jar"),
                 ];
+                // A Gradle build can be a multi-project build: settings.gradle(.kts)
+                // includes subprojects, each of which emits into its own `build`
+                // directory. Capture every discovered project's build tree so a
+                // warm cache restores the artifacts and Gradle task state of all
+                // modules rather than only the root project. Without the
+                // subproject outputs Gradle sees a restored project cache but
+                // missing module outputs and the warm build fails to produce the
+                // runnable jar.
+                let outputs = gradle_build_dirs(ctx, root);
                 (
                     vec![CommandDraft::argv(["/bin/sh", "-c", script.as_str()])],
-                    vec![ctx.global(root, "build")],
+                    outputs,
                     includes,
                     excludes,
                     Vec::new(),
@@ -687,6 +696,48 @@ impl Provider for JvmProvider {
     }
 }
 
+/// Workspace-relative build output directories for the root Gradle project and
+/// every subproject declared through a `build.gradle` / `build.gradle.kts`.
+/// Included builds (for example `gradle/plugins`) are included too: their
+/// outputs live under the same per-project `build` convention and capturing
+/// them is harmless and avoids a stale compiled plugin when the cache restores.
+fn gradle_build_dirs(ctx: &RepoContext, root: &str) -> Vec<String> {
+    let mut modules: Vec<String> = vec![String::new()];
+    for rel in ctx.rel_files(root) {
+        let Some(parent) = rel
+            .strip_suffix("/build.gradle.kts")
+            .or_else(|| rel.strip_suffix("/build.gradle"))
+        else {
+            continue;
+        };
+        if parent.is_empty()
+            || parent.split('/').any(|part| {
+                part.is_empty()
+                    || part == "build"
+                    || part == ".lingopack"
+                    || part == "node_modules"
+                    || part == ".git"
+            })
+        {
+            continue;
+        }
+        modules.push(parent.to_string());
+    }
+    modules.sort();
+    modules.dedup();
+    modules
+        .into_iter()
+        .map(|module| {
+            let build = if module.is_empty() {
+                "build".to_string()
+            } else {
+                format!("{module}/build")
+            };
+            ctx.global(root, &build)
+        })
+        .collect()
+}
+
 fn main_has_class(detection: &Detection) -> bool {
     detection.metadata.contains_key("main_class")
 }
@@ -832,5 +883,36 @@ mod tests {
             .paths
             .iter()
             .all(|p| !p.starts_with(".lingopack")));
+    }
+
+    #[test]
+    fn gradle_plan_caches_every_subproject_build_directory() {
+        let (_dir, plan) = plan_for(&[
+            (
+                "settings.gradle.kts",
+                "include(\"service\", \"service-api\", \"service-bus\")",
+            ),
+            ("build.gradle.kts", "plugins { java }"),
+            ("service/build.gradle.kts", "plugins { java }"),
+            ("service-api/build.gradle.kts", "plugins { java }"),
+            ("service-bus/build.gradle.kts", "plugins { java }"),
+            ("build.gradle", "plugins { id 'java' }"),
+            (
+                "src/main/java/App.java",
+                "public class App { public static void main(String[] args) {} }",
+            ),
+        ]);
+        let build = plan.stages.iter().find(|s| s.id == "build").unwrap();
+        assert_eq!(
+            build.cache.paths,
+            vec![
+                "build".to_string(),
+                "service/build".to_string(),
+                "service-api/build".to_string(),
+                "service-bus/build".to_string(),
+            ]
+        );
+        assert_eq!(build.cache.incremental_paths, build.cache.paths);
+        assert_eq!(build.outputs, build.cache.paths);
     }
 }
