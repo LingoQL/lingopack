@@ -43,6 +43,7 @@ DEFAULT_SMOKE_MANIFEST = HERE / 'smoke' / 'manifest.json'
 DEFAULT_BINARY = REPO_ROOT / 'target' / 'release' / 'lingopack'
 DEFAULT_WORKDIR = Path(os.environ.get('LINGOPACK_REALWORLD_WORKDIR') or (Path(tempfile.gettempdir()) / 'lingopack-realworld-corpus'))
 SAFE_ID = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}$')
+SECRET_ENV_NAME = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 
 
 def utc_now() -> str:
@@ -114,7 +115,7 @@ def safe_rmtree(target: Path, allowed_root: Path) -> None:
 
 
 class Sanitizer:
-    def __init__(self, workdir: Path, binary: Path):
+    def __init__(self, workdir: Path, binary: Path, secret_values=None):
         self.replacements = []
         candidates = [
             (str(workdir), '<workdir>'),
@@ -143,11 +144,18 @@ class Sanitizer:
         self.replacements.sort(key=lambda pair: len(pair[0]), reverse=True)
         self.home = str(Path.home())
         self.username = Path.home().name
+        # Declared host secrets must never reach a report or log.
+        self.secret_values = sorted(
+            {str(value) for value in (secret_values or []) if isinstance(value, str) and len(value) >= 8},
+            key=len, reverse=True)
 
     def text(self, value):
         if not isinstance(value, str):
             return value
         out = value
+        for secret in self.secret_values:
+            if secret in out:
+                out = out.replace(secret, '<redacted-secret>')
         for old, new in self.replacements:
             if old in out:
                 out = out.replace(old, new)
@@ -519,6 +527,40 @@ class CaseRun:
         return {'ok': ok, 'head': head, 'method': method, 'duration_ms': duration_ms, 'error': error,
                 'fetch_stderr_tail': tail_text(fetch['stderr'], 500) if fetch['exit_code'] != 0 else None}
 
+    def apply_secret_env(self):
+        """Resolve manifest-declared host secrets for ephemeral build-stage delivery.
+
+        ``build.secret_env_from_host`` maps a build-stage variable name to the
+        name of a host environment variable. Values are read in memory only and
+        handed to child builds through the CLI's documented ``LINGOPACK_SECRET_*``
+        channel (never argv/plans/caches/artifacts); reports redact them.
+        """
+        mapping = (self.case.get('build') or {}).get('secret_env_from_host') or {}
+        if not isinstance(mapping, dict):
+            self.fail('secret_env', 'build.secret_env_from_host must be an object')
+            return False
+        provided = []
+        missing = []
+        for target, host_var in sorted(mapping.items()):
+            if (not isinstance(target, str) or not SECRET_ENV_NAME.match(target)
+                    or not isinstance(host_var, str) or not SECRET_ENV_NAME.match(host_var)):
+                self.fail('secret_env', 'invalid build.secret_env_from_host entry')
+                return False
+            value = os.environ.get(host_var)
+            if not isinstance(value, str) or not value:
+                missing.append(host_var)
+                continue
+            self.env['LINGOPACK_SECRET_' + target] = value
+            provided.append(target)
+        if missing:
+            self.fail('secret_env', 'missing required host environment variable(s): ' + ', '.join(missing),
+                      variables=provided)
+            return False
+        if mapping:
+            self.add('secret_env', 'passed', variables=provided, source='host environment',
+                     delivery='LINGOPACK_SECRET_* ephemeral build-stage environment')
+        return True
+
     def prepare(self):
         self.case_run.mkdir(parents=True, exist_ok=True)
         for name in ('cache', 'state', 'tmp', 'logs'):
@@ -532,6 +574,8 @@ class CaseRun:
         })
         if self.args.backend:
             self.env['LINGOPACK_BACKEND'] = self.args.backend
+        if not self.apply_secret_env():
+            return False
         if self.case.get('needs_network', True) and not self.ctx['probes']['network']['available']:
             self.skip_case_reason = 'network unavailable: %s' % self.ctx['probes']['network'].get('error', 'probe failed')
             return False
@@ -1760,6 +1804,23 @@ def build_base_env(workdir: Path):
     return env
 
 
+def host_secret_values(cases):
+    """Host secret values declared by the manifest, for report redaction only."""
+    values = []
+    for case in cases or []:
+        mapping = ((case.get('build') or {}).get('secret_env_from_host') or {})
+        if isinstance(mapping, dict):
+            for host_var in mapping.values():
+                if isinstance(host_var, str):
+                    value = os.environ.get(host_var)
+                    if isinstance(value, str) and value:
+                        values.append(value)
+    for key, value in os.environ.items():
+        if key.startswith('LINGOPACK_SECRET_') and isinstance(value, str) and value:
+            values.append(value)
+    return values
+
+
 def binary_label(binary: Path) -> str:
     try:
         return str(binary.resolve().relative_to(REPO_ROOT))
@@ -1889,7 +1950,7 @@ def main(argv=None):
         return 2
     version_result = run_process([str(binary), 'version', '--json'], env=base_env, timeout=30)
     version_data = parse_json_text(version_result['stdout']) or {}
-    sanitizer = Sanitizer(workdir, binary)
+    sanitizer = Sanitizer(workdir, binary, secret_values=host_secret_values(cases))
     ctx = {
         'binary': binary, 'workdir': workdir, 'run_id': run_id, 'run_dir': run_dir,
         'base_env': base_env, 'probes': probes, 'args': args, 'smoke': bool(args.smoke),
