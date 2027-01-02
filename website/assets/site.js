@@ -37,6 +37,20 @@
     });
   });
 
+  // Syntax highlighting for every fenced code block emitted by build.py.
+  // The language class comes from the Markdown fence; unknown or plain-text
+  // fences are left readable instead of being guessed or throwing.
+  if (window.hljs) {
+    document.querySelectorAll(".prose pre code").forEach((block) => {
+      const languageClass = Array.from(block.classList).find((name) => name.startsWith("language-"));
+      const language = languageClass ? languageClass.slice("language-".length) : "";
+      if (!language || !window.hljs.getLanguage(language)) return;
+      try {
+        window.hljs.highlightElement(block);
+      } catch (_) {}
+    });
+  }
+
   // Search modal
   const modal = document.querySelector("[data-search-modal]");
   const input = document.querySelector("[data-search-input]");
