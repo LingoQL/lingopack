@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Build the static LingoPack documentation website for GitHub Pages.
 
-No third-party dependencies: converts the repository Markdown docs and the
-curated website content into a self-contained static site with client-side
-navigation, search, themes, and copy buttons.
+No third-party build dependencies: converts the repository Markdown docs and
+the curated website content into a self-contained static site with client-side
+navigation, search, themes, copy buttons, and syntax highlighting for every
+fenced code block (highlight.js is vendored under website/assets).
 """
 from __future__ import annotations
 
@@ -412,6 +413,8 @@ def docs_page_html(page: Page, body: str, toc: list[tuple[int, str, str]]) -> st
   </div>
 </div>
 <footer class="site-footer"><div><span>LingoPack — Build anything. Anywhere.</span><span class="footer-sep">·</span><a href="{REPO_URL}">GitHub</a><span class="footer-sep">·</span><a href="{REPO_URL}/releases">Releases</a><span class="footer-sep">·</span><a href="../index.html">Home</a></div><div class="footer-note">Documentation generated from the repository. Source Markdown remains the source of truth.</div></footer>
+<script src="{prefix}assets/highlight.min.js"></script>
+<script src="{prefix}assets/highlight-powershell.min.js"></script>
 <script src="{prefix}assets/site.js"></script>
 </body>
 </html>"""
@@ -423,10 +426,18 @@ def build(output: Path) -> None:
     output.mkdir(parents=True)
     assets = output / "assets"
     assets.mkdir()
-    for name in ("site.css", "site.js", "favicon.svg"):
+    for name in (
+        "site.css",
+        "site.js",
+        "favicon.svg",
+        "highlight.min.js",
+        "highlight-powershell.min.js",
+        "highlight.js.LICENSE.txt",
+    ):
         source = ROOT / "website" / "assets" / name
-        if source.exists():
-            shutil.copy2(source, assets / name)
+        if not source.exists():
+            raise SystemExit(f"missing website asset: {source}")
+        shutil.copy2(source, assets / name)
     shutil.copy2(ROOT / "website" / "landing.html", output / "index.html")
     docs_dir = output / "docs"
     docs_dir.mkdir()
