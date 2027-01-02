@@ -1,4 +1,4 @@
-# Security test report — v0.0.1 (updated 2026-12-30)
+# Security test report — v0.0.1 (updated 2027-01-02)
 
 This is regression evidence for the checks actually executed, not an independent audit. Raw adversarial evidence:
 [`security-test-evidence.json`](security-test-evidence.json). Container smoke evidence:
@@ -27,21 +27,32 @@ Run with `LINGOPACK_TEST_BACKEND=sandbox-exec` against the standalone release CL
 `python3 tests/docker_smoke.py` passes build/export/verify/load/run on the official Node image. Build containers use read-only rootfs, `--cap-drop ALL`, `no-new-privileges`, pids/memory/CPU/file limits, network `none` under the hardened profile, only the workspace bind mount read-write, and no Docker socket.
 
 The Docker host-controlled egress gateway is exercised by
-`tests/security/network_allowlist_adversarial.py`: **94/94 checks pass on the
-release binary** (allow/deny, direct TCP/UDP/DNS bypass, metadata/host-service
-blocking, redirects, CONNECT tricks, wildcard edges, IPv6 transition/mapped
-forms, proxy-override scrubbing, plain-HTTP `Host`-header validation, TLS SNI
-match/deny/missing-SNI cases, DNS-sinkhole REFUSED/alias/proxy cases, audit
-and cleanup). The gateway additionally bounds request headers and supports
+`tests/security/network_allowlist_adversarial.py` (allow/deny, direct
+TCP/UDP/DNS bypass, metadata/host-service blocking, redirects, CONNECT tricks,
+wildcard edges, IPv6 transition/mapped forms, proxy-override scrubbing,
+plain-HTTP `Host`-header validation, TLS SNI match/deny/missing-SNI cases,
+DNS-sinkhole REFUSED/alias/proxy cases, DoS bounds, audit and cleanup).
+Committed evidence: the non-strict run
+(`network-allowlist-evidence.json`) passed **108/108** checks; the latest
+strict-egress full run (`network-allowlist-evidence-strict-final.json`)
+passed **112/113**, with the only failure being the DoS audit-field-clipping
+assertion in that full run (`clipped_host_records=0`, max host length 11).
+The targeted strict DoS rerun
+(`network-allowlist-evidence-strict-final-dos.json`) passed **11/11**
+including `dos_audit_fields_clipped` (`clipped_host_records=1`,
+`max_host_len=515`). The gateway bounds request headers and supports
 per-entry port restrictions, optional per-connection byte budgets
 (`LINGOPACK_EGRESS_MAX_BYTES`), fail-closed audit
-(`LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1`) and an opt-in always-REFUSED DNS
-sinkhole (`LINGOPACK_EGRESS_DNS_SINKHOLE=1`). Residual limits: TLS payload
-remains end-to-end encrypted (only the unencrypted ClientHello SNI is
-checked), IP-literal CONNECT targets record but do not enforce SNI, non-TLS
-tunnels stay host-constrained, Docker internal-network topology provides the
-routing boundary rather than an OS host firewall, and IPv6 transport was not
-exercisable on this Docker Desktop bridge.
+(`LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED=1`), an opt-in always-REFUSED DNS
+sinkhole (`LINGOPACK_EGRESS_DNS_SINKHOLE=1`) and strict SNI mode
+(`LINGOPACK_EGRESS_STRICT=1`). Residual limits: TLS payload remains
+end-to-end encrypted (only the unencrypted ClientHello SNI is checked);
+IP-literal CONNECT targets accept missing SNI unless strict mode is enabled;
+non-TLS CONNECT tunnels are denied by default; DNS sinkhole and fail-closed
+audit are opt-in; Docker internal-network topology provides the routing
+boundary rather than an OS host firewall; IPv6 transport was not exercisable
+on this Docker Desktop bridge; the Docker daemon and shared host kernel
+remain privileged. This is regression evidence, not an independent audit.
 
 ## Archive and cache extraction
 

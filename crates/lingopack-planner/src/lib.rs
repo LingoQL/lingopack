@@ -538,25 +538,48 @@ fn apply_start_config(
         Some(0usize)
     };
     if let Some(index) = target_component {
-        let component = &mut runtime.components[index];
-        if let Some(command) = &start.command {
-            component.command = vec!["/bin/sh".into(), "-c".into(), command.clone()];
-        }
-        if let Some(dir) = &start.working_directory {
-            component.working_directory = normalize_relative(dir);
-        }
-        if let Some(port) = start.port {
-            component.port = Some(port);
-            upsert_port_env(&mut component.required_env, port);
-        }
-        if let Some(kind) = kind_override {
-            component.kind = kind;
-            if kind == RuntimeKind::StaticSite && start.command.is_none() {
-                component.command.clear();
+        {
+            let component = &mut runtime.components[index];
+            if let Some(command) = &start.command {
+                component.command = vec!["/bin/sh".into(), "-c".into(), command.clone()];
+            }
+            if let Some(dir) = &start.working_directory {
+                component.working_directory = normalize_relative(dir);
+            }
+            if let Some(port) = start.port {
+                component.port = Some(port);
+                upsert_port_env(&mut component.required_env, port);
+            }
+            if let Some(kind) = kind_override {
+                component.kind = kind;
+                if kind == RuntimeKind::StaticSite && start.command.is_none() {
+                    component.command.clear();
+                }
+            }
+            if let Some(health) = &start.healthcheck {
+                component.healthcheck = Some(health.clone());
             }
         }
-        if let Some(health) = &start.healthcheck {
-            component.healthcheck = Some(health.clone());
+        // Multi-binary providers expose each binary as a component and keep the
+        // top-level command empty. An explicit [start] override selects the
+        // primary component; mirror its entrypoint to the top level as well so
+        // container image export and single-process runtimes can launch it.
+        if runtime.kind == RuntimeKind::MultiService {
+            let (command, working_directory, port, required_env, healthcheck) = {
+                let component = &runtime.components[index];
+                (
+                    component.command.clone(),
+                    component.working_directory.clone(),
+                    component.port,
+                    component.required_env.clone(),
+                    component.healthcheck.clone(),
+                )
+            };
+            runtime.command = command;
+            runtime.working_directory = working_directory;
+            runtime.port = port;
+            runtime.required_env = required_env;
+            runtime.healthcheck = healthcheck;
         }
         return;
     }
@@ -1722,6 +1745,45 @@ mod tests {
             lingopack_core::model::SecurityProfile::Hardened
         );
         assert_eq!(planned.plan.security.network, NetworkPolicy::Deny);
+    }
+
+    #[test]
+    fn start_config_selects_primary_entrypoint_for_multi_binary_runtime() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        );
+        write(
+            dir.path(),
+            "src/main.rs",
+            "fn main() { println!(\"server\"); }\n",
+        );
+        write(
+            dir.path(),
+            "src/bin/helper.rs",
+            "fn main() { println!(\"helper\"); }\n",
+        );
+        write(
+            dir.path(),
+            "lingopack.toml",
+            "[application]\nname = \"demo\"\n[build]\ncommand = \"cargo build --release\"\n[start]\ncommand = \"./.lingopack/target/release/demo\"\nkind = \"server\"\nport = 8080\n",
+        );
+        let planned = plan_build(&BuildRequest::new(dir.path())).unwrap();
+        assert_eq!(planned.plan.runtime.kind, RuntimeKind::MultiService);
+        assert_eq!(planned.plan.runtime.components.len(), 2);
+        assert_eq!(
+            planned.plan.runtime.command,
+            vec!["/bin/sh", "-c", "./.lingopack/target/release/demo"]
+        );
+        assert_eq!(planned.plan.runtime.port, Some(8080));
+        assert_eq!(
+            planned.plan.runtime.components[0].command,
+            vec!["/bin/sh", "-c", "./.lingopack/target/release/demo"]
+        );
+        assert_eq!(planned.plan.runtime.components[0].kind, RuntimeKind::Server);
+        assert!(planned.plan.validate().is_ok());
     }
 
     #[test]

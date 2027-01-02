@@ -1793,12 +1793,14 @@
         "build": [
           "index.crates.io",
           "static.crates.io",
-          "github.com"
+          "github.com",
+          "nodejs.org",
+          "registry.npmjs.org"
         ],
         "runtime": []
       },
       "build": {
-        "hint": "cargo build --release (Rust edition 2024 workspace; default member crates/kellnr). Runtime: target/release/kellnr start --local-port 8000 with a writable KELLNR_REGISTRY__DATA_DIR (SQLite is the default; PostgreSQL is optional). Health GET /health returns OK. Docs builds invoked by the service need C toolchains (upstream Docker runtime installs llvm/clang/cmake).",
+        "hint": "Upstream build is two-step: build the Vite/Vue admin UI with Node/npm and copy ui/dist into crates/embedded-resources/static, then cargo build --release --locked for the kellnr and kellnr-migration binaries. The corpus lingopack.toml overlay declares this as [build] install_command + command with the Rust provider cache paths and fast release profile; runtime is ./.lingopack/target/release/kellnr start --local-port 8000 with a writable KELLNR_REGISTRY__DATA_DIR. Health GET /api/v1/health returns OK.",
         "requires_env": [],
         "env": {}
       },
@@ -1806,7 +1808,7 @@
         "command": "target/release/kellnr start --local-port 8000",
         "port": 8000,
         "health": {
-          "path": "/health",
+          "path": "/api/v1/health",
           "expect_status": [
             200
           ],
@@ -1829,7 +1831,7 @@
           "argv": [
             "bash",
             "-c",
-            "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8000 || exit 1; printf \"GET /health HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n\" >&3; resp=$(cat <&3); printf \"%s\\n\" \"$resp\"; code=$(printf \"%s\\n\" \"$resp\" | head -n1 | sed -E \"s/^HTTP\\/[0-9.]+ ([0-9]+).*/\\1/\"); echo \"STATUS=$code\"; [ \"$code\" = 200 ]'"
+            "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8000 || exit 1; printf \"GET /api/v1/health HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n\" >&3; resp=$(cat <&3); printf \"%s\\n\" \"$resp\"; code=$(printf \"%s\\n\" \"$resp\" | head -n1 | sed -E \"s/^HTTP\\/[0-9.]+ ([0-9]+).*/\\1/\"); echo \"STATUS=$code\"; [ \"$code\" = 200 ]'"
           ],
           "expect_contains": "OK"
         }
@@ -1847,11 +1849,15 @@
         }
       },
       "blockers": [
-        "Very large Rust build (hundreds of crates; Cargo.lock present). Observed 2026-12-30: cargo fetch --locked was still downloading crates after ~8m26s (836 log lines, no progress after 22:15:54) and was terminated for the timebox; no build/run result.",
-        "The kellnr binary requires the `start` subcommand, so the harness overrides the container command to run it with a writable /tmp data dir.",
-        "2027-01-01: cargo fetch/build now proceeds (fetch ~3 min, compile ~4 min before failure) but `cargo build --release` fails in kellnr-embedded-resources: include_dir!(\"$CARGO_MANIFEST_DIR/static\") -> \"crates/embedded-resources/static is not a directory\". Upstream requires the web UI build first (just build-release = npm-build: cd ui && npm install && npm run build; copy ui/dist/* to crates/embedded-resources/static; then cargo build --release). The generic Rust plan only runs cargo build --release and the rust image has no node/npm. Needs a provider/manifest-supported prebuild step for the UI (or a build override)."
+        "The kellnr binary requires the `start` subcommand, so the harness overrides the container command to run it with a writable /tmp data dir."
       ],
-      "notes": "Real Rust web service (7.7.0): private crate registry with embedded web UI; SQLite by default, PostgreSQL optional. The harness overrides the container command to pass `start --local-port 8000`. 2027-01-01: cold build failed before compiling kellnr: the embedded UI static dir is only produced by the upstream npm-build step (ui/dist -> crates/embedded-resources/static), which the generic cargo build --release plan does not run."
+      "notes": "Real Rust web service (7.7.0): private crate registry with embedded web UI; SQLite by default, PostgreSQL optional. The harness overrides the container command to pass `start --local-port 8000`. 2027-01-01: cold build failed before compiling kellnr: the embedded UI static dir is only produced by the upstream npm-build step (ui/dist -> crates/embedded-resources/static), which the generic cargo build --release plan does not run. 2027-01-02: resolved with the supported custom build configuration in the lingopack.toml overlay: install_command downloads a pinned Node v22.22.0 runtime for the container architecture into the workspace, runs npm ci and npm run build in ui/, and copies ui/dist into crates/embedded-resources/static; command runs the locked Cargo release build for kellnr and kellnr-migration with isolated workspace Cargo caches and the fast release profile. The real upstream UI build runs; no stub or weakened check. SOURCE_DATE_EPOCH=0 is pinned so vendored OpenSSL embeds a fixed build timestamp instead of wall-clock time, keeping the kellnr binary byte-identical across clean builds and workers. [application]/[start] select the kellnr server binary and its start command as the primary entrypoint for container image export (the migration binary stays available in the artifact). 2027-01-02: health checks target /api/v1/health (upstream nests the /health route under /api/v1 and returns OK); /health is the SPA fallback and only proves static UI serving. The install stage also runs cargo fetch --locked into the workspace Cargo cache with conservative slow-network retry settings, so the build stage reuses prefetched crates and the dependency-edit phase does not depend on a fragile cold registry download. Node download, npm ci, and cargo fetch run in bounded retry loops with longer connect/transfer timeouts and Cargo network retries, tolerating transient DNS/ECONNRESET errors in registry-heavy builds.",
+      "overlay_files": [
+        {
+          "path": "lingopack.toml",
+          "content": "schema_version = 1\n\n# Corpus overlay: Kellnr embeds its Vite/Vue admin UI into the Rust binary via\n# include_dir! at compile time. Upstream's release build runs the UI npm\n# build first and copies ui/dist into crates/embedded-resources/static. The\n# generic Rust plan only runs cargo, so declare the upstream two-step build\n# here using the supported custom build configuration. Cargo paths mirror the\n# Rust provider's isolated workspace cache and fast release profile.\n[build]\ninstall_command = '''\nset -eu\nNODE_VERSION=v22.22.0\nNODE_DIR=\"$PWD/.lingopack/node\"\nARCH=$(uname -m)\ncase \"$ARCH\" in\n  x86_64) NODE_ARCH=x64 ;;\n  aarch64|arm64) NODE_ARCH=arm64 ;;\n  *) echo \"unsupported architecture: $ARCH\" >&2; exit 1 ;;\nesac\nmkdir -p \"$NODE_DIR\"\nfetch_node() {\n  curl -fsSL --connect-timeout 20 --max-time 180 --retry 5 --retry-all-errors --retry-delay 2 \"https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz\" -o /tmp/lingopack-node.tar.xz\n}\nNODE_ATTEMPTS=0\nuntil fetch_node; do\n  NODE_ATTEMPTS=$((NODE_ATTEMPTS+1))\n  [ \"$NODE_ATTEMPTS\" -ge 6 ] && exit 1\n  sleep $((NODE_ATTEMPTS*5))\ndone\ntar -xJf /tmp/lingopack-node.tar.xz -C \"$NODE_DIR\" --strip-components=1\nexport PATH=\"$NODE_DIR/bin:$PATH\"\nnode --version\nnpm --version\ncd ui\nNPM_ATTEMPTS=0\nuntil npm ci --no-audit --no-fund --fetch-retries=10 --fetch-retry-mintimeout=1000 --fetch-retry-maxtimeout=10000 --fetch-timeout=300000; do\n  NPM_ATTEMPTS=$((NPM_ATTEMPTS+1))\n  [ \"$NPM_ATTEMPTS\" -ge 4 ] && exit 1\n  rm -rf node_modules\n  sleep $((NPM_ATTEMPTS*5))\ndone\nnpm run build\ncd ..\nrm -rf crates/embedded-resources/static\nmkdir -p crates/embedded-resources/static\ncp -R ui/dist/. crates/embedded-resources/static/\nCARGO_ATTEMPTS=0\nuntil cargo fetch --locked; do\n  CARGO_ATTEMPTS=$((CARGO_ATTEMPTS+1))\n  [ \"$CARGO_ATTEMPTS\" -ge 6 ] && exit 1\n  sleep $((CARGO_ATTEMPTS*5))\ndone\n'''\ncommand = '''\nset -eu\ncargo build --release --locked --package kellnr --package kellnr-migration --bin kellnr --bin kellnr-migration\n'''\n\n[application]\nname = \"kellnr\"\nkind = \"server\"\n\n[start]\ncommand = \"exec ./.lingopack/target/release/kellnr start --local-port 8000\"\nport = 8000\nkind = \"server\"\n\n[build.environment]\nCARGO_HOME = \"${WORKSPACE}/.lingopack/cargo-home\"\nCARGO_TARGET_DIR = \"${WORKSPACE}/.lingopack/target\"\nCARGO_TERM_COLOR = \"never\"\nCARGO_HTTP_LOW_SPEED_LIMIT = \"1\"\nCARGO_HTTP_TIMEOUT = \"120\"\nCARGO_NET_RETRY = \"10\"\nCARGO_INCREMENTAL = \"0\"\nCARGO_PROFILE_RELEASE_CODEGEN_UNITS = \"256\"\nCARGO_PROFILE_RELEASE_DEBUG = \"false\"\nCARGO_PROFILE_RELEASE_LTO = \"off\"\nCARGO_PROFILE_RELEASE_OPT_LEVEL = \"2\"\nCARGO_PROFILE_RELEASE_STRIP = \"symbols\"\nSOURCE_DATE_EPOCH = \"0\"\n"
+        }
+      ]
     },
     {
       "id": "t3-turbo-monorepo",

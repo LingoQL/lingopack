@@ -264,13 +264,18 @@ These variables are primarily for release builds, CI, and development and are no
 | `LINGOPACK_SIGNING_AUDIT_FILE` | unset | JSONL audit trail for sign/rotate/revoke/retire decisions. |
 | `LINGOPACK_SIGNING_AUDIT_FAIL_CLOSED` | unset | Set to `1` to fail mutating signing requests closed with 503 after an audit write failure. |
 | `LINGOPACK_SIGNING_TLS_CERT`, `LINGOPACK_SIGNING_TLS_KEY` | unset | PEM certificate/key enabling built-in HTTPS on the signing service. |
-| `LINGOPACK_SIGNING_CA_CERT` | system roots | Optional PEM CA trusted by the signing client and the artifact remote-signing path. | Set to `1` to fail mutating signing requests closed with 503 after an audit write failure. |
+| `LINGOPACK_SIGNING_CA_CERT` | system roots | Optional PEM CA trusted by the signing client and the artifact remote-signing path. |
 | `LINGOPACK_SIGNING_TLS_CLIENT_CA` | unset | PEM CA that client certificates must chain to; when set the signing service requires mTLS. |
 | `LINGOPACK_SIGNING_TLS_CLIENT_CERT`, `LINGOPACK_SIGNING_TLS_CLIENT_KEY` | unset | Client identity for signing clients/artifact remote signing (pair or combined PEM). |
 | `LINGOPACK_SIGNING_TLS_BIND` | unset | Optional second listener serving HTTPS (and mTLS when configured) while `--bind` stays plain HTTP. |
 | `LINGOPACK_EGRESS_MAX_BYTES` | unset | Optional per-connection byte budget in each direction for the Docker allowlist gateway. |
 | `LINGOPACK_EGRESS_AUDIT_FAIL_CLOSED` | unset | Set to `1` so the gateway returns 503 for new requests after its egress audit log becomes unwritable. |
-| `LINGOPACK_EGRESS_DNS_SINKHOLE` | unset | Set to `1` to bind an always-REFUSED DNS sinkhole on the gateway (UDP+TCP port 53) and route the build container upstream DNS to it, blocking DNS-label exfiltration while the proxy still resolves allowlisted names itself. | Set to `1` so the gateway returns 503 for new requests after its egress audit log becomes unwritable. |
+| `LINGOPACK_EGRESS_DNS_SINKHOLE` | unset | Set to `1` to bind an always-REFUSED DNS sinkhole on the gateway (UDP+TCP port 53) and route the build container upstream DNS to it, blocking DNS-label exfiltration while the proxy still resolves allowlisted names itself. |
+| `LINGOPACK_EGRESS_STRICT` | unset | Set to `1` for strict egress mode: TLS CONNECT targets given as IP literals must present an allowlisted SNI and missing SNI is denied and audited. |
+| `LINGOPACK_EGRESS_MAX_CONNECTIONS` | `64` | Maximum concurrent proxy connections to the egress gateway (clamped to 1-4096); excess connections receive 503. |
+| `LINGOPACK_DOCKER_SWEEP_STALE` | `1` | Startup sweep removes stale labelled exited/dead/created Lingopack containers and unattached labelled networks older than the grace period; set to `0` to disable. |
+| `LINGOPACK_WORKSPACE_MAX_MIB` | `16384` | Host-side polling cap for each stage workspace in MiB; set to `0` to disable. This is a polling safety net, not a kernel quota. |
+| `LINGOPACK_WORKSPACE_POLL_MS` | `500` | Workspace size polling interval in milliseconds (fast 100 ms polling during the first 5 seconds of a command). |
 | `LINGOPACK_EGRESS_ALLOW_PLAIN_TUNNELS` | unset | Non-TLS CONNECT tunnels are denied by default; set to `1` to restore the legacy host-constrained plain-tunnel relay. Plain HTTP proxy requests are unaffected. |
 | `LINGOPACK_OTEL_TRACES_FILE`, `LINGOPACK_OTEL_METRICS_FILE` | unset | Optional OTLP JSON-compatible trace/metric file exporters; disabled by default and best-effort. |
 

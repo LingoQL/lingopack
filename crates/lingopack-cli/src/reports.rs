@@ -100,10 +100,11 @@ fn features() -> Vec<Value> {
         json!({"name": "SBOMs (SPDX 2.3 + CycloneDX 1.5), SLSA-aligned in-toto provenance, Ed25519 signatures", "status": "implemented"}),
         json!({"name": "OCI image layout export", "status": "implemented"}),
         json!({"name": "Independent artifact verification", "status": "implemented"}),
-        json!({"name": "Sigstore/cosign keyless signing", "status": "not implemented"}),
-        json!({"name": "Remote/shared cache tiers L5 and remote execution", "status": "not implemented"}),
+        json!({"name": "Built-in Sigstore/cosign keyless signing", "status": "not built in: optional --cosign delegates to an operator-supplied CLI; live OIDC not validated"}),
+        json!({"name": "Shared/remote cache/filesystem and HTTP/object-store L2", "status": "implemented"}),
+        json!({"name": "Remote execution / distributed workers", "status": "implemented via authenticated coordinator and worker agent"}),
         json!({"name": "BuildKit compatibility backend", "status": "not implemented"}),
-        json!({"name": "Authenticated worker/service orchestration protocol", "status": "not implemented: adapter library only"}),
+        json!({"name": "Authenticated worker/service orchestration protocol", "status": "implemented: HMAC lp1 or Ed25519 lp2 tokens, TLS, optional PostgreSQL persistence"}),
     ]
 }
 

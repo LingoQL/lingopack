@@ -36,7 +36,7 @@ Revoked, unknown or expired keys, unknown builders, missing source/policy claims
 
 - Keys are active, retired or revoked; rotation creates a new active key and retires the previous one; revocation is durable in the key ring and rejected by verifiers.
 - File-backed keys live under the key ring directory with restrictive permissions and atomic locked writes. This is suitable for evaluation only if the host is trusted.
-- For real custody, set `LINGOPACK_SIGNING_KMS_COMMAND` to an external command bridge implementing `generate-key` and `sign` as JSON stdin/stdout; the service keeps only public metadata and verifies returned signatures against the stored public key. No cloud-KMS-specific bridge is shipped, and revoke/retire must also be applied in the external KMS.
+- For real custody, set `LINGOPACK_SIGNING_KMS_COMMAND` to an external command bridge implementing `generate-key` and `sign` as JSON stdin/stdout; the service keeps only public metadata and verifies returned signatures against the stored public key. A sample AWS KMS external-command bridge is shipped in `scripts/examples/aws-kms-sign-ed25519.sh` (example only, not live-tested against AWS); revoke/retire must also be applied in the external KMS.
 - The service uses short-lived HMAC bearer tokens with actions/tenant binding, per-subject rate limiting and a loopback-by-default bind. Non-loopback binds require explicit `--allow-non-loopback`.
 - Sign/rotate/revoke/retire decisions append a JSONL audit record when `LINGOPACK_SIGNING_AUDIT_FILE` is set; with `LINGOPACK_SIGNING_AUDIT_FAIL_CLOSED=1`, a failed audit write trips the service and subsequent mutating requests return 503.
 

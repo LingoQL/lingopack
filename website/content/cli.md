@@ -20,7 +20,7 @@
 | `lingopack validate [PATH]` | Validate configuration, policy and plan creation. |
 | `lingopack verify <OUTPUT> [--json]` | Verify checksums, Ed25519 signature, provenance, SBOM and artifact tree. |
 | `lingopack verify-reproducibility <BUILD_ID>` | Rebuild with a fresh cache and compare artifact payloads/toolchains/SBOMs. Add `--coordinator URL --workers w1,w2` to run the same recorded source on two coordinator workers and compare the published artifact and plan digests. |
-| `lingopack coordinator <command>` | Run the authenticated, lease-fenced distributed build coordinator or worker agent (`serve`, `worker`, `health`, `token`); supports TLS, PostgreSQL persistence/HA, tenant quotas, rate limits and short-lived HMAC bearer tokens (see [Distributed builds](distributed.html)). |
+| `lingopack coordinator <command>` | Run the authenticated, lease-fenced distributed build coordinator or worker agent (`serve`, `worker`, `health`, `token`); supports TLS, PostgreSQL persistence/HA, tenant quotas, rate limits and short-lived bearer tokens (HMAC `lp1` or asymmetric Ed25519 `lp2` with rotation overlap) (see [Distributed builds](distributed.html)). |
 | `lingopack signing <command>` | Run the remote artifact signing/trust service, manage rotating/revocable keyrings (file or KMS bridge), mint scoped tokens, or verify attestations against a consumer trust policy (`serve`, `key`, `token`, `verify`; also available as the standalone `lingopack-signing-service` binary; see [Remote signing](signing.html)). |
 | `lingopack init [PATH]` | Interactive project wizard creating `lingopack.toml` (use `--yes` for defaults). |
 | `lingopack deploy [PATH]` | Zip project and deploy through the LingoQL MCP API, streaming deployment status. |
