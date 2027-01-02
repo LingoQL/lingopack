@@ -62,15 +62,24 @@ adversary may tamper with cache or artifact files at rest.
    `*.` wildcard, IP and IP/CIDR allowlists through a host-controlled gateway
    sidecar on an internal network, blocks private/reserved/metadata ranges,
    resolves once and connects only to the validated public IP, and writes
-   JSONL audit logs. TLS/SNI is not inspected (CONNECT traffic is end-to-end
-   encrypted). OCI, Seatbelt, Bubblewrap and microVM fail closed for allowlist
-   policies. Explicit networked mode without an allowlist permits public
-   network without domain restrictions.
-6. **Signing keys are local files.** Ed25519 keys live on the host
+   JSONL audit logs. The gateway validates the CONNECT destination and the
+   unencrypted TLS ClientHello SNI (hostname targets require a matching SNI;
+   on IP-literal targets any present SNI must itself be allowlisted or equal
+   the target IP, and strict mode `LINGOPACK_EGRESS_STRICT=1` rejects missing
+   SNI). The TLS payload remains end-to-end encrypted and is not inspected.
+   Non-TLS CONNECT tunnels are denied by default; the DNS sinkhole and
+   fail-closed audit are opt-in. OCI, Seatbelt, Bubblewrap and microVM fail
+   closed for allowlist policies. Explicit networked mode without an allowlist
+   permits public network without domain restrictions.
+6. **Signing keys are local files by default.** Ed25519 keys live on the host
    (`LINGOPACK_SIGNING_KEY_FILE` / config dir / cache root). There is no HSM,
-   KMS, Sigstore keyless flow, transparency log, or revocation. Verification
-   without a pinned trusted public key proves internal consistency, not signer
-   identity.
+   built-in Sigstore keyless flow, or transparency log; optional `--cosign`
+   delegates to an operator-supplied CLI and is not live-OIDC validated. The
+   signing service adds built-in TLS/mTLS, rotating/revoking key-ring metadata,
+   opt-in fail-closed audit and an external-command KMS bridge; the sample AWS
+   bridge is example-only and not live-tested, and local revoke/retire does not
+   disable an external KMS key. Verification without a pinned trusted public
+   key proves internal consistency, not signer identity.
 7. **Provenance is SLSA-aligned, not certified.** in-toto statement fields are
    emitted for build definition/plan, source, builder and materials; this is
    not a formal SLSA level attestation.
